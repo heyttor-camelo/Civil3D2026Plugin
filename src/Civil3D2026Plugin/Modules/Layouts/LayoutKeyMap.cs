@@ -500,6 +500,7 @@ internal static class LayoutKeyMap
             return new OpResult(0, 0, "Escolha primeiro o lugar do mapa no layout (Escolher lugar).");
 
         using DocumentLock _ = doc.LockDocument();
+        EsconderBordaMascara(doc, cfg);
         int layouts = 0, regioesTotal = 0, fora = 0, movidos = 0;
         using (Transaction tr = db.TransactionManager.StartTransaction())
         {
@@ -566,6 +567,7 @@ internal static class LayoutKeyMap
             return new OpResult(0, 1, "A caixa da previa precisa ter largura e altura.");
 
         using DocumentLock _ = doc.LockDocument();
+        EsconderBordaMascara(doc, cfg);
         int regioes;
         using (Transaction tr = db.TransactionManager.StartTransaction())
         {
@@ -1248,6 +1250,22 @@ internal static class LayoutKeyMap
         catch (System.Exception ex)
         {
             Civil3D2026Plugin.Infrastructure.PluginLog.Erro("Layouts", "Mapa-chave: falha ao aplicar a mascara (recorte da base)", ex);
+        }
+    }
+
+    /// <summary>A borda do recorte (mascara) nao aparece nem plota: XCLIPFRAME = 0 no desenho.</summary>
+    private static void EsconderBordaMascara(Document doc, KeyMapConfig cfg)
+    {
+        if (!cfg.TemMascara || doc != AcApp.DocumentManager.MdiActiveDocument)
+            return;
+        try
+        {
+            if (Convert.ToInt16(AcApp.GetSystemVariable("XCLIPFRAME")) != 0)
+                AcApp.SetSystemVariable("XCLIPFRAME", 0);
+        }
+        catch (System.Exception ex)
+        {
+            Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", "Mapa-chave: XCLIPFRAME nao ajustado (" + ex.Message + ")");
         }
     }
 

@@ -121,12 +121,19 @@ internal static class KeyMapCorredor
         {
             if (cfg.CorLinks.Count > 0 || cfg.CorShapes.Count > 0)
                 hachuras = Hachuras(tr, db, btr, c, cfg);
+        }
+        catch (System.Exception ex)
+        {
+            PluginLog.Erro(Mod, $"Mapa-chave: falha nas hachuras do corredor {c.Name}", ex);
+        }
+        try
+        {
             if (cfg.CorPontos.Count > 0)
                 linhas = FeatureLines(tr, db, btr, c, cfg);
         }
         catch (System.Exception ex)
         {
-            PluginLog.Erro(Mod, $"Mapa-chave: falha ao desenhar o corredor {c.Name}", ex);
+            PluginLog.Erro(Mod, $"Mapa-chave: falha nas feature lines do corredor {c.Name}", ex);
         }
         PluginLog.Info(Mod, $"Mapa-chave: corredor {c.Name}: {linhas} feature line(s), {hachuras} hachura(s)");
         return true;
@@ -377,10 +384,20 @@ internal static class KeyMapCorredor
             Name = nome,
             Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, cores[idx % cores.Length])
         };
-        if (transparencia > 0)
-            ltr.Transparency = new Autodesk.AutoCAD.Colors.Transparency((byte)Math.Round(255 * (100 - transparencia) / 100.0));
         lt.Add(ltr);
         tr.AddNewlyCreatedDBObject(ltr, true);
+        // Transparencia so depois de a layer estar no desenho (antes dava eNoDatabase e o corredor sumia do mapa).
+        if (transparencia > 0)
+        {
+            try
+            {
+                ltr.Transparency = new Autodesk.AutoCAD.Colors.Transparency((byte)Math.Round(255 * (100 - transparencia) / 100.0));
+            }
+            catch (Autodesk.AutoCAD.Runtime.Exception ex)
+            {
+                PluginLog.Aviso(Mod, $"Mapa-chave: transparencia da layer {nome} nao aplicada ({ex.Message})");
+            }
+        }
         return nome;
     }
 

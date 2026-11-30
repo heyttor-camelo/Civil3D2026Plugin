@@ -1,3 +1,10 @@
+## 2.136.1 - LAYOUTS v1.26.1: corredor volta a aparecer no mapa-chave; borda da mascara escondida
+
+Teste do Heyvid em 30/11/2026: o corredor nao aparecia no mapa-chave e a borda da mascara aparecia.
+
+- Causa (log): a transparencia da layer nova das hachuras era aplicada antes de a layer entrar no desenho (eNoDatabase) e o erro cancelava o desenho do corredor inteiro. Agora a transparencia e aplicada depois; feature lines e hachuras sao desenhadas de forma independente (uma falha nao apaga a outra).
+- Mascara: a borda do recorte nao aparece nem plota (XCLIPFRAME = 0 no desenho ao gerar o mapa com mascara).
+
 ## 2.136.0 - LAYOUTS v1.26.0: mapa-chave com mascara, espessura de linha e submenu na Ribbon
 
 Pedido do Heyvid em 30/11/2026: delimitar mascara no mapa-chave, definir a espessura de linha dos objetos e transformar o mapa-chave num submenu.
