@@ -154,6 +154,18 @@ internal sealed class KeyMapConfig
     public Dictionary<string, (Point2d Min, Point2d Max)> Caixas { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public bool TemCaixa => CaixaMin.HasValue && CaixaMax.HasValue;
+
+    /// <summary>Corredor na base: a escolha de codes ja foi feita (sem ela, o corredor e explodido como antes).</summary>
+    public bool CorEscolhido { get; set; }
+
+    /// <summary>Codes de ponto cujas feature lines entram no mapa.</summary>
+    public HashSet<string> CorPontos { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Codes de link hachurados em planta.</summary>
+    public HashSet<string> CorLinks { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Codes de shape hachurados em planta.</summary>
+    public HashSet<string> CorShapes { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>Resumo de um layout para a lista do painel.</summary>
@@ -227,6 +239,22 @@ internal static class LayoutKeyMap
                     case 10: { var p = (Point3d)tv.Value; cfg.CaixaMin = new Point2d(p.X, p.Y); break; }
                     case 11: { var p = (Point3d)tv.Value; cfg.CaixaMax = new Point2d(p.X, p.Y); break; }
                     case 330: cfg.Base.Add((ObjectId)tv.Value); break;
+                    case 304:
+                    {
+                        // Corredor: "X:" = escolha feita; "F:/L:/S:<code>" = feature line, link, shape.
+                        string v = Convert.ToString(tv.Value) ?? "";
+                        if (v.Length < 2 || v[1] != ':')
+                            break;
+                        cfg.CorEscolhido = true;
+                        string code = v.Substring(2);
+                        switch (v[0])
+                        {
+                            case 'F': cfg.CorPontos.Add(code); break;
+                            case 'L': cfg.CorLinks.Add(code); break;
+                            case 'S': cfg.CorShapes.Add(code); break;
+                        }
+                        break;
+                    }
                     case 3: if (Convert.ToString(tv.Value) is { Length: > 0 } ln) cfg.Layouts.Add(ln); break;
                     case 8: if (Convert.ToString(tv.Value) is { Length: > 0 } fo) cfg.Fora.Add(fo); break;
                     case 9: if (Convert.ToString(tv.Value) is { Length: > 0 } ex) cfg.Extras.Add(ex); break;
@@ -343,6 +371,16 @@ internal static class LayoutKeyMap
         }
         foreach (ObjectId id in cfg.Base.Where(i => !i.IsNull && !i.IsErased))
             dados.Add(new TypedValue(330, id));
+        if (cfg.CorEscolhido)
+        {
+            dados.Add(new TypedValue(304, "X:"));
+            foreach (string c in cfg.CorPontos)
+                dados.Add(new TypedValue(304, "F:" + c));
+            foreach (string c in cfg.CorLinks)
+                dados.Add(new TypedValue(304, "L:" + c));
+            foreach (string c in cfg.CorShapes)
+                dados.Add(new TypedValue(304, "S:" + c));
+        }
         foreach (string fo in cfg.Fora)
             dados.Add(new TypedValue(8, fo));
         foreach (string ex in cfg.Extras)
@@ -1163,12 +1201,20 @@ internal static class LayoutKeyMap
             tr.AddNewlyCreatedDBObject(btr, true);
         }
 
+        // Corredores primeiro (hachuras ficam atras das linhas da base).
+        var resto = new List<Entity>();
         foreach (ObjectId id in cfg.Base)
         {
             if (id.IsNull || id.IsErased || !id.IsValid)
                 continue;
             if (tr.GetObject(id, OpenMode.ForRead) is not Entity ent)
                 continue;
+            if (ent is CivilDb.Corridor cor && KeyMapCorredor.Desenhar(tr, db, btr, cor, cfg))
+                continue;
+            resto.Add(ent);
+        }
+        foreach (Entity ent in resto)
+        {
             foreach (Entity copia in Simplificar(ent, 0, clonar: true))
             {
                 btr.AppendEntity(copia);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
@@ -46,8 +47,8 @@ public sealed class LayoutCommands
             return;
         Editor ed = doc.Editor;
 
-        var pko = new PromptKeywordOptions("\nMapa-chave [Base/Area/Inserir/preVia/Mover/Gerar/Atualizar/Remover/Painel] <Painel>: ",
-            "Base Area Inserir preVia Mover Gerar Atualizar Remover Painel") { AllowNone = true };
+        var pko = new PromptKeywordOptions("\nMapa-chave [Base/Corredor/Area/Inserir/preVia/Mover/Gerar/Atualizar/Remover/Painel] <Painel>: ",
+            "Base Corredor Area Inserir preVia Mover Gerar Atualizar Remover Painel") { AllowNone = true };
         PromptResult pr = ed.GetKeywords(pko);
         if (pr.Status == PromptStatus.Cancel || pr.Status == PromptStatus.Error)
             return;
@@ -62,6 +63,12 @@ public sealed class LayoutCommands
                 r = LayoutKeyMap.Ler(doc.Database).TemCaixa ? LayoutKeyMap.Gerar(doc, true) : null;
                 if (r is null)
                     ed.WriteMessage("\nBase guardada. Agora escolha a area do mapa no layout (C3DMAPACHAVE > Area).");
+                break;
+            case "Corredor":
+                // Refaz a escolha de feature lines/hachuras dos corredores que ja estao na base.
+                if (!EscolherCodesCorredor(doc, LayoutKeyMap.Ler(doc.Database), avisarSemCorredor: true))
+                    return;
+                r = LayoutKeyMap.Ler(doc.Database).TemCaixa ? LayoutKeyMap.Gerar(doc, true) : null;
                 break;
             case "Area":
                 if (!EscolherArea(doc))
@@ -143,6 +150,27 @@ public sealed class LayoutCommands
         cfg.Base.AddRange(psr.Value.GetObjectIds());
         LayoutKeyMap.Gravar(doc, cfg);
         ed.WriteMessage($"\n{cfg.Base.Count} objeto(s) na base do mapa-chave.");
+        EscolherCodesCorredor(doc, cfg, avisarSemCorredor: false);
+        return true;
+    }
+
+    /// <summary>
+    /// Se a base tem corredor, abre a janela de feature lines e hachuras (links/shapes) e grava a escolha.
+    /// Cancelar mantem a escolha anterior (sem escolha nenhuma, o corredor e explodido como antes).
+    /// </summary>
+    internal static bool EscolherCodesCorredor(Document doc, KeyMapConfig cfg, bool avisarSemCorredor)
+    {
+        List<ObjectId> cor = KeyMapCorredor.CorredoresDa(doc.Database, cfg.Base);
+        if (cor.Count == 0)
+        {
+            if (avisarSemCorredor)
+                doc.Editor.WriteMessage("\nA base do mapa-chave nao tem corredor. Escolha a base com o corredor (C3DMAPACHAVE > Base).");
+            return false;
+        }
+        if (!KeyMapCorredor.Escolher(doc.Database, cor, cfg))
+            return false;
+        LayoutKeyMap.Gravar(doc, cfg);
+        doc.Editor.WriteMessage($"\nCorredor no mapa-chave: {cfg.CorPontos.Count} feature line(s), {cfg.CorLinks.Count} hachura(s) de link, {cfg.CorShapes.Count} de shape.");
         return true;
     }
 

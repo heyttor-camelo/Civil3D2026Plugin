@@ -3592,6 +3592,9 @@ internal sealed partial class LayoutPanel : SW.Window
             : "nao escolhido"));
         var passos = new WC.WrapPanel();
         passos.Children.Add(ActionButton("Escolher base no Model", () => Enviar(C3DCommands.Layouts.MapaChave + " Base")));
+        var bCorredor = ActionButton("Corredor no mapa...", () => Enviar(C3DCommands.Layouts.MapaChave + " Corredor"));
+        bCorredor.ToolTip = "Escolhe quais feature lines e hachuras (links e shapes) dos corredores da base aparecem no mapa-chave. Cada code fica numa layer propria (MAPA_CHAVE_FL_, MAPA_CHAVE_LINK_, MAPA_CHAVE_SHAPE_).";
+        passos.Children.Add(bCorredor);
         passos.Children.Add(ActionButton("Lugar do mapa em todas as pranchas...", () => Enviar(C3DCommands.Layouts.MapaChave + " Area")));
         passos.Children.Add(ActionButton("Lugar so nesta prancha...", () => Enviar(C3DCommands.Layouts.MapaChave + " Inserir")));
         p.Children.Add(passos);

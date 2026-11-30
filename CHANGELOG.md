@@ -1,3 +1,12 @@
+## 2.135.0 - LAYOUTS v1.25.0: corredor no mapa-chave (feature lines e hachuras por code)
+
+Pedido do Heyvid em 30/11/2026: usar o corredor no mapa-chave escolhendo quais feature lines e hachuras (links) aparecem, junto com os demais objetos da base.
+
+- Ao escolher a base (`C3DMAPACHAVE` > Base), se houver corredor na selecao abre a janela "Corredor no mapa-chave" com tres listas de codes: Feature lines (codes de ponto), Hachura por link e Hachura por shape. Os demais objetos selecionados continuam entrando como antes.
+- Feature lines: polilinhas pelas feature lines do corredor (baseline principal e offsets). Hachuras: faixa em planta de cada link/shape do code, da menor a maior distancia ao eixo, secao a secao; quebra quando o link some numa secao.
+- Cada code vai para uma layer propria criada com cor da paleta (`MAPA_CHAVE_FL_<code>`, `MAPA_CHAVE_LINK_<code>`, `MAPA_CHAVE_SHAPE_<code>`, hachuras com 50% de transparencia); depois da criacao a cor e a transparencia sao as da layer, ajustaveis pelo usuario. Hachuras ficam atras das linhas.
+- Nova opcao `Corredor` no `C3DMAPACHAVE` e botao "Corredor no mapa..." no painel (aba Mapa-chave) para refazer a escolha. "Reler a base do Model" redesenha com o corredor atual. Escolha guardada no desenho (vale para todos os corredores da base); sem escolha, o corredor e explodido como antes.
+
 ## 2.134.0 - LAYOUTS v1.24.0: C3DGIRARLEADERS (leaders horizontais na viewport girada)
 
 Pedido do Heyvid em 30/11/2026: rotacionar leaders (todos ou selecionados) na viewport, de acordo com a visualizacao.
