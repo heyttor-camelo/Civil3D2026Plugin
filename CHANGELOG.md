@@ -1,3 +1,15 @@
+## 2.133.0 - UTILITARIOS v1.9.0: C3DBYBLOCK (conteudo do bloco em ByBlock)
+
+Pedido do Heyvid em 30/11/2026: blocos colados de outro DWG vem com varios blocos dentro de blocos; converter tudo o que esta dentro para ByBlock, escolhendo as propriedades e a layer.
+
+- Novo comando `C3DBYBLOCK` (lista do C3DLISP e Ribbon, grupo Utilitarios). Seleciona um ou mais blocos e abre uma janela com:
+  - **Propriedades em ByBlock**: cor (com opcao de tirar as cores escritas dentro de MTEXT), tipo de linha, espessura, transparencia e estilo de plotagem (so em desenho STB; em CTB fica desabilitado). Botoes Todas/Nenhuma.
+  - **Layer dos objetos**: manter a de cada objeto, layer 0 ou outra (lista das layers; nome novo cria a layer).
+  - **Abrangencia**: incluir blocos aninhados (todos os niveis), explodir blocos aninhados e atributos das insercoes existentes.
+  - Resumo do que muda (definicoes, objetos, insercoes afetadas e blocos de dentro que tambem estao inseridos em outros lugares).
+- Mexe na definicao do bloco: todas as insercoes mudam juntas. Blocos dinamicos: a definicao e as copias anonimas. Xrefs ficam de fora.
+- Explodir: os blocos de dentro sao desfeitos na definicao; o que era ByBlock ou layer 0 neles recebe o valor da insercao (o desenho nao muda antes da conversao), atributos visiveis viram texto, blocos dinamicos nao sao explodidos.
+- Tudo numa transacao: um UNDO desfaz. Resumo na linha de comando e no C3DLOG.
 ## 2.132.2 - LAYOUTS v1.23.2: C3DREPLICAR pede a selecao logo de inicio
 
 - O comando comecava com a pergunta [Inserir/Remover]; clicar nos objetos nesse momento nao selecionava nada. Agora a selecao e o primeiro passo (como o usuario espera), e "Remover" virou palavra-chave dentro da selecao. Tambem saiu o UsePickSet: a selecao e sempre pedida, mesmo com algo selecionado antes do comando.
