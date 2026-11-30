@@ -17,31 +17,79 @@ using WS = System.Windows.Shapes;
 namespace Civil3D2026Plugin.Modules.Layouts;
 
 /// <summary>
-/// Janela do mapa-chave (C3DMAPACHAVE > Janela): previa desenhada na janela com rotacao e tamanho
-/// ao vivo (controles deslizantes), seta do norte, aplicar nas pranchas e apagar o mapa-chave.
+/// Janela do mapa-chave (C3DMAPACHAVE > Janela): tudo num lugar so. Previa desenhada na janela, com
+/// rotacao e encaixe (zoom e arrastar) ao vivo, titulo e seta do norte arrastaveis, e botoes para a
+/// base, o corredor, a mascara, a espessura e o lugar no papel (esses pedem cliques no desenho: a
+/// janela fecha, o comando faz a pergunta e a janela volta com os ajustes que estavam nela).
 /// A previa usa a mesma conta de encaixe do desenho (LayoutKeyMap.Encaixe).
 /// </summary>
 internal static class KeyMapJanela
 {
     private const string Mod = "Layouts";
 
-    public static void Abrir(Document doc)
+    /// <summary>Ajustes da janela ainda nao aplicados nas pranchas.</summary>
+    private sealed class Ajuste
+    {
+        public double Rot, Zoom = 1, PanX, PanY, TitX = -1, TitY = -1, NorX = -1, NorY = -1;
+        public bool Norte;
+
+        public static Ajuste De(KeyMapConfig c) => new()
+        {
+            Rot = Normalizar(c.Rotacao), Zoom = Math.Clamp(c.Tamanho, ZoomMin, ZoomMax), PanX = c.PanX, PanY = c.PanY,
+            TitX = c.TitX, TitY = c.TitY, NorX = c.NorX, NorY = c.NorY, Norte = c.Norte
+        };
+
+        public void Passar(KeyMapConfig c)
+        {
+            c.Rotacao = Rot; c.Tamanho = Zoom; c.PanX = PanX; c.PanY = PanY;
+            c.TitX = TitX; c.TitY = TitY; c.NorX = NorX; c.NorY = NorY; c.Norte = Norte;
+        }
+    }
+
+    private const double ZoomMin = 0.25, ZoomMax = 8;
+
+    /// <summary>Ajustes guardados enquanto a janela fecha para uma pergunta no desenho (mesmo desenho).</summary>
+    private static Ajuste? _pendente;
+    private static Document? _pendenteDoc;
+
+    /// <summary>A base ou a mascara mudou: os ajustes guardados voltam ao encaixe automatico (zoom 100 %, centrado).</summary>
+    public static void Reenquadrar()
+    {
+        if (_pendente is null)
+            return;
+        _pendente.Zoom = 1;
+        _pendente.PanX = 0;
+        _pendente.PanY = 0;
+    }
+
+    /// <summary>
+    /// Abre a janela. Devolve a acao que precisa do desenho ("Base", "Corredor", "Mascara",
+    /// "Espessura", "Area") para o comando executar e reabrir a janela; "" = fechou.
+    /// </summary>
+    public static string Abrir(Document doc)
     {
         LayoutKeyMap.DadosPrevia? d = LayoutKeyMap.LerPrevia(doc, out string erro);
         if (d is null)
         {
             doc.Editor.WriteMessage("\n[Mapa-chave] " + erro);
-            return;
+            _pendente = null;
+            return "";
         }
+
+        KeyMapConfig cfg = d.Cfg;
+        Ajuste aj = _pendente is not null && ReferenceEquals(_pendenteDoc, doc) ? _pendente : Ajuste.De(cfg);
+        _pendente = null;
+        _pendenteDoc = null;
+        string acao = "";
 
         ToolTheme t = ToolTheme.Current;
         var w = new SW.Window
         {
             Title = "Mapa-chave",
-            Width = 980,
-            Height = 640,
-            MinWidth = 720,
-            MinHeight = 460,
+            Width = 1040,
+            Height = 720,
+            MinWidth = 760,
+            MinHeight = 520,
             ShowInTaskbar = false,
             Background = t.Back,
             Foreground = t.Text,
@@ -52,19 +100,37 @@ internal static class KeyMapJanela
         var raiz = new WC.DockPanel { Margin = new SW.Thickness(10), LastChildFill = true };
 
         // ---- Lateral: controles
-        var lado = new WC.StackPanel { Width = 270, Margin = new SW.Thickness(10, 0, 0, 0) };
-        WC.DockPanel.SetDock(lado, WC.Dock.Right);
-        raiz.Children.Add(lado);
+        var lado = new WC.StackPanel { Width = 280, Margin = new SW.Thickness(10, 0, 4, 0) };
+        var rolagem = new WC.ScrollViewer { Content = lado, VerticalScrollBarVisibility = WC.ScrollBarVisibility.Auto };
+        WC.DockPanel.SetDock(rolagem, WC.Dock.Right);
+        raiz.Children.Add(rolagem);
 
         WC.TextBlock Titulo(string texto) => new() { Text = texto, FontWeight = SW.FontWeights.SemiBold, Foreground = t.Text, Margin = new SW.Thickness(0, 10, 0, 4) };
+        WC.TextBlock Dica(string texto) => new() { Text = texto, TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Muted, Margin = new SW.Thickness(0, 3, 0, 0) };
+        WC.Button Botao(string texto, string dica) => new() { Content = texto, Padding = new SW.Thickness(8, 3, 8, 3), Margin = new SW.Thickness(0, 0, 4, 4), ToolTip = dica };
 
-        KeyMapConfig cfg = d.Cfg;
-        double rot = Normalizar(cfg.Rotacao);
-        double tam = Math.Clamp(cfg.Tamanho, 0.25, 3.0);
-        bool norte = cfg.Norte;
+        // Conteudo: o que precisa de clique no desenho fecha a janela, pergunta e volta.
+        lado.Children.Add(Titulo("Conteudo"));
+        var grade = new WC.Primitives.UniformGrid { Columns = 2 };
+        WC.Button bBase = Botao("Base...", "Escolhe no Model os objetos que formam o mapa. A janela fecha para a selecao e volta em seguida.");
+        WC.Button bCor = Botao("Corredor...", "Escolhe quais feature lines e hachuras do corredor entram no mapa.");
+        WC.Button bMasc = Botao(cfg.TemMascara ? "Mascara (definida)..." : "Mascara...", "Area delimitadora: so o que esta dentro do contorno aparece e o mapa se encaixa nele. Selecionar polilinha, desenhar ou limpar.");
+        WC.Button bEsp = Botao("Espessura...", "Espessura das linhas da base e do contorno das folhas.");
+        WC.Button bLugar = Botao(cfg.TemCaixa ? "Lugar no papel..." : "Lugar no papel (falta)...", "Dois cantos no papel: a regiao da prancha onde o mapa fica, igual em todas as pranchas.");
+        foreach (WC.Button b in new[] { bBase, bCor, bMasc, bEsp, bLugar })
+            grade.Children.Add(b);
+        lado.Children.Add(grade);
+        string resumo = $"{cfg.Base.Count(i => !i.IsNull && !i.IsErased)} objeto(s) na base" +
+                        (cfg.CorEscolhido ? $"; corredor com {cfg.CorPontos.Count} feature line(s) e {cfg.CorLinks.Count + cfg.CorShapes.Count} hachura(s)" : "") +
+                        $"; {d.Folhas.Count} folha(s).";
+        lado.Children.Add(Dica(resumo));
+        if (d.CorredoresSemEscolha > 0)
+            lado.Children.Add(new WC.TextBlock { Text = "O corredor da base so aparece depois de escolher as feature lines e hachuras em \"Corredor...\".", TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 4, 0, 0) });
+        if (!cfg.TemCaixa)
+            lado.Children.Add(new WC.TextBlock { Text = "Falta escolher o lugar no papel. A previa usa uma caixa de 120 x 90.", TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 4, 0, 0) });
 
         lado.Children.Add(Titulo("Rotacao"));
-        var sRot = new WC.Slider { Minimum = -180, Maximum = 180, Value = rot, SmallChange = 0.5, LargeChange = 15, TickFrequency = 45, TickPlacement = WC.Primitives.TickPlacement.BottomRight, ToolTip = "Gira o mapa no papel (graus, anti-horario). Setas do teclado: 0,5 grau." };
+        var sRot = new WC.Slider { Minimum = -180, Maximum = 180, Value = aj.Rot, SmallChange = 0.5, LargeChange = 15, TickFrequency = 45, TickPlacement = WC.Primitives.TickPlacement.BottomRight, ToolTip = "Gira o mapa no papel (graus, anti-horario). Setas do teclado: 0,5 grau." };
         var tRot = new WC.TextBox { Width = 70, Margin = new SW.Thickness(0, 0, 6, 0), ToolTip = "Angulo em graus; Enter aplica na previa." };
         var linhaRot = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, Margin = new SW.Thickness(0, 4, 0, 0) };
         var bZero = new WC.Button { Content = "0", Padding = new SW.Thickness(8, 1, 8, 1), Margin = new SW.Thickness(0, 0, 6, 0), ToolTip = "Norte do Model para cima." };
@@ -76,29 +142,29 @@ internal static class KeyMapJanela
         lado.Children.Add(sRot);
         lado.Children.Add(linhaRot);
 
-        lado.Children.Add(Titulo("Tamanho"));
-        var sTam = new WC.Slider { Minimum = 25, Maximum = 300, Value = tam * 100, SmallChange = 1, LargeChange = 10, TickFrequency = 25, TickPlacement = WC.Primitives.TickPlacement.BottomRight, ToolTip = "Tamanho do mapa no papel, em % do lugar escolhido (cresce em torno do centro)." };
-        var tTam = new WC.TextBlock { Foreground = t.Muted, Margin = new SW.Thickness(0, 2, 0, 0) };
-        lado.Children.Add(sTam);
-        lado.Children.Add(tTam);
+        lado.Children.Add(Titulo("Encaixe"));
+        var sZoom = new WC.Slider { Minimum = ZoomMin * 100, Maximum = ZoomMax * 100, Value = aj.Zoom * 100, SmallChange = 1, LargeChange = 10, ToolTip = "Aproxima ou afasta o mapa dentro do lugar. 100 % = o mapa (ou a mascara) inteiro no lugar." };
+        var linhaZoom = new WC.DockPanel { Margin = new SW.Thickness(0, 4, 0, 0) };
+        var bEnquadrar = new WC.Button { Content = "Enquadrar", Padding = new SW.Thickness(8, 1, 8, 1), ToolTip = "Volta ao encaixe automatico: mapa inteiro e centrado no lugar." };
+        WC.DockPanel.SetDock(bEnquadrar, WC.Dock.Right);
+        var tZoom = new WC.TextBlock { Foreground = t.Muted, VerticalAlignment = SW.VerticalAlignment.Center };
+        linhaZoom.Children.Add(bEnquadrar);
+        linhaZoom.Children.Add(tZoom);
+        lado.Children.Add(sZoom);
+        lado.Children.Add(linhaZoom);
+        lado.Children.Add(Dica("Na previa: arraste o mapa para posicionar; a roda do mouse aproxima."));
 
-        lado.Children.Add(Titulo("Elementos"));
-        var cNorte = new WC.CheckBox { Content = "Seta do norte", IsChecked = norte, Foreground = t.Text, ToolTip = "Seta do norte no canto superior direito do mapa, girada junto com ele." };
+        lado.Children.Add(Titulo("Titulo e norte"));
+        var cNorte = new WC.CheckBox { Content = "Seta do norte", IsChecked = aj.Norte, Foreground = t.Text, ToolTip = "Seta do norte no mapa, girada junto com ele." };
+        var bPadrao = new WC.Button { Content = "Posicoes padrao", Padding = new SW.Thickness(8, 1, 8, 1), Margin = new SW.Thickness(0, 6, 0, 0), HorizontalAlignment = SW.HorizontalAlignment.Left, ToolTip = "Titulo no topo e seta no canto superior direito do lugar." };
         lado.Children.Add(cNorte);
+        lado.Children.Add(bPadrao);
+        lado.Children.Add(Dica(d.Titulo ? "Na previa: arraste o texto MAPA CHAVE e a seta do norte." : "Na previa: arraste a seta do norte. Esta prancha esta sem titulo no estilo."));
 
-        string resumo = $"Base: {cfg.Base.Count(i => !i.IsNull && !i.IsErased)} objeto(s)" +
-                        (cfg.CorEscolhido ? $"; corredor: {cfg.CorPontos.Count} feature line(s), {cfg.CorLinks.Count + cfg.CorShapes.Count} hachura(s)" : "") +
-                        (cfg.TemMascara ? "; com mascara" : "") +
-                        $". Folhas sobre a base: {d.Folhas.Count}.";
-        lado.Children.Add(new WC.TextBlock { Text = resumo, TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Muted, Margin = new SW.Thickness(0, 12, 0, 0) });
-        if (!cfg.TemCaixa)
-            lado.Children.Add(new WC.TextBlock { Text = "Lugar do mapa no papel ainda nao escolhido: a previa usa uma caixa de 120 x 90.", TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 6, 0, 0) });
-
-        var status = new WC.TextBlock { TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 12, 0, 0) };
-
-        var bAplicar = new WC.Button { Content = "Aplicar nas pranchas", Padding = new SW.Thickness(12, 4, 12, 4), Margin = new SW.Thickness(0, 16, 0, 0), IsEnabled = cfg.TemCaixa, ToolTip = "Grava rotacao, tamanho e norte e redesenha o mapa-chave em todas as pranchas que o recebem. U desfaz." };
+        var status = new WC.TextBlock { TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 10, 0, 0) };
+        var bAplicar = new WC.Button { Content = "Aplicar nas pranchas", Padding = new SW.Thickness(12, 4, 12, 4), Margin = new SW.Thickness(0, 16, 0, 0), IsEnabled = cfg.TemCaixa, ToolTip = "Grava os ajustes e redesenha o mapa-chave em todas as pranchas que o recebem. U desfaz." };
         var bApagar = new WC.Button { Content = "Apagar mapa-chave", Padding = new SW.Thickness(12, 4, 12, 4), Margin = new SW.Thickness(0, 6, 0, 0), ToolTip = "Apaga o mapa-chave de todas as pranchas. A configuracao (base, corredor, mascara) fica guardada para gerar de novo. U desfaz." };
-        var bFechar = new WC.Button { Content = "Fechar", Padding = new SW.Thickness(12, 4, 12, 4), Margin = new SW.Thickness(0, 6, 0, 0), IsCancel = true };
+        var bFechar = new WC.Button { Content = "Fechar", Padding = new SW.Thickness(12, 4, 12, 4), Margin = new SW.Thickness(0, 6, 0, 0), IsCancel = true, ToolTip = "Fecha sem aplicar os ajustes que ainda nao foram aplicados." };
         lado.Children.Add(bAplicar);
         lado.Children.Add(bApagar);
         lado.Children.Add(bFechar);
@@ -106,28 +172,40 @@ internal static class KeyMapJanela
 
         // ---- Previa
         var borda = new WC.Border { Background = ToolTheme.GraphicBack, BorderBrush = t.Line, BorderThickness = new SW.Thickness(1) };
-        var tela = new WC.Canvas { ClipToBounds = true };
+        var tela = new WC.Canvas { ClipToBounds = true, Background = WM.Brushes.Transparent, Cursor = System.Windows.Input.Cursors.SizeAll };
         borda.Child = tela;
         raiz.Children.Add(borda);
         w.Content = raiz;
 
+        Vista? vista = null;
         bool lendo = false;
         void Redesenhar()
         {
             if (tela.ActualWidth < 10 || tela.ActualHeight < 10)
                 return;
-            Desenhar(tela, d, rot, tam, norte);
+            aj.Passar(cfg);
+            vista = Desenhar(tela, d);
             lendo = true;
-            tRot.Text = rot.ToString("0.##", CultureInfo.InvariantCulture);
-            tTam.Text = $"{tam * 100:0} % do lugar escolhido";
+            tRot.Text = aj.Rot.ToString("0.##", CultureInfo.InvariantCulture);
+            tZoom.Text = $"{aj.Zoom * 100:0} %";
+            if (Math.Abs(sZoom.Value - aj.Zoom * 100) > 0.5)
+                sZoom.Value = aj.Zoom * 100;
             lendo = false;
         }
 
-        sRot.ValueChanged += (_, e) => { rot = Math.Round(e.NewValue * 2) / 2; Redesenhar(); };
-        sTam.ValueChanged += (_, e) => { tam = Math.Round(e.NewValue) / 100.0; Redesenhar(); };
-        cNorte.Click += (_, _) => { norte = cNorte.IsChecked == true; Redesenhar(); };
+        sRot.ValueChanged += (_, e) => { aj.Rot = Math.Round(e.NewValue * 2) / 2; Redesenhar(); };
+        sZoom.ValueChanged += (_, e) =>
+        {
+            if (lendo)
+                return;
+            aj.Zoom = Math.Clamp(Math.Round(e.NewValue) / 100.0, ZoomMin, ZoomMax);
+            Redesenhar();
+        };
+        cNorte.Click += (_, _) => { aj.Norte = cNorte.IsChecked == true; Redesenhar(); };
         bZero.Click += (_, _) => sRot.Value = 0;
         bVp.Click += (_, _) => { if (d.GiroViewport is double g) sRot.Value = Normalizar(g); };
+        bEnquadrar.Click += (_, _) => { aj.Zoom = 1; aj.PanX = 0; aj.PanY = 0; Redesenhar(); };
+        bPadrao.Click += (_, _) => { aj.TitX = aj.TitY = aj.NorX = aj.NorY = -1; Redesenhar(); };
         tRot.KeyDown += (_, e) =>
         {
             if (e.Key != System.Windows.Input.Key.Enter || lendo)
@@ -138,25 +216,113 @@ internal static class KeyMapJanela
         };
         tela.SizeChanged += (_, _) => Redesenhar();
 
+        // ---- Mouse na previa: arrastar o mapa, o titulo ou a seta; roda = zoom em torno do cursor.
+        int alvo = 0; // 0 nada, 1 mapa, 2 titulo, 3 norte
+        Point2d ultimo = default;
+        tela.MouseLeftButtonDown += (_, e) =>
+        {
+            if (vista is null)
+                return;
+            Point2d p = vista.Papel(e.GetPosition(tela));
+            LayoutKeyMap.Encaixe enc = vista.Enc;
+            double m = Math.Min(enc.Bw, enc.Bh), alt = m * 0.05, tamN = m * 0.14;
+            Point2d pt = LayoutKeyMap.PosTitulo(cfg, enc), pn = LayoutKeyMap.PosNorte(cfg, enc, d.Titulo);
+            if (aj.Norte && p.GetDistanceTo(pn) < tamN * 0.7)
+                alvo = 3;
+            else if (d.Titulo && Math.Abs(p.X - pt.X) < alt * 5 && p.Y < pt.Y + alt * 0.5 && p.Y > pt.Y - alt * 2)
+                alvo = 2;
+            else
+                alvo = 1;
+            ultimo = p;
+            tela.CaptureMouse();
+        };
+        tela.MouseMove += (_, e) =>
+        {
+            if (alvo == 0 || vista is null)
+                return;
+            Point2d p = vista.Papel(e.GetPosition(tela));
+            LayoutKeyMap.Encaixe enc = vista.Enc;
+            double fx = (p.X - ultimo.X) / Math.Max(1e-9, enc.Bw), fy = (p.Y - ultimo.Y) / Math.Max(1e-9, enc.Bh);
+            double x0 = Math.Min(enc.C0.X, enc.C1.X), y0 = Math.Min(enc.C0.Y, enc.C1.Y);
+            switch (alvo)
+            {
+                case 1:
+                    aj.PanX = Math.Clamp(aj.PanX + fx, -20, 20);
+                    aj.PanY = Math.Clamp(aj.PanY + fy, -20, 20);
+                    break;
+                case 2:
+                {
+                    Point2d pt = LayoutKeyMap.PosTitulo(cfg, enc);
+                    aj.TitX = Math.Clamp((pt.X - x0) / enc.Bw + fx, 0, 1);
+                    aj.TitY = Math.Clamp((pt.Y - y0) / enc.Bh + fy, 0, 1);
+                    break;
+                }
+                case 3:
+                {
+                    Point2d pn = LayoutKeyMap.PosNorte(cfg, enc, d.Titulo);
+                    aj.NorX = Math.Clamp((pn.X - x0) / enc.Bw + fx, 0, 1);
+                    aj.NorY = Math.Clamp((pn.Y - y0) / enc.Bh + fy, 0, 1);
+                    break;
+                }
+            }
+            ultimo = p;
+            Redesenhar();
+        };
+        void Soltar()
+        {
+            alvo = 0;
+            tela.ReleaseMouseCapture();
+        }
+        tela.MouseLeftButtonUp += (_, _) => Soltar();
+        tela.LostMouseCapture += (_, _) => alvo = 0;
+        tela.MouseWheel += (_, e) =>
+        {
+            if (vista is null)
+                return;
+            Point2d p = vista.Papel(e.GetPosition(tela));
+            Point2d noModel = vista.Enc.Model(p);
+            aj.Zoom = Math.Clamp(aj.Zoom * Math.Pow(1.1, e.Delta / 120.0), ZoomMin, ZoomMax);
+            aj.Passar(cfg);
+            // Mantem sob o cursor o mesmo ponto do mapa.
+            LayoutKeyMap.Encaixe novo = LayoutKeyMap.Encaixe.De(d.CaixaMin, d.CaixaMax, d.Ext, d.Titulo, cfg);
+            Point2d q = novo.Papel(noModel);
+            aj.PanX = Math.Clamp(aj.PanX + (p.X - q.X) / Math.Max(1e-9, novo.Bw), -20, 20);
+            aj.PanY = Math.Clamp(aj.PanY + (p.Y - q.Y) / Math.Max(1e-9, novo.Bh), -20, 20);
+            Redesenhar();
+            e.Handled = true;
+        };
+
+        // ---- Acoes que pedem cliques no desenho: guarda os ajustes, fecha e o comando reabre.
+        void Sair(string qual)
+        {
+            acao = qual;
+            _pendente = aj;
+            _pendenteDoc = doc;
+            w.Close();
+        }
+        bBase.Click += (_, _) => Sair("Base");
+        bCor.Click += (_, _) => Sair("Corredor");
+        bMasc.Click += (_, _) => Sair("Mascara");
+        bEsp.Click += (_, _) => Sair("Espessura");
+        bLugar.Click += (_, _) => Sair("Area");
+
         bAplicar.Click += (_, _) =>
         {
             int pranchas = d.Folhas.Count + cfg.Extras.Count;
             if (SW.MessageBox.Show(w,
-                    $"Redesenhar o mapa-chave nas pranchas (cerca de {pranchas}) com rotacao {rot:0.##} graus, tamanho {tam * 100:0} %{(norte ? " e seta do norte" : "")}?\n\nAs viewports nao mudam. U (desfazer) volta ao mapa anterior.",
+                    $"Redesenhar o mapa-chave nas pranchas (cerca de {pranchas}) com os ajustes desta janela?\n\nRotacao {aj.Rot:0.##} graus, encaixe {aj.Zoom * 100:0} %{(aj.Norte ? ", com seta do norte" : "")}{(cfg.TemMascara ? ", cortado pela mascara" : "")}.\nAs viewports nao mudam. U (desfazer) volta ao mapa anterior.",
                     "Mapa-chave", SW.MessageBoxButton.OKCancel, SW.MessageBoxImage.Question) != SW.MessageBoxResult.OK)
                 return;
             try
             {
                 KeyMapConfig atual = LayoutKeyMap.Ler(doc.Database);
-                atual.Rotacao = rot;
-                atual.Tamanho = tam;
-                atual.Norte = norte;
+                aj.Passar(atual);
                 if (!atual.Automatico)
                     atual.Automatico = true; // depois de apagar, aplicar religa a atualizacao automatica
                 LayoutKeyMap.Gravar(doc, atual);
-                OpResult r = LayoutKeyMap.Gerar(doc, false);
+                OpResult r = LayoutKeyMap.Gerar(doc, true);
                 status.Text = r.Mensagem;
-                PluginLog.Info(Mod, $"Mapa-chave (janela): rotacao {rot:0.##}, tamanho {tam:0.##}, norte {norte}. {r.Mensagem}");
+                PluginLog.Info(Mod, $"Mapa-chave (janela): rotacao {aj.Rot:0.##}, zoom {aj.Zoom:0.##}, desloc. {aj.PanX:0.###};{aj.PanY:0.###}, titulo {aj.TitX:0.###};{aj.TitY:0.###}, norte {aj.Norte} {aj.NorX:0.###};{aj.NorY:0.###}. {r.Mensagem}");
                 doc.Editor.UpdateScreen();
             }
             catch (System.Exception ex)
@@ -190,6 +356,7 @@ internal static class KeyMapJanela
         w.Loaded += (_, _) => Redesenhar();
         AcApp.ShowModalWindow(w);
         LayoutKeyMap.AvisarMudanca();
+        return acao;
     }
 
     private static double Normalizar(double g)
@@ -217,76 +384,102 @@ internal static class KeyMapJanela
         return b;
     }
 
-    private static void Desenhar(WC.Canvas tela, LayoutKeyMap.DadosPrevia d, double graus, double tamanho, bool norte)
+    /// <summary>Cor do desenho (0xRRGGBB) como pincel; cores muito escuras clareiam para aparecer no fundo escuro.</summary>
+    private static WM.Brush Pincel(int rgb, byte alfa, WM.Brush padrao)
+    {
+        if (rgb < 0)
+            return padrao;
+        byte r = (byte)(rgb >> 16), g = (byte)(rgb >> 8), b = (byte)rgb;
+        if (r < 60 && g < 60 && b < 60)
+            r = g = b = 200;
+        return Congelado(WM.Color.FromArgb(alfa, r, g, b));
+    }
+
+    /// <summary>Como a previa foi desenhada: encaixe usado e conversao tela -> papel (para o mouse).</summary>
+    private sealed class Vista
+    {
+        public LayoutKeyMap.Encaixe Enc = null!;
+        public double W, H, E;
+        public Point2d Meio;
+
+        public Point2d Papel(SW.Point t) => new(Meio.X + (t.X - W / 2) / E, Meio.Y - (t.Y - H / 2) / E);
+    }
+
+    private static Vista Desenhar(WC.Canvas tela, LayoutKeyMap.DadosPrevia d)
     {
         tela.Children.Clear();
+        KeyMapConfig cfg = d.Cfg;
         Point2d c0 = d.CaixaMin, c1 = d.CaixaMax;
-        var enc = LayoutKeyMap.Encaixe.De(c0, c1, d.Ext, d.Titulo, graus, tamanho);
+        var enc = LayoutKeyMap.Encaixe.De(c0, c1, d.Ext, d.Titulo, cfg);
 
-        // Papel -> tela: cabe a caixa no maior tamanho entre o original e o atual.
-        double k = Math.Max(1, tamanho);
+        // Papel -> tela: o lugar (caixa) e fixo e ocupa a previa; o mapa se mexe dentro dele.
         var mid = new Point2d((c0.X + c1.X) / 2, (c0.Y + c1.Y) / 2);
-        double vw = Math.Abs(c1.X - c0.X) * k, vh = Math.Abs(c1.Y - c0.Y) * k;
-        double W = tela.ActualWidth, H = tela.ActualHeight, mg = 16;
-        double e = Math.Min((W - 2 * mg) / Math.Max(1e-9, vw), (H - 2 * mg) / Math.Max(1e-9, vh));
+        double W = tela.ActualWidth, H = tela.ActualHeight, mg = 24;
+        double e = Math.Min((W - 2 * mg) / Math.Max(1e-9, enc.Bw), (H - 2 * mg) / Math.Max(1e-9, enc.Bh));
         SW.Point Tela(Point2d p) => new(W / 2 + (p.X - mid.X) * e, H / 2 - (p.Y - mid.Y) * e);
         SW.Point Mod2Tela(Point2d p) => Tela(enc.Papel(p));
 
-        // Caixa original (tracejada) e caixa atual (fundo do papel).
-        if (Math.Abs(tamanho - 1) > 1e-6)
-            tela.Children.Add(Retangulo(Tela(c0), Tela(c1), CorRef, null, true));
-        tela.Children.Add(Retangulo(Tela(enc.C0), Tela(enc.C1), CorCaixa, CorPapel, false));
+        SW.Point ta = Tela(c0), tb2 = Tela(c1);
+        var caixaRet = new SW.Rect(ta, tb2);
+        tela.Children.Add(Retangulo(ta, tb2, CorCaixa, CorPapel, false));
 
-        // Mascara: recorta a base.
-        WM.Geometry? recorte = null;
-        if (d.Cfg.TemMascara)
-            recorte = Geometria(new[] { d.Cfg.Mascara.ToArray() }, Mod2Tela, fechado: true, preencher: true);
+        // Corte igual ao do desenho: so aparece o que esta dentro do lugar e, havendo, da mascara.
+        WM.Geometry recorte = new WM.RectangleGeometry(caixaRet);
+        if (cfg.TemMascara)
+        {
+            WM.Geometry masc = Geometria(new[] { cfg.Mascara.ToArray() }, Mod2Tela, fechado: true, preencher: true);
+            recorte = new WM.CombinedGeometry(WM.GeometryCombineMode.Intersect, recorte, masc);
+            // Contorno da mascara so na previa (tracejado), para ver onde ela corta; nao vai para a prancha.
+            tela.Children.Add(new WS.Path { Data = masc, Stroke = CorRef, StrokeThickness = 1, StrokeDashArray = new WM.DoubleCollection { 4, 3 }, Clip = new WM.RectangleGeometry(caixaRet), IsHitTestVisible = false });
+        }
 
-        var baseGrupo = new WC.Canvas { Width = W, Height = H, Clip = recorte };
-        if (d.Areas.Count > 0)
-            baseGrupo.Children.Add(new WS.Path { Data = Geometria(d.Areas, Mod2Tela, true, true), Fill = CorArea });
-        if (d.Linhas.Count > 0)
-            baseGrupo.Children.Add(new WS.Path { Data = Geometria(d.Linhas, Mod2Tela, false, false), Stroke = CorBase, StrokeThickness = 0.8 });
-        tela.Children.Add(baseGrupo);
+        var baseGrupo = new WC.Canvas { Width = W, Height = H, Clip = recorte, IsHitTestVisible = false };
+        foreach (IGrouping<int, (Point2d[] Pts, int Rgb)> g in d.Areas.GroupBy(a => a.Rgb))
+            baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(a => a.Pts), Mod2Tela, true, true), Fill = Pincel(g.Key, 130, CorArea) });
+        foreach (IGrouping<int, (Point2d[] Pts, int Rgb)> g in d.Linhas.GroupBy(l => l.Rgb))
+            baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(l => l.Pts), Mod2Tela, false, false), Stroke = Pincel(g.Key, 255, CorBase), StrokeThickness = 0.9 });
 
         // Folhas: contorno de todas; destaque da folha do layout atual.
         foreach ((string nome, List<Point2d[]> regioes) in d.Folhas)
         {
             bool atual = nome.Equals(d.LayoutAtual, StringComparison.OrdinalIgnoreCase);
-            tela.Children.Add(new WS.Path
+            baseGrupo.Children.Add(new WS.Path
             {
                 Data = Geometria(regioes, Mod2Tela, true, atual),
                 Stroke = CorFolha,
                 StrokeThickness = 1,
-                Fill = atual ? CorDestaque : null,
-                ToolTip = nome
+                Fill = atual ? CorDestaque : null
             });
         }
+        tela.Children.Add(baseGrupo);
 
-        // Titulo.
-        double bw = enc.Bw, bh = enc.Bh;
+        // Titulo (ponto = topo-centro do texto, como no desenho).
+        double bw = enc.Bw, bh = enc.Bh, m = Math.Min(bw, bh);
         if (d.Titulo)
         {
-            double alt = Math.Min(bw, bh) * 0.05 * e;
-            var tb = new WC.TextBlock { Text = "MAPA CHAVE", Foreground = CorCaixa, FontSize = Math.Max(6, alt) };
-            SW.Point topo = Tela(new Point2d((enc.C0.X + enc.C1.X) / 2, Math.Max(enc.C0.Y, enc.C1.Y)));
+            double alt = m * 0.05;
+            Point2d pt = LayoutKeyMap.PosTitulo(cfg, enc);
+            var tb = new WC.TextBlock { Text = "MAPA CHAVE", Foreground = CorCaixa, FontSize = Math.Max(6, alt * e * 1.3), IsHitTestVisible = false };
             tb.Measure(new SW.Size(double.PositiveInfinity, double.PositiveInfinity));
+            SW.Point topo = Tela(pt);
             WC.Canvas.SetLeft(tb, topo.X - tb.DesiredSize.Width / 2);
-            WC.Canvas.SetTop(tb, topo.Y + alt * 0.2);
+            WC.Canvas.SetTop(tb, topo.Y);
             tela.Children.Add(tb);
+            SW.Point l0 = Tela(new Point2d(pt.X - Math.Min(bw * 0.31, alt * 7), pt.Y - alt * 1.45));
+            SW.Point l1 = Tela(new Point2d(pt.X + Math.Min(bw * 0.31, alt * 7), pt.Y - alt * 1.45));
+            tela.Children.Add(new WS.Line { X1 = l0.X, Y1 = l0.Y, X2 = l1.X, Y2 = l1.Y, Stroke = CorCaixa, StrokeThickness = 1, IsHitTestVisible = false });
         }
 
         // Seta do norte: mesma posicao e tamanho do desenho, girada com o mapa.
-        if (norte)
+        if (cfg.Norte)
         {
-            double tam = Math.Min(bw, bh) * 0.14;
-            double topo = Math.Max(enc.C0.Y, enc.C1.Y) - (d.Titulo ? Math.Min(bw, bh) * 0.05 * 1.9 : 0);
-            var centro = new Point2d(Math.Max(enc.C0.X, enc.C1.X) - tam * 0.6, topo - tam * 0.6);
+            double tam = m * 0.14;
+            Point2d centro = LayoutKeyMap.PosNorte(cfg, enc, d.Titulo);
             double a = enc.Ang;
             Point2d R(double x, double y) => new(centro.X + (x * Math.Cos(a) - y * Math.Sin(a)) * tam, centro.Y + (x * Math.Sin(a) + y * Math.Cos(a)) * tam);
             var seta = new[] { R(0, 0.39), R(0.09, -0.1), R(0, 0), R(-0.09, -0.1) };
-            tela.Children.Add(new WS.Path { Data = Geometria(new[] { seta }, Tela, true, true), Fill = CorCaixa, Stroke = CorCaixa, StrokeThickness = 1 });
-            var n = new WC.TextBlock { Text = "N", Foreground = CorCaixa, FontSize = Math.Max(7, tam * 0.16 * e), FontWeight = SW.FontWeights.Bold };
+            tela.Children.Add(new WS.Path { Data = Geometria(new[] { seta }, Tela, true, true), Fill = CorCaixa, Stroke = CorCaixa, StrokeThickness = 1, IsHitTestVisible = false });
+            var n = new WC.TextBlock { Text = "N", Foreground = CorCaixa, FontSize = Math.Max(7, tam * 0.16 * e), FontWeight = SW.FontWeights.Bold, IsHitTestVisible = false };
             n.Measure(new SW.Size(double.PositiveInfinity, double.PositiveInfinity));
             SW.Point pn = Tela(R(0, 0.47));
             WC.Canvas.SetLeft(n, pn.X - n.DesiredSize.Width / 2);
@@ -294,6 +487,7 @@ internal static class KeyMapJanela
             n.RenderTransform = new WM.RotateTransform(-a * 180 / Math.PI, n.DesiredSize.Width / 2, n.DesiredSize.Height / 2);
             tela.Children.Add(n);
         }
+        return new Vista { Enc = enc, W = W, H = H, E = e, Meio = mid };
     }
 
     private static WS.Rectangle Retangulo(SW.Point a, SW.Point b, WM.Brush borda, WM.Brush? fundo, bool tracejado)

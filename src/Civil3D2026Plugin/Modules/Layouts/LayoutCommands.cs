@@ -65,8 +65,38 @@ public sealed class LayoutCommands
                     ed.WriteMessage("\nBase guardada. Agora escolha a area do mapa no layout (C3DMAPACHAVE > Area).");
                 break;
             case "Janela":
-                // Previa com rotacao/tamanho ao vivo, seta do norte, aplicar e apagar.
-                KeyMapJanela.Abrir(doc);
+                // Tudo na janela: previa, rotacao, encaixe, titulo, norte. O que pede clique no desenho
+                // (base, corredor, mascara, espessura, lugar) a janela devolve, o comando pergunta e reabre.
+                if (LayoutKeyMap.Ler(doc.Database).Base.Count(i => !i.IsNull && !i.IsErased) == 0 && !EscolherBase(doc))
+                    return;
+                for (int volta = 0; volta < 50; volta++)
+                {
+                    string acao = KeyMapJanela.Abrir(doc);
+                    if (acao.Length == 0)
+                        return;
+                    switch (acao)
+                    {
+                        case "Base":
+                            if (EscolherBase(doc))
+                                KeyMapJanela.Reenquadrar();
+                            break;
+                        case "Corredor":
+                            EscolherCodesCorredor(doc, LayoutKeyMap.Ler(doc.Database), avisarSemCorredor: true);
+                            break;
+                        case "Mascara":
+                            if (EscolherMascara(doc))
+                                KeyMapJanela.Reenquadrar(); // contorno novo: volta ao encaixe automatico nele
+                            break;
+                        case "Espessura":
+                            EscolherEspessura(doc);
+                            break;
+                        case "Area":
+                            EscolherArea(doc);
+                            break;
+                        default:
+                            return;
+                    }
+                }
                 return;
             case "Corredor":
                 // Refaz a escolha de feature lines/hachuras dos corredores que ja estao na base.

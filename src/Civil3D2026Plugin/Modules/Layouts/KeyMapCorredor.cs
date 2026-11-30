@@ -8,6 +8,8 @@ using Civil3D2026Plugin.Infrastructure;
 using Civil3D2026Plugin.UI.Common;
 
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
+using AcCor = Autodesk.AutoCAD.Colors.Color;
+using CivilEstilos = Autodesk.Civil.DatabaseServices.Styles;
 using SW = System.Windows;
 using WC = System.Windows.Controls;
 
@@ -105,22 +107,44 @@ internal static class KeyMapCorredor
     }
 
     // ------------------------------------------------------------------
-    // Desenho dentro do bloco da base
+    // Corredor -> geometria em memoria -> bloco da base
     // ------------------------------------------------------------------
 
+    /// <summary>Feature line de um code, em planta, com a cor que ela tem na planta (estilo da feature line).</summary>
+    internal sealed record CorLinha(string Code, Point2d[] Pts, AcCor? Cor);
+
+    /// <summary>Faixa de um link/shape: bordas em planta na menor e na maior distancia ao eixo, secao a secao.</summary>
+    internal sealed class CorFaixa
+    {
+        public string Tipo = "L";
+        public string Code = "";
+        public readonly List<Point2d> Esq = new();
+        public readonly List<Point2d> Dir = new();
+        public int UltimaSecao = -1;
+    }
+
+    internal sealed class CorDados
+    {
+        public string Nome = "";
+        public readonly List<CorLinha> Linhas = new();
+        public readonly List<CorFaixa> Faixas = new();
+
+        public IEnumerable<Point2d> Pontos() =>
+            Linhas.SelectMany(l => l.Pts).Concat(Faixas.SelectMany(f => f.Esq.Concat(f.Dir)));
+    }
+
     /// <summary>
-    /// Desenha no bloco da base o que foi escolhido do corredor. Retorna false se nada foi escolhido
-    /// (quem chama usa o jeito antigo, explodindo o corredor).
+    /// Le do corredor o que foi escolhido (nada e explodido). null = ainda nao ha escolha de codes.
     /// </summary>
-    public static bool Desenhar(Transaction tr, Database db, BlockTableRecord btr, CivilDb.Corridor c, KeyMapConfig cfg)
+    public static CorDados? Coletar(Transaction tr, Database db, CivilDb.Corridor c, KeyMapConfig cfg)
     {
         if (!cfg.CorEscolhido)
-            return false;
-        int hachuras = 0, linhas = 0;
+            return null;
+        var d = new CorDados { Nome = c.Name };
         try
         {
             if (cfg.CorLinks.Count > 0 || cfg.CorShapes.Count > 0)
-                hachuras = Hachuras(tr, db, btr, c, cfg);
+                Faixas(c, cfg, d);
         }
         catch (System.Exception ex)
         {
@@ -129,19 +153,63 @@ internal static class KeyMapCorredor
         try
         {
             if (cfg.CorPontos.Count > 0)
-                linhas = FeatureLines(tr, db, btr, c, cfg);
+                FeatureLines(tr, db, c, cfg, d);
         }
         catch (System.Exception ex)
         {
             PluginLog.Erro(Mod, $"Mapa-chave: falha nas feature lines do corredor {c.Name}", ex);
         }
-        PluginLog.Info(Mod, $"Mapa-chave: corredor {c.Name}: {linhas} feature line(s), {hachuras} hachura(s)");
-        return true;
+        return d;
     }
 
-    private static int FeatureLines(Transaction tr, Database db, BlockTableRecord btr, CivilDb.Corridor c, KeyMapConfig cfg)
+    /// <summary>
+    /// Poe a geometria do corredor no bloco da base, cortada por <paramref name="recorte"/> (contorno
+    /// em coordenadas do Model; null = sem corte). Hachuras primeiro (ficam atras das linhas).
+    /// </summary>
+    public static void Emitir(Transaction tr, Database db, BlockTableRecord btr, CorDados d, KeyMapConfig cfg, Point2d[]? recorte)
     {
-        int n = 0;
+        int hachuras = 0, linhas = 0;
+        foreach (CorFaixa f in d.Faixas)
+        {
+            try
+            {
+                if (Hachurar(tr, db, btr, f, recorte))
+                    hachuras++;
+            }
+            catch (System.Exception ex)
+            {
+                PluginLog.Aviso(Mod, $"Mapa-chave: hachura do code {f.Code} falhou ({ex.Message})");
+            }
+        }
+        foreach (CorLinha l in d.Linhas)
+        {
+            IEnumerable<Point2d[]> partes = recorte is null ? new[] { l.Pts } : KeyMapRecorte.Linha(l.Pts, recorte);
+            foreach (Point2d[] pts in partes)
+            {
+                if (pts.Length < 2)
+                    continue;
+                var pl = new Polyline();
+                for (int i = 0; i < pts.Length; i++)
+                    pl.AddVertexAt(i, pts[i], 0, 0, 0);
+                pl.Layer = Layer(tr, db, PrefixoFL, l.Code, CoresFL, 0);
+                if (l.Cor is not null)
+                    pl.Color = l.Cor;      // cor da feature line na planta (estilo do Civil)
+                else
+                    pl.ColorIndex = 256;
+                if (cfg.EspBase >= 0)
+                    pl.LineWeight = LineWeight.ByBlock;
+                btr.AppendEntity(pl);
+                tr.AddNewlyCreatedDBObject(pl, true);
+                LayoutKeyMap.Sanear(tr, db, pl);
+                linhas++;
+            }
+        }
+        PluginLog.Info(Mod, $"Mapa-chave: corredor {d.Nome}: {linhas} feature line(s), {hachuras} hachura(s){(recorte is null ? "" : " (recortado)")}");
+    }
+
+    private static void FeatureLines(Transaction tr, Database db, CivilDb.Corridor c, KeyMapConfig cfg, CorDados d)
+    {
+        var cores = new Dictionary<ObjectId, AcCor?>();
         foreach (CivilDb.Baseline b in c.Baselines)
         {
             var grupos = new List<CivilDb.BaselineFeatureLines>();
@@ -173,45 +241,77 @@ internal static class KeyMapCorredor
                         }
                         if (pts.Count < 2)
                             continue;
-                        var pl = new Polyline();
-                        for (int i = 0; i < pts.Count; i++)
-                            pl.AddVertexAt(i, pts[i], 0, 0, 0);
-                        pl.Layer = Layer(tr, db, PrefixoFL, code, CoresFL, 0);
-                        pl.ColorIndex = 256;
-                        if (cfg.EspBase >= 0)
-                            pl.LineWeight = LineWeight.ByBlock;
-                        btr.AppendEntity(pl);
-                        tr.AddNewlyCreatedDBObject(pl, true);
-                        LayoutKeyMap.Sanear(tr, db, pl);
-                        n++;
+                        d.Linhas.Add(new CorLinha(code, pts.ToArray(), CorDaFeatureLine(tr, db, c, fl, cores)));
                     }
                 }
             }
         }
-        return n;
     }
 
-    /// <summary>Faixa de um link/shape numa secao: pontos em planta na menor e na maior distancia ao eixo.</summary>
-    private sealed class Faixa
+    /// <summary>
+    /// Cor com que a feature line aparece na planta: a do componente de planta do estilo dela
+    /// (ByLayer = cor da layer do componente; layer 0/ByBlock = cor do corredor). null se nao der para ler.
+    /// So leitura; as propriedades sao buscadas por nome porque mudam entre updates do Civil.
+    /// </summary>
+    private static AcCor? CorDaFeatureLine(Transaction tr, Database db, CivilDb.Corridor c, CivilDb.CorridorFeatureLine fl, Dictionary<ObjectId, AcCor?> cache)
     {
-        public readonly List<Point2d> Esq = new();
-        public readonly List<Point2d> Dir = new();
-        public int UltimaSecao = -1;
+        try
+        {
+            if (fl.GetType().GetProperty("StyleId")?.GetValue(fl) is not ObjectId sid || sid.IsNull)
+                return null;
+            if (cache.TryGetValue(sid, out AcCor? ja))
+                return ja;
+            AcCor? cor = null;
+            DBObject st = tr.GetObject(sid, OpenMode.ForRead);
+            CivilEstilos.DisplayStyle? ds = null;
+            System.Reflection.MethodInfo? m = st.GetType().GetMethods().FirstOrDefault(x =>
+                x.Name == "GetDisplayStylePlan" && x.GetParameters().Length == 1 && x.GetParameters()[0].ParameterType.IsEnum);
+            if (m is not null)
+            {
+                Type te = m.GetParameters()[0].ParameterType;
+                object? valor = Enum.GetNames(te).Where(n => n.Equals("FeatureLine", StringComparison.OrdinalIgnoreCase)).Select(n => Enum.Parse(te, n)).FirstOrDefault()
+                                ?? Enum.GetValues(te).Cast<object>().FirstOrDefault();
+                if (valor is not null)
+                    ds = m.Invoke(st, new[] { valor }) as CivilEstilos.DisplayStyle;
+            }
+            if (ds is not null)
+                cor = Resolver(tr, db, ds.Color, ds.Layer, c);
+            cache[sid] = cor;
+            return cor;
+        }
+        catch (System.Exception)
+        {
+            return null;
+        }
     }
 
-    private static int Hachuras(Transaction tr, Database db, BlockTableRecord btr, CivilDb.Corridor c, KeyMapConfig cfg)
+    private static AcCor? Resolver(Transaction tr, Database db, AcCor cor, string? layer, Entity dono)
     {
-        int n = 0;
+        if (cor.IsByLayer)
+        {
+            var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+            if (!string.IsNullOrEmpty(layer) && layer != "0" && lt.Has(layer))
+                return ((LayerTableRecord)tr.GetObject(lt[layer], OpenMode.ForRead)).Color;
+            cor = dono.Color; // layer 0 no estilo: vale o objeto
+        }
+        else if (cor.IsByBlock)
+        {
+            cor = dono.Color;
+        }
+        if (cor.IsByLayer)
+            return ((LayerTableRecord)tr.GetObject(dono.LayerId, OpenMode.ForRead)).Color;
+        return cor.IsByBlock ? null : cor;
+    }
+
+    private static void Faixas(CivilDb.Corridor c, KeyMapConfig cfg, CorDados d)
+    {
         int secao = 0;
         foreach (CivilDb.Baseline b in c.Baselines)
         {
-            int reg = 0;
             foreach (CivilDb.BaselineRegion region in b.BaselineRegions)
             {
-                reg++;
                 // chave: tipo|code|subassembly|ordem do elemento com esse code na subassembly
-                var abertas = new Dictionary<string, Faixa>();
-                var prontas = new List<(string Tipo, string Code, Faixa F)>();
+                var abertas = new Dictionary<string, CorFaixa>();
                 foreach (CivilDb.AppliedAssembly aa in region.AppliedAssemblies)
                 {
                     secao++;
@@ -223,11 +323,14 @@ internal static class KeyMapCorredor
                             var ordem = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                             foreach (CivilDb.CalculatedLink link in asa.Links)
                             {
+                                List<string> cs = CodesEscolhidos(link.CorridorCodes, cfg.CorLinks);
+                                if (cs.Count == 0)
+                                    continue;
                                 var soe = new List<Point3d>();
                                 foreach (CivilDb.CalculatedPoint cp in link.CalculatedPoints)
                                     soe.Add(cp.StationOffsetElevationToBaseline);
-                                foreach (string code in CodesEscolhidos(link.CorridorCodes, cfg.CorLinks))
-                                    Somar(b, abertas, prontas, "L", code, sa, ordem, soe, secao);
+                                foreach (string code in cs)
+                                    Somar(b, abertas, d.Faixas, "L", code, sa, ordem, soe, secao);
                             }
                         }
                         if (cfg.CorShapes.Count > 0)
@@ -243,22 +346,14 @@ internal static class KeyMapCorredor
                                     foreach (CivilDb.CalculatedPoint cp in sl.CalculatedPoints)
                                         soe.Add(cp.StationOffsetElevationToBaseline);
                                 foreach (string code in cs)
-                                    Somar(b, abertas, prontas, "S", code, sa, ordem, soe, secao);
+                                    Somar(b, abertas, d.Faixas, "S", code, sa, ordem, soe, secao);
                             }
                         }
                     }
                 }
-                foreach (KeyValuePair<string, Faixa> kv in abertas)
-                {
-                    string[] partes = kv.Key.Split('|');
-                    prontas.Add((partes[0], partes[1], kv.Value));
-                }
-                foreach ((string tipo, string code, Faixa f) in prontas)
-                    if (Hachurar(tr, db, btr, tipo, code, f))
-                        n++;
+                d.Faixas.AddRange(abertas.Values);
             }
         }
-        return n;
     }
 
     private static List<string> CodesEscolhidos(IEnumerable<string>? codes, HashSet<string> escolhidos)
@@ -272,7 +367,7 @@ internal static class KeyMapCorredor
         return r;
     }
 
-    private static void Somar(CivilDb.Baseline b, Dictionary<string, Faixa> abertas, List<(string, string, Faixa)> prontas,
+    private static void Somar(CivilDb.Baseline b, Dictionary<string, CorFaixa> abertas, List<CorFaixa> prontas,
         string tipo, string code, long sa, Dictionary<string, int> ordem, List<Point3d> soe, int secao)
     {
         if (soe.Count < 2)
@@ -296,57 +391,143 @@ internal static class KeyMapCorredor
             return;
         }
 
-        if (abertas.TryGetValue(chave, out Faixa? f) && f.UltimaSecao != secao - 1)
+        if (abertas.TryGetValue(chave, out CorFaixa? f) && f.UltimaSecao != secao - 1)
         {
             // Sumiu em alguma secao no meio: fecha a faixa e comeca outra.
-            prontas.Add((tipo, code, f));
+            prontas.Add(f);
             abertas.Remove(chave);
             f = null;
         }
         if (f is null)
-            abertas[chave] = f = new Faixa();
+            abertas[chave] = f = new CorFaixa { Tipo = tipo, Code = code };
         f.Esq.Add(pa);
         f.Dir.Add(pz);
         f.UltimaSecao = secao;
     }
 
-    private static bool Hachurar(Transaction tr, Database db, BlockTableRecord btr, string tipo, string code, Faixa f)
+    /// <summary>Contornos (lacos) da faixa: inteira, ou cortada pelo recorte trecho a trecho.</summary>
+    internal static List<Point2d[]> Lacos(CorFaixa f, Point2d[]? recorte)
+    {
+        var lacos = new List<Point2d[]>();
+        int n = Math.Min(f.Esq.Count, f.Dir.Count);
+        void Trecho(int i0, int i1)
+        {
+            // contorno do trecho i0..i1 (bordas esquerda indo, direita voltando)
+            if (i1 <= i0)
+                return;
+            var loop = new List<Point2d>();
+            for (int i = i0; i <= i1; i++)
+                loop.Add(f.Esq[i]);
+            for (int i = i1; i >= i0; i--)
+                loop.Add(f.Dir[i]);
+            lacos.Add(loop.ToArray());
+        }
+        if (recorte is null)
+        {
+            Trecho(0, n - 1);
+            return lacos;
+        }
+
+        int inicio = -1; // inicio do trecho corrido que esta todo dentro do recorte
+        for (int i = 0; i + 1 < n; i++)
+        {
+            var quad = new[] { f.Esq[i], f.Esq[i + 1], f.Dir[i + 1], f.Dir[i] };
+            double aq = Math.Abs(KeyMapRecorte.Area(quad));
+            bool todoDentro = false;
+            Point2d[] parte = Array.Empty<Point2d>();
+            if (aq > 1e-9)
+            {
+                if (KeyMapRecorte.Convexo(quad))
+                {
+                    parte = KeyMapRecorte.PorConvexo(recorte, quad);
+                    todoDentro = parte.Length >= 3 && Math.Abs(Math.Abs(KeyMapRecorte.Area(parte)) - aq) <= 1e-6 * aq;
+                }
+                else
+                {
+                    // trecho torcido (curva fechada): entra inteiro se o meio esta dentro
+                    var meio = new Point2d(quad.Average(q => q.X), quad.Average(q => q.Y));
+                    todoDentro = KeyMapRecorte.Dentro(meio, recorte);
+                }
+            }
+            if (todoDentro)
+            {
+                if (inicio < 0)
+                    inicio = i;
+                continue;
+            }
+            if (inicio >= 0)
+            {
+                Trecho(inicio, i);
+                inicio = -1;
+            }
+            if (parte.Length >= 3)
+                lacos.Add(parte);
+        }
+        if (inicio >= 0)
+            Trecho(inicio, n - 1);
+        return lacos;
+    }
+
+    private static bool Hachurar(Transaction tr, Database db, BlockTableRecord btr, CorFaixa f, Point2d[]? recorte)
     {
         if (f.Esq.Count < 2)
             return false;
-        var loop = new Point2dCollection();
-        foreach (Point2d p in f.Esq)
-            Adicionar(loop, p);
-        for (int i = f.Dir.Count - 1; i >= 0; i--)
-            Adicionar(loop, f.Dir[i]);
-        if (loop.Count > 2 && loop[0].GetDistanceTo(loop[loop.Count - 1]) < 1e-4)
-            loop.RemoveAt(loop.Count - 1);
-        if (loop.Count < 3 || Math.Abs(Area(loop)) < 1e-3)
+        List<Point2d[]> lacos = Lacos(f, recorte);
+        if (lacos.Count == 0)
             return false;
-        loop.Add(loop[0]);
 
-        var bulges = new DoubleCollection();
-        for (int i = 0; i < loop.Count; i++)
-            bulges.Add(0);
+        Hatch? h = null;
+        int postos = 0;
+        foreach (Point2d[] laco in lacos)
+        {
+            var loop = new Point2dCollection();
+            foreach (Point2d p in laco)
+                Adicionar(loop, p);
+            if (loop.Count > 2 && loop[0].GetDistanceTo(loop[loop.Count - 1]) < 1e-4)
+                loop.RemoveAt(loop.Count - 1);
+            if (loop.Count < 3 || Math.Abs(Area(loop)) < 1e-3)
+                continue;
+            loop.Add(loop[0]);
+            var bulges = new DoubleCollection();
+            for (int i = 0; i < loop.Count; i++)
+                bulges.Add(0);
 
-        var h = new Hatch();
-        h.SetDatabaseDefaults(db);
-        h.Layer = tipo == "L" ? Layer(tr, db, PrefixoLink, code, CoresHachura, 50) : Layer(tr, db, PrefixoShape, code, CoresHachura, 50);
-        h.ColorIndex = 256;
-        btr.AppendEntity(h);
-        tr.AddNewlyCreatedDBObject(h, true);
-        LayoutKeyMap.Sanear(tr, db, h);
+            if (h is null)
+            {
+                h = new Hatch();
+                h.SetDatabaseDefaults(db);
+                h.Layer = f.Tipo == "L" ? Layer(tr, db, PrefixoLink, f.Code, CoresHachura, 50) : Layer(tr, db, PrefixoShape, f.Code, CoresHachura, 50);
+                h.ColorIndex = 256;
+                btr.AppendEntity(h);
+                tr.AddNewlyCreatedDBObject(h, true);
+                LayoutKeyMap.Sanear(tr, db, h);
+                h.SetHatchPattern(HatchPatternType.PreDefined, "SOLID");
+                h.Associative = false;
+            }
+            try
+            {
+                h.AppendLoop(HatchLoopTypes.Polyline, loop, bulges);
+                postos++;
+            }
+            catch (Autodesk.AutoCAD.Runtime.Exception)
+            {
+            }
+        }
+        if (h is null)
+            return false;
+        if (postos == 0)
+        {
+            h.Erase();
+            return false;
+        }
         try
         {
-            h.SetHatchPattern(HatchPatternType.PreDefined, "SOLID");
-            h.Associative = false;
-            h.AppendLoop(HatchLoopTypes.Polyline, loop, bulges);
             h.EvaluateHatch(true);
             return true;
         }
         catch (Autodesk.AutoCAD.Runtime.Exception ex)
         {
-            PluginLog.Aviso(Mod, $"Mapa-chave: hachura do code {code} nao fechou ({ex.Message})");
+            PluginLog.Aviso(Mod, $"Mapa-chave: hachura do code {f.Code} nao fechou ({ex.Message})");
             h.Erase();
             return false;
         }
@@ -368,6 +549,10 @@ internal static class KeyMapCorredor
         }
         return a / 2;
     }
+
+    internal static string LayerDaFaixa(CorFaixa f) => (f.Tipo == "L" ? PrefixoLink : PrefixoShape) + Limpo(f.Code);
+
+    internal static string LayerDaLinha(CorLinha l) => PrefixoFL + Limpo(l.Code);
 
     /// <summary>Layer do code (criada na primeira vez com cor da paleta; depois o usuario manda nela).</summary>
     private static string Layer(Transaction tr, Database db, string prefixo, string code, short[] cores, int transparencia)

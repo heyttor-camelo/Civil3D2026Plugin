@@ -1,3 +1,15 @@
+## 2.138.0 - LAYOUTS v1.28.0: mapa-chave todo na janela de previa; mascara corta de verdade; cores do corredor
+
+Pedido do Heyvid em 30/11/2026: a area delimitadora nao era respeitada; passar o comando todo para a janela com a previa (mascara, rotacao, encaixe do mapa na regiao, posicao do titulo e da seta do norte); feature lines do corredor com as cores da planta.
+
+- Mascara (area delimitadora) agora corta de verdade: saiu o XCLIP da referencia do bloco e entrou corte geometrico proprio (`KeyMapRecorte.cs`). Linhas, feature lines e hachuras do corredor, contornos e numeros das folhas e o destaque sao cortados pelo contorno antes de irem para o desenho; nada fica fora nem aparece a borda da mascara. O bloco da base e refeito sozinho quando o corte muda.
+- Janela "Mapa-chave" (`C3DMAPACHAVE` > Janela) concentra tudo: botoes Base, Corredor, Mascara, Espessura e Lugar no papel (a janela fecha para os cliques no desenho e volta com os ajustes que estavam nela); rotacao; encaixe; titulo e norte; Aplicar nas pranchas; Apagar mapa-chave.
+- Encaixe: o lugar no papel fica fixo e o mapa se mexe dentro dele. Controle deslizante de 25 a 800 % (100 % = mapa ou mascara inteiros no lugar), roda do mouse aproxima em torno do cursor, arrastar o mapa na previa posiciona; "Enquadrar" volta ao automatico. O que passa do lugar e cortado. (Antes o "Tamanho" aumentava a caixa; o valor gravado passa a valer como zoom.)
+- Titulo "MAPA CHAVE" e seta do norte arrastaveis na previa; a posicao e guardada em fracao do lugar (vale em pranchas com lugar proprio); "Posicoes padrao" volta ao topo e ao canto superior direito.
+- Feature lines do corredor saem com a cor que tem na planta (estilo da feature line do Civil; ByLayer resolvido pela layer do estilo). Sem estilo legivel, cor da layer `MAPA_CHAVE_FL_<code>` como antes. Hachuras de links/shapes continuam com a cor da layer do code (`MAPA_CHAVE_LINK_/SHAPE_<code>`).
+- A previa le a base direto do Model (sem corte e sem mexer no desenho), com as cores dos objetos, e mostra o contorno da mascara tracejado (so na previa).
+- Conserto: `ePermanentlyErased` ao refazer o bloco da base depois de AUDIT/PURGE.
+
 ## 2.137.0 - LAYOUTS v1.27.0: janela do mapa-chave com previa, rotacao e tamanho ao vivo, seta do norte e apagar
 
 Pedido do Heyvid em 30/11/2026: reformular o mapa-chave com previa, rotacao ao vivo, seta do norte, controle deslizante de tamanho e opcao de apagar.
