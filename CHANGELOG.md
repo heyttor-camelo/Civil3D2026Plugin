@@ -1,3 +1,12 @@
+## 2.134.0 - LAYOUTS v1.24.0: C3DGIRARLEADERS (leaders horizontais na viewport girada)
+
+Pedido do Heyvid em 30/11/2026: rotacionar leaders (todos ou selecionados) na viewport, de acordo com a visualizacao.
+
+- Novo comando `C3DGIRARLEADERS` (Ribbon, grupo Layouts: "Leaders pela viewport"). Gira o texto dos leaders do Model para ficar horizontal na viewport cuja vista esta girada (DVIEW TWist, VIEWTWIST, vista alinhada ao eixo). Angulo no Model = -giro da viewport.
+- De onde vem o angulo: dentro da viewport (MSPACE) usa a viewport atual; no papel pede um clique dentro da viewport (ou usa a viewport selecionada antes do comando); na aba Model usa a vista atual.
+- Quais leaders: [Todos na viewport/Selecionar] <Todos>. Todos = leaders do Model com o texto ou a seta dentro do contorno da viewport (inclusive recorte nao retangular), em layers ligadas e nao congeladas nela. Selecionar entra na viewport para a selecao e volta ao papel. Leaders ja selecionados antes do comando sao usados direto.
+- MLEADER: gira texto e patamar juntos (como o ROTATE) em torno do ponto onde a linha chega ao patamar, e as setas e vertices intermediarios voltam ao lugar: a seta continua no mesmo objeto. Conteudo de bloco tambem gira. LEADER antigo: o MTEXT gira no proprio ponto de insercao e o leader se reavalia.
+- Pede confirmacao quando sao varios (quantos giram, quantos ja estao alinhados, em layer travada ou sem texto); layers travadas ficam de fora. Tudo numa transacao: Ctrl+Z desfaz. Resumo na linha de comando e no C3DLOG.
 ## 2.133.0 - UTILITARIOS v1.9.0: C3DBYBLOCK (conteudo do bloco em ByBlock)
 
 Pedido do Heyvid em 30/11/2026: blocos colados de outro DWG vem com varios blocos dentro de blocos; converter tudo o que esta dentro para ByBlock, escolhendo as propriedades e a layer.

@@ -563,6 +563,13 @@ public sealed class LayoutCommands
     }
 
     /// <summary>
+    /// Gira o texto dos leaders do Model para ficar horizontal na viewport (vista girada):
+    /// [Todos na viewport/Selecionar]. Aceita leaders ou a viewport selecionados antes do comando.
+    /// </summary>
+    [CommandMethod(C3DCommands.Layouts.GirarLeaders, CommandFlags.Modal | CommandFlags.UsePickSet)]
+    public void GirarLeaders() => LayoutGirarLeaders.Executar();
+
+    /// <summary>
     /// Numeracao de pranchas direto na linha de comando (ex-NP):
     /// [Configurar/Atualizar] como na LISP original.
     /// </summary>

@@ -414,7 +414,9 @@ public static class CommandCatalog
                     new CommandDefinition(C3DCommands.Layouts.Conjunto, "Malha, norte e escala",
                         "Malha de coordenadas, norte e escala grafica de uma vez, direto no layout, pelo padrao lido de uma viewport ajustada a mao."),
                     new CommandDefinition(C3DCommands.Layouts.Replicar, "Replicar nas pranchas",
-                        "Copia os objetos selecionados no layout atual para as pranchas marcadas numa lista, na mesma posicao do papel ou deslocados (ponto base e destino); Substituir refaz as copias anteriores; palavra-chave Remover na selecao apaga so as copias do plugin.")
+                        "Copia os objetos selecionados no layout atual para as pranchas marcadas numa lista, na mesma posicao do papel ou deslocados (ponto base e destino); Substituir refaz as copias anteriores; palavra-chave Remover na selecao apaga so as copias do plugin."),
+                    new CommandDefinition(C3DCommands.Layouts.GirarLeaders, "Leaders pela viewport",
+                        "Gira o texto dos leaders (MLEADER e LEADER) para ficar horizontal na viewport com vista girada: todos os visiveis na viewport ou os selecionados. As setas ficam no lugar.")
                 }),
 
             new(

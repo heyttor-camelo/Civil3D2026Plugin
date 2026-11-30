@@ -245,6 +245,8 @@ public static class CommandNames
         public const string Conjunto = "C3DMNE";
         /// <summary>Replicar objetos do layout atual em outras pranchas (mesma posicao ou deslocados).</summary>
         public const string Replicar = "C3DREPLICAR";
+        /// <summary>Gira o texto dos leaders do Model para ficar horizontal na viewport (vista girada).</summary>
+        public const string GirarLeaders = "C3DGIRARLEADERS";
     }
 
     public static class Peds
