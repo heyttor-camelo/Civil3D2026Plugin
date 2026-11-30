@@ -1818,7 +1818,8 @@ internal static class LayoutKeyMap
         bool nada = rec is { Length: < 3 };
 
         // Corredores primeiro (hachuras ficam atras das linhas da base).
-        int saneados = 0, cortados = 0;
+        int saneados = 0, cortados = 0, pedacos = 0, falhas = 0;
+        string? primeiraFalha = null;
         if (!nada)
             foreach (KeyMapCorredor.CorDados dc in col.Corredores)
                 KeyMapCorredor.Emitir(tr, db, btr, dc, cfg, rec);
@@ -1859,19 +1860,32 @@ internal static class LayoutKeyMap
                     var pl = new Polyline();
                     for (int i = 0; i < parte.Length; i++)
                         pl.AddVertexAt(i, parte[i], 0, 0, 0);
-                    pl.SetPropertiesFrom(copia);
+                    // Primeiro entra no bloco, depois recebe layer/cor/tipo de linha do original: copiar as
+                    // propriedades com a polilinha ainda fora do desenho falhava e a linha sumia do mapa (2.138.0).
                     Por(pl);
+                    try { pl.LayerId = copia.LayerId; } catch (System.Exception) { }
+                    try { pl.Color = copia.Color; } catch (System.Exception) { }
+                    try { pl.LinetypeId = copia.LinetypeId; } catch (System.Exception) { }
+                    try { pl.LinetypeScale = copia.LinetypeScale; } catch (System.Exception) { }
+                    try { if (cfg.EspBase < 0) pl.LineWeight = copia.LineWeight; } catch (System.Exception) { }
+                    if (Sanear(tr, db, pl))
+                        saneados++;
+                    pedacos++;
                 }
                 cortados++;
             }
-            catch (System.Exception)
+            catch (System.Exception ex)
             {
+                falhas++;
+                primeiraFalha ??= ex.Message;
             }
         }
         if (saneados > 0)
             Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: {saneados} objeto(s) da base vinham com layer/linetype de outro desenho (explode de objeto do Civil); corrigidos");
         Civil3D2026Plugin.Infrastructure.PluginLog.Info("Layouts", $"Mapa-chave: base refeita ({col.Copias.Count} objeto(s), {col.Corredores.Count} corredor(es)" +
-            (rec is null ? ", sem corte)" : $", corte com {rec.Length} vertice(s), {cortados} curva(s) cortada(s))"));
+            (rec is null ? ", sem corte)" : $", corte com {rec.Length} vertice(s), {cortados} curva(s) cortada(s), {pedacos} trecho(s) dentro)"));
+        if (falhas > 0)
+            Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: {falhas} objeto(s) da base nao puderam ser cortados ({primeiraFalha})");
         return btr.ObjectId;
     }
 

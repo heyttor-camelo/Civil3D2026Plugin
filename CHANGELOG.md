@@ -1,3 +1,7 @@
+## 2.138.1 - LAYOUTS v1.28.1: linhas da base voltam ao mapa-chave cortado
+
+- Teste do Heyvid (30/11/2026): previa certa, mas no desenho as linhas da base sumiam quando havia mascara ou zoom (sobravam so hachuras). As polilinhas cortadas recebiam as propriedades do original antes de entrar no desenho e a copia falhava em silencio. Agora a polilinha entra no bloco primeiro e depois recebe layer, cor e tipo de linha; o log conta os trechos e avisa se algum objeto nao pode ser cortado.
+
 ## 2.138.0 - LAYOUTS v1.28.0: mapa-chave todo na janela de previa; mascara corta de verdade; cores do corredor
 
 Pedido do Heyvid em 30/11/2026: a area delimitadora nao era respeitada; passar o comando todo para a janela com a previa (mascara, rotacao, encaixe do mapa na regiao, posicao do titulo e da seta do norte); feature lines do corredor com as cores da planta.
