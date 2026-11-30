@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-11-30 — LAPTOP-11TNS6P8 (Remote Control), 2.135.0: corredor no mapa-chave
+
+- Compilado e entregue o 2.135.0 (commit 67eaee5, Layouts 1.25.0: `KeyMapCorredor.cs`, feature lines dos codes escolhidos como polilinhas 2D e hachuras em planta das faixas de links/shapes). Build Release x64 contra `DeviceModeler\refs\acad2026` (DLL net8): 0 erros, sem avisos novos; `KeyMapCorredor.cs` compilou sem correção. `ValidateProject.ps1` OK.
+- Civil aberto no notebook: gravadas só as versionadas (`atual\Civil3D2026Plugin-2.135.0.dll`, `versoes\2.135.0\`, `C:\Temp\hydro-build`, pasta dll da FDX). `atual\Civil3D2026Plugin.dll` não foi trocada.
+- Pendente: teste do Heyvid no mapa-chave com corredor; com o Civil fechado, refazer a entrega para atualizar a `atual\Civil3D2026Plugin.dll` e limpar versionadas antigas.
+
+---
+
 ## 2026-11-22 — nuvem + CAMELO (Remote Control), 2.132.0: replicar objetos nas pranchas
 
 - Pedido do Heyvid: inserir um mesmo objeto em determinadas pranchas, numa posicao. Novo `C3DREPLICAR` [Inserir/Remover] + botao "Replicar nas pranchas" (categoria Layouts do explorador). Logica e janela em `Modules/Layouts/LayoutReplicar.cs`: `DeepCloneObjects` no bloco de cada layout, deslocamento opcional (ponto base/destino), XData `C3DREPLICAR` com chave do grupo (SHA1 dos handles) para Substituir/Remover. Janela ja vem com os layouts marcados no painel (`LayoutReplicar.MarcadosNoPainel`).
