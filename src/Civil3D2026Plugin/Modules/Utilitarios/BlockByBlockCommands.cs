@@ -343,7 +343,7 @@ public sealed class BlockByBlockCommands
 
         if (op.Cor)
         {
-            Tentar("cor", () => e.Color = AcColor.FromColorMethod(ColorMethod.ByBlock, 0));
+            Tentar("cor", () => e.Color = AcColor.FromColorIndex(ColorMethod.ByBlock, 0));
             if (op.CorMText && e is MText mt)
             {
                 string atual = mt.Contents ?? string.Empty;
