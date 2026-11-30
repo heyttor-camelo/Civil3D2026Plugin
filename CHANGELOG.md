@@ -1,3 +1,7 @@
+## 2.138.2 - LAYOUTS v1.28.2: nada do mapa-chave fica longe do lugar (zoom extents da prancha)
+
+- Pedido do Heyvid (30/11/2026): com objetos da base perto da origem, a prancha sumia ao afastar o zoom. Garantia final ao montar o bloco da base: todo objeto fora do contorno do mapa (mascara/lugar; sem corte, a extensao da base) ou com extensao invalida (ex. hachura que nao fechou, que fica com extensao em 0,0) e tirado, com aviso no log. No papel, objeto do mapa que ficar longe do lugar tambem e tirado.
+
 ## 2.138.1 - LAYOUTS v1.28.1: linhas da base voltam ao mapa-chave cortado
 
 - Teste do Heyvid (30/11/2026): previa certa, mas no desenho as linhas da base sumiam quando havia mascara ou zoom (sobravam so hachuras). As polilinhas cortadas recebiam as propriedades do original antes de entrar no desenho e a copia falhava em silencio. Agora a polilinha entra no bloco primeiro e depois recebe layer, cor e tipo de linha; o log conta os trechos e avisa se algum objeto nao pode ser cortado.

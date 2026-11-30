@@ -1325,6 +1325,37 @@ internal static class LayoutKeyMap
             };
             Add(norte, TagNorte);
         }
+        // Garantia no papel: nada do mapa fica longe do lugar dele (senao o zoom extents da prancha foge).
+        {
+            double px0 = Math.Min(c0.X, c1.X), py0 = Math.Min(c0.Y, c1.Y), px1 = Math.Max(c0.X, c1.X), py1 = Math.Max(c0.Y, c1.Y);
+            double folga = Math.Max(bw, bh);
+            int tirados = 0;
+            foreach (ObjectId id in criados.Cast<ObjectId>().ToList())
+            {
+                try
+                {
+                    var e = (Entity)tr.GetObject(id, OpenMode.ForWrite);
+                    Extents3d x = e.GeometricExtents;
+                    bool fora = x.MaxPoint.X < px0 - folga || x.MaxPoint.Y < py0 - folga || x.MinPoint.X > px1 + folga || x.MinPoint.Y > py1 + folga
+                                || x.MinPoint.X < px0 - 20 * folga || x.MinPoint.Y < py0 - 20 * folga || x.MaxPoint.X > px1 + 20 * folga || x.MaxPoint.Y > py1 + 20 * folga;
+                    if (!fora)
+                        continue;
+                    if (id == baseRef.ObjectId)
+                    {
+                        Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: a base em {folha.Nome} tem conteudo longe do lugar do mapa ({x.MinPoint.X:0.#},{x.MinPoint.Y:0.#} a {x.MaxPoint.X:0.#},{x.MaxPoint.Y:0.#})");
+                        continue;
+                    }
+                    e.Erase();
+                    criados.Remove(id);
+                    tirados++;
+                }
+                catch (System.Exception)
+                {
+                }
+            }
+            if (tirados > 0)
+                Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: {tirados} objeto(s) do mapa em {folha.Nome} tirados por ficarem longe do lugar no papel");
+        }
         if (cfg.Agrupar && !previa)
             Agrupar(tr, btr, criados);
         return folha.Regioes.Count;
@@ -1880,6 +1911,58 @@ internal static class LayoutKeyMap
                 primeiraFalha ??= ex.Message;
             }
         }
+        // Garantia final: nada no bloco pode ficar fora do contorno do mapa (mascara/lugar ou, sem corte,
+        // a extensao da base). Objeto longe (ex. perto da origem) ou com extensao invalida (hachura que
+        // nao fechou fica com extensao em 0,0) faria o zoom extents da prancha ir parar longe.
+        int longe = 0;
+        {
+            double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+            if (rec is { Length: >= 3 })
+            {
+                foreach (Point2d q in rec)
+                {
+                    x0 = Math.Min(x0, q.X); y0 = Math.Min(y0, q.Y); x1 = Math.Max(x1, q.X); y1 = Math.Max(y1, q.Y);
+                }
+            }
+            else if (rec is null && col.Ext is Extents3d tudo)
+            {
+                x0 = tudo.MinPoint.X; y0 = tudo.MinPoint.Y; x1 = tudo.MaxPoint.X; y1 = tudo.MaxPoint.Y;
+            }
+            if (x1 >= x0)
+            {
+                double folga = Math.Max(x1 - x0, y1 - y0) * 0.02 + 1e-6;
+                foreach (ObjectId id in btr)
+                {
+                    if (id.IsErased)
+                        continue;
+                    try
+                    {
+                        if (tr.GetObject(id, OpenMode.ForWrite) is not Entity e)
+                            continue;
+                        bool fora;
+                        try
+                        {
+                            Extents3d x = e.GeometricExtents;
+                            fora = x.MinPoint.X < x0 - folga || x.MinPoint.Y < y0 - folga || x.MaxPoint.X > x1 + folga || x.MaxPoint.Y > y1 + folga;
+                        }
+                        catch (System.Exception)
+                        {
+                            fora = true; // sem extensao valida: nao desenha nada e atrapalha o zoom
+                        }
+                        if (fora)
+                        {
+                            e.Erase();
+                            longe++;
+                        }
+                    }
+                    catch (Autodesk.AutoCAD.Runtime.Exception)
+                    {
+                    }
+                }
+            }
+        }
+        if (longe > 0)
+            Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: {longe} objeto(s) tirados da base por ficarem fora do contorno do mapa (longe ou com extensao invalida)");
         if (saneados > 0)
             Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: {saneados} objeto(s) da base vinham com layer/linetype de outro desenho (explode de objeto do Civil); corrigidos");
         Civil3D2026Plugin.Infrastructure.PluginLog.Info("Layouts", $"Mapa-chave: base refeita ({col.Copias.Count} objeto(s), {col.Corredores.Count} corredor(es)" +
