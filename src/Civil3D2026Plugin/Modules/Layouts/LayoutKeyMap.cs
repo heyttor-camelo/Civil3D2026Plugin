@@ -145,7 +145,8 @@ internal sealed class KeyMapConfig
     /// <summary>Copia so com o que o desenho do mapa usa, ja com a aparencia do layout.</summary>
     public KeyMapConfig Efetivo(string layout)
     {
-        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Automatico = Automatico, Agrupar = Agrupar };
+        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas };
+        c.Mascara.AddRange(Mascara);
         c.DefinirGeral(Para(layout));
         return c;
     }
@@ -166,6 +167,17 @@ internal sealed class KeyMapConfig
 
     /// <summary>Codes de shape hachurados em planta.</summary>
     public HashSet<string> CorShapes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Mascara: contorno no Model (coordenadas do Model). So o que esta dentro aparece no mapa (recorte da base).</summary>
+    public List<Point2d> Mascara { get; } = new();
+
+    public bool TemMascara => Mascara.Count >= 3;
+
+    /// <summary>Espessura das linhas da base (centesimos de mm; -1 = a de cada objeto/layer, como antes).</summary>
+    public int EspBase { get; set; } = -1;
+
+    /// <summary>Espessura do contorno das folhas (centesimos de mm; -1 = da layer MAPA_CHAVE_FOLHAS).</summary>
+    public int EspFolhas { get; set; } = -1;
 }
 
 /// <summary>Resumo de um layout para a lista do painel.</summary>
@@ -239,6 +251,9 @@ internal static class LayoutKeyMap
                     case 10: { var p = (Point3d)tv.Value; cfg.CaixaMin = new Point2d(p.X, p.Y); break; }
                     case 11: { var p = (Point3d)tv.Value; cfg.CaixaMax = new Point2d(p.X, p.Y); break; }
                     case 330: cfg.Base.Add((ObjectId)tv.Value); break;
+                    case 17: { var p = (Point3d)tv.Value; cfg.Mascara.Add(new Point2d(p.X, p.Y)); break; }
+                    case 93: cfg.EspBase = Convert.ToInt32(tv.Value); break;
+                    case 94: cfg.EspFolhas = Convert.ToInt32(tv.Value); break;
                     case 304:
                     {
                         // Corredor: "X:" = escolha feita; "F:/L:/S:<code>" = feature line, link, shape.
@@ -371,6 +386,10 @@ internal static class LayoutKeyMap
         }
         foreach (ObjectId id in cfg.Base.Where(i => !i.IsNull && !i.IsErased))
             dados.Add(new TypedValue(330, id));
+        foreach (Point2d m in cfg.Mascara)
+            dados.Add(new TypedValue(17, new Point3d(m.X, m.Y, 0)));
+        dados.Add(new TypedValue(93, cfg.EspBase));
+        dados.Add(new TypedValue(94, cfg.EspFolhas));
         if (cfg.CorEscolhido)
         {
             dados.Add(new TypedValue(304, "X:"));
@@ -663,7 +682,7 @@ internal static class LayoutKeyMap
         using DocumentLock _ = doc.LockDocument();
         using Transaction tr = db.TransactionManager.StartTransaction();
         var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
-        Extents3d? ext = bt.Has(Bloco) ? Extensao(tr, bt[Bloco]) : null;
+        Extents3d? ext = bt.Has(Bloco) ? Extensao(tr, bt[Bloco], cfg) : null;
         if (ext is null)
         {
             mensagem = "Ainda nao ha mapa-chave neste desenho.";
@@ -962,7 +981,7 @@ internal static class LayoutKeyMap
         if (blocoId.IsNull || reconstruirBase)
             blocoId = MontarBloco(tr, db, cfg);
         var dic = (DBDictionary)tr.GetObject(db.LayoutDictionaryId, OpenMode.ForRead);
-        return (blocoId, Extensao(tr, blocoId), dic);
+        return (blocoId, Extensao(tr, blocoId, cfg), dic);
     }
 
     /// <summary>Desenha o mapa-chave de uma folha no layout dela, na caixa dada. Retorna as areas da folha.</summary>
@@ -975,6 +994,8 @@ internal static class LayoutKeyMap
         var criados = new ObjectIdCollection();
         void Add(Entity e, string? tag = null)
         {
+            if (cfg.EspFolhas >= 0 && e is Curve && string.Equals(e.Layer, LayerFolhas, StringComparison.OrdinalIgnoreCase))
+                e.LineWeight = (LineWeight)cfg.EspFolhas;
             Adicionar(tr, btr, e, previa, tag);
             criados.Add(e.ObjectId);
         }
@@ -989,7 +1010,11 @@ internal static class LayoutKeyMap
             ScaleFactors = new Scale3d(s),
             Layer = LayerBase
         };
+        if (cfg.EspBase >= 0)
+            baseRef.LineWeight = (LineWeight)cfg.EspBase;
         Add(baseRef);
+        if (cfg.TemMascara)
+            Recortar(tr, baseRef, cfg.Mascara);
         baseRef.XData = new ResultBuffer(
             new TypedValue((int)DxfCode.ExtendedDataRegAppName, App),
             new TypedValue((int)DxfCode.ExtendedDataAsciiString, previa ? MarcaPrevia : "mapa"),
@@ -1155,9 +1180,10 @@ internal static class LayoutKeyMap
     public static List<KeyMapSheet> Resumo(Database db)
     {
         var lista = new List<KeyMapSheet>();
+        KeyMapConfig cfgR = Ler(db);
         using Transaction tr = db.TransactionManager.StartTransaction();
         var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
-        Extents3d? ext = bt.Has(Bloco) ? Extensao(tr, bt[Bloco]) : null;
+        Extents3d? ext = bt.Has(Bloco) ? Extensao(tr, bt[Bloco], cfgR) : null;
         foreach (var f in Folhas(tr, db, ext))
         {
             var btr = (BlockTableRecord)tr.GetObject(f.Btr, OpenMode.ForRead);
@@ -1182,6 +1208,48 @@ internal static class LayoutKeyMap
     // ------------------------------------------------------------------
     // Base (bloco)
     // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Mascara: recorte (XCLIP) da referencia da base pelo contorno guardado. O contorno esta em
+    /// coordenadas do Model, que sao as coordenadas de dentro do bloco da base.
+    /// </summary>
+    private static void Recortar(Transaction tr, BlockReference br, List<Point2d> mascara)
+    {
+        try
+        {
+            var pts = new Point2dCollection();
+            foreach (Point2d p in mascara)
+                pts.Add(p);
+            if (pts.Count > 3 && pts[0].GetDistanceTo(pts[pts.Count - 1]) < 1e-6)
+                pts.RemoveAt(pts.Count - 1);
+            var filtro = new Autodesk.AutoCAD.DatabaseServices.Filters.SpatialFilter
+            {
+                Definition = new Autodesk.AutoCAD.DatabaseServices.Filters.SpatialFilterDefinition(pts, Vector3d.ZAxis, 0.0, 0.0, 0.0, true)
+            };
+            if (br.ExtensionDictionary.IsNull)
+                br.CreateExtensionDictionary();
+            var ext = (DBDictionary)tr.GetObject(br.ExtensionDictionary, OpenMode.ForWrite);
+            DBDictionary filtros;
+            if (ext.Contains("ACAD_FILTER"))
+            {
+                filtros = (DBDictionary)tr.GetObject(ext.GetAt("ACAD_FILTER"), OpenMode.ForWrite);
+            }
+            else
+            {
+                filtros = new DBDictionary();
+                ext.SetAt("ACAD_FILTER", filtros);
+                tr.AddNewlyCreatedDBObject(filtros, true);
+            }
+            if (filtros.Contains("SPATIAL"))
+                tr.GetObject(filtros.GetAt("SPATIAL"), OpenMode.ForWrite).Erase();
+            filtros.SetAt("SPATIAL", filtro);
+            tr.AddNewlyCreatedDBObject(filtro, true);
+        }
+        catch (System.Exception ex)
+        {
+            Civil3D2026Plugin.Infrastructure.PluginLog.Erro("Layouts", "Mapa-chave: falha ao aplicar a mascara (recorte da base)", ex);
+        }
+    }
 
     private static ObjectId MontarBloco(Transaction tr, Database db, KeyMapConfig cfg)
     {
@@ -1217,6 +1285,8 @@ internal static class LayoutKeyMap
         {
             foreach (Entity copia in Simplificar(ent, 0, clonar: true))
             {
+                if (cfg.EspBase >= 0)
+                    copia.LineWeight = LineWeight.ByBlock;
                 btr.AppendEntity(copia);
                 tr.AddNewlyCreatedDBObject(copia, true);
             }
@@ -1269,8 +1339,16 @@ internal static class LayoutKeyMap
         }
     }
 
-    private static Extents3d? Extensao(Transaction tr, ObjectId blocoId)
+    private static Extents3d? Extensao(Transaction tr, ObjectId blocoId, KeyMapConfig? cfg = null)
     {
+        // Com mascara, o mapa enquadra o contorno da mascara (o resto e recortado).
+        if (cfg is { TemMascara: true })
+        {
+            var em = new Extents3d();
+            foreach (Point2d m in cfg.Mascara)
+                em.AddPoint(new Point3d(m.X, m.Y, 0));
+            return em;
+        }
         var btr = (BlockTableRecord)tr.GetObject(blocoId, OpenMode.ForRead);
         Extents3d? ext = null;
         foreach (ObjectId id in btr)

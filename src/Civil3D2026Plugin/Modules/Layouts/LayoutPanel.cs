@@ -3595,6 +3595,12 @@ internal sealed partial class LayoutPanel : SW.Window
         var bCorredor = ActionButton("Corredor no mapa...", () => Enviar(C3DCommands.Layouts.MapaChave + " Corredor"));
         bCorredor.ToolTip = "Escolhe quais feature lines e hachuras (links e shapes) dos corredores da base aparecem no mapa-chave. Cada code fica numa layer propria (MAPA_CHAVE_FL_, MAPA_CHAVE_LINK_, MAPA_CHAVE_SHAPE_).";
         passos.Children.Add(bCorredor);
+        var bMascara = ActionButton("Mascara...", () => Enviar(C3DCommands.Layouts.MapaChave + " MAscara"));
+        bMascara.ToolTip = "Contorno no Model (polilinha fechada ou pontos clicados) que recorta a base: o mapa mostra e enquadra so o que esta dentro. Limpar tira a mascara.";
+        passos.Children.Add(bMascara);
+        var bEsp = ActionButton("Espessura das linhas...", () => Enviar(C3DCommands.Layouts.MapaChave + " Espessura"));
+        bEsp.ToolTip = "Espessura (mm) das linhas da base e do contorno das folhas em todas as pranchas. Layer = usa a espessura de cada layer, como antes.";
+        passos.Children.Add(bEsp);
         passos.Children.Add(ActionButton("Lugar do mapa em todas as pranchas...", () => Enviar(C3DCommands.Layouts.MapaChave + " Area")));
         passos.Children.Add(ActionButton("Lugar so nesta prancha...", () => Enviar(C3DCommands.Layouts.MapaChave + " Inserir")));
         p.Children.Add(passos);

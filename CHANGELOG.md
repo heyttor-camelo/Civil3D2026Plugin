@@ -1,3 +1,12 @@
+## 2.136.0 - LAYOUTS v1.26.0: mapa-chave com mascara, espessura de linha e submenu na Ribbon
+
+Pedido do Heyvid em 30/11/2026: delimitar mascara no mapa-chave, definir a espessura de linha dos objetos e transformar o mapa-chave num submenu.
+
+- Mascara (`C3DMAPACHAVE` > MAscara [Selecionar/Desenhar/Limpar]): contorno no Model, por polilinha fechada (arcos viram segmentos) ou pontos clicados. A base do mapa e recortada pelo contorno (XCLIP na referencia da base) e o mapa enquadra o contorno; folhas fora dele ficam fora do mapa. Limpar volta a base inteira.
+- Espessura (`C3DMAPACHAVE` > Espessura): em mm para as linhas da base (objetos do Model e do corredor, via ByBlock) e para o contorno das folhas, em todas as pranchas; "Layer" mantem a espessura das layers, como antes. Valor arredondado para a espessura valida mais proxima. LWDISPLAY para ver na tela.
+- Ribbon: o botao Mapa-chave virou um botao com lista (painel, base, corredor, mascara, espessura, lugar, previa, reler, redesenhar, remover). Catalogo ganhou `SubmenuItem` (item = comando + palavra-chave), reaproveitavel por outros comandos.
+- Painel (aba Mapa-chave): botoes "Mascara..." e "Espessura das linhas...".
+
 ## 2.135.0 - LAYOUTS v1.25.0: corredor no mapa-chave (feature lines e hachuras por code)
 
 Pedido do Heyvid em 30/11/2026: usar o corredor no mapa-chave escolhendo quais feature lines e hachuras (links) aparecem, junto com os demais objetos da base.

@@ -47,8 +47,8 @@ public sealed class LayoutCommands
             return;
         Editor ed = doc.Editor;
 
-        var pko = new PromptKeywordOptions("\nMapa-chave [Base/Corredor/Area/Inserir/preVia/Mover/Gerar/Atualizar/Remover/Painel] <Painel>: ",
-            "Base Corredor Area Inserir preVia Mover Gerar Atualizar Remover Painel") { AllowNone = true };
+        var pko = new PromptKeywordOptions("\nMapa-chave [Base/Corredor/MAscara/Espessura/Area/Inserir/preVia/Mover/Gerar/Atualizar/Remover/Painel] <Painel>: ",
+            "Base Corredor MAscara Espessura Area Inserir preVia Mover Gerar Atualizar Remover Painel") { AllowNone = true };
         PromptResult pr = ed.GetKeywords(pko);
         if (pr.Status == PromptStatus.Cancel || pr.Status == PromptStatus.Error)
             return;
@@ -67,6 +67,16 @@ public sealed class LayoutCommands
             case "Corredor":
                 // Refaz a escolha de feature lines/hachuras dos corredores que ja estao na base.
                 if (!EscolherCodesCorredor(doc, LayoutKeyMap.Ler(doc.Database), avisarSemCorredor: true))
+                    return;
+                r = LayoutKeyMap.Ler(doc.Database).TemCaixa ? LayoutKeyMap.Gerar(doc, true) : null;
+                break;
+            case "MAscara":
+                if (!EscolherMascara(doc))
+                    return;
+                r = LayoutKeyMap.Ler(doc.Database).TemCaixa ? LayoutKeyMap.Gerar(doc, false) : null;
+                break;
+            case "Espessura":
+                if (!EscolherEspessura(doc))
                     return;
                 r = LayoutKeyMap.Ler(doc.Database).TemCaixa ? LayoutKeyMap.Gerar(doc, true) : null;
                 break;
@@ -172,6 +182,150 @@ public sealed class LayoutCommands
         LayoutKeyMap.Gravar(doc, cfg);
         doc.Editor.WriteMessage($"\nCorredor no mapa-chave: {cfg.CorPontos.Count} feature line(s), {cfg.CorLinks.Count} hachura(s) de link, {cfg.CorShapes.Count} de shape.");
         return true;
+    }
+
+    /// <summary>
+    /// Mascara do mapa-chave: contorno no Model que recorta a base (so o que esta dentro aparece e o
+    /// mapa enquadra o contorno). [Selecionar/Desenhar/Limpar]: polilinha fechada, pontos clicados ou tirar.
+    /// </summary>
+    private static bool EscolherMascara(Document doc)
+    {
+        Editor ed = doc.Editor;
+        KeyMapConfig cfg = LayoutKeyMap.Ler(doc.Database);
+        var pko = new PromptKeywordOptions($"\nMascara do mapa-chave{(cfg.TemMascara ? " (ja existe)" : "")} [Selecionar/Desenhar/Limpar] <Selecionar>: ",
+            "Selecionar Desenhar Limpar") { AllowNone = true };
+        PromptResult pr = ed.GetKeywords(pko);
+        if (pr.Status == PromptStatus.Cancel || pr.Status == PromptStatus.Error)
+            return false;
+        string op = pr.Status == PromptStatus.OK ? pr.StringResult : "Selecionar";
+        if (op == "Limpar")
+        {
+            cfg.Mascara.Clear();
+            LayoutKeyMap.Gravar(doc, cfg);
+            ed.WriteMessage("\nMascara retirada: o mapa volta a mostrar a base inteira.");
+            return true;
+        }
+
+        string atual = LayoutManager.Current.CurrentLayout;
+        bool trocou = Convert.ToInt16(AcApp.GetSystemVariable("TILEMODE")) == 0;
+        if (trocou)
+            AcApp.SetSystemVariable("TILEMODE", 1);
+        var pts = new List<Point2d>();
+        try
+        {
+            if (op == "Desenhar")
+            {
+                Matrix3d ucs = ed.CurrentUserCoordinateSystem;
+                PromptPointResult p1 = ed.GetPoint("\nPrimeiro ponto da mascara (no Model): ");
+                if (p1.Status != PromptStatus.OK)
+                    return false;
+                Point3d ultimo = p1.Value;
+                pts.Add(Plano(p1.Value.TransformBy(ucs)));
+                while (true)
+                {
+                    var opt = new PromptPointOptions(pts.Count >= 3 ? "\nProximo ponto (Enter fecha): " : "\nProximo ponto: ")
+                    {
+                        UseBasePoint = true,
+                        BasePoint = ultimo,
+                        AllowNone = pts.Count >= 3
+                    };
+                    PromptPointResult pn = ed.GetPoint(opt);
+                    if (pn.Status == PromptStatus.None)
+                        break;
+                    if (pn.Status != PromptStatus.OK)
+                        return false;
+                    ultimo = pn.Value;
+                    pts.Add(Plano(pn.Value.TransformBy(ucs)));
+                }
+            }
+            else
+            {
+                var peo = new PromptEntityOptions("\nSelecione a polilinha fechada da mascara (no Model): ");
+                peo.SetRejectMessage("\nPrecisa ser uma polilinha.");
+                peo.AddAllowedClass(typeof(Polyline), true);
+                peo.AddAllowedClass(typeof(Polyline2d), true);
+                peo.AddAllowedClass(typeof(Polyline3d), true);
+                PromptEntityResult per = ed.GetEntity(peo);
+                if (per.Status != PromptStatus.OK)
+                    return false;
+                using Transaction tr = doc.Database.TransactionManager.StartTransaction();
+                var cur = (Curve)tr.GetObject(per.ObjectId, OpenMode.ForRead);
+                // Arcos viram segmentos curtos (o recorte so aceita retas).
+                double ini = cur.StartParam, fim = cur.EndParam;
+                int passos = Math.Max(1, (int)Math.Round(fim - ini));
+                for (int i = 0; i < passos; i++)
+                {
+                    double a = ini + i, b = Math.Min(fim, a + 1);
+                    bool arco = cur is Polyline pl && i < pl.NumberOfVertices && Math.Abs(pl.GetBulgeAt(i)) > 1e-9;
+                    int sub = arco ? 16 : 1;
+                    for (int k = 0; k < sub; k++)
+                        pts.Add(Plano(cur.GetPointAtParameter(a + (b - a) * k / sub)));
+                }
+                tr.Commit();
+            }
+        }
+        finally
+        {
+            if (trocou)
+                LayoutManager.Current.CurrentLayout = atual;
+        }
+
+        if (pts.Count < 3)
+        {
+            ed.WriteMessage("\nA mascara precisa de pelo menos 3 pontos.");
+            return false;
+        }
+        cfg.Mascara.Clear();
+        cfg.Mascara.AddRange(pts);
+        LayoutKeyMap.Gravar(doc, cfg);
+        ed.WriteMessage($"\nMascara guardada ({pts.Count} vertices): o mapa mostra so a base dentro dela.");
+        return true;
+
+        static Point2d Plano(Point3d p) => new(p.X, p.Y);
+    }
+
+    /// <summary>Espessura das linhas da base e do contorno das folhas, em mm (Layer = como antes).</summary>
+    private static bool EscolherEspessura(Document doc)
+    {
+        Editor ed = doc.Editor;
+        KeyMapConfig cfg = LayoutKeyMap.Ler(doc.Database);
+        if (PedirEspessura(ed, "das linhas da base (objetos do Model)", cfg.EspBase) is not int b)
+            return false;
+        if (PedirEspessura(ed, "do contorno das folhas", cfg.EspFolhas) is not int f)
+            return false;
+        cfg.EspBase = b;
+        cfg.EspFolhas = f;
+        LayoutKeyMap.Gravar(doc, cfg);
+        ed.WriteMessage($"\nEspessura: base {Texto(b)}, folhas {Texto(f)}. Para ver na tela, ligue LWDISPLAY.");
+        return true;
+
+        static string Texto(int v) => v < 0 ? "pela layer" : (v / 100.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " mm";
+    }
+
+    private static readonly int[] Espessuras = { 0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211 };
+
+    /// <summary>Le uma espessura em mm e devolve a valida mais proxima em centesimos (-1 = pela layer); null = cancelou.</summary>
+    private static int? PedirEspessura(Editor ed, string oQue, int atual)
+    {
+        string padrao = atual < 0 ? "Layer" : (atual / 100.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        while (true)
+        {
+            var po = new PromptStringOptions($"\nEspessura {oQue} em mm (ex. 0.18) ou Layer <{padrao}>: ") { AllowSpaces = false };
+            PromptResult r = ed.GetString(po);
+            if (r.Status != PromptStatus.OK)
+                return null;
+            string s = r.StringResult.Trim();
+            if (s.Length == 0)
+                return atual;
+            if (s.StartsWith("L", StringComparison.OrdinalIgnoreCase))
+                return -1;
+            if (double.TryParse(s.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double mm) && mm >= 0 && mm <= 2.11)
+            {
+                int c = (int)Math.Round(mm * 100);
+                return Espessuras.OrderBy(v => Math.Abs(v - c)).First();
+            }
+            ed.WriteMessage("\nValor invalido: digite a espessura em mm (0 a 2.11) ou L para usar a da layer.");
+        }
     }
 
     private static bool EscolherArea(Document doc)

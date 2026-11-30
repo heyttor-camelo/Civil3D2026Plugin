@@ -171,6 +171,8 @@ internal static class KeyMapCorredor
                             pl.AddVertexAt(i, pts[i], 0, 0, 0);
                         pl.Layer = Layer(tr, db, PrefixoFL, code, CoresFL, 0);
                         pl.ColorIndex = 256;
+                        if (cfg.EspBase >= 0)
+                            pl.LineWeight = LineWeight.ByBlock;
                         btr.AppendEntity(pl);
                         tr.AddNewlyCreatedDBObject(pl, true);
                         n++;

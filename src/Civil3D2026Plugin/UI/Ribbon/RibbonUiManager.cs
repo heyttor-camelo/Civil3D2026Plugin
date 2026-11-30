@@ -143,7 +143,9 @@ public static class RibbonUiManager
 
             for (int index = start; index < end; index++)
             {
-                column.Items.Add(CreateButton(module, commands[index], primary: false));
+                column.Items.Add(commands[index].Submenu is { Count: > 0 }
+                    ? CreateSplit(module, commands[index])
+                    : CreateButton(module, commands[index], primary: false));
 
                 if (index < end - 1)
                     column.Items.Add(new RibbonRowBreak());
@@ -179,6 +181,46 @@ public static class RibbonUiManager
 
         button.ToolTip = CreateToolTip(module, command);
         return button;
+    }
+
+    /// <summary>Comando com submenu: botao com lista; cada item roda o comando com a palavra-chave dele.</summary>
+    private static RibbonItem CreateSplit(
+        CommandCatalog.ModuleDefinition module,
+        CommandCatalog.CommandDefinition command)
+    {
+        var split = new RibbonSplitButton
+        {
+            Id = $"C3D_{SanitizeId(command.Name)}_MENU",
+            Text = command.Title,
+            ShowText = true,
+            ShowImage = true,
+            Size = RibbonItemSize.Standard,
+            IsSplit = false,
+            IsSynchronizedWithCurrentItem = false,
+            ListStyle = RibbonSplitButtonListStyle.List,
+            IsToolTipEnabled = true,
+            Image = RibbonIconFactory.Create(module.Category, command.Name, 16),
+            LargeImage = RibbonIconFactory.Create(module.Category, command.Name, 32),
+            ToolTip = CreateToolTip(module, command)
+        };
+        foreach (CommandCatalog.SubmenuItem item in command.Submenu!)
+        {
+            split.Items.Add(new RibbonButton
+            {
+                Id = $"C3D_{SanitizeId(command.Name)}_{SanitizeId(item.Argument)}",
+                Text = item.Title,
+                ShowText = true,
+                ShowImage = true,
+                Size = RibbonItemSize.Standard,
+                CommandParameter = command.Name + " " + item.Argument,
+                CommandHandler = CommandHandler,
+                IsToolTipEnabled = true,
+                Image = RibbonIconFactory.Create(module.Category, command.Name, 16),
+                LargeImage = RibbonIconFactory.Create(module.Category, command.Name, 32),
+                ToolTip = new RibbonToolTip { Title = item.Title, Content = item.Description, Command = command.Name + " " + item.Argument }
+            });
+        }
+        return split;
     }
 
     private static RibbonToolTip CreateToolTip(
