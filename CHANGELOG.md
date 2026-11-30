@@ -8,6 +8,7 @@ Pedido do Heyvid em 30/11/2026: reformular o mapa-chave com previa, rotacao ao v
 - Seta do norte (bloco C3D_NORTE) no canto superior direito do mapa, girada com o mapa; faz parte do mapa (sai no Remover, entra no grupo) e o "Girar nortes" nao mexe nela.
 - "Aplicar nas pranchas" (com confirmacao; U desfaz) grava rotacao, tamanho e norte e redesenha; "Apagar mapa-chave" (com confirmacao) apaga de todas as pranchas mantendo base, corredor e mascara. O Remover da linha de comando/Ribbon agora pede confirmacao.
 - "Copiar do layout atual" (estilo) passa a desfazer tambem o giro da base ao levar o mapa para o molde.
+- Conserto importante (AUDIT do Heyvid com 245 mil erros "Invalid layer/linetype eWrongDatabase"): o corredor na base, sem escolha de codes, era explodido pelo Explode do Civil, que devolve milhares de linhas com layer e linetype de outro banco de dados. Agora o corredor nunca e explodido (sem escolha, fica fora do mapa com aviso no log) e todo objeto que entra no bloco da base ou no mapa tem layer/linetype/material conferidos e corrigidos para os deste desenho.
 
 ## 2.136.1 - LAYOUTS v1.26.1: corredor volta a aparecer no mapa-chave; borda da mascara escondida
 

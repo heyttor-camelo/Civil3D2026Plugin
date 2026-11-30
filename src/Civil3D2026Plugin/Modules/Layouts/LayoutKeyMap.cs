@@ -1502,14 +1502,22 @@ internal static class LayoutKeyMap
 
         // Corredores primeiro (hachuras ficam atras das linhas da base).
         var resto = new List<Entity>();
+        int saneados = 0;
         foreach (ObjectId id in cfg.Base)
         {
             if (id.IsNull || id.IsErased || !id.IsValid)
                 continue;
             if (tr.GetObject(id, OpenMode.ForRead) is not Entity ent)
                 continue;
-            if (ent is CivilDb.Corridor cor && KeyMapCorredor.Desenhar(tr, db, btr, cor, cfg))
+            if (ent is CivilDb.Corridor cor)
+            {
+                // Corredor nunca e explodido: o Explode do Civil devolve milhares de linhas com layer e
+                // linetype de outro banco de dados (o AUDIT acusa eWrongDatabase). Sem escolha de codes,
+                // fica de fora do mapa ate o usuario escolher (Corredor no mapa).
+                if (!KeyMapCorredor.Desenhar(tr, db, btr, cor, cfg))
+                    Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: corredor {cor.Name} fora da base (escolha as feature lines/hachuras em Corredor no mapa)");
                 continue;
+            }
             resto.Add(ent);
         }
         foreach (Entity ent in resto)
@@ -1520,9 +1528,48 @@ internal static class LayoutKeyMap
                     copia.LineWeight = LineWeight.ByBlock;
                 btr.AppendEntity(copia);
                 tr.AddNewlyCreatedDBObject(copia, true);
+                if (Sanear(tr, db, copia))
+                    saneados++;
             }
         }
+        if (saneados > 0)
+            Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: {saneados} objeto(s) da base vinham com layer/linetype de outro desenho (explode de objeto do Civil); corrigidos");
         return btr.ObjectId;
+    }
+
+    /// <summary>
+    /// Garante que layer, linetype e material do objeto sao deste desenho. Objetos explodidos de
+    /// entidades do Civil podem vir apontando para outro banco de dados (AUDIT: eWrongDatabase).
+    /// Mantem o nome da layer quando ela existe aqui; senao usa a layer da base. True se mexeu.
+    /// </summary>
+    internal static bool Sanear(Transaction tr, Database db, Entity e)
+    {
+        bool mexeu = false;
+        if (e.LayerId.IsNull || e.LayerId.Database != db)
+        {
+            string nome = "";
+            try { nome = e.Layer; } catch (System.Exception) { }
+            var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+            e.LayerId = nome.Length > 0 && lt.Has(nome) ? lt[nome] : (lt.Has(LayerBase) ? lt[LayerBase] : db.LayerZero);
+            mexeu = true;
+        }
+        if (e.LinetypeId.IsNull || e.LinetypeId.Database != db)
+        {
+            e.LinetypeId = SymbolUtilityServices.GetLinetypeByLayerId(db);
+            mexeu = true;
+        }
+        try
+        {
+            if (!e.MaterialId.IsNull && e.MaterialId.Database != db)
+            {
+                e.Material = "ByLayer";
+                mexeu = true;
+            }
+        }
+        catch (System.Exception)
+        {
+        }
+        return mexeu;
     }
 
     /// <summary>
@@ -1828,6 +1875,7 @@ internal static class LayoutKeyMap
     {
         btr.AppendEntity(ent);
         tr.AddNewlyCreatedDBObject(ent, true);
+        Sanear(tr, btr.Database, ent);
         // Sempre com um valor: XData so com o nome do regapp e o jeito do AutoCAD APAGAR o XData, entao
         // os mapas gerados ate a 2.95.1 ficaram sem marca (por isso Remover nao os achava).
         var xd = new List<TypedValue>

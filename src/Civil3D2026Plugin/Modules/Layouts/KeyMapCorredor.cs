@@ -182,6 +182,7 @@ internal static class KeyMapCorredor
                             pl.LineWeight = LineWeight.ByBlock;
                         btr.AppendEntity(pl);
                         tr.AddNewlyCreatedDBObject(pl, true);
+                        LayoutKeyMap.Sanear(tr, db, pl);
                         n++;
                     }
                 }
@@ -334,6 +335,7 @@ internal static class KeyMapCorredor
         h.ColorIndex = 256;
         btr.AppendEntity(h);
         tr.AddNewlyCreatedDBObject(h, true);
+        LayoutKeyMap.Sanear(tr, db, h);
         try
         {
             h.SetHatchPattern(HatchPatternType.PreDefined, "SOLID");
