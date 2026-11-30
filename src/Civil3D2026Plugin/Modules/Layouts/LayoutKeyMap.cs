@@ -802,7 +802,14 @@ internal static class LayoutKeyMap
         var molde = new BlockTableRecord { Name = nomeMolde, Origin = Point3d.Origin };
         bt.Add(molde);
         tr.AddNewlyCreatedDBObject(molde, true);
-        Matrix3d paraModel = baseRef.BlockTransform.Inverse(); // desfaz escala, giro e deslocamento da base
+        Matrix3d paraPapelBase = baseRef.BlockTransform;
+        Matrix3d paraModel = paraPapelBase.Inverse(); // desfaz escala, giro e deslocamento da base
+        // Model -> papel pela base como esta no layout (escala, giro e deslocamento).
+        Point2d Papel(Point2d p)
+        {
+            Point3d q = new Point3d(p.X, p.Y, 0).TransformBy(paraPapelBase);
+            return new Point2d(q.X, q.Y);
+        }
         KeyMapConfig cfgLayout = cfg.Efetivo(layout);
         int totalFolhas = cfg.TotalManual > 0 ? cfg.TotalManual : folhas.Count(f => f.Regioes.Count > 0);
         int copiados = 0, textos = 0, textosFixos = 0;
