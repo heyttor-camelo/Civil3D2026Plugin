@@ -47,12 +47,12 @@ public sealed class LayoutCommands
             return;
         Editor ed = doc.Editor;
 
-        var pko = new PromptKeywordOptions("\nMapa-chave [Base/Corredor/MAscara/Espessura/Area/Inserir/preVia/Mover/Gerar/Atualizar/Remover/Painel] <Painel>: ",
-            "Base Corredor MAscara Espessura Area Inserir preVia Mover Gerar Atualizar Remover Painel") { AllowNone = true };
+        var pko = new PromptKeywordOptions("\nMapa-chave [Janela/Base/Corredor/MAscara/Espessura/Area/Inserir/preVia/Mover/Gerar/Atualizar/Remover/Painel] <Janela>: ",
+            "Janela Base Corredor MAscara Espessura Area Inserir preVia Mover Gerar Atualizar Remover Painel") { AllowNone = true };
         PromptResult pr = ed.GetKeywords(pko);
         if (pr.Status == PromptStatus.Cancel || pr.Status == PromptStatus.Error)
             return;
-        string op = pr.Status == PromptStatus.OK ? pr.StringResult : "Painel";
+        string op = pr.Status == PromptStatus.OK ? pr.StringResult : "Janela";
 
         OpResult? r = null;
         switch (op)
@@ -64,6 +64,10 @@ public sealed class LayoutCommands
                 if (r is null)
                     ed.WriteMessage("\nBase guardada. Agora escolha a area do mapa no layout (C3DMAPACHAVE > Area).");
                 break;
+            case "Janela":
+                // Previa com rotacao/tamanho ao vivo, seta do norte, aplicar e apagar.
+                KeyMapJanela.Abrir(doc);
+                return;
             case "Corredor":
                 // Refaz a escolha de feature lines/hachuras dos corredores que ja estao na base.
                 if (!EscolherCodesCorredor(doc, LayoutKeyMap.Ler(doc.Database), avisarSemCorredor: true))
@@ -116,7 +120,13 @@ public sealed class LayoutCommands
                 r = LayoutKeyMap.Gerar(doc, false);
                 break;
             case "Remover":
+            {
+                var conf = new PromptKeywordOptions("\nApagar o mapa-chave de TODAS as pranchas? A base e as escolhas ficam guardadas; U desfaz [Sim/Nao] <Nao>: ", "Sim Nao") { AllowNone = true };
+                PromptResult rc = ed.GetKeywords(conf);
+                if (rc.Status != PromptStatus.OK || rc.StringResult != "Sim")
+                    return;
                 r = LayoutKeyMap.Remover(doc);
+            }
                 break;
             default:
                 LayoutPanel.ShowPanel("MAPACHAVE");

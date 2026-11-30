@@ -166,6 +166,10 @@ internal static class LayoutNorte
     /// <summary>Norte do plugin: XData C3D_NORTE ou bloco C3D_NORTE.</summary>
     private static bool EhNorte(Transaction tr, BlockReference br)
     {
+        // Norte do mapa-chave gira com o mapa, nao com a viewport embaixo dele.
+        using (ResultBuffer? rbMapa = br.GetXDataForApplication(LayoutKeyMap.App))
+            if (rbMapa is not null)
+                return false;
         using (ResultBuffer? rb = br.GetXDataForApplication(App))
             if (rb is not null)
                 return true;
@@ -188,7 +192,7 @@ internal static class LayoutNorte
     }
 
     /// <summary>Viewports de planta do layout (sem a do proprio papel), com o retangulo no papel.</summary>
-    private static List<(Viewport Vp, Extents2d Area)> Viewports(Transaction tr, BlockTableRecord btr)
+    internal static List<(Viewport Vp, Extents2d Area)> Viewports(Transaction tr, BlockTableRecord btr)
     {
         var lista = new List<(Viewport, Extents2d)>();
         var papel = new HashSet<ObjectId>();

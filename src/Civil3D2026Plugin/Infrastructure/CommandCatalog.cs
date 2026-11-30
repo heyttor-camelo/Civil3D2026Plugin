@@ -407,10 +407,11 @@ public static class CommandCatalog
                     new CommandDefinition(C3DCommands.Layouts.PageSetup, "Page setup em lote",
                         "Abre o explorador na categoria Page setup: aplicar page setup nomeado ou plotter/papel/CTB em varios layouts, importar de DWG/DWT."),
                     new CommandDefinition(C3DCommands.Layouts.MapaChave, "Mapa-chave",
-                        "[Base/Corredor/Mascara/Espessura/Area/Inserir/preVia/Mover/Gerar/Atualizar/Remover/Painel]: mapa-chave em cada layout com contorno e numero das folhas e hachura da folha atual, atualizado sozinho.",
+                        "[Janela/Base/Corredor/Mascara/Espessura/Area/Inserir/preVia/Mover/Gerar/Atualizar/Remover/Painel]: mapa-chave em cada layout com contorno e numero das folhas e hachura da folha atual, atualizado sozinho.",
                         Submenu: new[]
                         {
-                            new SubmenuItem("Painel do mapa-chave", "Painel", "Abre o explorador de layouts na aba Mapa-chave (aparencia, aplicar nos marcados)."),
+                            new SubmenuItem("Previa e ajuste", "Janela", "Janela com a previa do mapa: rotacao e tamanho ao vivo, seta do norte, aplicar nas pranchas e apagar."),
+                            new SubmenuItem("Painel do mapa-chave", "Painel", "Abre o explorador de layouts na aba Mapa-chave (aparencia por prancha, estilos)."),
                             new SubmenuItem("Base no Model", "Base", "Seleciona no Model os objetos do mapa (eixos, quadras, corredor...)."),
                             new SubmenuItem("Corredor no mapa", "Corredor", "Escolhe as feature lines e as hachuras de links/shapes dos corredores da base."),
                             new SubmenuItem("Mascara", "MAscara", "Contorno no Model que recorta a base; o mapa mostra e enquadra so o que esta dentro."),
@@ -420,7 +421,7 @@ public static class CommandCatalog
                             new SubmenuItem("Previa", "preVia", "Mostra o mapa numa caixa do layout atual, sem gravar nada."),
                             new SubmenuItem("Reler a base do Model", "Gerar", "Refaz a base a partir dos objetos do Model (depois de mudar o corredor ou a base) e redesenha os mapas."),
                             new SubmenuItem("Redesenhar mapas", "Atualizar", "Redesenha os mapas com a base atual (folhas, numeros e destaque)."),
-                            new SubmenuItem("Remover de todas", "Remover", "Apaga o mapa-chave de todos os layouts.")
+                            new SubmenuItem("Apagar mapa-chave", "Remover", "Apaga o mapa-chave de todas as pranchas (a base e as escolhas ficam guardadas).")
                         }),
                     new CommandDefinition(C3DCommands.Layouts.Pranchas, "Pranchas do eixo",
                         "[Painel/Atualizar/PontoPerfis]: frames ao longo do eixo no tamanho da viewport de planta, uma prancha por frame e um perfil por folha no tamanho da viewport de perfil; mover o frame atualiza tudo."),

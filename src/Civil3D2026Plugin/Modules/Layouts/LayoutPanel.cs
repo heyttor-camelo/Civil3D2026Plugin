@@ -3591,6 +3591,9 @@ internal sealed partial class LayoutPanel : SW.Window
               (_kmCfg.Caixas.Count > 0 ? $"; {_kmCfg.Caixas.Count} prancha(s) com lugar proprio" : "")
             : "nao escolhido"));
         var passos = new WC.WrapPanel();
+        var bJanela = ActionButton("Previa e ajuste...", () => Enviar(C3DCommands.Layouts.MapaChave + " Janela"));
+        bJanela.ToolTip = "Previa do mapa com rotacao e tamanho ao vivo, seta do norte, aplicar nas pranchas e apagar o mapa-chave.";
+        passos.Children.Add(bJanela);
         passos.Children.Add(ActionButton("Escolher base no Model", () => Enviar(C3DCommands.Layouts.MapaChave + " Base")));
         var bCorredor = ActionButton("Corredor no mapa...", () => Enviar(C3DCommands.Layouts.MapaChave + " Corredor"));
         bCorredor.ToolTip = "Escolhe quais feature lines e hachuras (links e shapes) dos corredores da base aparecem no mapa-chave. Cada code fica numa layer propria (MAPA_CHAVE_FL_, MAPA_CHAVE_LINK_, MAPA_CHAVE_SHAPE_).";

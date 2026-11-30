@@ -145,7 +145,7 @@ internal sealed class KeyMapConfig
     /// <summary>Copia so com o que o desenho do mapa usa, ja com a aparencia do layout.</summary>
     public KeyMapConfig Efetivo(string layout)
     {
-        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas };
+        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas, Rotacao = Rotacao, Tamanho = Tamanho, Norte = Norte };
         c.Mascara.AddRange(Mascara);
         c.DefinirGeral(Para(layout));
         return c;
@@ -178,6 +178,15 @@ internal sealed class KeyMapConfig
 
     /// <summary>Espessura do contorno das folhas (centesimos de mm; -1 = da layer MAPA_CHAVE_FOLHAS).</summary>
     public int EspFolhas { get; set; } = -1;
+
+    /// <summary>Giro do mapa no papel, em graus (anti-horario). 0 = norte do Model para cima.</summary>
+    public double Rotacao { get; set; }
+
+    /// <summary>Tamanho do mapa: fator sobre a caixa escolhida, em torno do centro dela (1 = a caixa).</summary>
+    public double Tamanho { get; set; } = 1.0;
+
+    /// <summary>Seta do norte no canto superior direito do mapa, girada com ele.</summary>
+    public bool Norte { get; set; }
 }
 
 /// <summary>Resumo de um layout para a lista do painel.</summary>
@@ -253,6 +262,9 @@ internal static class LayoutKeyMap
                     case 330: cfg.Base.Add((ObjectId)tv.Value); break;
                     case 17: { var p = (Point3d)tv.Value; cfg.Mascara.Add(new Point2d(p.X, p.Y)); break; }
                     case 93: cfg.EspBase = Convert.ToInt32(tv.Value); break;
+                    case 52: cfg.Rotacao = Convert.ToDouble(tv.Value); break;
+                    case 44: cfg.Tamanho = Math.Clamp(Convert.ToDouble(tv.Value), 0.1, 10); break;
+                    case 281: cfg.Norte = Convert.ToInt32(tv.Value) != 0; break;
                     case 94: cfg.EspFolhas = Convert.ToInt32(tv.Value); break;
                     case 304:
                     {
@@ -390,6 +402,9 @@ internal static class LayoutKeyMap
             dados.Add(new TypedValue(17, new Point3d(m.X, m.Y, 0)));
         dados.Add(new TypedValue(93, cfg.EspBase));
         dados.Add(new TypedValue(94, cfg.EspFolhas));
+        dados.Add(new TypedValue(52, cfg.Rotacao));
+        dados.Add(new TypedValue(44, cfg.Tamanho));
+        dados.Add(new TypedValue(281, (short)(cfg.Norte ? 1 : 0)));
         if (cfg.CorEscolhido)
         {
             dados.Add(new TypedValue(304, "X:"));
@@ -460,11 +475,32 @@ internal static class LayoutKeyMap
     private const string MarcaPrevia = "previa";
 
     /// <summary>Caixa (papel) e escala/centro para levar a base ao papel.</summary>
-    private sealed record Encaixe(Point2d C0, Point2d C1, double S, Point2d CentroCaixa, Point2d CentroBase)
+    internal sealed record Encaixe(Point2d C0, Point2d C1, double S, Point2d CentroCaixa, Point2d CentroBase)
     {
         public double Bw => Math.Abs(C1.X - C0.X);
         public double Bh => Math.Abs(C1.Y - C0.Y);
-        public Point2d Papel(Point2d p) => new(CentroCaixa.X + (p.X - CentroBase.X) * S, CentroCaixa.Y + (p.Y - CentroBase.Y) * S);
+
+        /// <summary>Giro do mapa no papel (radianos).</summary>
+        public double Ang { get; init; }
+
+        public Point2d Papel(Point2d p)
+        {
+            double dx = (p.X - CentroBase.X) * S, dy = (p.Y - CentroBase.Y) * S;
+            double c = Math.Cos(Ang), sn = Math.Sin(Ang);
+            return new Point2d(CentroCaixa.X + dx * c - dy * sn, CentroCaixa.Y + dx * sn + dy * c);
+        }
+
+        /// <summary>Model -> papel (para blocos e o molde): escala, giro e deslocamento.</summary>
+        public Matrix3d Matriz
+        {
+            get
+            {
+                Point2d o = Papel(Point2d.Origin);
+                return Matrix3d.Displacement(new Vector3d(o.X, o.Y, 0)) *
+                       Matrix3d.Rotation(Ang, Vector3d.ZAxis, Point3d.Origin) *
+                       Matrix3d.Scaling(S, Point3d.Origin);
+            }
+        }
 
         /// <summary>Com titulo, a base fica abaixo da faixa do titulo (12% do alto da caixa).</summary>
         public bool Titulo { get; init; }
@@ -472,16 +508,28 @@ internal static class LayoutKeyMap
         /// <summary>Quanto o centro da base fica abaixo do centro da caixa (negativo com titulo).</summary>
         public double Dy => CentroCaixa.Y - (C0.Y + C1.Y) / 2;
 
-        public static Encaixe De(Point2d c0, Point2d c1, Extents3d ext, bool titulo = false)
+        public static Encaixe De(Point2d c0, Point2d c1, Extents3d ext, bool titulo = false, double graus = 0, double tamanho = 1)
         {
+            // Tamanho: a caixa cresce/diminui em torno do centro dela.
+            double k = Math.Clamp(tamanho, 0.1, 10);
+            if (Math.Abs(k - 1) > 1e-9)
+            {
+                var m = new Point2d((c0.X + c1.X) / 2, (c0.Y + c1.Y) / 2);
+                c0 = new Point2d(m.X + (c0.X - m.X) * k, m.Y + (c0.Y - m.Y) * k);
+                c1 = new Point2d(m.X + (c1.X - m.X) * k, m.Y + (c1.Y - m.Y) * k);
+            }
+            double ang = graus * Math.PI / 180.0;
             double bw = Math.Abs(c1.X - c0.X), bh = Math.Abs(c1.Y - c0.Y);
-            double ew = Math.Max(1e-9, ext.MaxPoint.X - ext.MinPoint.X);
-            double eh = Math.Max(1e-9, ext.MaxPoint.Y - ext.MinPoint.Y);
+            double ew0 = Math.Max(1e-9, ext.MaxPoint.X - ext.MinPoint.X);
+            double eh0 = Math.Max(1e-9, ext.MaxPoint.Y - ext.MinPoint.Y);
+            // Extensao da base girada (retangulo envolvente do retangulo girado).
+            double ca = Math.Abs(Math.Cos(ang)), sa = Math.Abs(Math.Sin(ang));
+            double ew = ew0 * ca + eh0 * sa, eh = ew0 * sa + eh0 * ca;
             double util = titulo ? bh * 0.88 : bh;
             double s = Math.Min(bw / ew, util / eh) * 0.96;
             return new Encaixe(c0, c1, s,
                 new Point2d((c0.X + c1.X) / 2, (c0.Y + c1.Y) / 2 - (titulo ? bh * 0.06 : 0)),
-                new Point2d((ext.MinPoint.X + ext.MaxPoint.X) / 2, (ext.MinPoint.Y + ext.MaxPoint.Y) / 2)) { Titulo = titulo };
+                new Point2d((ext.MinPoint.X + ext.MaxPoint.X) / 2, (ext.MinPoint.Y + ext.MaxPoint.Y) / 2)) { Titulo = titulo, Ang = ang };
         }
     }
 
@@ -516,12 +564,17 @@ internal static class LayoutKeyMap
                 // escalou a base do mapa com MOVE/SCALE, a caixa acompanha e fica guardada para o layout.
                 bool titulo = cfg.Para(folha.Nome).Titulo;
                 Encaixe enc = cfg.Caixas.TryGetValue(folha.Nome, out (Point2d Min, Point2d Max) cx)
-                    ? Encaixe.De(cx.Min, cx.Max, ext.Value, titulo)
-                    : Encaixe.De(cfg.CaixaMin!.Value, cfg.CaixaMax!.Value, ext.Value, titulo);
+                    ? Encaixe.De(cx.Min, cx.Max, ext.Value, titulo, cfg.Rotacao, cfg.Tamanho)
+                    : Encaixe.De(cfg.CaixaMin!.Value, cfg.CaixaMax!.Value, ext.Value, titulo, cfg.Rotacao, cfg.Tamanho);
                 if (DetectarMovimento(tr, btr, blocoId) is (Point2d Min, Point2d Max) nova)
                 {
+                    // A caixa detectada ja esta no tamanho desenhado: guarda sem o fator de tamanho.
+                    double kt = Math.Clamp(cfg.Tamanho, 0.1, 10);
+                    var mn = new Point2d((nova.Min.X + nova.Max.X) / 2, (nova.Min.Y + nova.Max.Y) / 2);
+                    nova = (new Point2d(mn.X + (nova.Min.X - mn.X) / kt, mn.Y + (nova.Min.Y - mn.Y) / kt),
+                            new Point2d(mn.X + (nova.Max.X - mn.X) / kt, mn.Y + (nova.Max.Y - mn.Y) / kt));
                     cfg.Caixas[folha.Nome] = nova;
-                    enc = Encaixe.De(nova.Min, nova.Max, ext.Value, titulo);
+                    enc = Encaixe.De(nova.Min, nova.Max, ext.Value, titulo, cfg.Rotacao, cfg.Tamanho);
                     movidos++;
                 }
                 Limpar(tr, btr, incluirPrevias: false);
@@ -579,7 +632,7 @@ internal static class LayoutKeyMap
             if (i < 0)
                 return new OpResult(0, 1, $"Layout \"{layout}\" nao encontrado.");
             var btr = (BlockTableRecord)tr.GetObject(folhas[i].Btr, OpenMode.ForWrite);
-            var enc = Encaixe.De(new Point2d(Math.Min(c0.X, c1.X), Math.Min(c0.Y, c1.Y)), new Point2d(Math.Max(c0.X, c1.X), Math.Max(c0.Y, c1.Y)), ext.Value, cfg.Para(layout).Titulo);
+            var enc = Encaixe.De(new Point2d(Math.Min(c0.X, c1.X), Math.Min(c0.Y, c1.Y)), new Point2d(Math.Max(c0.X, c1.X), Math.Max(c0.Y, c1.Y)), ext.Value, cfg.Para(layout).Titulo, cfg.Rotacao);
             regioes = Desenhar(tr, dic, btr, folhas[i], folhas, cfg, blocoId, enc, previa: true);
             tr.Commit();
         }
@@ -736,8 +789,6 @@ internal static class LayoutKeyMap
             mensagem = "A base do mapa-chave deste layout esta com escala zero.";
             return null;
         }
-        var o = new Point2d(baseRef.Position.X, baseRef.Position.Y);
-        Point2d Papel(Point2d p) => new(o.X + p.X * s, o.Y + p.Y * s);
 
         // Bloco-molde: os itens do mapa levados do papel para o Model.
         string nomeMolde = "";
@@ -751,7 +802,7 @@ internal static class LayoutKeyMap
         var molde = new BlockTableRecord { Name = nomeMolde, Origin = Point3d.Origin };
         bt.Add(molde);
         tr.AddNewlyCreatedDBObject(molde, true);
-        Matrix3d paraModel = Matrix3d.Scaling(1.0 / s, Point3d.Origin) * Matrix3d.Displacement(new Vector3d(-o.X, -o.Y, 0));
+        Matrix3d paraModel = baseRef.BlockTransform.Inverse(); // desfaz escala, giro e deslocamento da base
         KeyMapConfig cfgLayout = cfg.Efetivo(layout);
         int totalFolhas = cfg.TotalManual > 0 ? cfg.TotalManual : folhas.Count(f => f.Regioes.Count > 0);
         int copiados = 0, textos = 0, textosFixos = 0;
@@ -761,6 +812,8 @@ internal static class LayoutKeyMap
             try
             {
                 string? tag = TagDe(en);
+                if (tag == TagNorte)
+                    continue; // a seta do norte e refeita pela opcao Norte (gira com o mapa)
                 if (tag == TagTitulo)
                     temTitulo = true;
                 if (en is MText mt && tag is not null && tag.StartsWith(TagFolha, StringComparison.Ordinal))
@@ -1002,14 +1055,16 @@ internal static class LayoutKeyMap
             criados.Add(e.ObjectId);
         }
         double s = enc.S, bw = enc.Bw, bh = enc.Bh;
-        Point2d c0 = enc.C0, c1 = enc.C1, centroCaixa = enc.CentroCaixa, centroBase = enc.CentroBase;
+        Point2d c0 = enc.C0, c1 = enc.C1, centroCaixa = enc.CentroCaixa;
         Point2d Papel(Point2d p) => enc.Papel(p);
 
         // Base. Leva no XData de onde foi desenhada (posicao, escala, caixa), para o plugin saber
         // depois se foi movida/escalada a mao (os valores 1040 nao mudam com MOVE/SCALE).
-        var baseRef = new BlockReference(new Point3d(centroCaixa.X - centroBase.X * s, centroCaixa.Y - centroBase.Y * s, 0), blocoId)
+        Point2d origemPapel = Papel(Point2d.Origin);
+        var baseRef = new BlockReference(new Point3d(origemPapel.X, origemPapel.Y, 0), blocoId)
         {
             ScaleFactors = new Scale3d(s),
+            Rotation = enc.Ang,
             Layer = LayerBase
         };
         if (cfg.EspBase >= 0)
@@ -1044,8 +1099,7 @@ internal static class LayoutKeyMap
         }
         if (molde is not null)
         {
-            Matrix3d paraPapel = Matrix3d.Displacement(new Vector3d(centroCaixa.X - centroBase.X * s, centroCaixa.Y - centroBase.Y * s, 0)) *
-                                 Matrix3d.Scaling(s, Point3d.Origin);
+            Matrix3d paraPapel = enc.Matriz;
             foreach (ObjectId idM in molde)
             {
                 if (tr.GetObject(idM, OpenMode.ForRead) is not Entity origem)
@@ -1143,9 +1197,168 @@ internal static class LayoutKeyMap
             double y = Math.Max(c0.Y, c1.Y) - tituloAlt * 1.75;
             Add(new Line(new Point3d(centroCaixa.X - titulo.Width / 2, y, 0), new Point3d(centroCaixa.X + titulo.Width / 2, y, 0)) { Layer = LayerTexto });
         }
+        if (cfg.Norte)
+        {
+            // Seta do norte (bloco C3D_NORTE, altura 1) no canto superior direito da caixa, girada com o mapa.
+            double tam = Math.Min(bw, bh) * 0.14;
+            double topo = Math.Max(c0.Y, c1.Y) - (molde is null && cfg.Titulo ? Math.Min(bw, bh) * 0.05 * 1.9 : 0);
+            var pos = new Point3d(Math.Max(c0.X, c1.X) - tam * 0.6, topo - tam * 0.6, 0);
+            var norte = new BlockReference(pos, LayoutNorte.GarantirBloco(tr, btr.Database))
+            {
+                ScaleFactors = new Scale3d(tam),
+                Rotation = enc.Ang,
+                Layer = LayerTexto
+            };
+            Add(norte, TagNorte);
+        }
         if (cfg.Agrupar && !previa)
             Agrupar(tr, btr, criados);
         return folha.Regioes.Count;
+    }
+
+    // ------------------------------------------------------------------
+    // Dados para a janela de previa (C3DMAPACHAVE > Janela)
+    // ------------------------------------------------------------------
+
+    /// <summary>Geometria da base e das folhas, em coordenadas do Model, para desenhar a previa na janela.</summary>
+    internal sealed class DadosPrevia
+    {
+        public List<Point2d[]> Linhas { get; } = new();
+        public List<Point2d[]> Areas { get; } = new();
+        public List<(string Nome, List<Point2d[]> Regioes)> Folhas { get; } = new();
+        public Extents3d Ext { get; set; }
+        public Point2d CaixaMin { get; set; }
+        public Point2d CaixaMax { get; set; }
+        public bool Titulo { get; set; }
+        public string LayoutAtual { get; set; } = "";
+        public double? GiroViewport { get; set; }
+        public KeyMapConfig Cfg { get; set; } = new();
+    }
+
+    /// <summary>Le a base (monta o bloco se ainda nao existe) e as folhas. null + erro quando falta base.</summary>
+    internal static DadosPrevia? LerPrevia(Document doc, out string erro)
+    {
+        erro = "";
+        Database db = doc.Database;
+        KeyMapConfig cfg = Ler(db);
+        if (cfg.Base.Count(i => !i.IsNull && !i.IsErased) == 0)
+        {
+            erro = "Escolha primeiro a base no Model (Mapa-chave > Base no Model).";
+            return null;
+        }
+        var d = new DadosPrevia { Cfg = cfg };
+        string atual = LayoutManager.Current.CurrentLayout;
+        d.LayoutAtual = atual;
+        using DocumentLock _ = doc.LockDocument();
+        using (Transaction tr = db.TransactionManager.StartTransaction())
+        {
+            (ObjectId blocoId, Extents3d? ext, DBDictionary dic) = Preparar(tr, db, cfg, reconstruirBase: false);
+            if (ext is null)
+            {
+                erro = "A base do mapa-chave ficou vazia.";
+                return null;
+            }
+            d.Ext = ext.Value;
+            var bloco = (BlockTableRecord)tr.GetObject(blocoId, OpenMode.ForRead);
+            foreach (ObjectId id in bloco)
+            {
+                try
+                {
+                    switch (tr.GetObject(id, OpenMode.ForRead))
+                    {
+                        case Hatch h:
+                            for (int i = 0; i < h.NumberOfLoops; i++)
+                            {
+                                HatchLoop loop = h.GetLoopAt(i);
+                                if (!loop.IsPolyline)
+                                    continue;
+                                Point2d[] pts = loop.Polyline.Cast<BulgeVertex>().Select(v => v.Vertex).ToArray();
+                                if (pts.Length >= 3)
+                                    d.Areas.Add(Reduzir(pts, 1500));
+                            }
+                            break;
+                        case Curve c:
+                            Point2d[] linha = Amostrar(c);
+                            if (linha.Length >= 2)
+                                d.Linhas.Add(Reduzir(linha, 2000));
+                            break;
+                    }
+                }
+                catch (System.Exception)
+                {
+                }
+            }
+            foreach (var f in Folhas(tr, db, ext.Value))
+                if (f.Regioes.Count > 0)
+                    d.Folhas.Add((f.Nome, f.Regioes));
+
+            d.Titulo = cfg.Para(atual).Titulo;
+            (Point2d Min, Point2d Max)? cx = LugarDe(cfg, atual);
+            if (cx is null)
+            {
+                // Sem lugar escolhido: caixa de 120 x 90 so para a previa.
+                cx = (new Point2d(0, 0), new Point2d(120, 90));
+            }
+            d.CaixaMin = cx.Value.Min;
+            d.CaixaMax = cx.Value.Max;
+
+            // Giro da maior viewport de planta do layout atual (para o botao "Igual a viewport").
+            if (!atual.Equals("Model", StringComparison.OrdinalIgnoreCase) && dic.Contains(atual)
+                && tr.GetObject(dic.GetAt(atual), OpenMode.ForRead) is Autodesk.AutoCAD.DatabaseServices.Layout lay)
+            {
+                var btr = (BlockTableRecord)tr.GetObject(lay.BlockTableRecordId, OpenMode.ForRead);
+                var maior = LayoutNorte.Viewports(tr, btr).OrderByDescending(v => v.Vp.Width * v.Vp.Height).FirstOrDefault();
+                if (maior.Vp is not null)
+                    d.GiroViewport = LayoutNorte.Rotacao(maior.Vp) * 180 / Math.PI;
+            }
+            tr.Commit();
+        }
+        return d;
+    }
+
+    private static Point2d[] Amostrar(Curve c)
+    {
+        if (c is Polyline pl)
+        {
+            var r = new List<Point2d>();
+            int n = pl.NumberOfVertices;
+            int segs = pl.Closed ? n : n - 1;
+            for (int i = 0; i < segs; i++)
+            {
+                r.Add(pl.GetPoint2dAt(i));
+                if (Math.Abs(pl.GetBulgeAt(i)) > 1e-9)
+                    for (int k = 1; k < 8; k++)
+                    {
+                        Point3d q = pl.GetPointAtParameter(i + k / 8.0);
+                        r.Add(new Point2d(q.X, q.Y));
+                    }
+            }
+            r.Add(pl.Closed ? pl.GetPoint2dAt(0) : pl.GetPoint2dAt(n - 1));
+            return r.ToArray();
+        }
+        if (c is Line ln)
+            return new[] { new Point2d(ln.StartPoint.X, ln.StartPoint.Y), new Point2d(ln.EndPoint.X, ln.EndPoint.Y) };
+        double comp = c.GetDistanceAtParameter(c.EndParam);
+        int m = Math.Clamp((int)(comp / Math.Max(1e-6, comp / 64)), 2, 64);
+        var pts = new List<Point2d>();
+        for (int i = 0; i <= m; i++)
+        {
+            Point3d q = c.GetPointAtDist(comp * i / m);
+            pts.Add(new Point2d(q.X, q.Y));
+        }
+        return pts.ToArray();
+    }
+
+    private static Point2d[] Reduzir(Point2d[] p, int max)
+    {
+        if (p.Length <= max)
+            return p;
+        int passo = (int)Math.Ceiling(p.Length / (double)max);
+        var r = new List<Point2d>();
+        for (int i = 0; i < p.Length; i += passo)
+            r.Add(p[i]);
+        r.Add(p[^1]);
+        return r.ToArray();
     }
 
     /// <summary>Apaga o mapa-chave de todos os layouts (a configuracao fica guardada).</summary>
@@ -1570,7 +1783,7 @@ internal static class LayoutKeyMap
     {
         using ResultBuffer? rb = e.GetXDataForApplication(App);
         return rb?.AsArray().Skip(1).Select(v => v.Value as string)
-            .FirstOrDefault(t => t is not null && (t == TagTitulo || t.StartsWith(TagFolha, StringComparison.Ordinal)));
+            .FirstOrDefault(t => t is not null && (t == TagTitulo || t == TagNorte || t.StartsWith(TagFolha, StringComparison.Ordinal)));
     }
 
     /// <summary>
@@ -1609,6 +1822,7 @@ internal static class LayoutKeyMap
 
     private const string TagFolha = "folha:";
     private const string TagTitulo = "titulo";
+    private const string TagNorte = "norte";
 
     private static void Adicionar(Transaction tr, BlockTableRecord btr, Entity ent, bool previa = false, string? tag = null)
     {

@@ -1,3 +1,14 @@
+## 2.137.0 - LAYOUTS v1.27.0: janela do mapa-chave com previa, rotacao e tamanho ao vivo, seta do norte e apagar
+
+Pedido do Heyvid em 30/11/2026: reformular o mapa-chave com previa, rotacao ao vivo, seta do norte, controle deslizante de tamanho e opcao de apagar.
+
+- Nova janela "Mapa-chave" (`C3DMAPACHAVE` > Janela, agora a opcao padrao; Ribbon: Mapa-chave > Previa e ajuste; painel: "Previa e ajuste..."): previa desenhada na janela com a base (linhas, hachuras do corredor, recorte da mascara), as folhas e o destaque da folha do layout atual, na caixa do papel.
+- Rotacao: controle deslizante de -180 a 180 graus (passo 0,5) com previa ao vivo, campo para digitar, "0" e "Igual a viewport" (giro da maior viewport de planta do layout atual). O mapa inteiro gira no papel (base, folhas, numeros, molde copiado); o encaixe considera a base girada.
+- Tamanho: controle deslizante de 25 a 300 % do lugar escolhido, crescendo em torno do centro; a previa mostra o lugar original tracejado.
+- Seta do norte (bloco C3D_NORTE) no canto superior direito do mapa, girada com o mapa; faz parte do mapa (sai no Remover, entra no grupo) e o "Girar nortes" nao mexe nela.
+- "Aplicar nas pranchas" (com confirmacao; U desfaz) grava rotacao, tamanho e norte e redesenha; "Apagar mapa-chave" (com confirmacao) apaga de todas as pranchas mantendo base, corredor e mascara. O Remover da linha de comando/Ribbon agora pede confirmacao.
+- "Copiar do layout atual" (estilo) passa a desfazer tambem o giro da base ao levar o mapa para o molde.
+
 ## 2.136.1 - LAYOUTS v1.26.1: corredor volta a aparecer no mapa-chave; borda da mascara escondida
 
 Teste do Heyvid em 30/11/2026: o corredor nao aparecia no mapa-chave e a borda da mascara aparecia.
