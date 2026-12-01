@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-01 — LAPTOP-11TNS6P8 (Remote Control), 2.143.0: IFC 1.5.0 ponto base no C3DIFC
+
+- Pós-processador IfcBasePoint.cs testado fora do Civil (console net8 na pasta temporária) no IFC original do Afonso Vaz de Melo KM03 (19.11.26 - GPAA), comparando com o "KM03 - PONTO BASE.ifc" feito à mão: #18/#19 idênticos (EPSG 31983), 33 entidades novas (#5541–#5573) antes do ENDSEC, geometria igual em valor, nenhuma linha original alterada, CRLF mantido, todas as referências existem; rodar de novo não duplica o marcador. Também conferido no Sinfrônio (27.10.26 e o PONTO BASE da máquina NOT, que já tem o marcador e duas IfcMapConversion).
+- Correções: descrição do proxy saía com parênteses duplos ("(SIRGAS 2000 / UTM 23S (EPSG:31983))") e latitude/longitude perdiam 1 dígito (commit 78223c3); erro CS0136 na IfcExportWindow.cs (variável  repetida).
+- Build Release x64 contra DeviceModeler\refs\acad2026: net8, 0 erros, sem avisos novos (os CS0618 da IfcCodeSetCommands.cs já existiam). ValidateProject.ps1 OK. Atenção: sem -p:AcadDir esta máquina gera net10.
+- Civil aberto: entregues só as versionadas (tual\Civil3D2026Plugin-2.143.0.dll, tual\C3DPassagemRampa-1.33.0.dll, ersoes\2.143.0\, C:\Temp\hydro-build, dll da FDX), conferidas por hash. Pendente: teste do Heyvid exportando pelo C3DIFC no Civil; entrega completa com o Civil fechado.
+---
+
 ## 2026-12-01 — LAPTOP-11TNS6P8 (Remote Control), 2.141.0: JPLUS 2.5.0
 
 - JPLUS 2.5.0 / plugin 2.141.0 (commit 6266e6a, LispTools 1.2.0) compilado e entregue; o diagnóstico da lentidão do JPLUS está no CHANGELOG. LISP conferida sem o Civil (parênteses e strings balanceados). Build Release x64 contra `DeviceModeler\refs\acad2026`: net8, 0 erros, sem avisos novos, `ValidateProject.ps1` OK.
