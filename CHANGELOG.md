@@ -1,3 +1,11 @@
+## 2.139.0 - LAYOUTS v1.29.0: mapa-chave com layers e cores originais (ou uma layer so) e cor RGB no destaque
+
+Pedido do Heyvid em 01/12/2026.
+
+- Conserto: a base do mapa-chave ia para a layer 0. Os estilos do Civil desenham os componentes na layer 0 (= "layer do objeto") e com cor ByBlock; ao simplificar objetos do Civil e blocos, as pecas agora herdam a layer e a cor do objeto de origem, como num bloco. Pecas com layer de outro desenho voltam pela layer de mesmo nome.
+- Opcao "Manter layers e cores originais" (janela do mapa-chave, padrao ligado): cada objeto da base fica na layer e cor dele no Model; feature lines do corredor na layer e cor do estilo delas (layer 0 do estilo = layer do corredor). Desligada: tudo da base (inclusive corredor) numa layer so, `MAPA_CHAVE_BASE`, com a cor da layer. Hachuras de links/shapes continuam nas layers por code quando a opcao esta ligada.
+- "Cor do destaque..." na janela: escolhe a cor da hachura que marca a folha no seletor de cores do AutoCAD, por indice (ACI) ou RGB (True Color); vale para todas as pranchas ao aplicar, inclusive as de aparencia propria. "Copiar do layout atual" passa a guardar tambem cor RGB.
+
 ## 2.138.2 - LAYOUTS v1.28.2: nada do mapa-chave fica longe do lugar (zoom extents da prancha)
 
 - Pedido do Heyvid (30/11/2026): com objetos da base perto da origem, a prancha sumia ao afastar o zoom. Garantia final ao montar o bloco da base: todo objeto fora do contorno do mapa (mascara/lugar; sem corte, a extensao da base) ou com extensao invalida (ex. hachura que nao fechou, que fica com extensao em 0,0) e tirado, com aviso no log. No papel, objeto do mapa que ficar longe do lugar tambem e tirado.

@@ -111,7 +111,7 @@ internal static class KeyMapCorredor
     // ------------------------------------------------------------------
 
     /// <summary>Feature line de um code, em planta, com a cor que ela tem na planta (estilo da feature line).</summary>
-    internal sealed record CorLinha(string Code, Point2d[] Pts, AcCor? Cor);
+    internal sealed record CorLinha(string Code, Point2d[] Pts, AcCor? Cor, string? Layer = null);
 
     /// <summary>Faixa de um link/shape: bordas em planta na menor e na maior distancia ao eixo, secao a secao.</summary>
     internal sealed class CorFaixa
@@ -126,6 +126,7 @@ internal static class KeyMapCorredor
     internal sealed class CorDados
     {
         public string Nome = "";
+        public string LayerCorredor = "";
         public readonly List<CorLinha> Linhas = new();
         public readonly List<CorFaixa> Faixas = new();
 
@@ -141,6 +142,7 @@ internal static class KeyMapCorredor
         if (!cfg.CorEscolhido)
             return null;
         var d = new CorDados { Nome = c.Name };
+        try { d.LayerCorredor = c.Layer; } catch (System.Exception) { }
         try
         {
             if (cfg.CorLinks.Count > 0 || cfg.CorShapes.Count > 0)
@@ -173,7 +175,7 @@ internal static class KeyMapCorredor
         {
             try
             {
-                if (Hachurar(tr, db, btr, f, recorte))
+                if (Hachurar(tr, db, btr, f, recorte, cfg.LayersOriginais))
                     hachuras++;
             }
             catch (System.Exception ex)
@@ -191,11 +193,22 @@ internal static class KeyMapCorredor
                 var pl = new Polyline();
                 for (int i = 0; i < pts.Length; i++)
                     pl.AddVertexAt(i, pts[i], 0, 0, 0);
-                pl.Layer = Layer(tr, db, PrefixoFL, l.Code, CoresFL, 0);
-                if (l.Cor is not null)
-                    pl.Color = l.Cor;      // cor da feature line na planta (estilo do Civil)
-                else
+                if (!cfg.LayersOriginais)
+                {
+                    pl.Layer = LayoutKeyMap.LayerBase; // opcao "uma layer so"
                     pl.ColorIndex = 256;
+                }
+                else
+                {
+                    // Layer da feature line na planta (componente do estilo; layer 0 = a do corredor).
+                    string? lo = !string.IsNullOrEmpty(l.Layer) && l.Layer != "0" ? l.Layer : d.LayerCorredor;
+                    var ltO = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+                    pl.Layer = !string.IsNullOrEmpty(lo) && ltO.Has(lo) ? lo : Layer(tr, db, PrefixoFL, l.Code, CoresFL, 0);
+                    if (l.Cor is not null)
+                        pl.Color = l.Cor;      // cor da feature line na planta (estilo do Civil)
+                    else
+                        pl.ColorIndex = 256;
+                }
                 if (cfg.EspBase >= 0)
                     pl.LineWeight = LineWeight.ByBlock;
                 btr.AppendEntity(pl);
@@ -209,7 +222,7 @@ internal static class KeyMapCorredor
 
     private static void FeatureLines(Transaction tr, Database db, CivilDb.Corridor c, KeyMapConfig cfg, CorDados d)
     {
-        var cores = new Dictionary<ObjectId, AcCor?>();
+        var cores = new Dictionary<ObjectId, (AcCor? Cor, string? Layer)>();
         foreach (CivilDb.Baseline b in c.Baselines)
         {
             var grupos = new List<CivilDb.BaselineFeatureLines>();
@@ -241,7 +254,8 @@ internal static class KeyMapCorredor
                         }
                         if (pts.Count < 2)
                             continue;
-                        d.Linhas.Add(new CorLinha(code, pts.ToArray(), CorDaFeatureLine(tr, db, c, fl, cores)));
+                        (AcCor? corFl, string? layerFl) = CorDaFeatureLine(tr, db, c, fl, cores);
+                        d.Linhas.Add(new CorLinha(code, pts.ToArray(), corFl, layerFl));
                     }
                 }
             }
@@ -253,15 +267,16 @@ internal static class KeyMapCorredor
     /// (ByLayer = cor da layer do componente; layer 0/ByBlock = cor do corredor). null se nao der para ler.
     /// So leitura; as propriedades sao buscadas por nome porque mudam entre updates do Civil.
     /// </summary>
-    private static AcCor? CorDaFeatureLine(Transaction tr, Database db, CivilDb.Corridor c, CivilDb.CorridorFeatureLine fl, Dictionary<ObjectId, AcCor?> cache)
+    private static (AcCor? Cor, string? Layer) CorDaFeatureLine(Transaction tr, Database db, CivilDb.Corridor c, CivilDb.CorridorFeatureLine fl, Dictionary<ObjectId, (AcCor? Cor, string? Layer)> cache)
     {
         try
         {
             if (fl.GetType().GetProperty("StyleId")?.GetValue(fl) is not ObjectId sid || sid.IsNull)
-                return null;
-            if (cache.TryGetValue(sid, out AcCor? ja))
+                return (null, null);
+            if (cache.TryGetValue(sid, out (AcCor? Cor, string? Layer) ja))
                 return ja;
             AcCor? cor = null;
+            string? layer = null;
             DBObject st = tr.GetObject(sid, OpenMode.ForRead);
             CivilEstilos.DisplayStyle? ds = null;
             System.Reflection.MethodInfo? m = st.GetType().GetMethods().FirstOrDefault(x =>
@@ -275,13 +290,16 @@ internal static class KeyMapCorredor
                     ds = m.Invoke(st, new[] { valor }) as CivilEstilos.DisplayStyle;
             }
             if (ds is not null)
+            {
                 cor = Resolver(tr, db, ds.Color, ds.Layer, c);
-            cache[sid] = cor;
-            return cor;
+                layer = ds.Layer;
+            }
+            cache[sid] = (cor, layer);
+            return (cor, layer);
         }
         catch (System.Exception)
         {
-            return null;
+            return (null, null);
         }
     }
 
@@ -468,7 +486,7 @@ internal static class KeyMapCorredor
         return lacos;
     }
 
-    private static bool Hachurar(Transaction tr, Database db, BlockTableRecord btr, CorFaixa f, Point2d[]? recorte)
+    private static bool Hachurar(Transaction tr, Database db, BlockTableRecord btr, CorFaixa f, Point2d[]? recorte, bool layersOriginais = true)
     {
         if (f.Esq.Count < 2)
             return false;
@@ -496,7 +514,8 @@ internal static class KeyMapCorredor
             {
                 h = new Hatch();
                 h.SetDatabaseDefaults(db);
-                h.Layer = f.Tipo == "L" ? Layer(tr, db, PrefixoLink, f.Code, CoresHachura, 50) : Layer(tr, db, PrefixoShape, f.Code, CoresHachura, 50);
+                h.Layer = !layersOriginais ? LayoutKeyMap.LayerBase
+                    : f.Tipo == "L" ? Layer(tr, db, PrefixoLink, f.Code, CoresHachura, 50) : Layer(tr, db, PrefixoShape, f.Code, CoresHachura, 50);
                 h.ColorIndex = 256;
                 btr.AppendEntity(h);
                 tr.AddNewlyCreatedDBObject(h, true);

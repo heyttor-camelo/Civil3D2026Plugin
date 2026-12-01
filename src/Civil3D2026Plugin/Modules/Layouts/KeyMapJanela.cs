@@ -31,18 +31,36 @@ internal static class KeyMapJanela
     private sealed class Ajuste
     {
         public double Rot, Zoom = 1, PanX, PanY, TitX = -1, TitY = -1, NorX = -1, NorY = -1;
-        public bool Norte;
+        public bool Norte, LayersOriginais = true;
+
+        /// <summary>Cor da hachura que marca a folha (ACI e RGB; Rgb -1 = usa o ACI). CorMudou = escolhida nesta janela.</summary>
+        public short CorAci = 1;
+        public int CorRgb = -1;
+        public bool CorMudou;
 
         public static Ajuste De(KeyMapConfig c) => new()
         {
             Rot = Normalizar(c.Rotacao), Zoom = Math.Clamp(c.Tamanho, ZoomMin, ZoomMax), PanX = c.PanX, PanY = c.PanY,
-            TitX = c.TitX, TitY = c.TitY, NorX = c.NorX, NorY = c.NorY, Norte = c.Norte
+            TitX = c.TitX, TitY = c.TitY, NorX = c.NorX, NorY = c.NorY, Norte = c.Norte,
+            LayersOriginais = c.LayersOriginais, CorAci = c.CorDestaque, CorRgb = c.CorDestaqueRgb
         };
 
         public void Passar(KeyMapConfig c)
         {
             c.Rotacao = Rot; c.Tamanho = Zoom; c.PanX = PanX; c.PanY = PanY;
             c.TitX = TitX; c.TitY = TitY; c.NorX = NorX; c.NorY = NorY; c.Norte = Norte;
+            c.LayersOriginais = LayersOriginais;
+            if (CorMudou)
+            {
+                // Cor escolhida na janela vale para todas as pranchas, inclusive as de aparencia propria.
+                c.CorDestaque = CorAci;
+                c.CorDestaqueRgb = CorRgb;
+                foreach (KeyMapEstilo e in c.Estilos.Values)
+                {
+                    e.CorDestaque = CorAci;
+                    e.CorDestaqueRgb = CorRgb;
+                }
+            }
         }
     }
 
@@ -124,6 +142,15 @@ internal static class KeyMapJanela
                         (cfg.CorEscolhido ? $"; corredor com {cfg.CorPontos.Count} feature line(s) e {cfg.CorLinks.Count + cfg.CorShapes.Count} hachura(s)" : "") +
                         $"; {d.Folhas.Count} folha(s).";
         lado.Children.Add(Dica(resumo));
+        var cLayers = new WC.CheckBox { Content = "Manter layers e cores originais", IsChecked = aj.LayersOriginais, Foreground = t.Text, Margin = new SW.Thickness(0, 6, 0, 0),
+            ToolTip = "Marcado: cada objeto da base fica na layer e na cor dele no Model; feature lines do corredor na layer e na cor do estilo delas. Desmarcado: tudo numa layer so (MAPA_CHAVE_BASE), com a cor da layer." };
+        lado.Children.Add(cLayers);
+        var linhaCor = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, Margin = new SW.Thickness(0, 6, 0, 0) };
+        var amostra = new WS.Rectangle { Width = 22, Height = 14, Stroke = t.Line, StrokeThickness = 1, Margin = new SW.Thickness(0, 0, 6, 0), VerticalAlignment = SW.VerticalAlignment.Center };
+        var bCorDest = new WC.Button { Content = "Cor do destaque...", Padding = new SW.Thickness(8, 1, 8, 1), ToolTip = "Cor da hachura que marca a folha da prancha: indice (ACI) ou RGB (True Color). Vale para todas as pranchas ao aplicar." };
+        linhaCor.Children.Add(amostra);
+        linhaCor.Children.Add(bCorDest);
+        lado.Children.Add(linhaCor);
         if (d.CorredoresSemEscolha > 0)
             lado.Children.Add(new WC.TextBlock { Text = "O corredor da base so aparece depois de escolher as feature lines e hachuras em \"Corredor...\".", TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 4, 0, 0) });
         if (!cfg.TemCaixa)
@@ -184,7 +211,7 @@ internal static class KeyMapJanela
             if (tela.ActualWidth < 10 || tela.ActualHeight < 10)
                 return;
             aj.Passar(cfg);
-            vista = Desenhar(tela, d);
+            vista = Desenhar(tela, d, PincelDestaque(aj, 110));
             lendo = true;
             tRot.Text = aj.Rot.ToString("0.##", CultureInfo.InvariantCulture);
             tZoom.Text = $"{aj.Zoom * 100:0} %";
@@ -202,6 +229,42 @@ internal static class KeyMapJanela
             Redesenhar();
         };
         cNorte.Click += (_, _) => { aj.Norte = cNorte.IsChecked == true; Redesenhar(); };
+        cLayers.Click += (_, _) => aj.LayersOriginais = cLayers.IsChecked == true;
+        void Amostra() => amostra.Fill = PincelDestaque(aj, 255);
+        Amostra();
+        bCorDest.Click += (_, _) =>
+        {
+            try
+            {
+                var dlg = new Autodesk.AutoCAD.Windows.ColorDialog
+                {
+                    Color = aj.CorRgb >= 0
+                        ? Autodesk.AutoCAD.Colors.Color.FromRgb((byte)(aj.CorRgb >> 16), (byte)(aj.CorRgb >> 8), (byte)aj.CorRgb)
+                        : Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, aj.CorAci),
+                    IncludeByBlockByLayer = false
+                };
+                if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK)
+                    return;
+                Autodesk.AutoCAD.Colors.Color c = dlg.Color;
+                if (c.IsByAci)
+                {
+                    aj.CorAci = c.ColorIndex;
+                    aj.CorRgb = -1;
+                }
+                else
+                {
+                    aj.CorRgb = (c.Red << 16) | (c.Green << 8) | c.Blue;
+                }
+                aj.CorMudou = true;
+                Amostra();
+                Redesenhar();
+            }
+            catch (System.Exception ex)
+            {
+                status.Text = "Cor nao escolhida: " + ex.Message;
+                PluginLog.Erro(Mod, "Mapa-chave (janela): escolha de cor falhou", ex);
+            }
+        };
         bZero.Click += (_, _) => sRot.Value = 0;
         bVp.Click += (_, _) => { if (d.GiroViewport is double g) sRot.Value = Normalizar(g); };
         bEnquadrar.Click += (_, _) => { aj.Zoom = 1; aj.PanX = 0; aj.PanY = 0; Redesenhar(); };
@@ -405,7 +468,23 @@ internal static class KeyMapJanela
         public Point2d Papel(SW.Point t) => new(Meio.X + (t.X - W / 2) / E, Meio.Y - (t.Y - H / 2) / E);
     }
 
-    private static Vista Desenhar(WC.Canvas tela, LayoutKeyMap.DadosPrevia d)
+    /// <summary>Pincel com a cor do destaque (RGB ou ACI convertido).</summary>
+    private static WM.Brush PincelDestaque(Ajuste aj, byte alfa)
+    {
+        try
+        {
+            if (aj.CorRgb >= 0)
+                return Congelado(WM.Color.FromArgb(alfa, (byte)(aj.CorRgb >> 16), (byte)(aj.CorRgb >> 8), (byte)aj.CorRgb));
+            var v = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, aj.CorAci).ColorValue;
+            return Congelado(WM.Color.FromArgb(alfa, v.R, v.G, v.B));
+        }
+        catch (System.Exception)
+        {
+            return CorDestaque;
+        }
+    }
+
+    private static Vista Desenhar(WC.Canvas tela, LayoutKeyMap.DadosPrevia d, WM.Brush destaque)
     {
         tela.Children.Clear();
         KeyMapConfig cfg = d.Cfg;
@@ -448,7 +527,7 @@ internal static class KeyMapJanela
                 Data = Geometria(regioes, Mod2Tela, true, atual),
                 Stroke = CorFolha,
                 StrokeThickness = 1,
-                Fill = atual ? CorDestaque : null
+                Fill = atual ? destaque : null
             });
         }
         tela.Children.Add(baseGrupo);

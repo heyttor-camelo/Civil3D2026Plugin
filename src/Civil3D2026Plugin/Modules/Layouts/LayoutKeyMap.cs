@@ -17,6 +17,9 @@ internal sealed class KeyMapEstilo
     /// <summary>0 = numero da prancha, 1 = nome do layout, 2 = os dois, 3 = sem texto nas folhas.</summary>
     public int Rotulo { get; set; }
     public short CorDestaque { get; set; } = 1;
+
+    /// <summary>Cor RGB (true color) da hachura que marca a folha: 0xRRGGBB; -1 = usa CorDestaque (indice ACI).</summary>
+    public int CorDestaqueRgb { get; set; } = -1;
     public int Transparencia { get; set; } = 50;
     public string Padrao { get; set; } = "SOLID";
     public double EscalaHachura { get; set; } = 1.0;
@@ -48,7 +51,7 @@ internal sealed class KeyMapEstilo
     {
         var c = new KeyMapEstilo
         {
-            Rotulo = Rotulo, CorDestaque = CorDestaque, Transparencia = Transparencia, Padrao = Padrao, EscalaHachura = EscalaHachura,
+            Rotulo = Rotulo, CorDestaque = CorDestaque, CorDestaqueRgb = CorDestaqueRgb, Transparencia = Transparencia, Padrao = Padrao, EscalaHachura = EscalaHachura,
             AnguloHachura = AnguloHachura, CorFundo = CorFundo, FatorTexto = FatorTexto, Titulo = Titulo,
             Destaque = Destaque, Molde = Molde, Nome = Nome, Caixa = Caixa
         };
@@ -70,6 +73,9 @@ internal sealed class KeyMapConfig
 
     public bool Automatico { get; set; } = true;
     public short CorDestaque { get; set; } = 1;
+
+    /// <summary>Cor RGB (true color) da hachura que marca a folha: 0xRRGGBB; -1 = usa CorDestaque (indice ACI).</summary>
+    public int CorDestaqueRgb { get; set; } = -1;
     public int Transparencia { get; set; } = 50;
 
     /// <summary>Padrao da hachura da folha atual: SOLID, ANSI31, ANSI37, DOTS...</summary>
@@ -120,7 +126,7 @@ internal sealed class KeyMapConfig
     {
         var g = new KeyMapEstilo
         {
-            Rotulo = Rotulo, CorDestaque = CorDestaque, Transparencia = Transparencia, Padrao = Padrao, EscalaHachura = EscalaHachura,
+            Rotulo = Rotulo, CorDestaque = CorDestaque, CorDestaqueRgb = CorDestaqueRgb, Transparencia = Transparencia, Padrao = Padrao, EscalaHachura = EscalaHachura,
             AnguloHachura = AnguloHachura, CorFundo = CorFundo, FatorTexto = FatorTexto, Titulo = Titulo,
             Destaque = Destaque, Molde = Molde, Nome = NomeEstilo
         };
@@ -131,7 +137,7 @@ internal sealed class KeyMapConfig
 
     public void DefinirGeral(KeyMapEstilo e)
     {
-        Rotulo = e.Rotulo; CorDestaque = e.CorDestaque; Transparencia = e.Transparencia; Padrao = e.Padrao; EscalaHachura = e.EscalaHachura;
+        Rotulo = e.Rotulo; CorDestaque = e.CorDestaque; CorDestaqueRgb = e.CorDestaqueRgb; Transparencia = e.Transparencia; Padrao = e.Padrao; EscalaHachura = e.EscalaHachura;
         AnguloHachura = e.AnguloHachura; CorFundo = e.CorFundo; FatorTexto = e.FatorTexto; Titulo = e.Titulo;
         Destaque = e.Destaque; Molde = e.Molde; NomeEstilo = e.Nome;
         PosTexto.Clear();
@@ -145,7 +151,7 @@ internal sealed class KeyMapConfig
     /// <summary>Copia so com o que o desenho do mapa usa, ja com a aparencia do layout.</summary>
     public KeyMapConfig Efetivo(string layout)
     {
-        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas, Rotacao = Rotacao, Tamanho = Tamanho, Norte = Norte, PanX = PanX, PanY = PanY, TitX = TitX, TitY = TitY, NorX = NorX, NorY = NorY };
+        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas, LayersOriginais = LayersOriginais, Rotacao = Rotacao, Tamanho = Tamanho, Norte = Norte, PanX = PanX, PanY = PanY, TitX = TitX, TitY = TitY, NorX = NorX, NorY = NorY };
         c.Mascara.AddRange(Mascara);
         c.DefinirGeral(Para(layout));
         return c;
@@ -199,6 +205,12 @@ internal sealed class KeyMapConfig
 
     /// <summary>Seta do norte no canto superior direito do mapa, girada com ele.</summary>
     public bool Norte { get; set; }
+
+    /// <summary>
+    /// true = a base mantem layers e cores dos objetos originais (feature lines do corredor na layer e cor
+    /// do estilo delas); false = tudo da base numa layer so (MAPA_CHAVE_BASE), com a cor da layer.
+    /// </summary>
+    public bool LayersOriginais { get; set; } = true;
 }
 
 /// <summary>Resumo de um layout para a lista do painel.</summary>
@@ -256,6 +268,9 @@ internal static class LayoutKeyMap
                     case 70: cfg.Rotulo = Convert.ToInt32(tv.Value); break;
                     case 71: cfg.Automatico = Convert.ToInt32(tv.Value) != 0; break;
                     case 62: cfg.CorDestaque = Convert.ToInt16(tv.Value); break;
+                    case 95: cfg.CorDestaqueRgb = Convert.ToInt32(tv.Value); break;
+                    case 96: if (est is not null) est.CorDestaqueRgb = Convert.ToInt32(tv.Value); break;
+                    case 282: cfg.LayersOriginais = Convert.ToInt32(tv.Value) != 0; break;
                     case 72: cfg.Transparencia = Convert.ToInt32(tv.Value); break;
                     case 2: cfg.Padrao = Convert.ToString(tv.Value) ?? "SOLID"; break;
                     case 40: cfg.EscalaHachura = Convert.ToDouble(tv.Value); break;
@@ -429,6 +444,8 @@ internal static class LayoutKeyMap
         dados.Add(new TypedValue(49, cfg.NorX));
         dados.Add(new TypedValue(140, cfg.NorY));
         dados.Add(new TypedValue(281, (short)(cfg.Norte ? 1 : 0)));
+        dados.Add(new TypedValue(282, (short)(cfg.LayersOriginais ? 1 : 0)));
+        dados.Add(new TypedValue(95, cfg.CorDestaqueRgb));
         if (cfg.CorEscolhido)
         {
             dados.Add(new TypedValue(304, "X:"));
@@ -464,6 +481,7 @@ internal static class LayoutKeyMap
             dados.Add(new TypedValue(77, (short)e.Transparencia));
             dados.Add(new TypedValue(78, (short)(e.Titulo ? 1 : 0)));
             dados.Add(new TypedValue(64, e.CorDestaque));
+            dados.Add(new TypedValue(96, e.CorDestaqueRgb));
             dados.Add(new TypedValue(65, e.CorFundo));
             dados.Add(new TypedValue(7, e.Padrao));
             dados.Add(new TypedValue(42, e.EscalaHachura));
@@ -925,7 +943,14 @@ internal static class LayoutKeyMap
         {
             est.Padrao = string.IsNullOrWhiteSpace(hachura.PatternName) ? "SOLID" : hachura.PatternName.ToUpperInvariant();
             if (hachura.Color.IsByAci)
+            {
                 est.CorDestaque = hachura.Color.ColorIndex;
+                est.CorDestaqueRgb = -1;
+            }
+            else if (hachura.Color.IsByColor)
+            {
+                est.CorDestaqueRgb = (hachura.Color.Red << 16) | (hachura.Color.Green << 8) | hachura.Color.Blue;
+            }
             if (hachura.Transparency.IsByAlpha)
                 est.Transparencia = Math.Clamp((int)Math.Round((1 - hachura.Transparency.Alpha / 255.0) * 100), 0, 90);
             if (est.Padrao != "SOLID" && folhas[i].Regioes.Count > 0)
@@ -1259,7 +1284,9 @@ internal static class LayoutKeyMap
             bool solida = string.Equals(cfg.Padrao, "SOLID", StringComparison.OrdinalIgnoreCase);
             h.SetHatchPattern(HatchPatternType.PreDefined, solida ? "SOLID" : cfg.Padrao.ToUpperInvariant());
             h.Associative = false;
-            h.Color = AcColor.FromColorIndex(AcColorMethod.ByAci, cfg.CorDestaque);
+            h.Color = cfg.CorDestaqueRgb >= 0
+                ? AcColor.FromRgb((byte)(cfg.CorDestaqueRgb >> 16), (byte)(cfg.CorDestaqueRgb >> 8), (byte)cfg.CorDestaqueRgb)
+                : AcColor.FromColorIndex(AcColorMethod.ByAci, cfg.CorDestaque);
             if (!solida)
             {
                 Point2d[] ref0 = folha.Regioes[0].Select(Papel).ToArray();
@@ -1739,7 +1766,7 @@ internal static class LayoutKeyMap
                     col.Corredores.Add(dc);
                 continue;
             }
-            foreach (Entity copia in Simplificar(ent, 0, clonar: true))
+            foreach (Entity copia in Simplificar(ent, 0, clonar: true, db, ent.LayerId, ent.Color))
                 col.Copias.Add(copia);
         }
 
@@ -1799,7 +1826,7 @@ internal static class LayoutKeyMap
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         string pts = rec is null ? "-" : string.Join(";", rec.Select(q => q.X.ToString("0.###", ci) + "," + q.Y.ToString("0.###", ci)));
         using var sha = System.Security.Cryptography.SHA1.Create();
-        byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(pts + "/" + cfg.EspBase));
+        byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(pts + "/" + cfg.EspBase + "/" + (cfg.LayersOriginais ? "L" : "U")));
         return Convert.ToHexString(h, 0, 8);
     }
 
@@ -1855,6 +1882,13 @@ internal static class LayoutKeyMap
             foreach (KeyMapCorredor.CorDados dc in col.Corredores)
                 KeyMapCorredor.Emitir(tr, db, btr, dc, cfg, rec);
 
+        ObjectId layerUnica = ObjectId.Null;
+        if (!cfg.LayersOriginais)
+        {
+            var ltU = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+            if (ltU.Has(LayerBase))
+                layerUnica = ltU[LayerBase];
+        }
         void Por(Entity e)
         {
             if (cfg.EspBase >= 0)
@@ -1863,6 +1897,20 @@ internal static class LayoutKeyMap
             tr.AddNewlyCreatedDBObject(e, true);
             if (Sanear(tr, db, e))
                 saneados++;
+            Unica(e);
+        }
+        void Unica(Entity e)
+        {
+            if (layerUnica.IsNull)
+                return;
+            try
+            {
+                e.LayerId = layerUnica; // opcao "uma layer so": tudo na MAPA_CHAVE_BASE, cor da layer
+                e.ColorIndex = 256;
+            }
+            catch (System.Exception)
+            {
+            }
         }
         foreach (Entity copia in col.Copias)
         {
@@ -1894,8 +1942,8 @@ internal static class LayoutKeyMap
                     // Primeiro entra no bloco, depois recebe layer/cor/tipo de linha do original: copiar as
                     // propriedades com a polilinha ainda fora do desenho falhava e a linha sumia do mapa (2.138.0).
                     Por(pl);
-                    try { pl.LayerId = copia.LayerId; } catch (System.Exception) { }
-                    try { pl.Color = copia.Color; } catch (System.Exception) { }
+                    try { if (layerUnica.IsNull && !copia.LayerId.IsNull && copia.LayerId.Database == db) pl.LayerId = copia.LayerId; } catch (System.Exception) { }
+                    try { if (layerUnica.IsNull) pl.Color = copia.Color; } catch (System.Exception) { }
                     try { pl.LinetypeId = copia.LinetypeId; } catch (System.Exception) { }
                     try { pl.LinetypeScale = copia.LinetypeScale; } catch (System.Exception) { }
                     try { if (cfg.EspBase < 0) pl.LineWeight = copia.LineWeight; } catch (System.Exception) { }
@@ -2011,7 +2059,7 @@ internal static class LayoutKeyMap
     /// Copia de curvas/hachuras do AutoCAD; objetos do Civil e blocos sao explodidos
     /// (ate 3 niveis) e so as curvas sao mantidas.
     /// </summary>
-    private static IEnumerable<Entity> Simplificar(Entity ent, int nivel, bool clonar)
+    private static IEnumerable<Entity> Simplificar(Entity ent, int nivel, bool clonar, Database db, ObjectId layerPai, AcColor corPai)
     {
         bool nativo = ent.GetType().Namespace == "Autodesk.AutoCAD.DatabaseServices";
         if (nativo && ent is Curve and not Xline and not Ray)
@@ -2045,10 +2093,64 @@ internal static class LayoutKeyMap
         foreach (DBObject o in partes)
         {
             if (o is Entity e)
-                foreach (Entity r in Simplificar(e, nivel + 1, clonar: false))
+            {
+                // Pecas na layer 0 / cor ByBlock herdam do objeto de onde vieram (como num bloco): os
+                // estilos do Civil desenham os componentes na layer 0 = "layer do objeto". Sem isso a
+                // base inteira ia parar na layer 0.
+                Herdar(e, db, layerPai, corPai);
+                ObjectId lay = layerPai;
+                AcColor cor = corPai;
+                try { if (!e.LayerId.IsNull && e.LayerId.Database == db) lay = e.LayerId; } catch (System.Exception) { }
+                try { if (!e.Color.IsByBlock && !e.Color.IsByLayer) cor = e.Color; } catch (System.Exception) { }
+                foreach (Entity r in Simplificar(e, nivel + 1, clonar: false, db, lay, cor))
                     yield return r;
+            }
             else
+            {
                 o.Dispose();
+            }
+        }
+    }
+
+    /// <summary>Layer 0 (ou de outro desenho) e cor ByBlock passam a ser as do objeto de origem.</summary>
+    private static void Herdar(Entity e, Database db, ObjectId layerPai, AcColor corPai)
+    {
+        try
+        {
+            bool zero;
+            if (e.LayerId.IsNull || e.LayerId.Database != db)
+            {
+                string nome = "";
+                try { nome = e.Layer; } catch (System.Exception) { }
+                zero = true;
+                if (nome.Length > 0 && nome != "0")
+                {
+                    using Transaction t = db.TransactionManager.StartOpenCloseTransaction();
+                    var lt = (LayerTable)t.GetObject(db.LayerTableId, OpenMode.ForRead);
+                    if (lt.Has(nome))
+                    {
+                        e.LayerId = lt[nome];
+                        zero = false;
+                    }
+                }
+            }
+            else
+            {
+                zero = e.LayerId == db.LayerZero;
+            }
+            if (zero && !layerPai.IsNull && layerPai.Database == db)
+                e.LayerId = layerPai;
+        }
+        catch (System.Exception)
+        {
+        }
+        try
+        {
+            if (e.Color.IsByBlock && corPai is not null)
+                e.Color = corPai;
+        }
+        catch (System.Exception)
+        {
         }
     }
 
