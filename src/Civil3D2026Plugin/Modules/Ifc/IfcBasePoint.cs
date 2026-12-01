@@ -189,7 +189,7 @@ internal static class IfcBasePoint
         add.Add($"#{ax}= IFCAXIS2PLACEMENT3D(#{pt},$,$);");
         add.Add($"#{lp}= IFCLOCALPLACEMENT({sitePlacement},#{ax});");
         string crsLabel = CrsLabel(epsg);
-        string desc = $"E={F3(r.E)} N={F3(r.N)} Z={F3(r.Z)} ({crsLabel})";
+        string desc = $"E={F3(r.E)} N={F3(r.N)} Z={F3(r.Z)} ({(zone.Length > 0 ? "SIRGAS 2000 / UTM " + zone : crsName)})";
         add.Add($"#{proxy}= IFCBUILDINGELEMENTPROXY('{NewGuid()}',{owner},'PONTO BASE','{Encode(desc)}','PONTO BASE',#{lp},#{shape},'PB',.USERDEFINED.);");
         add.Add($"#{rel}= IFCRELCONTAINEDINSPATIALSTRUCTURE('{NewGuid()}',{owner},'PONTO BASE',$,(#{proxy}),#{site});");
         var props = new List<string>
@@ -202,9 +202,9 @@ internal static class IfcBasePoint
             $"'{Encode("Sistema de referência")}',$,IFCLABEL('{Encode(crsLabel)}'),$"
         };
         if (r.Lat is double lat)
-            props.Add($"'Latitude (graus)',$,IFCREAL({lat.ToString("0.0###########", IC)}),$");
+            props.Add($"'Latitude (graus)',$,IFCREAL({Real(lat)}),$");
         if (r.Lon is double lon)
-            props.Add($"'Longitude (graus)',$,IFCREAL({lon.ToString("0.0###########", IC)}),$");
+            props.Add($"'Longitude (graus)',$,IFCREAL({Real(lon)}),$");
         props.Add($"'{Encode("Observação")}',$,IFCTEXT('{Encode("Toda a geometria do IFC está em coordenadas locais relativas a este ponto. Ponta da pirâmide = ponto base.")}'),$");
         var propIds = new List<int>();
         foreach (string p in props)
@@ -306,6 +306,13 @@ internal static class IfcBasePoint
     private static string F3(double v) => v.ToString("0.000", IC);
 
     private static string F4(double v) => v.ToString("0.0000", IC);
+
+    /// <summary>Real STEP sem perder digitos (sempre com ponto decimal).</summary>
+    private static string Real(double v)
+    {
+        string s = v.ToString("R", IC);
+        return s.Contains('.') || s.Contains('E') ? s : s + ".0";
+    }
 
     /// <summary>Texto STEP: aspas dobradas e caracteres fora do ASCII como \X2\hhhh\X0\.</summary>
     internal static string Encode(string s)
