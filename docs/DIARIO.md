@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-01 — LAPTOP-11TNS6P8 (Remote Control), 2.141.0: JPLUS 2.5.0
+
+- JPLUS 2.5.0 / plugin 2.141.0 (commit 6266e6a, LispTools 1.2.0) compilado e entregue; o diagnóstico da lentidão do JPLUS está no CHANGELOG. LISP conferida sem o Civil (parênteses e strings balanceados). Build Release x64 contra `DeviceModeler\refs\acad2026`: net8, 0 erros, sem avisos novos, `ValidateProject.ps1` OK.
+- Civil aberto: entregues só as versionadas (`atual\Civil3D2026Plugin-2.141.0.dll`, `versoes\2.141.0\`, `C:\Temp\hydro-build`, dll da FDX). `C:\Temp\hydro-build` limpa (ficaram as 5 mais recentes). Pendente: entrega completa com o Civil fechado (trocar `atual\Civil3D2026Plugin.dll`, limpar versionadas antigas de `atual\`). Aguardando teste do Heyvid.
+
+---
+
 ## 2026-12-01 — LAPTOP-11TNS6P8 (Remote Control), 2.139.0: layers/cores originais no mapa-chave
 
 - 2.139.0 (commit 3edbfae, Layouts 1.29.0: base do mapa-chave com layers/cores originais, opção de layer única, cor RGB do destaque) compilou de primeira, sem correção, net8, 0 erros, sem avisos novos, `ValidateProject.ps1` OK. Civil aberto: entregues só as versionadas (`atual\Civil3D2026Plugin-2.139.0.dll`, `versoes\2.139.0\`, `C:\Temp\hydro-build`, dll da FDX), conferidas por hash. Pendente: entrega completa com o Civil fechado (trocar `atual\Civil3D2026Plugin.dll`, limpar versionadas antigas).
