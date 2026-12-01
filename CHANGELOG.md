@@ -1,3 +1,10 @@
+## 2.141.0 - LispTools v1.2.0: JPLUS 2.5.0 mais rapido em selecoes grandes
+
+Pedido do Heyvid em 01/12/2026: entender por que o JPLUS demora tanto.
+
+- Causa: a cada tentativa de JOIN a rotina relia as pontas de todos os objetos pelo COM e comparava todas com todas (custo cubico, por causa do `nth` dentro de laco), montando a chave texto de cada par (handle via COM e comparacao letra a letra) antes de testar a distancia. Alem disso, a lista de pares recusados era zerada a cada JOIN bem sucedido, e os mesmos pares eram tentados de novo em varias etapas (no reforco sao 7 comandos por par).
+- JPLUS 2.5.0: pontas ordenadas por X e comparadas so dentro da janela da tolerancia; a chave do par so e montada para pares ja proximos; pares recusados ficam guardados ate uma correcao real de geometria; pontas de cada objeto ficam em cache durante as passadas de JOIN (o cache do objeto e descartado quando ele muda). O resultado no desenho e o mesmo; empates continuam resolvidos na mesma ordem. Vale para JPLUS, JPLUSA e, nas buscas de pontas, JPLUSX.
+
 ## 2.140.0 - LAYOUTS v1.30.0: cores do mapa-chave num clique (base toda, por layer e destaque)
 
 Pedido do Heyvid em 01/12/2026: escolher as cores do mapa clicando, em RGB, para a base toda, para os objetos da base e para a hachura que marca a folha.

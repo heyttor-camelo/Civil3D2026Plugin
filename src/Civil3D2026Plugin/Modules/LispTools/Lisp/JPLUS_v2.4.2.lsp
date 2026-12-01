@@ -9,7 +9,7 @@
 ;;@COMANDO JPLUSFALHAS
 ;;@COMANDO JPLUSRESET
 ;;@COMANDO JPLUSHELP
-;;@VERSAO  2.4.2
+;;@VERSAO  2.5.0
 ;;@DESC    JOIN que corrige o que impede a uniao: aproxima pontas dentro de uma tolerancia, trata conflito de Z
 ;;@DESC    e forma cadeias de LINE, ARC, LWPOLYLINE e POLYLINE 2D/3D, tudo num unico UNDO.
 ;;@DESC    JPLUS e o modo automatico; JPLUSA pergunta antes de corrigir; JPLUSX e o modo agressivo;
@@ -3434,6 +3434,7 @@
         undo-open nil)
 
   (defun *error* (msg)
+    (jp:reset-run-state)
     (redraw)
     (setvar "CMDECHO" oldcmdecho)
     (setvar "PEDITACCEPT" oldpea)
@@ -3655,7 +3656,7 @@
 
           (princ
             (strcat
-              "\n[JPLUS] Concluido - v2.4.2 / modo "
+              "\n[JPLUS] Concluido - v" *JP-VERSION* " / modo "
               (if (= mode "AUTO") "SEGURO" "ASSISTIDO") "."
               "\n  Objetos de entrada: " (itoa (sslength ss))
               (if (> ignored 0)
@@ -3678,10 +3679,330 @@
               "\n  UNDO: uma unica operacao desfaz toda a rotina."))))))
   (princ))
 
+;;; =================================================================
+;;; v2.5.0 - DESEMPENHO (mesmo resultado, menos trabalho)
+;;; =================================================================
+;;; Diagnostico (01/12/2026): o tempo do JPLUS crescia muito com o tamanho
+;;; da selecao porque:
+;;;   a) cada busca comparava TODAS as pontas com todas (nth dentro de laco,
+;;;      custo cubico) e montava a chave texto do par (handle via COM +
+;;;      comparacao letra a letra) ANTES de testar a distancia;
+;;;   b) a lista de pares recusados pelo JOIN era zerada a cada JOIN bem
+;;;      sucedido, e os mesmos pares eram tentados de novo (no fallback,
+;;;      7 comandos por par), em varias etapas da rotina;
+;;;   c) as pontas de todos os objetos eram relidas pelo COM a cada busca.
+;;; Correcoes:
+;;;   1) pontas ordenadas por X; so pares dentro da janela da tolerancia
+;;;      sao comparados (varredura), e a chave do par so e montada para
+;;;      pares que ja passaram no teste de distancia. Empates continuam
+;;;      resolvidos na mesma ordem da versao anterior;
+;;;   2) pares recusados ficam guardados durante toda a execucao e so sao
+;;;      tentados de novo depois de uma correcao real de geometria;
+;;;   3) pontas de cada objeto ficam em cache durante as passadas de JOIN;
+;;;      o cache do objeto e descartado sempre que ele e alterado.
+;;; =================================================================
+
+(setq *JP-VERSION* "2.5.0")
+(setq *JP-FAST-FAILED* nil)
+(setq *JP-FB-FAILED* nil)
+(setq *JP-ECACHE* nil)
+(setq *JP-ECACHE-ON* nil)
+
+(defun jp:reset-run-state ()
+  (setq *JP-FAST-FAILED* nil
+        *JP-FB-FAILED* nil
+        *JP-ECACHE* nil
+        *JP-ECACHE-ON* nil))
+
+;; Toda execucao (JPLUS, JPLUSA, JPLUSX, JPLUSL) passa pela selecao: o estado
+;; da execucao anterior (inclusive apos ESC) e descartado aqui.
+(setq jp:-orig-get-selection jp:get-selection)
+(defun jp:get-selection ()
+  (jp:reset-run-state)
+  (jp:-orig-get-selection))
+
+;;; --------------------------- cache de pontas -----------------------
+
+(defun jp:calc-ends (e / out d)
+  (setq out '())
+  (if (and (jp:curve-p e) (not (jp:closed-p e)))
+    (progn
+      (setq d (jp:get-terminal-data e "START"))
+      (if d (setq out (cons d out)))
+      (setq d (jp:get-terminal-data e "END"))
+      (if d (setq out (cons d out)))))
+  (reverse out))
+
+(defun jp:cache-forget (e)
+  (if *JP-ECACHE*
+    (setq *JP-ECACHE*
+      (vl-remove-if '(lambda (c) (equal (car c) e)) *JP-ECACHE*))))
+
+(defun jp:get-endpoints (ents / out e c d)
+  (setq out '())
+  (foreach e ents
+    (if *JP-ECACHE-ON*
+      (progn
+        (setq c (assoc e *JP-ECACHE*))
+        (if (null c)
+          (setq c (cons e (jp:calc-ends e))
+                *JP-ECACHE* (cons c *JP-ECACHE*)))
+        (foreach d (cdr c) (setq out (cons d out))))
+      (foreach d (jp:calc-ends e) (setq out (cons d out)))))
+  (reverse out))
+
+;; Liga o cache durante FN e devolve o resultado. Se ja estava ligado
+;; (chamada aninhada), mantem o cache existente.
+(defun jp:with-ecache (fn args / old r)
+  (setq old *JP-ECACHE-ON*)
+  (if (not old) (setq *JP-ECACHE* nil))
+  (setq *JP-ECACHE-ON* T)
+  (setq r (apply fn args))
+  (setq *JP-ECACHE-ON* old)
+  (if (not old) (setq *JP-ECACHE* nil))
+  r)
+
+;; Tudo o que altera um objeto descarta o cache dele antes.
+(setq jp:-orig-set-endpoint jp:set-endpoint)
+(defun jp:set-endpoint (d p)
+  (jp:cache-forget (jp:assocv 'ent d))
+  (jp:-orig-set-endpoint d p))
+
+(setq jp:-orig-join-two jp:run-native-join-two)
+(defun jp:run-native-join-two (e1 e2)
+  (jp:cache-forget e1) (jp:cache-forget e2)
+  (jp:-orig-join-two e1 e2))
+
+(setq jp:-orig-pedit-two jp:run-pedit-two)
+(defun jp:run-pedit-two (e1 e2 tol)
+  (jp:cache-forget e1) (jp:cache-forget e2)
+  (jp:-orig-pedit-two e1 e2 tol))
+
+(setq jp:-orig-pedit-source-two jp:run-pedit-source-two)
+(defun jp:run-pedit-source-two (e1 e2)
+  (jp:cache-forget e1) (jp:cache-forget e2)
+  (jp:-orig-pedit-source-two e1 e2))
+
+(setq jp:-orig-fillet-zero jp:run-fillet-zero-candidate)
+(defun jp:run-fillet-zero-candidate (a b)
+  (jp:cache-forget (jp:assocv 'ent a)) (jp:cache-forget (jp:assocv 'ent b))
+  (jp:-orig-fillet-zero a b))
+
+;; Correcao real de geometria: pares recusados podem passar a unir, e o
+;; cache inteiro e descartado (cortes criam e apagam objetos).
+(defun jp:after-fix (res)
+  (if (and (listp res) (eq (car res) T))
+    (setq *JP-FAST-FAILED* nil
+          *JP-FB-FAILED* nil
+          *JP-ECACHE* nil))
+  res)
+
+(setq jp:-orig-fix-endpair-move jp:fix-endpair-move-once)
+(defun jp:fix-endpair-move-once (ents tol zmode mode)
+  (jp:after-fix (jp:-orig-fix-endpair-move ents tol zmode mode)))
+
+(setq jp:-orig-fix-terminal-cross jp:fix-terminal-cross-once)
+(defun jp:fix-terminal-cross-once (ents tol zmode mode)
+  (jp:after-fix (jp:-orig-fix-terminal-cross ents tol zmode mode)))
+
+(setq jp:-orig-fix-xy-cross jp:fix-xy-cross-once)
+(defun jp:fix-xy-cross-once (ents tol zmode mode)
+  (setq *JP-ECACHE* nil)
+  (jp:after-fix (jp:-orig-fix-xy-cross ents tol zmode mode)))
+
+(setq jp:-orig-fix-end-to-curve jp:fix-end-to-curve-once)
+(defun jp:fix-end-to-curve-once (ents tol zmode mode)
+  (setq *JP-ECACHE* nil)
+  (jp:after-fix (jp:-orig-fix-end-to-curve ents tol zmode mode)))
+
+(setq jp:-orig-fix-line-overlap jp:fix-line-overlap-once)
+(defun jp:fix-line-overlap-once (ents tol zmode mode)
+  (setq *JP-ECACHE* nil)
+  (jp:after-fix (jp:-orig-fix-line-overlap ents tol zmode mode)))
+
+;;; ------------------- varredura de pares proximos -------------------
+
+(defun jp:end-x (d / p)
+  (setq p (jp:assocv 'pt d))
+  (if (jp:valid-pt-p p) (car p) 1.0e99))
+
+;; Pares de pontas de objetos diferentes cuja distancia em X e em Y e no
+;; maximo WIN. Devolve (i j a b) com i < j = posicoes em ENDS, ordenados
+;; por (i, j): a mesma ordem em que os lacos antigos visitavam os pares.
+(defun jp:near-end-pairs (ends win / vec idx srt out ia a xa ya r jb b)
+  (setq idx (vl-sort-i ends '(lambda (p q) (< (jp:end-x p) (jp:end-x q))))
+        srt (mapcar '(lambda (i) (cons i (nth i ends))) idx)
+        out '())
+  (while srt
+    (setq ia (car (car srt))
+          a  (cdr (car srt))
+          xa (jp:end-x a)
+          r  (cdr srt))
+    (if (< xa 1.0e98)
+      (progn
+        (setq ya (cadr (jp:assocv 'pt a)))
+        (while (and r (<= (- (jp:end-x (cdr (car r))) xa) win))
+          (setq jb (car (car r))
+                b  (cdr (car r)))
+          (if (and (/= (jp:assocv 'ent a) (jp:assocv 'ent b))
+                   (<= (jp:abs (- (cadr (jp:assocv 'pt b)) ya)) win))
+            (setq out (cons (if (< ia jb) (list ia jb a b) (list jb ia b a)) out)))
+          (setq r (cdr r)))))
+    (setq srt (cdr srt)))
+  (vl-sort out
+           '(lambda (p q)
+              (or (< (car p) (car q))
+                  (and (= (car p) (car q)) (< (cadr p) (cadr q)))))))
+
+(defun jp:find-endpair (ents tol / ends best bd c a b da db dxy dz key)
+  (setq ends (jp:get-endpoints ents)
+        best nil bd 1.0e99)
+  (foreach c (jp:near-end-pairs ends tol)
+    (setq a (nth 2 c) b (nth 3 c)
+          da (jp:assocv 'pt a)
+          db (jp:assocv 'pt b)
+          dxy (jp:dist2d da db)
+          dz  (jp:abs (- (jp:z da) (jp:z db))))
+    (if (and (<= dxy tol)
+             (or (> dxy *JP-EPS*) (> dz *JP-EPS*))
+             (< dxy bd))
+      (progn
+        (setq key (jp:pair-key "END" a b))
+        (if (not (jp:skipped-p key))
+          (setq bd dxy best (list a b dxy dz))))))
+  best)
+
+(defun jp:join-candidate (ents tol failed / ends c a b pa pb dxy dz score best bestscore key)
+  (setq ends (jp:get-endpoints (jp:uniq-alive ents))
+        best nil
+        bestscore 1.0e99)
+  (foreach c (jp:near-end-pairs ends tol)
+    (setq a (nth 2 c) b (nth 3 c)
+          pa (jp:assocv 'pt a)
+          pb (jp:assocv 'pt b))
+    (if (and (jp:valid-pt-p pa) (jp:valid-pt-p pb))
+      (progn
+        (setq dxy (jp:dist2d pa pb)
+              dz (jp:abs (- (jp:z pa) (jp:z pb)))
+              score (+ dxy (* (min dz 1000000.0) 1.0e-9)))
+        (if (and (<= dxy tol) (< score bestscore))
+          (progn
+            (setq key (jp:pair-key "PJOIN" a b))
+            (if (not (member key failed))
+              (setq bestscore score
+                    best (list a b dxy dz key))))))))
+  best)
+
+(defun jp:find-terminal-cross (ents tol / ends c a b pa pb ia ib ip da db key score best bestscore)
+  ;; Pontas a ate TOL do no estao a ate 2*TOL uma da outra.
+  (setq ends (jp:get-endpoints ents)
+        best nil bestscore 1.0e99)
+  (foreach c (jp:near-end-pairs ends (* 2.0 tol))
+    (setq a (nth 2 c) b (nth 3 c))
+    (if (and (= (jp:assocv 'kind a) "LINE")
+             (= (jp:assocv 'kind b) "LINE"))
+      (progn
+        (setq pa (jp:assocv 'pt a) pb (jp:assocv 'pt b)
+              ia (jp:assocv 'inner a) ib (jp:assocv 'inner b))
+        (if (and (jp:valid-pt-p pa) (jp:valid-pt-p pb)
+                 (jp:valid-pt-p ia) (jp:valid-pt-p ib))
+          (progn
+            (setq ip (jp:inf-line-intersection2d ia pa ib pb))
+            (if (jp:valid-pt-p ip)
+              (progn
+                (setq da (jp:dist2d pa ip)
+                      db (jp:dist2d pb ip)
+                      score (+ da db))
+                (if (and (<= da tol) (<= db tol)
+                         (or (> da *JP-EPS*) (> db *JP-EPS*)
+                             (> (jp:abs (- (jp:z pa) (jp:z pb))) *JP-EPS*))
+                         (< score bestscore))
+                  (progn
+                    (setq key (jp:pair-key "TCROSS" a b))
+                    (if (not (jp:skipped-p key))
+                      (setq bestscore score
+                            best (list a b ip da db key))))))))))))
+  best)
+
+;;; ------------- passadas de JOIN sem repetir pares recusados ---------
+
+(defun jp:fast-native-join-pass-core (ents tol / pool cand a b e1 e2 key before after mark joined tries maxtries)
+  (setq pool (jp:uniq-alive ents)
+        joined 0
+        tries 0
+        maxtries (max 8 (* 4 (length pool))))
+  (while (and (< tries maxtries)
+              (> (length pool) 1)
+              (setq cand (jp:join-candidate pool tol *JP-FAST-FAILED*)))
+    (setq tries (1+ tries)
+          a (nth 0 cand)
+          b (nth 1 cand)
+          e1 (jp:assocv 'ent a)
+          e2 (jp:assocv 'ent b)
+          key (nth 4 cand)
+          before (length pool))
+    (jp:canonicalize-join-pair a b)
+    (setq mark (entlast))
+    (jp:run-native-join-two e1 e2)
+    (setq pool (jp:refresh-pool pool mark)
+          after (length pool))
+    (if (and (= after before) (jp:alive-p e1) (jp:alive-p e2))
+      (progn
+        (setq mark (entlast))
+        (jp:run-native-join-two e2 e1)
+        (setq pool (jp:refresh-pool pool mark)
+              after (length pool))))
+    (if (< after before)
+      ;; Objetos unidos ganham handle novo: as chaves antigas deixam de
+      ;; existir sozinhas. Os demais pares recusados continuam recusados.
+      (setq joined (+ joined (- before after)))
+      (setq *JP-FAST-FAILED* (cons key *JP-FAST-FAILED*))))
+  (setq *JP-FAST-LAST-JOINED* joined)
+  (list (cons 'pool pool)
+        (cons 'joined joined)
+        (cons 'tries tries)))
+
+(defun jp:fast-native-join-pass (ents tol)
+  (jp:with-ecache 'jp:fast-native-join-pass-core (list ents tol)))
+
+(setq jp:-orig-fast-endpoint-cycle jp:fast-endpoint-cycle)
+(defun jp:fast-endpoint-cycle (ents tol zmode mode)
+  (jp:with-ecache jp:-orig-fast-endpoint-cycle (list ents tol zmode mode)))
+
+(defun jp:reinforced-endpoint-pass-core (ents tol / pool cand res status reduced joined pass limit)
+  (setq pool (jp:uniq-alive ents)
+        joined 0
+        pass 0
+        limit (max 4 (* 2 (length pool))))
+  (while (and (< pass limit)
+              (> (length pool) 1)
+              (setq cand (jp:join-candidate pool tol *JP-FB-FAILED*)))
+    (setq pass (1+ pass)
+          res (jp:join-one-pair-cycle pool cand tol)
+          status (jp:assocv 'status res)
+          reduced (jp:assocv 'reduced res)
+          pool (jp:assocv 'pool res))
+    (cond
+      ((= status "JOINED")
+       (setq joined (+ joined reduced)))
+      ((= status "CHANGED")
+       ;; Conversao feita (handles novos); nada a marcar.
+       nil)
+      (T
+       (setq *JP-FB-FAILED* (cons (nth 4 cand) *JP-FB-FAILED*)))))
+  (setq *JP-FALLBACK-LAST-JOINED* joined)
+  (list (cons 'pool pool)
+        (cons 'joined joined)
+        (cons 'passes pass)))
+
+(defun jp:reinforced-endpoint-pass (ents tol)
+  (jp:with-ecache 'jp:reinforced-endpoint-pass-core (list ents tol)))
+
+
 ;;; JPLUS = seguro e rapido. JPLUSA = assistido. JPLUSX = agressivo legado.
 (defun c:JPLUS ()
   (setq *JP-BAD-INTERNAL-SEGS* 0)
-  (princ "\nJPLUS v2.4.2 - correcao automatica SEGURA / FAST PATH")
+  (princ "\nJPLUS v2.5.0 - correcao automatica SEGURA / FAST PATH")
   (jp:main-safe "AUTO")
   (if (> *JP-BAD-INTERNAL-SEGS* 0)
     (princ (strcat "\n[JPLUS] Aviso: " (itoa *JP-BAD-INTERNAL-SEGS*)
@@ -3692,7 +4013,7 @@
 
 (defun c:JPLUSA ()
   (setq *JP-BAD-INTERNAL-SEGS* 0)
-  (princ "\nJPLUSA v2.4.2 - diagnostico + correcao assistida")
+  (princ "\nJPLUSA v2.5.0 - diagnostico + correcao assistida")
   (jp:main-safe "ASK")
   (if (> *JP-BAD-INTERNAL-SEGS* 0)
     (princ (strcat "\n[JPLUS] Aviso: " (itoa *JP-BAD-INTERNAL-SEGS*)
@@ -3701,7 +4022,7 @@
 
 (defun c:JPLUSX ()
   (setq *JP-BAD-INTERNAL-SEGS* 0)
-  (princ "\nJPLUSX v2.4.2 - correcao AGRESSIVA (motor legado)")
+  (princ "\nJPLUSX v2.5.0 - correcao AGRESSIVA (motor legado)")
   (jp:main "AUTO")
   (if (> *JP-BAD-INTERNAL-SEGS* 0)
     (princ (strcat "\n[JPLUS] Aviso: " (itoa *JP-BAD-INTERNAL-SEGS*)
@@ -3709,7 +4030,7 @@
   (princ))
 
 (defun c:JPLUSL ()
-  (princ "\nJPLUSL v2.4.2 - ligar trechos separados com novas LINEs")
+  (princ "\nJPLUSL v2.5.0 - ligar trechos separados com novas LINEs")
   (jp:bridge-main))
 
 
@@ -3722,7 +4043,7 @@
 
 (defun c:JPLUSHELP ()
   (princ "\n============================================================")
-  (princ "\n JPLUS v2.4.2 - AJUDA / PROCEDIMENTO")
+  (princ "\n JPLUS v2.5.0 - AJUDA / PROCEDIMENTO")
   (princ "\n============================================================")
 
   (princ "\n\nCOMANDOS DISPONIVEIS")
@@ -3805,9 +4126,9 @@
   (princ "\n  Visual LISP ficou com estado estranho              -> JPLUSRESET")
 
   (princ "\n\n============================================================")
-  (princ "\n Fim da ajuda JPLUS v2.4.2")
+  (princ "\n Fim da ajuda JPLUS v2.5.0")
   (princ "\n============================================================")
   (princ))
 
-(princ "\nJPLUS v2.4.2 carregado. JPLUS=seguro/rapido / JPLUSA=assistido / JPLUSX=agressivo / JPLUSL=ligar trechos / JPLUSHELP=ajuda.")
+(princ "\nJPLUS v2.5.0 carregado. JPLUS=seguro/rapido / JPLUSA=assistido / JPLUSX=agressivo / JPLUSL=ligar trechos / JPLUSHELP=ajuda.")
 (princ)
