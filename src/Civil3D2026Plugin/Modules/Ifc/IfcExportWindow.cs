@@ -251,6 +251,11 @@ internal sealed class IfcExportWindow : SW.Window
         if (bp is { } pb)
         {
             _baseInfo.Text = IfcBasePointDwg.Format(pb.E, pb.N, pb.Z);
+            if (IfcBasePointDwg.Zone(_doc.Database) is { Length: 0 })
+            {
+                _baseInfo.Text += "  ·  desenho sem zona";
+                _baseInfo.Foreground = SW.Media.Brushes.Orange;
+            }
             _baseInfo.ToolTip = "IFC Project Base Point do desenho.";
         }
         else

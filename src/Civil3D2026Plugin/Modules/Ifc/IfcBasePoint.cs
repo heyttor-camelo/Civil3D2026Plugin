@@ -76,9 +76,12 @@ internal static class IfcBasePoint
         List<string> Args(int id) => SplitArgs(lines[index[id]]);
 
         int map = First("IFCMAPCONVERSION");
+        if (map == 0 && Georeference(lines, index, type, epsg, r))
+            map = First("IFCMAPCONVERSION");
         if (map == 0)
         {
-            r.Notes.Add("Ponto base: o IFC saiu sem georreferenciamento (IfcMapConversion). Rode o Set IFC Base Point no desenho e exporte de novo.");
+            r.Notes.Add("Ponto base: o IFC saiu sem georreferenciamento (IfcMapConversion). Defina a zona do desenho (Settings > Drawing Settings > Units and Zone, SIRGAS 2000 UTM) e confira o Set IFC Base Point.");
+            text = string.Join(nl, lines);
             return r;
         }
         r.Georeferenced = true;
@@ -228,6 +231,80 @@ internal static class IfcBasePoint
         r.MarkerAdded = true;
         text = string.Join(nl, lines);
         return r;
+    }
+
+    /// <summary>
+    /// Desenho sem zona (Units and Zone vazio): a extensao da Autodesk nao grava IfcMapConversion e poe o ponto base
+    /// no posicionamento do IfcSite em UTM absoluto (602902, 7791268...). Os visualizadores enquadram a origem e
+    /// "nao aparece nada" (Visconde de Ibituruna, 01/12/2026). Aqui o IFC fica como o de um desenho com zona: o
+    /// posicionamento de topo vai para perto da origem (menos o ponto base) e entram o IfcProjectedCRS e uma
+    /// IfcMapConversion por contexto (3D e 2D) com o ponto base. A geometria local nao muda.
+    /// </summary>
+    private static bool Georeference(List<string> lines, Dictionary<int, int> index, Dictionary<int, string> type, string epsg, Result r)
+    {
+        List<string> Args(int id) => SplitArgs(lines[index[id]]);
+        int site = type.Where(kv => kv.Value == "IFCSITE").Select(kv => kv.Key).DefaultIfEmpty(0).Min();
+        if (site == 0 || !(Args(site).ElementAtOrDefault(5) is string sp && sp.StartsWith("#", StringComparison.Ordinal)))
+            return false;
+        int siteLp = int.Parse(sp.Substring(1), IC);
+        double[]? Origin(int lp)
+        {
+            if (!index.ContainsKey(lp) || type[lp] != "IFCLOCALPLACEMENT")
+                return null;
+            List<string> la = Args(lp);
+            if (la.ElementAtOrDefault(0) != "$" || !(la.ElementAtOrDefault(1) is string ax && ax.StartsWith("#", StringComparison.Ordinal)))
+                return null;
+            int axId = int.Parse(ax.Substring(1), IC);
+            if (!index.ContainsKey(axId) || type[axId] != "IFCAXIS2PLACEMENT3D" || !(Args(axId).ElementAtOrDefault(0) is string pt && pt.StartsWith("#", StringComparison.Ordinal)))
+                return null;
+            int ptId = int.Parse(pt.Substring(1), IC);
+            if (!index.ContainsKey(ptId) || type[ptId] != "IFCCARTESIANPOINT")
+                return null;
+            string c = Args(ptId).ElementAtOrDefault(0) ?? "";
+            double[] v = c.Trim('(', ')').Split(',').Select(x => Num(x.Trim())).ToArray();
+            return v.Length >= 2 ? new[] { v[0], v[1], v.Length > 2 ? v[2] : 0 } : null;
+        }
+        double[]? o = Origin(siteLp);
+        if (o is null || (Math.Abs(o[0]) < 10000 && Math.Abs(o[1]) < 10000))
+            return false;
+        r.E = o[0];
+        r.N = o[1];
+        r.Z = o[2];
+
+        int endData = lines.FindLastIndex(l => l.Trim() == "ENDSEC;");
+        if (endData < 0)
+            return false;
+        int next = index.Keys.DefaultIfEmpty(0).Max() + 1;
+        int Add(string entity, string body)
+        {
+            int id = next++;
+            lines.Insert(endData, $"#{id}= {entity}({body});");
+            index[id] = endData;
+            type[id] = entity;
+            endData++;
+            return id;
+        }
+        // Todo posicionamento de topo (sem PlacementRelTo) perde o ponto base; o resto e relativo a eles.
+        foreach (int lp in type.Where(kv => kv.Value == "IFCLOCALPLACEMENT").Select(kv => kv.Key).OrderBy(k => k).ToList())
+        {
+            double[]? v = Origin(lp);
+            if (v is null)
+                continue;
+            int axId = int.Parse(Args(lp)[1].Substring(1), IC);
+            List<string> aa = Args(axId);
+            int pt = Add("IFCCARTESIANPOINT", $"({Real(v[0] - r.E)},{Real(v[1] - r.N)},{Real(v[2] - r.Z)})");
+            int ax = Add("IFCAXIS2PLACEMENT3D", $"#{pt},{aa.ElementAtOrDefault(1) ?? "$"},{aa.ElementAtOrDefault(2) ?? "$"}");
+            lines[index[lp]] = $"#{lp}= IFCLOCALPLACEMENT($,#{ax});";
+        }
+        string unit = type.Where(kv => kv.Value == "IFCSIUNIT").Select(kv => kv.Key).OrderBy(k => k)
+            .Where(k => lines[index[k]].Contains(".LENGTHUNIT.", StringComparison.Ordinal)).Select(k => "#" + k.ToString(IC)).FirstOrDefault() ?? "$";
+        (string crsName, string crsDesc, string datum, string proj, string zone) = Crs(epsg);
+        int crs = Add("IFCPROJECTEDCRS", $"'{crsName}',{Opt(crsDesc)},{Opt(datum)},$,{Opt(proj)},{Opt(zone)},{unit}");
+        foreach (int ctx in type.Where(kv => kv.Value == "IFCGEOMETRICREPRESENTATIONCONTEXT").Select(kv => kv.Key).OrderBy(k => k).ToList())
+            Add("IFCMAPCONVERSION", $"#{ctx},#{crs},{Real(r.E)},{Real(r.N)},{Real(r.Z)},$,$,1.");
+        r.Georeferenced = true;
+        r.Notes.Add("Georreferenciamento acrescentado pelo C3DIFC: o desenho está sem zona (Units and Zone) e a exportação da Autodesk gravou o modelo em UTM absoluto, que os visualizadores não mostram. Para o IFC sair certo da própria Autodesk, defina a zona SIRGAS 2000 UTM no desenho.");
+        return true;
     }
 
     /// <summary>Argumentos de primeiro nivel da entidade (texto cru de cada um).</summary>

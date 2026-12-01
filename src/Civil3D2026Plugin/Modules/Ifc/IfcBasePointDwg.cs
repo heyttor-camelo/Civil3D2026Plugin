@@ -39,6 +39,20 @@ internal static class IfcBasePointDwg
         return null;
     }
 
+    /// <summary>Código da zona do desenho (Units and Zone); vazio = sem zona; nulo = não lido.</summary>
+    public static string? Zone(Database db)
+    {
+        try
+        {
+            return Autodesk.Civil.ApplicationServices.CivilDocument.GetCivilDocument(db).Settings.DrawingSettings.UnitZoneSettings.CoordinateSystemCode ?? "";
+        }
+        catch (System.Exception ex)
+        {
+            Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("IFC", "Zona do desenho nao lida: " + ex.Message);
+            return null;
+        }
+    }
+
     public static string Format(double e, double n, double z) =>
         $"E {e.ToString("N3", PtBr)}  N {n.ToString("N3", PtBr)}  Elev. {z.ToString("N3", PtBr)}";
 

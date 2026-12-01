@@ -1,3 +1,11 @@
+## 2.143.1 - IFC v1.5.1 / PassagemRampa v1.33.1: IFC de desenho sem zona nao sai mais invisivel
+
+Heyvid em 01/12/2026, Visconde de Ibituruna: "ifc ... exportou tudo invisivel".
+
+- Causa (Autodesk, nao o pos-processamento): o DWG nao tem zona em Units and Zone. Sem zona, a extensao IFC nao grava IfcMapConversion/IfcProjectedCRS e poe o ponto base no posicionamento do IfcSite em UTM absoluto (602902 / 7791268 / 918); o log dela diz "Model not georeferenced to projected coordinate system". O modelo fica a 7,8 milhoes de metros da origem e os visualizadores nao mostram nada. A exportacao direta da Autodesk (sem C3DIFC) sai igual.
+- Agora, quando falta a IfcMapConversion e o IfcSite esta em coordenada absoluta, o C3DIFC deixa o IFC como o de um desenho com zona: os posicionamentos de topo perdem o ponto base (o site vai para 0,0,0), entram o IfcProjectedCRS pelo EPSG da janela e uma IfcMapConversion por contexto (3D e 2D) com o ponto base, e depois o marcador PONTO BASE. A geometria local nao muda. O resumo explica e recomenda definir a zona.
+- Janela: "desenho sem zona" em laranja ao lado das coordenadas do ponto base. Nota do resumo sem IfcMapConversion agora manda definir a zona (antes mandava rodar o Set IFC Base Point).
+
 ## 2.143.0 - IFC v1.5.0 / PassagemRampa v1.33.0: ponto base e SRC direto na exportacao do C3DIFC
 
 Pedido do Heyvid em 01/12/2026: "o ifc ja sai corrigido ou ainda vou precisar ficar mandando pra vc?". Ate aqui o ponto base era acertado a mao em cada IFC (Afonso Vaz de Melo em 23/11, Sinfronio Brochado em 26/11).
