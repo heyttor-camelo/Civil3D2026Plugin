@@ -92,6 +92,18 @@ internal sealed class IfcCriteria
     /// <summary>Rebaixos do MFREBAIXO como elementos próprios no .ifc (trecho da guia/sarjeta entre as estacas do rebaixo). Ligado por padrão.</summary>
     public bool SepararRebaixos { get; set; } = true;
 
+    /// <summary>
+    /// Ponto base no .ifc (01/12/2026): marcador vermelho "PONTO BASE" no IFC Project Base Point do desenho (comando
+    /// Set IFC Base Point da Autodesk) e SRC pelo EPSG. Ligado por padrão. Ver IfcBasePoint.
+    /// </summary>
+    public bool PontoBase { get; set; } = true;
+
+    /// <summary>Código EPSG do SRC gravado no .ifc (31983 = SIRGAS 2000 / UTM 23S, BH).</summary>
+    public string PontoBaseEpsg { get; set; } = "31983";
+
+    /// <summary>Grava também "&lt;ifc&gt; - PONTO BASE.dwg" (só o ponto, em coordenadas reais, para inserir em 0,0,0). Desligado por padrão.</summary>
+    public bool PontoBaseDwg { get; set; }
+
     // Marcacoes da janela do C3DIFC (gravadas para a proxima vez). Nomes/ids; vazio = padrao.
     public List<string> CorredoresDesmarcados { get; set; } = new();
 

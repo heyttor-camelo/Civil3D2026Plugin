@@ -59,6 +59,10 @@ internal sealed class IfcExportWindow : SW.Window
     private readonly WC.CheckBox _simple = new();
     private readonly WC.CheckBox _fixShapes = new();
     private readonly WC.CheckBox _rebaixos = new();
+    private readonly WC.CheckBox _basePoint = new();
+    private readonly WC.TextBox _epsg = new();
+    private readonly WC.TextBlock _baseInfo = new();
+    private readonly WC.CheckBox _baseDwg = new();
     private readonly WC.TextBox _layers = new();
     private readonly WC.TextBlock _status = new();
     private bool _syncing;
@@ -75,7 +79,7 @@ internal sealed class IfcExportWindow : SW.Window
         }
         Title = "Exportar IFC 4.3";
         Width = 800;
-        Height = 840;
+        Height = 880;
         MinWidth = 640;
         MinHeight = 580;
         WindowStartupLocation = SW.WindowStartupLocation.CenterOwner;
@@ -101,7 +105,7 @@ internal sealed class IfcExportWindow : SW.Window
         var top = new WC.Grid { Margin = new SW.Thickness(0, 0, 0, 8) };
         top.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(160) });
         top.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(1, SW.GridUnitType.Star) });
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < 10; i++)
             top.RowDefinitions.Add(new WC.RowDefinition { Height = SW.GridLength.Auto });
         void Row(int r, string label, SW.UIElement el, string tip)
         {
@@ -146,6 +150,24 @@ internal sealed class IfcExportWindow : SW.Window
         _rebaixos.Content = "Rebaixos como elementos separados";
         _rebaixos.Foreground = T.Text;
         Row(7, "", _rebaixos, "Cada rebaixo do MFREBAIXO (entre as estacas de início e fim, com as rampas) sai como elemento próprio da guia e da sarjeta, com o property set C3D_REBAIXO. O desenho não é alterado.");
+        var baseRow = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
+        _basePoint.Content = "Ponto base e SRC";
+        _basePoint.Foreground = T.Text;
+        _basePoint.VerticalAlignment = SW.VerticalAlignment.Center;
+        _basePoint.ToolTip = "Inclui o marcador vermelho PONTO BASE (ponta da pirâmide no ponto, com coordenadas no property set FDX_PontoBase) e grava o SRC com o código EPSG. O ponto é o IFC Project Base Point do desenho (Set IFC Base Point).";
+        baseRow.Children.Add(_basePoint);
+        baseRow.Children.Add(new WC.TextBlock { Text = "EPSG", Foreground = T.Muted, VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(14, 0, 6, 0) });
+        _epsg.Width = 70;
+        _epsg.ToolTip = "Código EPSG do sistema de coordenadas. 31983 = SIRGAS 2000 / UTM 23S; 31982 = 22S; 31981 = 21S.";
+        baseRow.Children.Add(_epsg);
+        _baseInfo.Foreground = T.Muted;
+        _baseInfo.VerticalAlignment = SW.VerticalAlignment.Center;
+        _baseInfo.Margin = new SW.Thickness(14, 0, 0, 0);
+        baseRow.Children.Add(_baseInfo);
+        Row(8, "Georreferenciamento", baseRow, "Ponto base do projeto no IFC.");
+        _baseDwg.Content = "Gerar DWG do ponto base";
+        _baseDwg.Foreground = T.Text;
+        Row(9, "", _baseDwg, "Grava ao lado do IFC o arquivo \"<nome do IFC> - PONTO BASE.dwg\", só com o ponto base em coordenadas reais (layer PONTO_BASE). Para usar, insira em 0,0,0.");
         WC.DockPanel.SetDock(top, WC.Dock.Top);
         root.Children.Add(top);
 
@@ -222,6 +244,21 @@ internal sealed class IfcExportWindow : SW.Window
         _simple.IsChecked = _c.GrelhaSimplificada;
         _fixShapes.IsChecked = _c.CorrigirPecasCortadas;
         _rebaixos.IsChecked = _c.SepararRebaixos;
+        _basePoint.IsChecked = _c.PontoBase;
+        _epsg.Text = string.IsNullOrWhiteSpace(_c.PontoBaseEpsg) ? "31983" : _c.PontoBaseEpsg;
+        _baseDwg.IsChecked = _c.PontoBaseDwg;
+        (double E, double N, double Z)? bp = IfcBasePointDwg.Find(_doc.Database);
+        if (bp is { } b)
+        {
+            _baseInfo.Text = IfcBasePointDwg.Format(b.E, b.N, b.Z);
+            _baseInfo.ToolTip = "IFC Project Base Point do desenho.";
+        }
+        else
+        {
+            _baseInfo.Text = "Ponto base não definido";
+            _baseInfo.Foreground = SW.Media.Brushes.OrangeRed;
+            _baseInfo.ToolTip = "O desenho não tem o ponto IFC Project Base Point. Use Add-ins > IFC Infrastructure > Set IFC Base Point antes de exportar.";
+        }
         _layers.Text = string.Join("; ", _c.LayersExtras);
         _roots.Clear();
         Database db = _doc.Database;
@@ -695,6 +732,9 @@ internal sealed class IfcExportWindow : SW.Window
         _c.GrelhaSimplificada = _simple.IsChecked == true;
         _c.CorrigirPecasCortadas = _fixShapes.IsChecked == true;
         _c.SepararRebaixos = _rebaixos.IsChecked == true;
+        _c.PontoBase = _basePoint.IsChecked == true;
+        _c.PontoBaseEpsg = string.IsNullOrWhiteSpace(_epsg.Text) ? "31983" : _epsg.Text.Trim();
+        _c.PontoBaseDwg = _baseDwg.IsChecked == true;
         _c.LayersExtras = _layers.Text.Split(';').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
         if (_roots.Count > 0)
         {

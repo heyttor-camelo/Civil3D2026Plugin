@@ -648,7 +648,8 @@ public sealed class IfcExportCommands
                     }
                 }
             }
-            string report = IfcReport.Finish(p.IfcPath, p.Criteria, p.Selected, p.Selection, extra);
+            (double E, double N, double Z)? drawingBase = p.Criteria.PontoBase || p.Criteria.PontoBaseDwg ? IfcBasePointDwg.Find(doc.Database) : null;
+            string report = IfcReport.Finish(p.IfcPath, p.Criteria, p.Selected, p.Selection, extra, drawingBase, doc.Database);
             _lastReport = report;
             CleanUp(p.IfcPath);
             string reportPath = Path.Combine(AuxFolder, Path.GetFileNameWithoutExtension(p.IfcPath) + "-resumo.txt");
@@ -818,7 +819,8 @@ internal static class IfcGratings
 /// <summary>Pos-processamento do .ifc (texto STEP) e o resumo.</summary>
 internal static class IfcReport
 {
-    public static string Finish(string ifcPath, IfcCriteria c, int selected, string selection, IEnumerable<string>? extra = null)
+    public static string Finish(string ifcPath, IfcCriteria c, int selected, string selection, IEnumerable<string>? extra = null,
+        (double E, double N, double Z)? drawingBase = null, Database? db = null)
     {
         string text = File.ReadAllText(ifcPath, Encoding.ASCII);
         var notes = new List<string>(extra ?? Enumerable.Empty<string>());
@@ -835,6 +837,47 @@ internal static class IfcReport
             notes.Add(plates > 0
                 ? $"Grelhas simplificadas: {plates}"
                 : "Grelhas simplificadas: nenhuma grelha encontrada");
+        }
+        // Ponto base (marcador + SRC pelo EPSG) e, se pedido, o DWG so com o ponto (01/12/2026).
+        if (c.PontoBase || c.PontoBaseDwg)
+        {
+            string epsg = string.IsNullOrWhiteSpace(c.PontoBaseEpsg) ? "31983" : c.PontoBaseEpsg.Trim();
+            // Só o DWG pedido: lê o ponto numa cópia e o .ifc não muda.
+            string work = text;
+            IfcBasePoint.Result bp = IfcBasePoint.Apply(ref work, epsg, c.PontoBase);
+            if (c.PontoBase)
+                text = work;
+            notes.AddRange(bp.Notes);
+            if (bp.Georeferenced)
+            {
+                string coords = IfcBasePointDwg.Format(bp.E, bp.N, bp.Z);
+                if (c.PontoBase)
+                    notes.Add($"Ponto base: {coords}  ·  {IfcBasePoint.CrsLabel(epsg)}" + (bp.MarkerExisted ? " (marcador já existia)" : ""));
+                if (drawingBase is { } d)
+                {
+                    double dist = Math.Sqrt(((d.E - bp.E) * (d.E - bp.E)) + ((d.N - bp.N) * (d.N - bp.N)) + ((d.Z - bp.Z) * (d.Z - bp.Z)));
+                    if (dist > 0.01)
+                        notes.Add($"Atenção: o IFC Project Base Point do desenho ({IfcBasePointDwg.Format(d.E, d.N, d.Z)}) difere do ponto gravado no IFC em {dist:0.000} m.");
+                }
+                else
+                {
+                    notes.Add("Atenção: o desenho não tem o IFC Project Base Point (Set IFC Base Point); o ponto base veio da exportação.");
+                }
+                if (c.PontoBaseDwg && db is not null)
+                {
+                    string dwgPath = Path.Combine(Path.GetDirectoryName(ifcPath)!, Path.GetFileNameWithoutExtension(ifcPath) + " - PONTO BASE.dwg");
+                    try
+                    {
+                        IfcBasePointDwg.Write(dwgPath, bp.E, bp.N, bp.Z, IfcBasePoint.CrsLabel(epsg));
+                        notes.Add($"DWG do ponto base: {Path.GetFileName(dwgPath)} (inserir em 0,0,0)");
+                    }
+                    catch (System.Exception ex)
+                    {
+                        PluginLog.Erro("IFC", "DWG do ponto base: " + ex.Message, ex);
+                        notes.Add("DWG do ponto base não gravado: " + ex.Message);
+                    }
+                }
+            }
         }
         File.WriteAllText(ifcPath, text, Encoding.ASCII);
 

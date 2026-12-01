@@ -1,3 +1,11 @@
+## 2.143.0 - IFC v1.5.0 / PassagemRampa v1.33.0: ponto base e SRC direto na exportacao do C3DIFC
+
+Pedido do Heyvid em 01/12/2026: "o ifc ja sai corrigido ou ainda vou precisar ficar mandando pra vc?". Ate aqui o ponto base era acertado a mao em cada IFC (Afonso Vaz de Melo em 23/11, Sinfronio Brochado em 26/11).
+
+- O C3DIFC faz sozinho o mesmo ajuste: troca o IfcProjectedCRS ('WKT', EPSG 'Unknown') pelo codigo EPSG (padrao 31983, SIRGAS 2000 / UTM 23S; vale para todas as IfcMapConversion, inclusive a do contexto 2D) e acrescenta o marcador vermelho PONTO BASE (IfcBuildingElementProxy no IfcSite: piramide invertida com a ponta no ponto, haste ate 6 m, cruz de 6 m; property set FDX_PontoBase com E, N, elevacao, lat/long e SRC). Nenhuma entidade existente sai nem muda de numero; exportar de novo nao duplica o marcador.
+- O ponto e o "IFC Project Base Point" do desenho (Set IFC Base Point da Autodesk), que a exportacao ja usa como origem. A janela mostra as coordenadas dele, ou "Ponto base nao definido" em vermelho. O resumo avisa se o ponto do desenho diferir do gravado no IFC ou se a lat/long do IFC cair fora do Brasil (zona do Drawing Settings errada).
+- Janela: linha "Georreferenciamento" com "Ponto base e SRC" (ligado) e o EPSG; "Gerar DWG do ponto base" (desligado) grava "<ifc> - PONTO BASE.dwg" ao lado do .ifc, so com o ponto em coordenadas reais na layer PONTO_BASE (inserir em 0,0,0).
+
 ## 2.142.0 - MFREBAIXO v1.35.0 / PassagemRampa v1.32.0: lado certo com peca de mesmo nome, emenda entre baselines e numero fixo dos rebaixos
 
 Pedidos do Heyvid em 01/12/2026 (Visconde de Ibituruna, secao tipica DLM_TIPO completa): "ate setando na mao o lado esquerdo, acaba caindo no outro lado"; "Station is out of range of the transition set" na troca de baseline; "que sistema de numeracao e esse? nao e por ordem de insercao? pode ter opcao para resetar".
