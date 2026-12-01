@@ -1,3 +1,9 @@
+## 2.140.0 - LAYOUTS v1.30.0: cores do mapa-chave num clique (base toda, por layer e destaque)
+
+Pedido do Heyvid em 01/12/2026: escolher as cores do mapa clicando, em RGB, para a base toda, para os objetos da base e para a hachura que marca a folha.
+
+- Janela do mapa-chave, secao "Cores": quadradinho clicavel para o destaque da folha, para a base toda e um para cada layer que aparece na base (inclusive feature lines e hachuras do corredor). O clique abre o seletor de cores do AutoCAD (indice ou RGB); a cor vai para o mapa em RGB. "x" volta a cor original. Cor por layer vale sobre a da base toda. A previa ja mostra as cores escolhidas; "Aplicar nas pranchas" grava e redesenha.
+
 ## 2.139.0 - LAYOUTS v1.29.0: mapa-chave com layers e cores originais (ou uma layer so) e cor RGB no destaque
 
 Pedido do Heyvid em 01/12/2026.

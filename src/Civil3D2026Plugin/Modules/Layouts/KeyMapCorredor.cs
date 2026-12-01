@@ -193,6 +193,7 @@ internal static class KeyMapCorredor
                 var pl = new Polyline();
                 for (int i = 0; i < pts.Length; i++)
                     pl.AddVertexAt(i, pts[i], 0, 0, 0);
+                var ltO = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
                 if (!cfg.LayersOriginais)
                 {
                     pl.Layer = LayoutKeyMap.LayerBase; // opcao "uma layer so"
@@ -200,10 +201,8 @@ internal static class KeyMapCorredor
                 }
                 else
                 {
-                    // Layer da feature line na planta (componente do estilo; layer 0 = a do corredor).
-                    string? lo = !string.IsNullOrEmpty(l.Layer) && l.Layer != "0" ? l.Layer : d.LayerCorredor;
-                    var ltO = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
-                    pl.Layer = !string.IsNullOrEmpty(lo) && ltO.Has(lo) ? lo : Layer(tr, db, PrefixoFL, l.Code, CoresFL, 0);
+                    string nome = NomeLayerLinha(ltO, l, d, true);
+                    pl.Layer = ltO.Has(nome) ? nome : Layer(tr, db, PrefixoFL, l.Code, CoresFL, 0);
                     if (l.Cor is not null)
                         pl.Color = l.Cor;      // cor da feature line na planta (estilo do Civil)
                     else
@@ -572,6 +571,15 @@ internal static class KeyMapCorredor
     internal static string LayerDaFaixa(CorFaixa f) => (f.Tipo == "L" ? PrefixoLink : PrefixoShape) + Limpo(f.Code);
 
     internal static string LayerDaLinha(CorLinha l) => PrefixoFL + Limpo(l.Code);
+
+    /// <summary>Layer em que a feature line vai para o mapa: a do estilo dela (layer 0 = a do corredor) ou a do code.</summary>
+    internal static string NomeLayerLinha(LayerTable lt, CorLinha l, CorDados d, bool originais)
+    {
+        if (!originais)
+            return LayoutKeyMap.LayerBase;
+        string? lo = !string.IsNullOrEmpty(l.Layer) && l.Layer != "0" ? l.Layer : d.LayerCorredor;
+        return !string.IsNullOrEmpty(lo) && lt.Has(lo) ? lo : LayerDaLinha(l);
+    }
 
     /// <summary>Layer do code (criada na primeira vez com cor da paleta; depois o usuario manda nela).</summary>
     private static string Layer(Transaction tr, Database db, string prefixo, string code, short[] cores, int transparencia)

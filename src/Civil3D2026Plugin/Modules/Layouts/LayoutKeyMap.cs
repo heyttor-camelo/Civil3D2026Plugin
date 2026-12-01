@@ -151,8 +151,10 @@ internal sealed class KeyMapConfig
     /// <summary>Copia so com o que o desenho do mapa usa, ja com a aparencia do layout.</summary>
     public KeyMapConfig Efetivo(string layout)
     {
-        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas, LayersOriginais = LayersOriginais, Rotacao = Rotacao, Tamanho = Tamanho, Norte = Norte, PanX = PanX, PanY = PanY, TitX = TitX, TitY = TitY, NorX = NorX, NorY = NorY };
+        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas, LayersOriginais = LayersOriginais, CorBaseRgb = CorBaseRgb, Rotacao = Rotacao, Tamanho = Tamanho, Norte = Norte, PanX = PanX, PanY = PanY, TitX = TitX, TitY = TitY, NorX = NorX, NorY = NorY };
         c.Mascara.AddRange(Mascara);
+        foreach (KeyValuePair<string, int> kv in CoresLayer)
+            c.CoresLayer[kv.Key] = kv.Value;
         c.DefinirGeral(Para(layout));
         return c;
     }
@@ -211,6 +213,12 @@ internal sealed class KeyMapConfig
     /// do estilo delas); false = tudo da base numa layer so (MAPA_CHAVE_BASE), com a cor da layer.
     /// </summary>
     public bool LayersOriginais { get; set; } = true;
+
+    /// <summary>Cor RGB de toda a base (0xRRGGBB; -1 = cores dos objetos).</summary>
+    public int CorBaseRgb { get; set; } = -1;
+
+    /// <summary>Cor RGB por layer dos objetos da base (vale sobre a cor da base toda).</summary>
+    public Dictionary<string, int> CoresLayer { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>Resumo de um layout para a lista do painel.</summary>
@@ -270,6 +278,15 @@ internal static class LayoutKeyMap
                     case 62: cfg.CorDestaque = Convert.ToInt16(tv.Value); break;
                     case 95: cfg.CorDestaqueRgb = Convert.ToInt32(tv.Value); break;
                     case 96: if (est is not null) est.CorDestaqueRgb = Convert.ToInt32(tv.Value); break;
+                    case 97: cfg.CorBaseRgb = Convert.ToInt32(tv.Value); break;
+                    case 303:
+                    {
+                        string v = Convert.ToString(tv.Value) ?? "";
+                        int bar = v.IndexOf('|');
+                        if (bar > 0 && int.TryParse(v.Substring(0, bar), out int rgbL) && bar + 1 < v.Length)
+                            cfg.CoresLayer[v.Substring(bar + 1)] = rgbL;
+                        break;
+                    }
                     case 282: cfg.LayersOriginais = Convert.ToInt32(tv.Value) != 0; break;
                     case 72: cfg.Transparencia = Convert.ToInt32(tv.Value); break;
                     case 2: cfg.Padrao = Convert.ToString(tv.Value) ?? "SOLID"; break;
@@ -446,6 +463,9 @@ internal static class LayoutKeyMap
         dados.Add(new TypedValue(281, (short)(cfg.Norte ? 1 : 0)));
         dados.Add(new TypedValue(282, (short)(cfg.LayersOriginais ? 1 : 0)));
         dados.Add(new TypedValue(95, cfg.CorDestaqueRgb));
+        dados.Add(new TypedValue(97, cfg.CorBaseRgb));
+        foreach (KeyValuePair<string, int> kv in cfg.CoresLayer)
+            dados.Add(new TypedValue(303, kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + kv.Key));
         if (cfg.CorEscolhido)
         {
             dados.Add(new TypedValue(304, "X:"));
@@ -1396,8 +1416,8 @@ internal static class LayoutKeyMap
     internal sealed class DadosPrevia
     {
         /// <summary>Linhas com a cor (0xRRGGBB; -1 = cor padrao da previa).</summary>
-        public List<(Point2d[] Pts, int Rgb)> Linhas { get; } = new();
-        public List<(Point2d[] Pts, int Rgb)> Areas { get; } = new();
+        public List<(Point2d[] Pts, int Rgb, string Layer)> Linhas { get; } = new();
+        public List<(Point2d[] Pts, int Rgb, string Layer)> Areas { get; } = new();
         public List<(string Nome, List<Point2d[]> Regioes)> Folhas { get; } = new();
         public Extents3d Ext { get; set; }
         public Point2d CaixaMin { get; set; }
@@ -1465,30 +1485,38 @@ internal static class LayoutKeyMap
             {
                 foreach (KeyMapCorredor.CorFaixa f in dc.Faixas)
                 {
-                    string nomeLayer = KeyMapCorredor.LayerDaFaixa(f);
+                    string nomeLayer = cfg.LayersOriginais ? KeyMapCorredor.LayerDaFaixa(f) : LayerBase;
                     int rgb = lt.Has(nomeLayer) ? Rgb(tr, AcColor.FromColorIndex(AcColorMethod.ByLayer, 256), lt[nomeLayer]) : -1;
                     foreach (Point2d[] laco in KeyMapCorredor.Lacos(f, null))
                         if (laco.Length >= 3)
-                            d.Areas.Add((Reduzir(laco, 1500), rgb));
+                            d.Areas.Add((Reduzir(laco, 1500), rgb, nomeLayer));
                 }
                 foreach (KeyMapCorredor.CorLinha l in dc.Linhas)
                 {
                     if (l.Pts.Length < 2)
                         continue;
-                    int rgb = Rgb(tr, l.Cor, ObjectId.Null);
+                    string nomeLayer = KeyMapCorredor.NomeLayerLinha(lt, l, dc, cfg.LayersOriginais);
+                    int rgb = cfg.LayersOriginais ? Rgb(tr, l.Cor, ObjectId.Null) : -1;
                     if (rgb < 0)
-                    {
-                        string nomeLayer = KeyMapCorredor.LayerDaLinha(l);
                         rgb = lt.Has(nomeLayer) ? Rgb(tr, AcColor.FromColorIndex(AcColorMethod.ByLayer, 256), lt[nomeLayer]) : -1;
-                    }
-                    d.Linhas.Add((Reduzir(l.Pts, 2000), rgb));
+                    d.Linhas.Add((Reduzir(l.Pts, 2000), rgb, nomeLayer));
                 }
             }
             foreach (Entity e in col.Copias)
             {
                 try
                 {
-                    int rgb = Rgb(tr, e.Color, e.LayerId);
+                    string nomeLayer = LayerBase;
+                    int rgb;
+                    if (cfg.LayersOriginais)
+                    {
+                        try { nomeLayer = e.Layer; } catch (System.Exception) { nomeLayer = "0"; }
+                        rgb = Rgb(tr, e.Color, e.LayerId);
+                    }
+                    else
+                    {
+                        rgb = lt.Has(LayerBase) ? Rgb(tr, AcColor.FromColorIndex(AcColorMethod.ByLayer, 256), lt[LayerBase]) : -1;
+                    }
                     switch (e)
                     {
                         case Hatch h:
@@ -1499,13 +1527,13 @@ internal static class LayoutKeyMap
                                     continue;
                                 Point2d[] pts = loop.Polyline.Cast<BulgeVertex>().Select(v => v.Vertex).ToArray();
                                 if (pts.Length >= 3)
-                                    d.Areas.Add((Reduzir(pts, 1500), rgb));
+                                    d.Areas.Add((Reduzir(pts, 1500), rgb, nomeLayer));
                             }
                             break;
                         case Curve c:
                             Point2d[] linha = Amostrar(c);
                             if (linha.Length >= 2)
-                                d.Linhas.Add((Reduzir(linha, 2000), rgb));
+                                d.Linhas.Add((Reduzir(linha, 2000), rgb, nomeLayer));
                             break;
                     }
                 }
@@ -1826,7 +1854,7 @@ internal static class LayoutKeyMap
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         string pts = rec is null ? "-" : string.Join(";", rec.Select(q => q.X.ToString("0.###", ci) + "," + q.Y.ToString("0.###", ci)));
         using var sha = System.Security.Cryptography.SHA1.Create();
-        byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(pts + "/" + cfg.EspBase + "/" + (cfg.LayersOriginais ? "L" : "U")));
+        byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(pts + "/" + cfg.EspBase + "/" + (cfg.LayersOriginais ? "L" : "U") + "/" + cfg.CorBaseRgb + "/" + string.Join(";", cfg.CoresLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value))));
         return Convert.ToHexString(h, 0, 8);
     }
 
@@ -2008,6 +2036,30 @@ internal static class LayoutKeyMap
                     }
                 }
             }
+        }
+        // Cores escolhidas na janela: por layer (vale primeiro) ou a base toda, em RGB.
+        if (cfg.CorBaseRgb >= 0 || cfg.CoresLayer.Count > 0)
+        {
+            int pintados = 0;
+            foreach (ObjectId id in btr)
+            {
+                if (id.IsErased)
+                    continue;
+                try
+                {
+                    if (tr.GetObject(id, OpenMode.ForWrite) is not Entity e)
+                        continue;
+                    int rgb = cfg.CoresLayer.TryGetValue(e.Layer, out int rl) ? rl : cfg.CorBaseRgb;
+                    if (rgb < 0)
+                        continue;
+                    e.Color = AcColor.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+                    pintados++;
+                }
+                catch (System.Exception)
+                {
+                }
+            }
+            Civil3D2026Plugin.Infrastructure.PluginLog.Info("Layouts", $"Mapa-chave: {pintados} objeto(s) da base com cor escolhida (base toda {cfg.CorBaseRgb:X6}, {cfg.CoresLayer.Count} layer(s))");
         }
         if (longe > 0)
             Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: {longe} objeto(s) tirados da base por ficarem fora do contorno do mapa (longe ou com extensao invalida)");

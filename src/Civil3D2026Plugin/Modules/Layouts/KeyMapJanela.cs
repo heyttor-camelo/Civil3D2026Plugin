@@ -38,11 +38,16 @@ internal static class KeyMapJanela
         public int CorRgb = -1;
         public bool CorMudou;
 
+        /// <summary>Cor RGB da base toda (-1 = cores dos objetos) e por layer.</summary>
+        public int CorBase = -1;
+        public Dictionary<string, int> CoresLayer = new(StringComparer.OrdinalIgnoreCase);
+
         public static Ajuste De(KeyMapConfig c) => new()
         {
             Rot = Normalizar(c.Rotacao), Zoom = Math.Clamp(c.Tamanho, ZoomMin, ZoomMax), PanX = c.PanX, PanY = c.PanY,
             TitX = c.TitX, TitY = c.TitY, NorX = c.NorX, NorY = c.NorY, Norte = c.Norte,
-            LayersOriginais = c.LayersOriginais, CorAci = c.CorDestaque, CorRgb = c.CorDestaqueRgb
+            LayersOriginais = c.LayersOriginais, CorAci = c.CorDestaque, CorRgb = c.CorDestaqueRgb,
+            CorBase = c.CorBaseRgb, CoresLayer = new Dictionary<string, int>(c.CoresLayer, StringComparer.OrdinalIgnoreCase)
         };
 
         public void Passar(KeyMapConfig c)
@@ -50,6 +55,10 @@ internal static class KeyMapJanela
             c.Rotacao = Rot; c.Tamanho = Zoom; c.PanX = PanX; c.PanY = PanY;
             c.TitX = TitX; c.TitY = TitY; c.NorX = NorX; c.NorY = NorY; c.Norte = Norte;
             c.LayersOriginais = LayersOriginais;
+            c.CorBaseRgb = CorBase;
+            c.CoresLayer.Clear();
+            foreach (KeyValuePair<string, int> kv in CoresLayer)
+                c.CoresLayer[kv.Key] = kv.Value;
             if (CorMudou)
             {
                 // Cor escolhida na janela vale para todas as pranchas, inclusive as de aparencia propria.
@@ -145,12 +154,32 @@ internal static class KeyMapJanela
         var cLayers = new WC.CheckBox { Content = "Manter layers e cores originais", IsChecked = aj.LayersOriginais, Foreground = t.Text, Margin = new SW.Thickness(0, 6, 0, 0),
             ToolTip = "Marcado: cada objeto da base fica na layer e na cor dele no Model; feature lines do corredor na layer e na cor do estilo delas. Desmarcado: tudo numa layer so (MAPA_CHAVE_BASE), com a cor da layer." };
         lado.Children.Add(cLayers);
-        var linhaCor = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, Margin = new SW.Thickness(0, 6, 0, 0) };
-        var amostra = new WS.Rectangle { Width = 22, Height = 14, Stroke = t.Line, StrokeThickness = 1, Margin = new SW.Thickness(0, 0, 6, 0), VerticalAlignment = SW.VerticalAlignment.Center };
-        var bCorDest = new WC.Button { Content = "Cor do destaque...", Padding = new SW.Thickness(8, 1, 8, 1), ToolTip = "Cor da hachura que marca a folha da prancha: indice (ACI) ou RGB (True Color). Vale para todas as pranchas ao aplicar." };
-        linhaCor.Children.Add(amostra);
-        linhaCor.Children.Add(bCorDest);
-        lado.Children.Add(linhaCor);
+        // ---- Cores: clique no quadradinho para escolher (RGB); x volta a cor original.
+        lado.Children.Add(Titulo("Cores"));
+        WS.Rectangle Quadro(string dica) => new() { Width = 26, Height = 16, Stroke = t.Line, StrokeThickness = 1, Margin = new SW.Thickness(0, 0, 6, 0), VerticalAlignment = SW.VerticalAlignment.Center, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = dica };
+        WC.Button Limpar(string dica) => new() { Content = "x", Padding = new SW.Thickness(5, 0, 5, 0), Margin = new SW.Thickness(4, 0, 0, 0), VerticalAlignment = SW.VerticalAlignment.Center, ToolTip = dica };
+        WC.DockPanel Linha(WS.Rectangle q, string texto, WC.Button? x)
+        {
+            var dp = new WC.DockPanel { Margin = new SW.Thickness(0, 2, 0, 2) };
+            WC.DockPanel.SetDock(q, WC.Dock.Left);
+            dp.Children.Add(q);
+            if (x is not null)
+            {
+                WC.DockPanel.SetDock(x, WC.Dock.Right);
+                dp.Children.Add(x);
+            }
+            dp.Children.Add(new WC.TextBlock { Text = texto, Foreground = t.Text, VerticalAlignment = SW.VerticalAlignment.Center, TextTrimming = SW.TextTrimming.CharacterEllipsis, ToolTip = texto });
+            return dp;
+        }
+        var amostra = Quadro("Cor da hachura que marca a folha da prancha. Clique para escolher (indice ou RGB).");
+        var bCorDest = new WC.Button { Visibility = SW.Visibility.Collapsed };
+        lado.Children.Add(Linha(amostra, "Destaque da folha", null));
+        var qBase = Quadro("Uma cor para toda a base. Clique para escolher (RGB).");
+        var xBase = Limpar("Volta as cores dos objetos.");
+        lado.Children.Add(Linha(qBase, "Base toda", xBase));
+        var listaLayers = new WC.StackPanel();
+        lado.Children.Add(new WC.TextBlock { Text = "Por layer (vale sobre a base toda):", Foreground = t.Muted, Margin = new SW.Thickness(0, 4, 0, 2) });
+        lado.Children.Add(new WC.ScrollViewer { Content = listaLayers, MaxHeight = 170, VerticalScrollBarVisibility = WC.ScrollBarVisibility.Auto });
         if (d.CorredoresSemEscolha > 0)
             lado.Children.Add(new WC.TextBlock { Text = "O corredor da base so aparece depois de escolher as feature lines e hachuras em \"Corredor...\".", TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 4, 0, 0) });
         if (!cfg.TemCaixa)
@@ -211,7 +240,7 @@ internal static class KeyMapJanela
             if (tela.ActualWidth < 10 || tela.ActualHeight < 10)
                 return;
             aj.Passar(cfg);
-            vista = Desenhar(tela, d, PincelDestaque(aj, 110));
+            vista = Desenhar(tela, d, PincelDestaque(aj, 110), (rgb, layer) => aj.CoresLayer.TryGetValue(layer, out int cl) ? cl : aj.CorBase >= 0 ? aj.CorBase : rgb);
             lendo = true;
             tRot.Text = aj.Rot.ToString("0.##", CultureInfo.InvariantCulture);
             tZoom.Text = $"{aj.Zoom * 100:0} %";
@@ -232,6 +261,78 @@ internal static class KeyMapJanela
         cLayers.Click += (_, _) => aj.LayersOriginais = cLayers.IsChecked == true;
         void Amostra() => amostra.Fill = PincelDestaque(aj, 255);
         Amostra();
+        amostra.MouseLeftButtonUp += (_, _) => bCorDest.RaiseEvent(new SW.RoutedEventArgs(WC.Primitives.ButtonBase.ClickEvent));
+
+        // Cor original de cada layer na previa (primeira encontrada) para o quadradinho.
+        var originais = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var it in d.Linhas.Concat(d.Areas))
+            if (!originais.ContainsKey(it.Layer) || originais[it.Layer] < 0)
+                originais[it.Layer] = it.Rgb;
+        int? Escolher(int atual)
+        {
+            try
+            {
+                var dlg = new Autodesk.AutoCAD.Windows.ColorDialog
+                {
+                    Color = atual >= 0
+                        ? Autodesk.AutoCAD.Colors.Color.FromRgb((byte)(atual >> 16), (byte)(atual >> 8), (byte)atual)
+                        : Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, 7),
+                    IncludeByBlockByLayer = false
+                };
+                if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK)
+                    return null;
+                Autodesk.AutoCAD.Colors.Color c = dlg.Color;
+                if (c.IsByAci)
+                {
+                    var v = c.ColorValue;
+                    return (v.R << 16) | (v.G << 8) | v.B;
+                }
+                return (c.Red << 16) | (c.Green << 8) | c.Blue;
+            }
+            catch (System.Exception ex)
+            {
+                status.Text = "Cor nao escolhida: " + ex.Message;
+                PluginLog.Erro(Mod, "Mapa-chave (janela): escolha de cor falhou", ex);
+                return null;
+            }
+        }
+        void Cores()
+        {
+            qBase.Fill = aj.CorBase >= 0 ? Pincel(aj.CorBase, 255, CorBase) : null;
+            xBase.IsEnabled = aj.CorBase >= 0;
+            listaLayers.Children.Clear();
+            foreach (KeyValuePair<string, int> kv in originais)
+            {
+                string nome = kv.Key;
+                int efetiva = aj.CoresLayer.TryGetValue(nome, out int cl) ? cl : aj.CorBase >= 0 ? aj.CorBase : kv.Value;
+                var q = Quadro("Cor dos objetos da layer " + nome + " no mapa. Clique para escolher (RGB).");
+                q.Fill = Pincel(efetiva, 255, CorBase);
+                var x = Limpar("Volta a cor original desta layer.");
+                x.IsEnabled = aj.CoresLayer.ContainsKey(nome);
+                q.MouseLeftButtonUp += (_, _) =>
+                {
+                    if (Escolher(aj.CoresLayer.TryGetValue(nome, out int a) ? a : kv.Value) is int nova)
+                    {
+                        aj.CoresLayer[nome] = nova;
+                        Cores();
+                        Redesenhar();
+                    }
+                };
+                x.Click += (_, _) => { aj.CoresLayer.Remove(nome); Cores(); Redesenhar(); };
+                listaLayers.Children.Add(Linha(q, nome, x));
+            }
+        }
+        qBase.MouseLeftButtonUp += (_, _) =>
+        {
+            if (Escolher(aj.CorBase) is int nova)
+            {
+                aj.CorBase = nova;
+                Cores();
+                Redesenhar();
+            }
+        };
+        xBase.Click += (_, _) => { aj.CorBase = -1; Cores(); Redesenhar(); };
+        Cores();
         bCorDest.Click += (_, _) =>
         {
             try
@@ -484,7 +585,7 @@ internal static class KeyMapJanela
         }
     }
 
-    private static Vista Desenhar(WC.Canvas tela, LayoutKeyMap.DadosPrevia d, WM.Brush destaque)
+    private static Vista Desenhar(WC.Canvas tela, LayoutKeyMap.DadosPrevia d, WM.Brush destaque, Func<int, string, int> cor)
     {
         tela.Children.Clear();
         KeyMapConfig cfg = d.Cfg;
@@ -513,9 +614,9 @@ internal static class KeyMapJanela
         }
 
         var baseGrupo = new WC.Canvas { Width = W, Height = H, Clip = recorte, IsHitTestVisible = false };
-        foreach (IGrouping<int, (Point2d[] Pts, int Rgb)> g in d.Areas.GroupBy(a => a.Rgb))
+        foreach (IGrouping<int, (Point2d[] Pts, int Rgb, string Layer)> g in d.Areas.GroupBy(a => cor(a.Rgb, a.Layer)))
             baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(a => a.Pts), Mod2Tela, true, true), Fill = Pincel(g.Key, 130, CorArea) });
-        foreach (IGrouping<int, (Point2d[] Pts, int Rgb)> g in d.Linhas.GroupBy(l => l.Rgb))
+        foreach (IGrouping<int, (Point2d[] Pts, int Rgb, string Layer)> g in d.Linhas.GroupBy(l => cor(l.Rgb, l.Layer)))
             baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(l => l.Pts), Mod2Tela, false, false), Stroke = Pincel(g.Key, 255, CorBase), StrokeThickness = 0.9 });
 
         // Folhas: contorno de todas; destaque da folha do layout atual.
