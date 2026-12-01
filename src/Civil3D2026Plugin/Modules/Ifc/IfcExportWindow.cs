@@ -248,9 +248,9 @@ internal sealed class IfcExportWindow : SW.Window
         _epsg.Text = string.IsNullOrWhiteSpace(_c.PontoBaseEpsg) ? "31983" : _c.PontoBaseEpsg;
         _baseDwg.IsChecked = _c.PontoBaseDwg;
         (double E, double N, double Z)? bp = IfcBasePointDwg.Find(_doc.Database);
-        if (bp is { } b)
+        if (bp is { } pb)
         {
-            _baseInfo.Text = IfcBasePointDwg.Format(b.E, b.N, b.Z);
+            _baseInfo.Text = IfcBasePointDwg.Format(pb.E, pb.N, pb.Z);
             _baseInfo.ToolTip = "IFC Project Base Point do desenho.";
         }
         else
