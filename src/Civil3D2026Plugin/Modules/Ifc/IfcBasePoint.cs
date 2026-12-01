@@ -388,7 +388,11 @@ internal static class IfcBasePoint
     private static string Real(double v)
     {
         string s = v.ToString("R", IC);
-        return s.Contains('.') || s.Contains('E') ? s : s + ".0";
+        if (s.Contains('.'))
+            return s;
+        // STEP exige o ponto: 1E-05 -> 1.E-05 (a diferenca de dois posicionamentos pode dar notacao cientifica).
+        int e = s.IndexOf('E');
+        return e >= 0 ? s.Insert(e, ".") : s + ".0";
     }
 
     /// <summary>Texto STEP: aspas dobradas e caracteres fora do ASCII como \X2\hhhh\X0\.</summary>
