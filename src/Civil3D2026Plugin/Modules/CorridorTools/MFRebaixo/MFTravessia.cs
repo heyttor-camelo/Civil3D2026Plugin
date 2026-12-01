@@ -535,6 +535,7 @@ internal static partial class MFTravessia
         const double eps = 0.0005;
         var byName = new Dictionary<AcadDb.ObjectId, List<CurbSample>>();
         var anyMf = new Dictionary<AcadDb.ObjectId, List<CurbSample>>();
+        var sideOf = new Dictionary<AcadDb.ObjectId, int>();
         var kind = new Dictionary<AcadDb.ObjectId, int>(); // 0 = nao e MF, 1 = MF com o nome, 2 = outro MF
 
         foreach (CivilDb.BaselineRegion region in baseline.BaselineRegions)
@@ -2206,6 +2207,30 @@ internal static partial class MFTravessia
     // ------------------------------------------------------------------
     // XData, Property Set, layers
     // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Renumeracao dos rebaixos (2.142.0): troca nas travessias/unioes o rotulo dos rebaixos ligados (R03 ... -> R07 ...).
+    /// Devolve quantas travessias mudaram. Na transacao do chamador.
+    /// </summary>
+    internal static int Relabel(AcadDb.Transaction tr, AcadDb.Database db, IReadOnlyDictionary<string, string> map)
+    {
+        int n = 0;
+        foreach ((AcadDb.ObjectId id, Stored d) in FindAll(db))
+        {
+            bool a = map.TryGetValue(d.LabelA, out string? na), b = map.TryGetValue(d.LabelB, out string? nb);
+            if (!a && !b)
+                continue;
+            if (tr.GetObject(id, AcadDb.OpenMode.ForWrite) is not AcadDb.Entity e)
+                continue;
+            if (a)
+                d.LabelA = na!;
+            if (b)
+                d.LabelB = nb!;
+            e.XData = PlatoXData(d);
+            n++;
+        }
+        return n;
+    }
 
     private static AcadDb.ResultBuffer PartXData(string id, string part) => new(
         new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataRegAppName, RegApp),

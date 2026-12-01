@@ -98,6 +98,7 @@ public static class CommandNames
         public const string MfRebaixoApagar = "MFREBAIXOAPAGAR";
         public const string MfRebaixoAcertar = "MFREBAIXOACERTAR";
         public const string MfRebaixoReconstruir = "MFREBAIXORECONSTRUIR";
+        public const string MfRebaixoRenumerar = "MFREBAIXORENUMERAR";
         public const string MfRebaixoModoRebuild = "MFREBAIXOMODOREBUILD";
         public const string MfTravessia = "MFTRAVESSIA";
         public const string MfTravessiaRefazer = "MFTRAVESSIAREFAZER";

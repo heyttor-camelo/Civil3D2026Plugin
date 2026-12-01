@@ -63,16 +63,17 @@ internal sealed partial class MFRebaixoPanel
     /// <summary>Chave da subassembly do meio-fio do rebaixo no modelo (pelo nome; senao, a que tem link Curb do lado dele).</summary>
     private static long? MfKey(RebaixoModel model, RebaixoInfo r)
     {
-        foreach (KeyValuePair<long, string> kv in model.Names)
-        {
-            if (kv.Value.Equals(r.SubassemblyName, StringComparison.OrdinalIgnoreCase))
-                return kv.Key;
-        }
+        // Mesmo nome dos dois lados (secao tipica completa, 01/12/2026): fica a do lado do rebaixo.
+        var byName = model.Names.Where(kv => kv.Value.Equals(r.SubassemblyName, StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Key).ToList();
+        if (byName.Count == 1)
+            return byName[0];
 
         foreach (ModelSection s in model.Sections)
         {
             foreach ((long key, List<ModelLink> links) in s.Subassemblies)
             {
+                if (byName.Count > 1 && !byName.Contains(key))
+                    continue;
                 ModelLink? curb = links.FirstOrDefault(l => Has(l.Codes, "Curb") && l.Soe.Length > 0);
                 if (curb is null)
                     continue;

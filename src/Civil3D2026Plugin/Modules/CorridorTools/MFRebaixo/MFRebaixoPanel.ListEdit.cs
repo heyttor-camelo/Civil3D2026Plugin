@@ -462,13 +462,13 @@ internal sealed partial class MFRebaixoPanel
                 MFRebaixoData.Remove(db, r, rebuild: true);
                 try
                 {
-                    MFRebaixoCommands.ApplyFromPanel(db, ed, r.CorridorId, r.BaselineKey, r.RegionName, r.Left, r.S1, r.S1 + len, newH, MFRebaixoData.CommentFor(r.CustomName), a, b);
+                    MFRebaixoCommands.ApplyFromPanel(db, ed, r.CorridorId, r.BaselineKey, r.RegionName, r.Left, r.S1, r.S1 + len, newH, MFRebaixoData.CommentFor(r), a, b);
                 }
                 catch (System.Exception ex)
                 {
                     try
                     {
-                        MFRebaixoCommands.ApplyFromPanel(db, ed, r.CorridorId, r.BaselineKey, r.RegionName, r.Left, r.S1, r.S2, oldH, MFRebaixoData.CommentFor(r.CustomName), r.EntrySlopeArg, r.ExitSlopeArg);
+                        MFRebaixoCommands.ApplyFromPanel(db, ed, r.CorridorId, r.BaselineKey, r.RegionName, r.Left, r.S1, r.S2, oldH, MFRebaixoData.CommentFor(r), r.EntrySlopeArg, r.ExitSlopeArg);
                         errors.Add($"{r.Label}: {ex.Message} (ficou como estava)");
                     }
                     catch

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -130,6 +130,12 @@ internal sealed class RebaixoInfo
 
     /// <summary>Codigo sequencial do rebaixo no desenho (R01, R02...).</summary>
     public string Code { get; set; } = "";
+
+    /// <summary>Numero fixo do rebaixo (R07), dado na insercao e gravado no comentario ("REBAIXO MF #07"). Desde a 2.142.0.</summary>
+    public int Number { get; set; }
+
+    /// <summary>Numero ainda nao gravado (rebaixo antigo): vale o da ordem antiga ate a proxima gravacao.</summary>
+    public bool NumberPending { get; set; }
 
     /// <summary>Nome dado pelo usuario (guardado no comentario do Transition Set: "REBAIXO MF | nome").</summary>
     public string CustomName =>
@@ -369,10 +375,29 @@ internal static class MFRebaixoData
         }
 
         tr.Commit();
+        // Numero fixo (2.142.0, pedido do Heyvid em 01/12/2026: "nao e por ordem de insercao?"): o gravado no comentario.
+        // Rebaixo antigo sem numero: os seguintes ao maior, na ordem antiga (corredor, baseline, estaca); se nenhum tem
+        // numero, sai igual ao que ele ja via.
         List<RebaixoInfo> ordered = list.OrderBy(r => r.CorridorName).ThenBy(r => r.BaselineName).ThenBy(r => r.S1).ToList();
-        for (int i = 0; i < ordered.Count; i++)
-            ordered[i].Code = $"R{i + 1:00}";
-        return ordered;
+        var seen = new HashSet<int>();
+        foreach (RebaixoInfo r in ordered)
+        {
+            if (NumberOf(r.Comment) is int n && seen.Add(n))
+                r.Number = n;
+        }
+        // Sem numero: os primeiros livres, na ordem antiga (sem nenhum gravado sai igual ao que ele via).
+        int next = 1;
+        foreach (RebaixoInfo r in ordered.Where(x => x.Number == 0))
+        {
+            while (seen.Contains(next))
+                next++;
+            r.Number = next;
+            seen.Add(next);
+            r.NumberPending = true;
+        }
+        foreach (RebaixoInfo r in ordered)
+            r.Code = CodeOf(r.Number);
+        return ordered.OrderBy(r => r.Number).ToList();
     }
 
     private static RebaixoInfo? Build(AcadDb.Transaction tr, CivilCorridor corridor, AcadDb.ObjectId corridorId,
@@ -1593,13 +1618,133 @@ internal static class MFRebaixoData
         }
     }
 
-    public static string CommentFor(string? name) =>
-        string.IsNullOrWhiteSpace(name) ? BaseComment : BaseComment + " | " + name.Trim().Replace('|', '/');
+    public static string CommentFor(string? name, int? number = null) =>
+        WithNumber(string.IsNullOrWhiteSpace(name) ? BaseComment : BaseComment + " | " + name.Trim().Replace('|', '/'), number);
+
+    /// <summary>Comentario de um rebaixo existente para lancar de novo (mesmo nome e mesmo numero).</summary>
+    public static string CommentFor(RebaixoInfo r) => CommentFor(r.CustomName, r.Number > 0 ? r.Number : null);
+
+    public static string CodeOf(int number) => $"R{number:00}";
+
+    /// <summary>Numero gravado no comentario ("REBAIXO MF {S=...} #07 | nome"), antes do nome.</summary>
+    public static int? NumberOf(string? comment)
+    {
+        string c = comment ?? "";
+        int bar = c.IndexOf('|');
+        string head = bar < 0 ? c : c[..bar];
+        if (TokenOf(head) is string tk)
+            head = head.Replace(tk, "");
+        System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(head, @"#(\d+)");
+        return m.Success && int.TryParse(m.Groups[1].Value, out int n) && n > 0 ? n : null;
+    }
+
+    /// <summary>Comentario com o numero (troca o que houver); null tira.</summary>
+    public static string WithNumber(string? comment, int? number)
+    {
+        string c = comment ?? BaseComment;
+        int bar = c.IndexOf('|');
+        string head = bar < 0 ? c : c[..bar];
+        string tail = bar < 0 ? "" : c[bar..];
+        string? tk = TokenOf(head);
+        string plain = tk is null ? head : head.Replace(tk, "");
+        plain = System.Text.RegularExpressions.Regex.Replace(plain, @"\s*#\d+", "").TrimEnd();
+        string newHead = plain + (tk is null ? "" : " " + tk) + (number is int n ? $" #{n:00}" : "");
+        return newHead.Trim() + (tail.Length > 0 ? " " + tail : "");
+    }
+
+    /// <summary>Proximo numero livre do desenho (gravados + os antigos ainda sem numero), lido dos comentarios.</summary>
+    public static int NextNumber(AcadDb.Transaction tr, AcadDb.Database db)
+    {
+        int max = 0, legacy = 0;
+        var used = new HashSet<int>();
+        foreach (AcadDb.ObjectId id in CorridorIds(db, tr))
+        {
+            if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is not CivilCorridor corridor)
+                continue;
+            foreach (CivilDb.Baseline baseline in corridor.Baselines)
+            {
+                List<CivilDb.CorridorTransitionSet> sets;
+                try
+                {
+                    sets = baseline.getTransitions();
+                }
+                catch
+                {
+                    continue;
+                }
+                foreach (CivilDb.CorridorTransitionSet set in sets)
+                {
+                    string name = set.Name ?? "";
+                    if (!name.StartsWith(PairPrefix, StringComparison.OrdinalIgnoreCase) || name.Contains(HighlightSuffix, StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains(PartSuffix, StringComparison.OrdinalIgnoreCase) || IsAltSet(name) || set.TransitionCount == 0 || IsNeutral(set))
+                        continue;
+                    if (NumberOf(set.Comment) is int n)
+                    {
+                        max = Math.Max(max, n);
+                        used.Add(n);
+                    }
+                    else
+                        legacy++;
+                }
+            }
+        }
+        // Os antigos sem numero ocupam os primeiros livres (como no ReadAll); o novo vem depois de todos.
+        int top = max;
+        int k = 1;
+        for (int i = 0; i < legacy; i++)
+        {
+            while (used.Contains(k))
+                k++;
+            used.Add(k);
+            top = Math.Max(top, k);
+        }
+        return top + 1;
+    }
+
+    /// <summary>
+    /// Grava o numero de cada rebaixo no comentario do set principal dele (uma SetTransitions por baseline). U desfaz.
+    /// </summary>
+    public static int WriteNumbers(AcadDb.Database db, IEnumerable<(RebaixoInfo R, int Number)> items)
+    {
+        int done = 0;
+        using AcadDb.Transaction tr = db.TransactionManager.StartTransaction();
+        foreach (var g in items.GroupBy(x => (x.R.CorridorId, x.R.BaselineKey)))
+        {
+            if (tr.GetObject(g.Key.CorridorId, AcadDb.OpenMode.ForWrite) is not CivilCorridor corridor)
+                continue;
+            CivilDb.Baseline? baseline = FindBaseline(corridor, g.Key.BaselineKey);
+            if (baseline is null)
+                continue;
+            List<CivilDb.CorridorTransitionSet> sets = baseline.getTransitions();
+            foreach ((RebaixoInfo r, int n) in g)
+            {
+                CivilDb.CorridorTransitionSet? set = sets.FirstOrDefault(x => (x.Name ?? "").Equals(r.SetName, StringComparison.OrdinalIgnoreCase));
+                if (set is null)
+                    continue;
+                set.Comment = WithNumber(set.Comment, n);
+                done++;
+            }
+            baseline.SetTransitions(sets);
+        }
+        tr.Commit();
+        return done;
+    }
+
+    /// <summary>Rebaixos antigos sem numero gravado: grava o da ordem antiga (o que ele ja via). Devolve quantos.</summary>
+    public static int EnsureNumbers(AcadDb.Database db)
+    {
+        List<RebaixoInfo> pending = ReadAll(db).Where(r => r.NumberPending).ToList();
+        if (pending.Count == 0)
+            return 0;
+        int n = WriteNumbers(db, pending.Select(r => (r, r.Number)));
+        PluginLog.Info("MFREBAIXO", $"Numeracao fixa: {n} rebaixo(s) antigo(s) receberam o numero da ordem antiga ({string.Join(", ", pending.Select(r => r.Code))}).");
+        return n;
+    }
 
     /// <summary>Da nome ao rebaixo: grava no comentario do Transition Set (SetTransitions atualiza pelo nome).</summary>
     public static void Rename(AcadDb.Database db, RebaixoInfo r, string? name)
     {
-        string comment = CommentFor(name);
+        string comment = CommentFor(name, r.Number > 0 ? r.Number : null);
         using AcadDb.Transaction tr = db.TransactionManager.StartTransaction();
         if (tr.GetObject(r.CorridorId, AcadDb.OpenMode.ForWrite) is not CivilCorridor corridor)
             throw new InvalidOperationException("O corredor do rebaixo nao existe mais.");

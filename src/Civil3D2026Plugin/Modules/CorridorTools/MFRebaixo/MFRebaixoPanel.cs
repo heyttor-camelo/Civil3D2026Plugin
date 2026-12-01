@@ -144,6 +144,10 @@ internal sealed partial class MFRebaixoPanel : SW.Window
             "Troca o modo de Rebuild dos rebaixos. Automatico (padrao): cada rebaixo faz o Rebuild e fica pronto. Manual: o rebaixo grava so as transicoes e as secoes e fica pendente; quando quiser, Reconstruir pendentes faz um Rebuild por corredor e finaliza todos. O modo atual aparece no titulo do painel.",
             new[] { "Sem selecao: vale para os proximos rebaixos.", "No manual, se o corredor estiver com o Rebuild automatico do Civil ligado, o comando oferece desligar." },
             p => p.Send(C3DCommands.Corridor.MfRebaixoModoRebuild + " ", "Trocando o modo de Rebuild: veja a linha de comando.")),
+        new("RENUMERAR", "renomear", "Renumerar rebaixos", "Rebaixo",
+            "Cada rebaixo tem numero fixo, dado na insercao (nao muda quando outros entram ou saem). Renumera por ordem de insercao (fecha os buracos) ou por posicao (corredor, baseline, estaca), a partir de um numero inicial; as travessias ligadas trocam o rotulo. Lista e confirmacao; U desfaz.",
+            new[] { "Escolha Insercao ou Posicao e o numero inicial na linha de comando.", "Confira a lista e confirme." },
+            p => p.Send(C3DCommands.Corridor.MfRebaixoRenumerar + " ", "Renumerar rebaixos: siga a linha de comando.")),
         new("RECONSTRUIRPENDENTES", "reconstruir", "Reconstruir pendentes", "Rebaixo",
             "Modo manual: um Rebuild por corredor dos rebaixos lancados sem Rebuild e a finalizacao deles (acerto da altura final, hachuras, aviso das travessias). Mostra a lista e pede confirmacao; U desfaz.",
             new[] { "Sem selecao: vale para todos os pendentes do desenho.", "Confirme na linha de comando." },
@@ -2767,14 +2771,14 @@ internal sealed partial class MFRebaixoPanel : SW.Window
             MFRebaixoData.Remove(db, r, rebuild: true);
             try
             {
-                MFRebaixoCommands.ApplyFromPanel(db, ed, r.CorridorId, r.BaselineKey, r.RegionName, r.Left, newS1, newS2, newH, MFRebaixoData.CommentFor(r.CustomName), sIn, sOut);
+                MFRebaixoCommands.ApplyFromPanel(db, ed, r.CorridorId, r.BaselineKey, r.RegionName, r.Left, newS1, newS2, newH, MFRebaixoData.CommentFor(r), sIn, sOut);
             }
             catch (System.Exception ex)
             {
                 // Volta o rebaixo antigo.
                 try
                 {
-                    MFRebaixoCommands.ApplyFromPanel(db, ed, r.CorridorId, r.BaselineKey, r.RegionName, r.Left, r.S1, r.S2, oldH, MFRebaixoData.CommentFor(r.CustomName), r.EntrySlopeArg, r.ExitSlopeArg);
+                    MFRebaixoCommands.ApplyFromPanel(db, ed, r.CorridorId, r.BaselineKey, r.RegionName, r.Left, r.S1, r.S2, oldH, MFRebaixoData.CommentFor(r), r.EntrySlopeArg, r.ExitSlopeArg);
                 }
                 catch
                 {

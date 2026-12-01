@@ -202,6 +202,15 @@ public sealed partial class MFRebaixoCommands
 
         // Modo de Rebuild manual (2.126.0): lembra os pendentes e o Rebuild automatico do Civil, se ligado.
         MFRebaixoPending.EnsureHooks();
+        // Numeracao fixa (2.142.0): os rebaixos antigos ganham, gravado, o numero que ja tinham na tela.
+        try
+        {
+            MFRebaixoData.EnsureNumbers(db);
+        }
+        catch (System.Exception ex)
+        {
+            PluginLog.Aviso("MFREBAIXO", "Numeros dos rebaixos antigos nao gravados: " + ex.Message);
+        }
         if (settings.RebuildManual)
         {
             ed.WriteMessage($"\nRebuild do corredor: Manual ({MFRebaixoPending.Count(db)} rebaixo(s) pendente(s)). Opcao Rebuild troca; Reconstruir finaliza os pendentes.");

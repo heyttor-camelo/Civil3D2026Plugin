@@ -234,7 +234,18 @@ internal static class MFRebaixoHatch
                         spans.Add((Math.Min(t.StartStation, t.EndStation), Math.Max(t.StartStation, t.EndStation), Math.Abs(va) > 0.0005 && Math.Abs(vb) > 0.0005 && Math.Abs(va - vb) <= Math.Max(0.0005, 0.25 * Math.Max(Math.Abs(va), Math.Abs(vb)))));
                     }
                     double from = spans.Min(x => x.A), to = spans.Max(x => x.B);
-                    List<(double Station, Point3d Inner, Point3d Outer)> edges = Edges(tr, b, s.SubassemblyName ?? "", from, to, settings.HachuraAteCalcada, null, null);
+                    bool? partLeft = null;
+                    try
+                    {
+                        var t0 = s.GetTransitionAt(0);
+                        if (t0.HasSide)
+                            partLeft = t0.Side == CivilDb.SubassemblySideType.Left;
+                    }
+                    catch
+                    {
+                        // sem lado gravado: qualquer um
+                    }
+                    List<(double Station, Point3d Inner, Point3d Outer)> edges = Edges(tr, b, s.SubassemblyName ?? "", from, to, settings.HachuraAteCalcada, null, partLeft);
                     if (edges.Count < 2)
                     {
                         PluginLog.Aviso("MFREBAIXO", $"Hachura de {setName}: pedaco {name} na baseline '{b.Name}' sem secoes do meio-fio ({from:0.000}-{to:0.000}).");
@@ -358,8 +369,17 @@ internal static class MFRebaixoHatch
             sa => sa.Name.Equals(subassemblyName, StringComparison.OrdinalIgnoreCase), diag);
         // Cada Region tem a sua copia da peca (ids diferentes, mesmo nome): o rebaixo que passa da
         // divisa (rampa na Region vizinha, 13/11/2026) junta as secoes de todas, em ordem de estaca.
+        // Secao tipica com o MESMO nome dos dois lados (DLM_MFSARJETA da Visconde de Ibituruna, 01/12/2026): so as do
+        // lado pedido; antes as duas eram misturadas e o meio-fio "seguia" (e a hachura caia) no outro lado.
+        IEnumerable<List<(double Station, Point3d Inner, Point3d Outer)>> lists = all.Values;
+        if (left is bool wantSide)
+        {
+            var sided = all.Values.Where(l => l.Count >= 2 && IsLeft(l) == wantSide).ToList();
+            if (sided.Count > 0 || all.Values.Any(l => l.Count >= 2))
+                lists = sided;
+        }
         List<(double Station, Point3d Inner, Point3d Outer)> best = new();
-        foreach (var e in all.Values.SelectMany(x => x).OrderBy(x => x.Station))
+        foreach (var e in lists.SelectMany(x => x).OrderBy(x => x.Station))
         {
             if (best.Count == 0 || e.Station - best[^1].Station > 1e-5)
                 best.Add(e);

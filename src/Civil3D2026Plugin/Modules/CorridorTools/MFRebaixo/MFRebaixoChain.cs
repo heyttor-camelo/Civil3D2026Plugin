@@ -49,6 +49,9 @@ public sealed partial class MFRebaixoCommands
 
     private const double ChainReach = 40.0;
 
+    /// <summary>Folga aceita na emenda entre baselines/regions (o pedaco que passa da ponta da Region e aparado).</summary>
+    private const double JunctionTolerance = 0.50;
+
     private static void ApplyRebaixoCore(
         Transaction tr,
         Editor ed,
@@ -67,6 +70,10 @@ public sealed partial class MFRebaixoCommands
         double? slopeOut = null)
     {
         var coreClock = System.Diagnostics.Stopwatch.StartNew();
+        // Numero fixo (2.142.0): rebaixo novo recebe o proximo livre do desenho; lancado de novo (editar, acertar,
+        // travessia) ja vem com o dele no comentario.
+        if (MFRebaixoData.NumberOf(comment) is null)
+            comment = MFRebaixoData.WithNumber(comment, MFRebaixoData.NextNumber(tr, corridor.Database));
         // Qualquer ordem (painel e reposicionar tambem): so a mesma estaca e recusada.
         if (s2 < s1)
             (s1, s2) = (s2, s1);
@@ -375,6 +382,28 @@ public sealed partial class MFRebaixoCommands
             {
                 Comment = setComment
             };
+            // As estacas tem de caber na Region do pedaco (senao o Civil solta "Station is out of range of the
+            // transition set", visto na Visconde de Ibituruna em 01/12/2026): confere antes e explica.
+            double rLo = Math.Min(seg.Region.StartStation, seg.Region.EndStation), rHi = Math.Max(seg.Region.StartStation, seg.Region.EndStation);
+            PluginLog.Diag("MFREBAIXO", $"{name}: pedaco na Baseline '{seg.Baseline.Name}' Region '{seg.Region.Name}' ({rLo:0.000}-{rHi:0.000}), {GetSideLabel(seg.Side)}, {seg.SubassemblyName}, estaca deles = {seg.A:0.000} {(seg.K > 0 ? "+" : "-")} nossa; trechos: " +
+                string.Join("; ", spans.Select(x => $"{x.A:0.000}-{x.B:0.000}")));
+            // Na troca de baseline o meio-fio de uma nao comeca exatamente onde a outra acaba (1,9 cm na Visconde de
+            // Ibituruna): ate JunctionTolerance alem da Region o pedaco e aparado na ponta dela; mais que isso, nao e continuacao.
+            foreach (var sp in spans)
+            {
+                if (sp.A < rLo - 0.0005 || sp.B > rHi + 0.0005)
+                    PluginLog.Diag("MFREBAIXO", $"{name}: trecho {sp.A:0.000}-{sp.B:0.000} aparado na Region ({rLo:0.000}-{rHi:0.000}).");
+                if (sp.A < rLo - JunctionTolerance || sp.B > rHi + JunctionTolerance)
+                {
+                    throw new InvalidOperationException(
+                        $"O pedaco do rebaixo na Baseline '{seg.Baseline.Name}' (Region '{seg.Region.Name}', {rLo:0.000} a {rHi:0.000}) " +
+                        $"cairia nas estacas {sp.A:0.000} a {sp.B:0.000}, fora dessa Region. O meio-fio nao continua dali do jeito que o comando achou " +
+                        "(troca de baseline). Encurte o trecho ou as rampas para ficar antes da ponta, ou lance o rebaixo em duas partes. Nada foi gravado.");
+                }
+            }
+            spans = spans.Select(x => (Math.Clamp(x.A, rLo, rHi), x.Va, Math.Clamp(x.B, rLo, rHi), x.Vb)).Where(x => x.Item3 - x.Item1 > 1e-4).ToList();
+            if (spans.Count == 0)
+                continue; // pedaco todo na folga da emenda: nada a gravar nele
             for (int i = 0; i < spans.Count; i++)
             {
                 CorridorTransition t = i == 0 ? AddFirst(set, param, segSub) : set.AddTransition();
@@ -390,14 +419,19 @@ public sealed partial class MFRebaixoCommands
                     Comment = "REBAIXO MF - ALTURA FINAL (" + setName + ")"
                 };
                 CorridorTransition ta = AddFirst(alt, FinalHeightParameterName, segSub);
-                SetTransition(ta, spans[0].A, finalHeight, spans[^1].B, finalHeight);
+                SetTransition(ta, Math.Clamp(spans[0].A, rLo, rHi), finalHeight, Math.Clamp(spans[^1].B, rLo, rHi), finalHeight);
                 alt.StationLocked = true;
                 sets.Add(alt);
             }
             written.Add(new WrittenPart(seg, set, name, setComment, direct, depth, param, from, to, cuts));
 
             foreach (double c in cuts)
-                addedSections += EnsureStation(seg.Region, seg.Their(c), "REBAIXO MF");
+            {
+                double their = seg.Their(c);
+                if (their < rLo - JunctionTolerance || their > rHi + JunctionTolerance)
+                    continue;
+                addedSections += EnsureStation(seg.Region, Math.Clamp(their, rLo, rHi), "REBAIXO MF");
+            }
 
             if (!seg.Main)
             {
@@ -842,6 +876,7 @@ public sealed partial class MFRebaixoCommands
 
         CurbSeg? best = null;
         double bestD = 2.0;
+        string bestWhy = "";
         foreach (ObjectId cid in MFRebaixoData.CorridorIds(seg.Corridor.Database, tr))
         {
             if (tr.GetObject(cid, OpenMode.ForRead) is not CivilCorridor c)
@@ -912,10 +947,11 @@ public sealed partial class MFRebaixoCommands
                     continue;
                 bestD = d;
                 best = next;
+                bestWhy = $"estaca deles {t2:0.000}, offset {off2:0.000}, lado {GetSideLabel(side2)}, sentido {(kk > 0 ? "igual" : "contrario")} (cos {dot:0.00}), pedaco {next.OurFrom:0.000}-{next.OurTo:0.000}";
             }
         }
         if (best is not null)
-            PluginLog.Info("MFREBAIXO", $"Meio-fio continua na Baseline '{best.Baseline.Name}' (Region '{best.Region.Name}', {best.SubassemblyName}) a {bestD:0.000} m da ponta {(backward ? "de trás" : "da frente")} ({b:0.000}).");
+            PluginLog.Info("MFREBAIXO", $"Meio-fio continua na Baseline '{best.Baseline.Name}' (Region '{best.Region.Name}', {best.SubassemblyName}) a {bestD:0.000} m da ponta {(backward ? "de trás" : "da frente")} ({b:0.000}); {bestWhy}; meio-fio do pedaco: {GetSideLabel(seg.Side)}.");
         return best;
     }
 
