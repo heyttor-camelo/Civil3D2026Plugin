@@ -19,6 +19,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-02 — LAPTOP-11TNS6P8 (Remote Control), 2.143.2: JPLUS 2.5.1 testado e entregue
+
+- JPLUS 2.5.0 deu `bad function: #<SUBR JP:FAST-ENDPOINT-CYCLE>` no `PLS.dwg` da Área de Trabalho. Correção JPLUS 2.5.1 (commit 67625ff, LispTools 1.2.1). O commit marcava plugin 2.141.1, mas o master já estava em 2.143.1 (IFC): subi para **2.143.2** (PluginVersions e título no CHANGELOG).
+- Teste real em cópias do DWG (`C:\Temp\jplus-teste`, original intocado). O `accoreconsole` não serve para o JPLUS (sem COM: `bad argument type: VLA-OBJECT nil`); rodei num segundo Civil 3D (`acad.exe ... /b script.scr`, log por LOGFILEON). JPLUS `_ALL`, tolerância 0.05, Superior, 25 objetos: 2.5.1 sem erro, **0,41 s**; 2.4.2 **1,30 s**; mesmo resumo nas duas (endpoints corrigidos 1, JOIN no fast path 10, fallback 0, abertas restantes 12, ignorados 3).
+- Build net8, 0 erros, sem avisos novos, `ValidateProject.ps1` OK. Civil aberto na entrega: versionadas em `atual\Civil3D2026Plugin-2.143.2.dll`, `versoes\2.143.2\`, `C:\Temp\hydro-build`, dll da FDX (conferidas por hash). Num build intermediário (ainda 2.143.1, com o Civil fechado por um momento) a `atual\Civil3D2026Plugin.dll` e a `atual\Civil3D2026Plugin-2.143.1.dll` foram trocadas por uma DLL que já tem o JPLUS 2.5.1 (mesmo código da 2.143.2). Aguardando teste do Heyvid.
+
+---
+
 ## 2026-12-01 — LAPTOP-11TNS6P8 (Remote Control), 2.141.0: JPLUS 2.5.0
 
 - JPLUS 2.5.0 / plugin 2.141.0 (commit 6266e6a, LispTools 1.2.0) compilado e entregue; o diagnóstico da lentidão do JPLUS está no CHANGELOG. LISP conferida sem o Civil (parênteses e strings balanceados). Build Release x64 contra `DeviceModeler\refs\acad2026`: net8, 0 erros, sem avisos novos, `ValidateProject.ps1` OK.
