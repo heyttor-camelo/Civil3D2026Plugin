@@ -1,4 +1,4 @@
-namespace Civil3D2026Plugin.Infrastructure;
+﻿namespace Civil3D2026Plugin.Infrastructure;
 
 /// <summary>
 /// Fonte unica para as versoes exibidas pelo plugin.
@@ -6,7 +6,7 @@ namespace Civil3D2026Plugin.Infrastructure;
 /// </summary>
 public static class PluginVersions
 {
-    public const string Plugin = "2.143.1";
+    public const string Plugin = "2.143.2";
 
     public const string Hydro = "0.19.7";
     public const string DrenExcel = "5.2";
