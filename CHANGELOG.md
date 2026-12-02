@@ -1,3 +1,10 @@
+## 2.144.0 - MFREBAIXO v1.36.0 / PassagemRampa v1.34.0: meio-fio ignora o alvo do topo por regioes
+
+Pedido do Heyvid em 02/12/2026: "fazer o meio-fio ignorar o target de elevacao que o topo do mf possui, fazendo assim com que ele tenha a altura setada no subassembly! regiao de inicio e fim".
+
+- Novo `MFREBAIXOSEMALVO` e botao "Ignorar alvo do topo do meio-fio" no painel de rebaixos (grupo Corredor). Selecione o corredor, clique dentro da regiao inicial e da final (mesma baseline; Enter = so a inicial) e confirme o lado (padrao: o lado do clique; Ambos). Em cada regiao do trecho, tira do Target Mapping o objeto do alvo "Topo do meio-fio" (`TOPO_ELEV`) das pecas de meio-fio do lado escolhido; sem alvo o MFSARJETA usa a altura da subassembly (`AMF_LIVRE`). Flowline e calcada nao mudam.
+- Lista regiao, peca e objeto-alvo antes e pede confirmacao. O mapeamento tirado fica guardado no desenho (dicionario `C3D_MFREBAIXO_ALVOTOPO`); a opcao Restaurar devolve os alvos nas regioes escolhidas. Confere depois o que o Civil gravou e avisa peca a peca se nao aceitou. Rebuild do corredor no fim (no modo de Rebuild manual fica para depois). U desfaz.
+
 ## 2.143.2 - LispTools v1.2.1: JPLUS 2.5.1 corrige "bad function" da 2.5.0
 
 - A 2.5.0 parava logo no inicio com `Erro na etapa [fast-path-endpoint-join]: bad function: #<SUBR ... JP:FAST-ENDPOINT-CYCLE>`: o embrulho do cache guardava a funcao original numa variavel e chamava com `APPLY`, o que o AutoCAD 2026 recusa. As versoes originais agora tem nome proprio (`jp:<nome>--core`) e os embrulhos chamam esses nomes diretamente, sem `APPLY` e sem funcao guardada em variavel. A otimizacao da 2.5.0 continua igual.

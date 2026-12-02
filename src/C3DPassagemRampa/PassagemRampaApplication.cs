@@ -38,6 +38,7 @@ public sealed class PassagemRampaApplication : IExtensionApplication
         ("Rebaixo", C3DCommands.Corridor.MfRebaixoAcertar, "Refazer os rebaixos cuja altura final saiu diferente da pedida."),
         ("Rebaixo", C3DCommands.Corridor.MfRebaixoModoRebuild, "Rebuild do corredor automatico ou manual."),
         ("Rebaixo", C3DCommands.Corridor.MfRebaixoReconstruir, "Reconstruir os rebaixos pendentes (modo manual)."),
+        ("Rebaixo", C3DCommands.Corridor.MfRebaixoSemAlvo, "Meio-fio ignora o alvo de elevacao do topo nas regioes escolhidas (Restaurar devolve)."),
         ("Rebaixo", C3DCommands.Corridor.MfRebaixoApagar, "Remover rebaixos clicando em cima deles no desenho."),
         ("Rebaixo", C3DCommands.Corridor.MfRebaixoLimpar, "Apagar de vez os Transition Sets de rebaixos removidos."),
         ("Rebaixo", C3DCommands.Corridor.MfRebaixoSelecionarPainel, "Selecionar no desenho o que esta marcado no painel (botao do painel)."),
