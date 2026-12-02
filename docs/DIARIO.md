@@ -8,6 +8,20 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-02 — LAPTOP-11TNS6P8 (Remote Control), 2.144.0: MFREBAIXOSEMALVO compilado e entregue
+
+- `git pull` trouxe o commit 55dfcf3 (plugin 2.144.0, MFREBAIXO 1.36.0, PassagemRampa 1.34.0): comando novo
+  `MFREBAIXOSEMALVO` (`Modules/CorridorTools/MFRebaixo/MFRebaixoSemAlvo.cs`), feito na nuvem sem compilar.
+- Build Release x64 contra `DeviceModeler\refs\acad2026`: **net8**, 0 erros, nenhuma correção necessária no
+  arquivo novo, sem avisos novos (os 13 avisos já existiam: CS0618 IFC, nulabilidade em RaisedCrossing/Viário).
+  `ValidateProject.ps1`: estrutura OK.
+- Civil aberto (acad.exe): entregues só as versionadas — `atual\Civil3D2026Plugin-2.144.0.dll`,
+  `atual\C3DPassagemRampa-1.34.0.dll`, `versoes\2.144.0\` (as duas), `C:\Temp\hydro-build\Civil3D2026Plugin-2.144.0.dll`
+  e a pasta dll da FDX (as duas), conferidas por hash. `atual\Civil3D2026Plugin.dll` não foi trocada.
+- Pendente: teste do Heyvid no `MFREBAIXOSEMALVO`; entrega completa (DLL sem número) com o Civil fechado.
+
+---
+
 ## 2026-12-01 — LAPTOP-11TNS6P8 (Remote Control), 2.143.0: IFC 1.5.0 ponto base no C3DIFC
 
 - Pós-processador `IfcBasePoint.cs` testado fora do Civil (console net8 na pasta temporária) no IFC original do Afonso Vaz de Melo KM03 (19.11.26 - GPAA), comparando com o "KM03 - PONTO BASE.ifc" feito à mão: #18/#19 idênticos (EPSG 31983), 33 entidades novas (#5541–#5573) antes do ENDSEC, geometria igual em valor, nenhuma linha original alterada, CRLF mantido, todas as referências existem; rodar de novo não duplica o marcador. Também conferido no Sinfrônio (27.10.26 e o PONTO BASE da máquina NOT, que já tem o marcador e duas IfcMapConversion).
