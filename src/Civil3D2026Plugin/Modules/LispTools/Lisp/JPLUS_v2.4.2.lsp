@@ -9,7 +9,7 @@
 ;;@COMANDO JPLUSFALHAS
 ;;@COMANDO JPLUSRESET
 ;;@COMANDO JPLUSHELP
-;;@VERSAO  2.5.0
+;;@VERSAO  2.5.1
 ;;@DESC    JOIN que corrige o que impede a uniao: aproxima pontas dentro de uma tolerancia, trata conflito de Z
 ;;@DESC    e forma cadeias de LINE, ARC, LWPOLYLINE e POLYLINE 2D/3D, tudo num unico UNDO.
 ;;@DESC    JPLUS e o modo automatico; JPLUSA pergunta antes de corrigir; JPLUSX e o modo agressivo;
@@ -320,7 +320,7 @@
   (vla-Update obj)
   T)
 
-(defun jp:set-endpoint (d p / e side typ)
+(defun jp:set-endpoint--core (d p / e side typ)
   (setq e (jp:assocv 'ent d)
         side (jp:assocv 'side d)
         typ (jp:etype e))
@@ -685,7 +685,7 @@
      'TRIMMED)
     (T nil)))
 
-(defun jp:fix-line-overlap-once (ents tol zmode mode / iss ea eb info da db mv ref title p res key)
+(defun jp:fix-line-overlap-once--core (ents tol zmode mode / iss ea eb info da db mv ref title p res key)
   (setq iss (jp:find-line-overlap ents tol))
   (if iss
     (progn
@@ -1440,7 +1440,7 @@
       keep)
     e))
 
-(defun jp:fix-xy-cross-once (ents tol zmode mode / iss s1 s2 e1 e2 p q1 q2 dz key z d1 d2 title eps k1 k2)
+(defun jp:fix-xy-cross-once--core (ents tol zmode mode / iss s1 s2 e1 e2 p q1 q2 dz key z d1 d2 title eps k1 k2)
   (setq iss (jp:find-xy-cross ents tol))
   (if iss
     (progn
@@ -1632,7 +1632,7 @@
                     (setq bd dxy best (list d ce q dxy dz)))))))))))
   best)
 
-(defun jp:fix-end-to-curve-once (ents tol zmode mode / iss d ce q p z target local key title eps seg keep src)
+(defun jp:fix-end-to-curve-once--core (ents tol zmode mode / iss d ce q p z target local key title eps seg keep src)
   (setq iss (jp:find-end-to-curve ents tol))
   (if iss
     (progn
@@ -1711,7 +1711,7 @@
     (setq i (1+ i)))
   best)
 
-(defun jp:fix-terminal-cross-once (ents tol zmode mode / iss a b ip z key title)
+(defun jp:fix-terminal-cross-once--core (ents tol zmode mode / iss a b ip z key title)
   (setq iss (jp:find-terminal-cross ents tol))
   (if iss
     (progn
@@ -1796,7 +1796,7 @@
           i (1+ i)))
   (reverse out))
 
-(defun jp:get-selection (/ ss)
+(defun jp:get-selection--core (/ ss)
   ;; PICKFIRST + selecao multipla normal.
   (setq ss (ssget "_I" '((0 . "LINE,ARC,LWPOLYLINE,POLYLINE"))))
   (if (null ss)
@@ -2359,7 +2359,7 @@
   (and (jp:set-endpoint fx target)
        (jp:set-endpoint mv target)))
 
-(defun jp:run-native-join-two (e1 e2 / ret)
+(defun jp:run-native-join-two--core (e1 e2 / ret)
   (if (and (jp:alive-p e1) (jp:alive-p e2))
     (progn
       (setq ret
@@ -2368,7 +2368,7 @@
       (not (vl-catch-all-error-p ret)))
     nil))
 
-(defun jp:run-pedit-two (e1 e2 tol / ss oldpea ret)
+(defun jp:run-pedit-two--core (e1 e2 tol / ss oldpea ret)
   ;; PEDIT somente no PAR atual. Um objeto incompativel nao contamina as
   ;; outras dezenas de entidades selecionadas.
   (if (and (jp:alive-p e1) (jp:alive-p e2)
@@ -2568,7 +2568,7 @@
           (+ (jp:z p) (* f (- (jp:z q) (jp:z p)))))
     p))
 
-(defun jp:run-pedit-source-two (e1 e2 / oldpea ret)
+(defun jp:run-pedit-source-two--core (e1 e2 / oldpea ret)
   ;; Fluxo simples do PEDIT: escolhe uma entidade como fonte e adiciona a
   ;; outra com Join. E mais previsivel para um par pronto que PEDIT Multiple.
   (if (and (jp:alive-p e1) (jp:alive-p e2)
@@ -2585,7 +2585,7 @@
       (not (vl-catch-all-error-p ret)))
     nil))
 
-(defun jp:run-fillet-zero-candidate (a b / e1 e2 p1 p2 oldrad oldtrim ret)
+(defun jp:run-fillet-zero-candidate--core (a b / e1 e2 p1 p2 oldrad oldtrim ret)
   ;; Fallback que reproduz o FILLET manual que funciona nesses encontros.
   ;; Restrito a objetos 2D aceitos pelo FILLET; 3D POLYLINE fica de fora.
   (setq e1 (jp:assocv 'ent a)
@@ -3014,7 +3014,7 @@
 ;;; cruzam ou passam perto umas das outras. O caso dominante e mover a ponta
 ;;; menor/reta para a ponta de referencia e depois JOIN.
 
-(defun jp:fix-endpair-move-once (ents tol zmode mode / iss a b pa pb mv fx z targetFx targetMv title p key fx2)
+(defun jp:fix-endpair-move-once--core (ents tol zmode mode / iss a b pa pb mv fx z targetFx targetMv title p key fx2)
   ;; Versao conservadora do endpoint-endpoint: NUNCA usa intersecao das
   ;; direcoes e NUNCA poda. Apenas escolhe quem deve se mover pela hierarquia
   ;; ARC > LINE / segmento maior > menor e faz os endpoints coincidirem.
@@ -3350,7 +3350,7 @@
         (cons 'joined joined)
         (cons 'tries tries)))
 
-(defun jp:fast-endpoint-cycle (ents tol zmode mode / pool corrected joined loops limit changed res jr n)
+(defun jp:fast-endpoint-cycle--core (ents tol zmode mode / pool corrected joined loops limit changed res jr n)
   ;; Corrige uma ponta e imediatamente tenta JOIN. Isso evita o comportamento
   ;; antigo de "corrigir primeiro e ficar varios segundos analisando antes de
   ;; finalmente chegar ao JOIN".
@@ -3702,7 +3702,7 @@
 ;;;      o cache do objeto e descartado sempre que ele e alterado.
 ;;; =================================================================
 
-(setq *JP-VERSION* "2.5.0")
+(setq *JP-VERSION* "2.5.1")
 (setq *JP-FAST-FAILED* nil)
 (setq *JP-FB-FAILED* nil)
 (setq *JP-ECACHE* nil)
@@ -3716,10 +3716,9 @@
 
 ;; Toda execucao (JPLUS, JPLUSA, JPLUSX, JPLUSL) passa pela selecao: o estado
 ;; da execucao anterior (inclusive apos ESC) e descartado aqui.
-(setq jp:-orig-get-selection jp:get-selection)
 (defun jp:get-selection ()
   (jp:reset-run-state)
-  (jp:-orig-get-selection))
+  (jp:get-selection--core))
 
 ;;; --------------------------- cache de pontas -----------------------
 
@@ -3753,40 +3752,42 @@
 
 ;; Liga o cache durante FN e devolve o resultado. Se ja estava ligado
 ;; (chamada aninhada), mantem o cache existente.
-(defun jp:with-ecache (fn args / old r)
+;; Sem guardar funcoes em variaveis nem usar APPLY: no AutoCAD 2026 isso
+;; dava "bad function" (v2.5.0). As versoes originais foram renomeadas para
+;; jp:<nome>--core e os embrulhos abaixo chamam esses nomes diretamente.
+;; Uso: (jp:ecache-end (jp:ecache-begin) (funcao ...)) - argumentos sao
+;; avaliados da esquerda para a direita.
+(defun jp:ecache-begin (/ old)
   (setq old *JP-ECACHE-ON*)
   (if (not old) (setq *JP-ECACHE* nil))
   (setq *JP-ECACHE-ON* T)
-  (setq r (apply fn args))
+  old)
+
+(defun jp:ecache-end (old r)
   (setq *JP-ECACHE-ON* old)
   (if (not old) (setq *JP-ECACHE* nil))
   r)
 
 ;; Tudo o que altera um objeto descarta o cache dele antes.
-(setq jp:-orig-set-endpoint jp:set-endpoint)
 (defun jp:set-endpoint (d p)
   (jp:cache-forget (jp:assocv 'ent d))
-  (jp:-orig-set-endpoint d p))
+  (jp:set-endpoint--core d p))
 
-(setq jp:-orig-join-two jp:run-native-join-two)
 (defun jp:run-native-join-two (e1 e2)
   (jp:cache-forget e1) (jp:cache-forget e2)
-  (jp:-orig-join-two e1 e2))
+  (jp:run-native-join-two--core e1 e2))
 
-(setq jp:-orig-pedit-two jp:run-pedit-two)
 (defun jp:run-pedit-two (e1 e2 tol)
   (jp:cache-forget e1) (jp:cache-forget e2)
-  (jp:-orig-pedit-two e1 e2 tol))
+  (jp:run-pedit-two--core e1 e2 tol))
 
-(setq jp:-orig-pedit-source-two jp:run-pedit-source-two)
 (defun jp:run-pedit-source-two (e1 e2)
   (jp:cache-forget e1) (jp:cache-forget e2)
-  (jp:-orig-pedit-source-two e1 e2))
+  (jp:run-pedit-source-two--core e1 e2))
 
-(setq jp:-orig-fillet-zero jp:run-fillet-zero-candidate)
 (defun jp:run-fillet-zero-candidate (a b)
   (jp:cache-forget (jp:assocv 'ent a)) (jp:cache-forget (jp:assocv 'ent b))
-  (jp:-orig-fillet-zero a b))
+  (jp:run-fillet-zero-candidate--core a b))
 
 ;; Correcao real de geometria: pares recusados podem passar a unir, e o
 ;; cache inteiro e descartado (cortes criam e apagam objetos).
@@ -3797,28 +3798,23 @@
           *JP-ECACHE* nil))
   res)
 
-(setq jp:-orig-fix-endpair-move jp:fix-endpair-move-once)
 (defun jp:fix-endpair-move-once (ents tol zmode mode)
-  (jp:after-fix (jp:-orig-fix-endpair-move ents tol zmode mode)))
+  (jp:after-fix (jp:fix-endpair-move-once--core ents tol zmode mode)))
 
-(setq jp:-orig-fix-terminal-cross jp:fix-terminal-cross-once)
 (defun jp:fix-terminal-cross-once (ents tol zmode mode)
-  (jp:after-fix (jp:-orig-fix-terminal-cross ents tol zmode mode)))
+  (jp:after-fix (jp:fix-terminal-cross-once--core ents tol zmode mode)))
 
-(setq jp:-orig-fix-xy-cross jp:fix-xy-cross-once)
 (defun jp:fix-xy-cross-once (ents tol zmode mode)
   (setq *JP-ECACHE* nil)
-  (jp:after-fix (jp:-orig-fix-xy-cross ents tol zmode mode)))
+  (jp:after-fix (jp:fix-xy-cross-once--core ents tol zmode mode)))
 
-(setq jp:-orig-fix-end-to-curve jp:fix-end-to-curve-once)
 (defun jp:fix-end-to-curve-once (ents tol zmode mode)
   (setq *JP-ECACHE* nil)
-  (jp:after-fix (jp:-orig-fix-end-to-curve ents tol zmode mode)))
+  (jp:after-fix (jp:fix-end-to-curve-once--core ents tol zmode mode)))
 
-(setq jp:-orig-fix-line-overlap jp:fix-line-overlap-once)
 (defun jp:fix-line-overlap-once (ents tol zmode mode)
   (setq *JP-ECACHE* nil)
-  (jp:after-fix (jp:-orig-fix-line-overlap ents tol zmode mode)))
+  (jp:after-fix (jp:fix-line-overlap-once--core ents tol zmode mode)))
 
 ;;; ------------------- varredura de pares proximos -------------------
 
@@ -3963,11 +3959,10 @@
         (cons 'tries tries)))
 
 (defun jp:fast-native-join-pass (ents tol)
-  (jp:with-ecache 'jp:fast-native-join-pass-core (list ents tol)))
+  (jp:ecache-end (jp:ecache-begin) (jp:fast-native-join-pass-core ents tol)))
 
-(setq jp:-orig-fast-endpoint-cycle jp:fast-endpoint-cycle)
 (defun jp:fast-endpoint-cycle (ents tol zmode mode)
-  (jp:with-ecache jp:-orig-fast-endpoint-cycle (list ents tol zmode mode)))
+  (jp:ecache-end (jp:ecache-begin) (jp:fast-endpoint-cycle--core ents tol zmode mode)))
 
 (defun jp:reinforced-endpoint-pass-core (ents tol / pool cand res status reduced joined pass limit)
   (setq pool (jp:uniq-alive ents)
@@ -3996,13 +3991,13 @@
         (cons 'passes pass)))
 
 (defun jp:reinforced-endpoint-pass (ents tol)
-  (jp:with-ecache 'jp:reinforced-endpoint-pass-core (list ents tol)))
+  (jp:ecache-end (jp:ecache-begin) (jp:reinforced-endpoint-pass-core ents tol)))
 
 
 ;;; JPLUS = seguro e rapido. JPLUSA = assistido. JPLUSX = agressivo legado.
 (defun c:JPLUS ()
   (setq *JP-BAD-INTERNAL-SEGS* 0)
-  (princ "\nJPLUS v2.5.0 - correcao automatica SEGURA / FAST PATH")
+  (princ "\nJPLUS v2.5.1 - correcao automatica SEGURA / FAST PATH")
   (jp:main-safe "AUTO")
   (if (> *JP-BAD-INTERNAL-SEGS* 0)
     (princ (strcat "\n[JPLUS] Aviso: " (itoa *JP-BAD-INTERNAL-SEGS*)
@@ -4013,7 +4008,7 @@
 
 (defun c:JPLUSA ()
   (setq *JP-BAD-INTERNAL-SEGS* 0)
-  (princ "\nJPLUSA v2.5.0 - diagnostico + correcao assistida")
+  (princ "\nJPLUSA v2.5.1 - diagnostico + correcao assistida")
   (jp:main-safe "ASK")
   (if (> *JP-BAD-INTERNAL-SEGS* 0)
     (princ (strcat "\n[JPLUS] Aviso: " (itoa *JP-BAD-INTERNAL-SEGS*)
@@ -4022,7 +4017,7 @@
 
 (defun c:JPLUSX ()
   (setq *JP-BAD-INTERNAL-SEGS* 0)
-  (princ "\nJPLUSX v2.5.0 - correcao AGRESSIVA (motor legado)")
+  (princ "\nJPLUSX v2.5.1 - correcao AGRESSIVA (motor legado)")
   (jp:main "AUTO")
   (if (> *JP-BAD-INTERNAL-SEGS* 0)
     (princ (strcat "\n[JPLUS] Aviso: " (itoa *JP-BAD-INTERNAL-SEGS*)
@@ -4030,7 +4025,7 @@
   (princ))
 
 (defun c:JPLUSL ()
-  (princ "\nJPLUSL v2.5.0 - ligar trechos separados com novas LINEs")
+  (princ "\nJPLUSL v2.5.1 - ligar trechos separados com novas LINEs")
   (jp:bridge-main))
 
 
@@ -4043,7 +4038,7 @@
 
 (defun c:JPLUSHELP ()
   (princ "\n============================================================")
-  (princ "\n JPLUS v2.5.0 - AJUDA / PROCEDIMENTO")
+  (princ "\n JPLUS v2.5.1 - AJUDA / PROCEDIMENTO")
   (princ "\n============================================================")
 
   (princ "\n\nCOMANDOS DISPONIVEIS")
@@ -4126,9 +4121,9 @@
   (princ "\n  Visual LISP ficou com estado estranho              -> JPLUSRESET")
 
   (princ "\n\n============================================================")
-  (princ "\n Fim da ajuda JPLUS v2.5.0")
+  (princ "\n Fim da ajuda JPLUS v2.5.1")
   (princ "\n============================================================")
   (princ))
 
-(princ "\nJPLUS v2.5.0 carregado. JPLUS=seguro/rapido / JPLUSA=assistido / JPLUSX=agressivo / JPLUSL=ligar trechos / JPLUSHELP=ajuda.")
+(princ "\nJPLUS v2.5.1 carregado. JPLUS=seguro/rapido / JPLUSA=assistido / JPLUSX=agressivo / JPLUSL=ligar trechos / JPLUSHELP=ajuda.")
 (princ)

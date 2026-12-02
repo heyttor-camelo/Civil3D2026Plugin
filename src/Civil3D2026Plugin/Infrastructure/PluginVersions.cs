@@ -23,7 +23,7 @@ public static class PluginVersions
     /// <summary>DLL avulsa C3DPassagemRampa.dll (MFREBAIXO*, MFTRAVESSIA*, IFC, FLCOPIARGEOMETRIA/FLORIGEM/FLFECHADAS), projeto src\C3DPassagemRampa.</summary>
     public const string PassagemRampa = "1.33.1";
     public const string CorridorSplit = "1.6.0";
-    public const string LispTools = "1.2.0";
+    public const string LispTools = "1.2.1";
     public const string Utilitarios = "1.9.0";
     public const string Layouts = "1.30.0";
     public const string Secao = "0.3.1";

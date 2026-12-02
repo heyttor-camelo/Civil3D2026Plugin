@@ -1,3 +1,7 @@
+## 2.141.1 - LispTools v1.2.1: JPLUS 2.5.1 corrige "bad function" da 2.5.0
+
+- A 2.5.0 parava logo no inicio com `Erro na etapa [fast-path-endpoint-join]: bad function: #<SUBR ... JP:FAST-ENDPOINT-CYCLE>`: o embrulho do cache guardava a funcao original numa variavel e chamava com `APPLY`, o que o AutoCAD 2026 recusa. As versoes originais agora tem nome proprio (`jp:<nome>--core`) e os embrulhos chamam esses nomes diretamente, sem `APPLY` e sem funcao guardada em variavel. A otimizacao da 2.5.0 continua igual.
+
 ## 2.143.1 - IFC v1.5.1 / PassagemRampa v1.33.1: IFC de desenho sem zona nao sai mais invisivel
 
 Heyvid em 01/12/2026, Visconde de Ibituruna: "ifc ... exportou tudo invisivel".
