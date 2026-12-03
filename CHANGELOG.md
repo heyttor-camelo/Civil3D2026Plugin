@@ -1,3 +1,11 @@
+## 2.153.0 - LAYOUTS v1.32.0: mapa-chave, lista de layers com Shift/Ctrl e separada por base
+
+Pedido do Heyvid em 03/12/2026.
+
+- Lista de layers da secao "Cores" agora seleciona varias com Shift/Ctrl (e "Selecionar todas" / Ctrl+A), no lugar das caixinhas.
+- Botao "Separar por base": mostra as layers agrupadas por objeto da base (xref, bloco, corredor). A cor e a transparencia continuam valendo para a layer inteira.
+- Botoes mais curtos: "Cor...", "% transparencia", "Originais" (valem para as layers selecionadas).
+
 ## 2.152.0 - MFREBAIXO v1.38.3 / PassagemRampa v1.36.4: faixa do cruzamento alinhada com o eixo da via
 
 Cruzamento da Boaventura (03/12/2026): a faixa do braco norte (R07/R08) saia girada 15,5 graus em relacao a via.

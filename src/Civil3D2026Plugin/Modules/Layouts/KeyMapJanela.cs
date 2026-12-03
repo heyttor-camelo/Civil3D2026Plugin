@@ -182,22 +182,35 @@ internal static class KeyMapJanela
         var qBase = Quadro("Uma cor para toda a base. Clique para escolher (RGB).");
         var xBase = Limpar("Volta as cores dos objetos.");
         lado.Children.Add(Linha(qBase, "Base toda", xBase));
-        var listaLayers = new WC.StackPanel();
-        lado.Children.Add(new WC.TextBlock { Text = "Por layer (vale sobre a base toda):", Foreground = t.Muted, Margin = new SW.Thickness(0, 4, 0, 2) });
-        // Varios de uma vez: marque as layers e use os botoes abaixo.
-        var cTodas = new WC.CheckBox { Content = "Marcar todas", Foreground = t.Text, Margin = new SW.Thickness(0, 0, 0, 2), ToolTip = "Marca ou desmarca todas as layers da lista." };
-        lado.Children.Add(cTodas);
+        // Lista de layers: Shift/Ctrl seleciona varias; os botoes valem para as selecionadas.
+        lado.Children.Add(new WC.TextBlock { Text = "Por layer (vale sobre a base toda). Shift/Ctrl seleciona varias:", TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Muted, Margin = new SW.Thickness(0, 4, 0, 2) });
+        var barraSel = new WC.WrapPanel { Margin = new SW.Thickness(0, 0, 0, 2) };
+        var bTodas = new WC.Button { Content = "Selecionar todas", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Seleciona todas as layers da lista (Ctrl+A na lista tambem)." };
+        var cPorBase = new WC.Primitives.ToggleButton { Content = "Separar por base", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Mostra as layers separadas por objeto da base (xref, bloco, corredor). A cor/transparencia continua valendo para a layer inteira." };
+        barraSel.Children.Add(bTodas);
+        barraSel.Children.Add(cPorBase);
+        lado.Children.Add(barraSel);
         var barraLote = new WC.WrapPanel { Margin = new SW.Thickness(0, 0, 0, 4) };
-        var bCorLote = new WC.Button { Content = "Cor nas marcadas...", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Escolhe uma cor (RGB) e aplica em todas as layers marcadas." };
+        var bCorLote = new WC.Button { Content = "Cor...", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Escolhe uma cor (RGB) e aplica em todas as layers selecionadas." };
         var tTransp = new WC.TextBox { Width = 40, Text = "50", Margin = new SW.Thickness(0, 0, 2, 2), VerticalContentAlignment = SW.VerticalAlignment.Center, ToolTip = "Transparencia em % (0 a 90)." };
-        var bTranspLote = new WC.Button { Content = "% transparencia nas marcadas", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Aplica a transparencia digitada (0 a 90 %) em todas as layers marcadas. 0 tira a transparencia." };
-        var bOrigLote = new WC.Button { Content = "Originais nas marcadas", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Volta a cor e a transparencia originais das layers marcadas." };
+        var bTranspLote = new WC.Button { Content = "% transparencia", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Aplica a transparencia digitada (0 a 90 %) nas layers selecionadas. 0 tira a transparencia." };
+        var bOrigLote = new WC.Button { Content = "Originais", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Volta a cor e a transparencia originais das layers selecionadas." };
         barraLote.Children.Add(bCorLote);
         barraLote.Children.Add(tTransp);
         barraLote.Children.Add(bTranspLote);
         barraLote.Children.Add(bOrigLote);
         lado.Children.Add(barraLote);
-        lado.Children.Add(new WC.ScrollViewer { Content = listaLayers, MaxHeight = 170, VerticalScrollBarVisibility = WC.ScrollBarVisibility.Auto });
+        var listaLayers = new WC.ListBox
+        {
+            SelectionMode = WC.SelectionMode.Extended,
+            MaxHeight = 240,
+            Background = WM.Brushes.Transparent,
+            BorderBrush = t.Line,
+            Foreground = t.Text,
+            HorizontalContentAlignment = SW.HorizontalAlignment.Stretch
+        };
+        WC.ScrollViewer.SetHorizontalScrollBarVisibility(listaLayers, WC.ScrollBarVisibility.Disabled);
+        lado.Children.Add(listaLayers);
         if (d.CorredoresSemEscolha > 0)
             lado.Children.Add(new WC.TextBlock { Text = "O corredor da base so aparece depois de escolher as feature lines e hachuras em \"Corredor...\".", TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 4, 0, 0) });
         if (!cfg.TemCaixa)
@@ -316,16 +329,46 @@ internal static class KeyMapJanela
             }
         }
         var marcadas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Layers de cada objeto da base (para "Separar por base").
+        var porOrigem = new SortedDictionary<string, SortedSet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var it in d.Linhas.Concat(d.Areas))
+        {
+            if (!porOrigem.TryGetValue(it.Origem, out SortedSet<string>? ls))
+                porOrigem[it.Origem] = ls = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            ls.Add(it.Layer);
+        }
+        bool lendoLista = false;
+        listaLayers.SelectionChanged += (_, _) =>
+        {
+            if (lendoLista)
+                return;
+            marcadas.Clear();
+            foreach (object o in listaLayers.SelectedItems)
+                if (o is WC.ListBoxItem { Tag: string n })
+                    marcadas.Add(n);
+        };
         void Cores()
         {
             qBase.Fill = aj.CorBase >= 0 ? Pincel(aj.CorBase, 255, CorBase) : null;
             xBase.IsEnabled = aj.CorBase >= 0;
-            listaLayers.Children.Clear();
-            foreach (KeyValuePair<string, int> kv in originais)
+            lendoLista = true;
+            listaLayers.Items.Clear();
+            IEnumerable<(string? Grupo, IEnumerable<string> Layers)> grupos = cPorBase.IsChecked == true && porOrigem.Count > 0
+                ? porOrigem.Select(g => ((string?)g.Key, (IEnumerable<string>)g.Value))
+                : new[] { ((string?)null, (IEnumerable<string>)originais.Keys) };
+            foreach ((string? grupo, IEnumerable<string> layers) in grupos)
             {
-                string nome = kv.Key;
-                var marca = new WC.CheckBox { IsChecked = marcadas.Contains(nome), VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(0, 0, 4, 0), ToolTip = "Marca para mudar cor/transparencia junto com outras." };
-                marca.Click += (_, _) => { if (marca.IsChecked == true) marcadas.Add(nome); else marcadas.Remove(nome); };
+                if (grupo is not null)
+                    listaLayers.Items.Add(new WC.ListBoxItem
+                    {
+                        Content = new WC.TextBlock { Text = grupo, FontWeight = SW.FontWeights.SemiBold, Foreground = t.Accent, TextTrimming = SW.TextTrimming.CharacterEllipsis, ToolTip = grupo },
+                        IsEnabled = false,
+                        Focusable = false,
+                        Margin = new SW.Thickness(0, 4, 0, 0)
+                    });
+            foreach (string nome in layers)
+            {
+                var kv = new KeyValuePair<string, int>(nome, originais.TryGetValue(nome, out int orig) ? orig : -1);
                 int efetiva = aj.CoresLayer.TryGetValue(nome, out int cl) ? cl : aj.CorBase >= 0 ? aj.CorBase : kv.Value;
                 var q = Quadro("Cor dos objetos da layer " + nome + " no mapa. Clique para escolher (RGB).");
                 q.Fill = Pincel(efetiva, 255, CorBase);
@@ -344,11 +387,13 @@ internal static class KeyMapJanela
                 x.ToolTip = "Volta a cor e a transparencia originais desta layer.";
                 x.Click += (_, _) => { aj.CoresLayer.Remove(nome); aj.TranspLayer.Remove(nome); Cores(); Redesenhar(); };
                 string rotulo = aj.TranspLayer.TryGetValue(nome, out int tp) && tp > 0 ? $"{nome}  ({tp} %)" : nome;
-                WC.DockPanel linha = Linha(q, rotulo, x);
-                WC.DockPanel.SetDock(marca, WC.Dock.Left);
-                linha.Children.Insert(0, marca);
-                listaLayers.Children.Add(linha);
+                var item = new WC.ListBoxItem { Content = Linha(q, rotulo, x), Tag = nome, Padding = new SW.Thickness(grupo is null ? 2 : 12, 1, 2, 1) };
+                listaLayers.Items.Add(item);
+                if (marcadas.Contains(nome))
+                    listaLayers.SelectedItems.Add(item);
             }
+            }
+            lendoLista = false;
         }
         qBase.MouseLeftButtonUp += (_, _) =>
         {
@@ -360,19 +405,13 @@ internal static class KeyMapJanela
             }
         };
         xBase.Click += (_, _) => { aj.CorBase = -1; Cores(); Redesenhar(); };
-        cTodas.Click += (_, _) =>
-        {
-            marcadas.Clear();
-            if (cTodas.IsChecked == true)
-                foreach (string n in originais.Keys)
-                    marcadas.Add(n);
-            Cores();
-        };
+        bTodas.Click += (_, _) => listaLayers.SelectAll();
+        cPorBase.Click += (_, _) => Cores();
         bool TemMarcada()
         {
             if (marcadas.Count > 0)
                 return true;
-            status.Text = "Marque uma ou mais layers na lista.";
+            status.Text = "Selecione uma ou mais layers na lista (Shift/Ctrl).";
             return false;
         }
         bCorLote.Click += (_, _) =>

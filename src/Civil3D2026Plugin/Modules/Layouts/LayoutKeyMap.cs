@@ -1431,8 +1431,8 @@ internal static class LayoutKeyMap
     internal sealed class DadosPrevia
     {
         /// <summary>Linhas com a cor (0xRRGGBB; -1 = cor padrao da previa).</summary>
-        public List<(Point2d[] Pts, int Rgb, string Layer)> Linhas { get; } = new();
-        public List<(Point2d[] Pts, int Rgb, string Layer)> Areas { get; } = new();
+        public List<(Point2d[] Pts, int Rgb, string Layer, string Origem)> Linhas { get; } = new();
+        public List<(Point2d[] Pts, int Rgb, string Layer, string Origem)> Areas { get; } = new();
         public List<(string Nome, List<Point2d[]> Regioes)> Folhas { get; } = new();
         public Extents3d Ext { get; set; }
         public Point2d CaixaMin { get; set; }
@@ -1504,7 +1504,7 @@ internal static class LayoutKeyMap
                     int rgb = lt.Has(nomeLayer) ? Rgb(tr, AcColor.FromColorIndex(AcColorMethod.ByLayer, 256), lt[nomeLayer]) : -1;
                     foreach (Point2d[] laco in KeyMapCorredor.Lacos(f, null))
                         if (laco.Length >= 3)
-                            d.Areas.Add((Reduzir(laco, 1500), rgb, nomeLayer));
+                            d.Areas.Add((Reduzir(laco, 1500), rgb, nomeLayer, "Corredor " + dc.Nome));
                 }
                 foreach (KeyMapCorredor.CorLinha l in dc.Linhas)
                 {
@@ -1514,11 +1514,13 @@ internal static class LayoutKeyMap
                     int rgb = cfg.LayersOriginais ? Rgb(tr, l.Cor, ObjectId.Null) : -1;
                     if (rgb < 0)
                         rgb = lt.Has(nomeLayer) ? Rgb(tr, AcColor.FromColorIndex(AcColorMethod.ByLayer, 256), lt[nomeLayer]) : -1;
-                    d.Linhas.Add((Reduzir(l.Pts, 2000), rgb, nomeLayer));
+                    d.Linhas.Add((Reduzir(l.Pts, 2000), rgb, nomeLayer, "Corredor " + dc.Nome));
                 }
             }
-            foreach (Entity e in col.Copias)
+            for (int ci = 0; ci < col.Copias.Count; ci++)
             {
+                Entity e = col.Copias[ci];
+                string origemC = ci < col.Origens.Count ? col.Origens[ci] : "Outros";
                 try
                 {
                     string nomeLayer = LayerBase;
@@ -1542,13 +1544,13 @@ internal static class LayoutKeyMap
                                     continue;
                                 Point2d[] pts = loop.Polyline.Cast<BulgeVertex>().Select(v => v.Vertex).ToArray();
                                 if (pts.Length >= 3)
-                                    d.Areas.Add((Reduzir(pts, 1500), rgb, nomeLayer));
+                                    d.Areas.Add((Reduzir(pts, 1500), rgb, nomeLayer, origemC));
                             }
                             break;
                         case Curve c:
                             Point2d[] linha = Amostrar(c);
                             if (linha.Length >= 2)
-                                d.Linhas.Add((Reduzir(linha, 2000), rgb, nomeLayer));
+                                d.Linhas.Add((Reduzir(linha, 2000), rgb, nomeLayer, origemC));
                             break;
                     }
                 }
@@ -1746,11 +1748,36 @@ internal static class LayoutKeyMap
         }
     }
 
+    /// <summary>Nome do objeto da base para agrupar a lista de layers da janela (bloco/xref pelo nome).</summary>
+    private static string NomeOrigem(Transaction tr, Entity ent)
+    {
+        try
+        {
+            if (ent is BlockReference br)
+            {
+                ObjectId bid = br.IsDynamicBlock ? br.DynamicBlockTableRecord : br.BlockTableRecord;
+                var b = (BlockTableRecord)tr.GetObject(bid, OpenMode.ForRead);
+                return (b.IsFromExternalReference ? "Xref " : "Bloco ") + b.Name;
+            }
+            string tipo = ent.GetType().Name;
+            if (ent.GetType().GetProperty("Name")?.GetValue(ent) is string nome && nome.Length > 0)
+                return tipo + " " + nome;
+            return tipo + " (" + ent.Layer + ")";
+        }
+        catch (System.Exception)
+        {
+            return "Outros";
+        }
+    }
+
     /// <summary>O que entra na base, lido do Model e ainda sem corte (para o bloco e para a previa da janela).</summary>
     internal sealed class Coleta : IDisposable
     {
         public List<KeyMapCorredor.CorDados> Corredores { get; } = new();
         public List<Entity> Copias { get; } = new();
+
+        /// <summary>De qual objeto da base veio cada copia (mesma ordem de Copias): nome do bloco/xref ou tipo e layer.</summary>
+        public List<string> Origens { get; } = new();
         public Extents3d? Ext { get; set; }
 
         public void Dispose()
@@ -1809,8 +1836,12 @@ internal static class LayoutKeyMap
                     col.Corredores.Add(dc);
                 continue;
             }
+            string origem = NomeOrigem(tr, ent);
             foreach (Entity copia in Simplificar(ent, 0, clonar: true, db, ent.LayerId, ent.Color))
+            {
                 col.Copias.Add(copia);
+                col.Origens.Add(origem);
+            }
         }
 
         if (cfg.TemMascara)
