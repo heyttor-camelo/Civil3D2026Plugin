@@ -8,6 +8,10 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-03 — LAPTOP-11TNS6P8 (Remote Control), 2.147.0: mapa-chave (Layouts 1.31.0) compilado e entregue
+
+- Commit b2735e2 (feito na nuvem) compilou sem erro e sem aviso novo (net8, AcadDir .NET 8), ValidateProject OK; nada corrigido. Civil aberto: so as DLLs numeradas 2.147.0 (atual\, versoes\2.147.0\, C:\Temp\hydro-build, dll da FDX); `atual\Civil3D2026Plugin.dll` nao trocada.
+
 ## 2026-12-03 — LAPTOP-11TNS6P8 (Remote Control), 2.146.0: MFTRAVESSIACRUZAMENTO pelas bordas clicadas
 
 - Pedido do Heyvid (via coordenador, 18:57): o cruzamento passa a ser marcado com 2 cliques por braco nos meios-fios; o modo de um clique fica como opcao Automatico.
