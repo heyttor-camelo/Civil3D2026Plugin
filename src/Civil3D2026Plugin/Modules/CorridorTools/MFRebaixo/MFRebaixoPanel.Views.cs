@@ -68,23 +68,55 @@ internal sealed partial class MFRebaixoPanel
         if (byName.Count == 1)
             return byName[0];
 
-        foreach (ModelSection s in model.Sections)
+        // 2.149.0: mais de uma peca com o nome (os dois lados, ou mais de uma do mesmo lado) ou nenhuma: a do lado do
+        // rebaixo e, entre elas, a mais perto do meio do rebaixo. Meio-fio pelos codes Curb, GUIA* ou MF_* (o MFSARJETA
+        // nao tem "Curb"; antes ficava sem meio-fio no 3D/secao do painel).
+        bool tagged = r.SetName.Contains("_ESQ_", StringComparison.OrdinalIgnoreCase) || r.SetName.Contains("_DIR_", StringComparison.OrdinalIgnoreCase);
+        Point3d? near = r.Path.Count > 0 ? r.Path[r.Path.Count / 2] : null;
+        List<long> candidates = byName.Count > 1 ? byName
+            : model.Sections.SelectMany(s => s.Subassemblies.Where(a => a.Links.Any(l => IsCurbLink(l.Codes))).Select(a => a.Key)).Distinct().ToList();
+        long? best = null;
+        double bestD = double.MaxValue;
+        foreach (long key in candidates)
         {
-            foreach ((long key, List<ModelLink> links) in s.Subassemblies)
+            var offsets = new List<double>();
+            double d = double.MaxValue;
+            foreach (ModelSection s in model.Sections)
             {
-                if (byName.Count > 1 && !byName.Contains(key))
-                    continue;
-                ModelLink? curb = links.FirstOrDefault(l => Has(l.Codes, "Curb") && l.Soe.Length > 0);
-                if (curb is null)
-                    continue;
-                bool left = curb.Soe[0].Y < 0;
-                if (left == r.Left)
-                    return key;
+                if (s.Origins.TryGetValue(key, out Point3d o))
+                    offsets.Add(o.Y);
+                foreach (ModelLink l in s.Subassemblies.Where(a => a.Key == key).SelectMany(a => a.Links))
+                {
+                    if (!s.Origins.ContainsKey(key) && l.Soe.Length > 0)
+                        offsets.Add(l.Soe[0].Y);
+                    if (near is Point3d np)
+                    {
+                        foreach (Point3d p in l.Points)
+                            d = Math.Min(d, Math.Sqrt(((p.X - np.X) * (p.X - np.X)) + ((p.Y - np.Y) * (p.Y - np.Y))));
+                    }
+                }
+            }
+            if (offsets.Count == 0)
+                continue;
+            bool left = offsets.Average() < 0;
+            if ((tagged || near is null) && left != r.Left)
+                continue;
+            if (near is null)
+                d = 0;
+            if (best is null || d < bestD)
+            {
+                best = key;
+                bestD = d;
             }
         }
 
-        return null;
+        return best;
     }
+
+    private static bool IsCurbLink(string[] codes) =>
+        codes.Any(c => c.Equals("Curb", StringComparison.OrdinalIgnoreCase)
+            || c.StartsWith("GUIA", StringComparison.OrdinalIgnoreCase)
+            || c.StartsWith("MF_", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Do meio-fio numa secao: elevacao do topo, da linha d'agua (sarjeta) e a origem (borda da pista).</summary>
     private static (double Top, double Flow, Point3d Origin)? CurbOf(ModelSection s, long key)

@@ -501,8 +501,10 @@ internal static class MFRebaixoData
 
             if (region is not null)
             {
-                ReadCorridorValues(tr, region, info);
+                // A faixa antes: o meio do trecho (Path) fica em cima do meio-fio do rebaixo e serve para escolher a peca
+                // mais perto quando ha mais de uma com o mesmo nome do mesmo lado (2.149.0).
                 ReadBand(tr, baseline, region, info);
+                ReadCorridorValues(tr, baseline, region, info);
             }
 
             return info;
@@ -582,13 +584,13 @@ internal static class MFRebaixoData
         return list;
     }
 
-    private static void ReadCorridorValues(AcadDb.Transaction tr, CivilDb.BaselineRegion region, RebaixoInfo info)
+    private static void ReadCorridorValues(AcadDb.Transaction tr, CivilDb.Baseline baseline, CivilDb.BaselineRegion region, RebaixoInfo info)
     {
         Dictionary<AcadDb.ObjectId, string> names = new();
         double mid = (info.S1 + info.S2) / 2.0;
         (double Station, Dictionary<string, double> Values)? best = null, before = null, after = null;
 
-        foreach ((double station, Dictionary<string, double> values) in MfValues(tr, region, info.SubassemblyName, names))
+        foreach ((double station, Dictionary<string, double> values) in MfValues(tr, baseline, region, info.SubassemblyName, names, SideOf(info), NearOf(info)))
         {
             if (best is null || Math.Abs(station - mid) < Math.Abs(best.Value.Station - mid))
                 best = (station, values);
@@ -629,25 +631,46 @@ internal static class MFRebaixoData
     private static double? Get(Dictionary<string, double> values, string key) =>
         values.TryGetValue(key, out double v) ? v : null;
 
-    /// <summary>Parâmetros e saídas do MF (subassembly do rebaixo) em cada seção calculada da Region.</summary>
-    private static IEnumerable<(double Station, Dictionary<string, double> Values)> MfValues(
-        AcadDb.Transaction tr, CivilDb.BaselineRegion region, string subassemblyName, Dictionary<AcadDb.ObjectId, string> names)
+    /// <summary>Lado do rebaixo quando o nome do set diz (_ESQ_/_DIR_); rebaixos antigos sem a marca: null (sem filtro).</summary>
+    private static bool? SideOf(RebaixoInfo r) =>
+        r.SetName.Contains("_ESQ_", StringComparison.OrdinalIgnoreCase) || r.SetName.Contains("_DIR_", StringComparison.OrdinalIgnoreCase)
+            ? r.Left : null;
+
+    /// <summary>Meio do trecho do rebaixo (em cima do meio-fio quando a faixa foi lida).</summary>
+    private static Point3d? NearOf(RebaixoInfo r) =>
+        r.Band.Count > 0 && r.Path.Count > 0 ? r.Path[r.Path.Count / 2] : null;
+
+    /// <summary>
+    /// Parâmetros e saídas do MF (subassembly do rebaixo) em cada seção calculada da Region.
+    /// 2.149.0: secao tipica com a MESMA peca dos dois lados (MFSARJETA da Boaventura): so a do lado do rebaixo
+    /// (<paramref name="left"/>) e, havendo mais de uma do lado, a mais perto de <paramref name="near"/>. Antes ficava a
+    /// primeira com o nome, que podia ser a do outro lado (alturas e secoes do painel do outro meio-fio).
+    /// </summary>
+    private static IEnumerable<(double Station, Dictionary<string, double> Values)> MfValues(AcadDb.Transaction tr, CivilDb.Baseline baseline,
+        CivilDb.BaselineRegion region, string subassemblyName, Dictionary<AcadDb.ObjectId, string> names, bool? left, Point3d? near)
     {
+        var sideOf = new Dictionary<AcadDb.ObjectId, bool?>();
         foreach (CivilDb.AppliedAssembly aa in region.AppliedAssemblies)
         {
             double? station = StationOf(aa);
             if (station is null)
                 continue;
 
+            var candidates = new List<(CivilDb.AppliedSubassembly Asa, Point3d Origin)>();
             foreach (CivilDb.AppliedSubassembly asa in aa.GetAppliedSubassemblies())
             {
                 if (!names.TryGetValue(asa.SubassemblyId, out string? name))
                 {
                     name = "";
+                    bool? saLeft = null;
                     try
                     {
                         if (tr.GetObject(asa.SubassemblyId, AcadDb.OpenMode.ForRead) is CivilDb.Subassembly sa)
+                        {
                             name = sa.Name;
+                            if (sa.HasSide)
+                                saLeft = sa.Side == CivilDb.SubassemblySideType.Left;
+                        }
                     }
                     catch
                     {
@@ -655,21 +678,77 @@ internal static class MFRebaixoData
                     }
 
                     names[asa.SubassemblyId] = name;
+                    sideOf[asa.SubassemblyId] = saLeft;
                 }
 
                 if (!name.Equals(subassemblyName, StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                Dictionary<string, double> values = new(StringComparer.OrdinalIgnoreCase);
-                foreach (CivilDb.IAppliedSubassemblyParam prm in asa.Parameters)
+                Point3d origin;
+                try
                 {
-                    if (TryDouble(prm.ValueAsObject, out double v))
-                        values[prm.KeyName] = v;
+                    origin = asa.OriginStationOffsetElevationToBaseline;
                 }
-
-                yield return (station.Value, values);
-                break;
+                catch
+                {
+                    origin = Point3d.Origin;
+                }
+                if (left is bool wantLeft)
+                {
+                    if (!sideOf.TryGetValue(asa.SubassemblyId, out bool? sl))
+                    {
+                        sl = null;
+                        try
+                        {
+                            if (tr.GetObject(asa.SubassemblyId, AcadDb.OpenMode.ForRead) is CivilDb.Subassembly s2 && s2.HasSide)
+                                sl = s2.Side == CivilDb.SubassemblySideType.Left;
+                        }
+                        catch
+                        {
+                            // Sem lado.
+                        }
+                        sideOf[asa.SubassemblyId] = sl;
+                    }
+                    bool isLeft = sl ?? origin.Y < 0;
+                    if (isLeft != wantLeft)
+                        continue;
+                }
+                candidates.Add((asa, origin));
             }
+            if (candidates.Count == 0)
+                continue;
+
+            CivilDb.AppliedSubassembly pick = candidates[0].Asa;
+            if (candidates.Count > 1 && near is Point3d np)
+            {
+                double best = double.MaxValue;
+                foreach ((CivilDb.AppliedSubassembly asa, Point3d o) in candidates)
+                {
+                    try
+                    {
+                        Point3d xyz = baseline.StationOffsetElevationToXYZ(new Point3d(o.X, o.Y, o.Z));
+                        double d = Math.Sqrt(((xyz.X - np.X) * (xyz.X - np.X)) + ((xyz.Y - np.Y) * (xyz.Y - np.Y)));
+                        if (d < best)
+                        {
+                            best = d;
+                            pick = asa;
+                        }
+                    }
+                    catch
+                    {
+                        // Fora da baseline.
+                    }
+                }
+            }
+
+            Dictionary<string, double> values = new(StringComparer.OrdinalIgnoreCase);
+            foreach (CivilDb.IAppliedSubassemblyParam prm in pick.Parameters)
+            {
+                if (TryDouble(prm.ValueAsObject, out double v))
+                    values[prm.KeyName] = v;
+            }
+
+            yield return (station.Value, values);
         }
     }
 
@@ -802,7 +881,7 @@ internal static class MFRebaixoData
             Dictionary<AcadDb.ObjectId, string> names = new();
             foreach (CivilDb.BaselineRegion region in baseline.BaselineRegions)
             {
-                foreach ((double st, Dictionary<string, double> v) in MfValues(tr, region, r.SubassemblyName, names))
+                foreach ((double st, Dictionary<string, double> v) in MfValues(tr, baseline, region, r.SubassemblyName, names, SideOf(r), NearOf(r)))
                 {
                     if (st < r.S0 - margin || st > r.S3 + margin)
                         continue;

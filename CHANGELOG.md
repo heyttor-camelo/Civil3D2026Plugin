@@ -1,3 +1,12 @@
+## 2.149.0 - MFREBAIXO v1.38.2 / IFC v1.5.2 / PassagemRampa v1.36.2: painel e IFC com a mesma peca de meio-fio dos dois lados
+
+Continuacao da 2.148.0 (pedido de 03/12/2026): varredura do MFRebaixo/MFTravessia/IFC por leituras que juntavam os dois lados pelo nome da peca.
+
+- Painel de rebaixos (alturas obtidas, aba Secoes, aviso "altura obtida difere da pedida"): os valores do meio-fio eram lidos da primeira peca com o nome em cada secao, que podia ser a do outro lado. Agora so a do lado do rebaixo (sets _ESQ_/_DIR_) e, havendo mais de uma do lado, a mais perto do rebaixo. Conferido na copia da Visconde de Ibituruna (DLM_MFSARJETA dos dois lados): R01 (direito) passou a ler a peca do offset +4,69 m (antes a do outro lado).
+- Painel, 3D/secao: a peca do meio-fio do rebaixo era procurada pelo code "Curb", que o MFSARJETA nao tem (ficava "nenhuma"); agora Curb, GUIA* ou MF_*, do lado do rebaixo e a mais perto dele.
+- IFC (Separar rebaixos): o corte do solido do corredor casava o rebaixo so por baseline + nome da peca; o solido do meio-fio do OUTRO lado era cortado e marcado como rebaixo. Agora o rebaixo so corta o solido do lado dele (log quando ignora).
+- Sem mudanca nos desenhos em que cada rebaixo tem peca propria (conferido na copia da Boaventura: R03/R04/R07/R08 iguais antes e depois).
+- Conferidos e ja corretos: hachura e emenda entre baselines (lado desde a 2.142.0), meio-fio da travessia e grelha da uniao (2.148.0), meio-fio em volta do cruzamento (por peca), alvos do topo (por regiao, os dois lados de proposito).
 ## 2.148.0 - MFREBAIXO v1.38.1 / PassagemRampa v1.36.1: cruzamento com a mesma peca de meio-fio dos dois lados
 
 Cruzamento da Boaventura x Jose Goncalves emitido pelo Heyvid em 03/12/2026 (pasta EMISSAO 12.03.26): saiu com 3 bracos; o braco norte (R07/R08) deu "R07 e R08 estao no mesmo lugar: nao ha largura para o plato".

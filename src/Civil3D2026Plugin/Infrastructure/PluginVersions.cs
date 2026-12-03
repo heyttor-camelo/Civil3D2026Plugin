@@ -6,13 +6,13 @@ namespace Civil3D2026Plugin.Infrastructure;
 /// </summary>
 public static class PluginVersions
 {
-    public const string Plugin = "2.148.0";
+    public const string Plugin = "2.149.0";
 
     public const string Hydro = "0.19.7";
     public const string DrenExcel = "5.2";
     public const string DrenNum = "3.0";
     public const string Qto = "0.18.1";
-    public const string MfRebaixo = "1.38.1";
+    public const string MfRebaixo = "1.38.2";
     public const string SolidArray = "1.3.0";
     public const string SolidLink = "1.4.0";
     public const string QuadroRuas = "1.0.0";
@@ -21,12 +21,12 @@ public static class PluginVersions
     public const string RaisedCrossing = "1.1.0";
 
     /// <summary>DLL avulsa C3DPassagemRampa.dll (MFREBAIXO*, MFTRAVESSIA*, IFC, FLCOPIARGEOMETRIA/FLORIGEM/FLFECHADAS), projeto src\C3DPassagemRampa.</summary>
-    public const string PassagemRampa = "1.36.1";
+    public const string PassagemRampa = "1.36.2";
     public const string CorridorSplit = "1.6.0";
     public const string LispTools = "1.2.1";
     public const string Utilitarios = "1.9.0";
     public const string Layouts = "1.31.0";
     public const string Secao = "0.3.1";
-    public const string Ifc = "1.5.1";
+    public const string Ifc = "1.5.2";
     public const string Peds = "1.4.0";
 }

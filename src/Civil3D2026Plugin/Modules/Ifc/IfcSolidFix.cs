@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -232,6 +232,31 @@ internal static class IfcSolidFix
                     string sa = sp.TryGetValue("subassemblyname", out string? x2) ? x2 : "";
                     var mine = cuts.Where(x => Same(x.Baseline, bl) && Same(x.Subassembly, sa)).ToList();
                     BaselinePath? al = mine.Count > 0 ? PathOf(bl) : null;
+                    // 2.149.0: peca com o MESMO nome dos dois lados da baseline (MFSARJETA da Boaventura): o rebaixo so
+                    // corta o solido do lado dele. Antes o solido do outro lado era cortado e marcado como rebaixo.
+                    if (al is not null)
+                    {
+                        bool? solidLeft = null;
+                        try
+                        {
+                            Point3d sc = s.MassProperties.Centroid;
+                            solidLeft = al.IsLeft(sc.X, sc.Y);
+                        }
+                        catch
+                        {
+                            // Sem centro: sem filtro de lado.
+                        }
+                        if (solidLeft is bool sl)
+                        {
+                            string want = sl ? "Esquerdo" : "Direito";
+                            int before = mine.Count;
+                            mine = mine.Where(x => string.IsNullOrEmpty(x.Side) || Same(x.Side, want)).ToList();
+                            if (mine.Count < before)
+                                log?.Invoke($"Pecas do corredor: {bl} / {sa}: solido do lado {want}; {before - mine.Count} rebaixo(s) do outro lado ignorado(s)");
+                            if (mine.Count == 0)
+                                al = null;
+                        }
+                    }
                     // Malha do sólido inteiro (antes de cortar: o corte altera o sólido).
                     Mesh? whole = Facet(s);
                     if (whole is null)
@@ -579,6 +604,19 @@ internal static class IfcSolidFix
             {
                 return (null, null);
             }
+        }
+
+        /// <summary>O ponto fica a esquerda da baseline (no sentido das estacas)? Null se nao der para saber.</summary>
+        public bool? IsLeft(double x, double y)
+        {
+            double st = Station(x, y);
+            if (double.IsNaN(st))
+                return null;
+            (Point3d? p, Vector3d? d) = At(st);
+            if (p is not Point3d q || d is not Vector3d v)
+                return null;
+            double cross = (v.X * (y - q.Y)) - (v.Y * (x - q.X));
+            return Math.Abs(cross) < 1e-6 ? null : cross > 0;
         }
 
         public double Station(double x, double y)
