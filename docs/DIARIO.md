@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-03 — LAPTOP-11TNS6P8 (Remote Control), 2.145.1: MFTRAVESSIACRUZAMENTO (cruzamento inteiro com um clique)
+
+- Novo `MFTRAVESSIACRUZAMENTO` (arquivo `MFTravessiaCruzamento.cs`, parcial de `MFTravessiaCommands`): clique no meio da intersecao, pares de rebaixos por braco (busca completa, rebaixo de esquina pode servir 2 bracos), confirmacao com Adicionar/Remover/Raio, Substituir travessias existentes, uniao direta pelo `MFTravessia.Unite`. Opcao Cruzamento no `MFTRAVESSIA` e botao no painel.
+- 2.145.0 foi entregue (build Release copia sozinho para o Drive) antes do commit e falhou no teste do Heyvid (Boaventura x Jose Goncalves, R01xR06 esconsa na esquina): `Build` exigia meio-fio em todas as fileiras. Agora `Build(..., outerSign, unionCenter)` aceita fileira sem meio-fio no lado de dentro do cruzamento (segue reta); membros de uniao usam `OuterSign` no `GeometryFor` e no Refazer.
+- `RebaixoInfo.NormalHeight`: maior entre a secao antes de S0 e a depois de S3 (dava 0,3 cm na esquina).
+- Testes so em copias: `teste-rebaixo\gaps\km01n.dwg` (T de 3 bracos, igual ao caminho antigo) e `teste-rebaixo\boaventura\bv.dwg` (copia do VR742-PB-SL15-SL16 de 02/12 16:57; 4 bracos, degrau rampa x plato 0,0 cm). Roteiro `v4\travessia\ZZTeste9.cs`; `run.ps1` agora guarda e devolve o `config.json` do MFRebaixo (um teste tinha trocado a superficie padrao dele; devolvida).
+- Pendente: rebaixos dele (1,9-2,5 m) sao mais curtos que a plataforma de 4 m com Centralizar desligado: o aviso "meio-fio acima da lombofaixa" nos bracos procede.
+
 ## 2026-12-02 — LAPTOP-11TNS6P8 (Remote Control), 2.144.0: MFREBAIXOSEMALVO compilado e entregue
 
 - `git pull` trouxe o commit 55dfcf3 (plugin 2.144.0, MFREBAIXO 1.36.0, PassagemRampa 1.34.0): comando novo
