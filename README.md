@@ -161,7 +161,17 @@ Carregue esta DLL OU o plugin completo, nunca as duas (os comandos sao os mesmos
   - `C3DPASSAGEMRAMPA` lista os comandos.
 - A passagem semi-elevada antiga (`PASSAGEM*`, 4 Feature Lines) saiu desta DLL na v1.28.0 (o `MFTRAVESSIA` a substitui);
   continua no plugin completo. O nome do arquivo ficou o mesmo para nao atrapalhar quem ja usa.
-- `MFTRAVESSIACRUZAMENTO` (MFREBAIXO v1.37, plugin 2.145.1): **cruzamento inteiro com um clique**. Clique no meio da
+- `MFTRAVESSIACRUZAMENTO` (MFREBAIXO v1.38, plugin 2.146.0): **cruzamento inteiro pelas bordas clicadas** (padrao).
+  Para cada entrada/saida do cruzamento, clique 2 pontos, um em cada meio-fio da via, onde comeca a rampa dos carros
+  (o clique encaixa no meio-fio do corredor; linha elastica do 1o ao 2o ponto). Repita para cada braco (3, 4 ou mais) e
+  Enter para terminar; Desfazer tira o ultimo braco. A reta clicada e a borda do plato; o plato e a regiao inteira entre
+  as bordas, limitada pelo meio-fio (pelas curvas das esquinas), com topo = superficie de topo + altura. Para fora de
+  cada borda, a rampa (medida Rampa) de meio-fio a meio-fio, com viga e triangulos ao longo da borda. Faixa de
+  pedestres: um retangulo reto por braco, no trecho rebaixado dos rebaixos daquele braco, listras no sentido dos carros
+  (braco sem rebaixo: sem faixa, com aviso). Grelha so nos trechos de meio-fio rebaixado que encostam no plato. Na
+  confirmacao, opcao Triangulos liga/desliga os triangulos de um braco (ex. saida de via de mao unica). A medida
+  Plataforma nao vale neste modo. Refazer/Separar/painel/IFC seguem funcionando (os pontos clicados ficam gravados).
+  Modo **Automatico** (o de antes, 2.145.1): no primeiro pedido digite A e clique no meio da
   intersecao: o comando acha os rebaixos de cada braco (cruz de 4 bracos ou T de 3; um rebaixo de esquina pode servir
   dois bracos), marca na tela e lista os pares para conferir (Adicionar/Remover rebaixo, Raio da busca, padrao 25 m).
   Usa as medidas da ultima travessia (Enter segue) e faz **direto a uniao** (mesmo resultado do `MFTRAVESSIAUNIR`):

@@ -260,7 +260,8 @@ public sealed partial class MFTravessiaCommands
             var need = new Dictionary<string, (RebaixoInfo R, double S1, double S2, double H)>(StringComparer.OrdinalIgnoreCase);
             foreach ((_, MFTravessia.Stored d) in all.GroupBy(x => x.Data.Id).Select(g => g.First()))
             {
-                if (d.Params.Tipo != TravessiaTipo.SemiElevada)
+                // Braco de cruzamento pelos cliques: a estaca e a da borda clicada, nao o meio de uma plataforma.
+                if (d.Params.Tipo != TravessiaTipo.SemiElevada || d.Params.BordaClicada)
                     continue;
                 foreach ((string corridor, string baseline, bool left, Point3d? anchor) in new[] { (d.CorridorA, d.BaselineA, d.LeftA, d.AnchorA), (d.CorridorB, d.BaselineB, d.LeftB, d.AnchorB) })
                 {
@@ -302,6 +303,17 @@ public sealed partial class MFTravessiaCommands
             {
                 try
                 {
+                    if (d.Params.BordaClicada)
+                    {
+                        // Braco do cruzamento pelos cliques: mesmo calculo do cruzamento (borda clicada, faixa reta).
+                        TravessiaGeometry cg = MFTravessia.GeometryFor(db, d, rebaixos, out string cRoad);
+                        (int cCount, List<string> cNotes) = MFTravessia.Draw(db, cg, d, settings);
+                        ok++;
+                        string cLine = $"Travessia {d.Id} ({d.LabelA}-{d.LabelB}, braco de cruzamento) refeita: {cCount} objeto(s). {cRoad}";
+                        ed.WriteMessage("\n" + cLine);
+                        PluginLog.Info(Mod, cLine + " " + string.Join("; ", cNotes));
+                        continue;
+                    }
                     AcadDb.ObjectId ca = CorridorId(db, d.CorridorA), cb = CorridorId(db, d.CorridorB);
                     if (ca.IsNull || cb.IsNull)
                         throw new InvalidOperationException("corredor nao existe mais");
@@ -357,7 +369,8 @@ public sealed partial class MFTravessiaCommands
     // ------------------------------------------------------------------
 
     private static (TravessiaSide A, TravessiaSide B, TravessiaGeometry Geo, string RoadInfo) Compute(
-        AcadDb.Database db, RebaixoInfo a, RebaixoInfo b, double stA, double stB, TravessiaParams p, Point3d? unionCenter = null)
+        AcadDb.Database db, RebaixoInfo a, RebaixoInfo b, double stA, double stB, TravessiaParams p, Point3d? unionCenter = null,
+        (double S1, double S2)? lowA = null, (double S1, double S2)? lowB = null)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         double span = (p.Plataforma / 2.0) + p.Rampa + 4.0;
@@ -368,7 +381,7 @@ public sealed partial class MFTravessiaCommands
         PluginLog.Diag(Mod, $"{a.Label}: {s1.Samples.Count} secoes do meio-fio em {Num(stA - span)}-{Num(stA + span)}; {b.Label}: {s2.Samples.Count} secoes em {Num(stB - span)}-{Num(stB + span)}");
         Func<double, double, double?> road = MFTravessia.RoadSurface(db, new[] { a.CorridorId, b.CorridorId }, p.Superficie, out string roadInfo);
         // Semi-elevada: o topo do meio-fio fica no fundo da sarjeta + altura livre final (a que o comando aplica).
-        TravessiaGeometry geo = MFTravessia.Build(s1, s2, p, road, a.NormalHeight, b.NormalHeight, p.Altura, p.Altura, 0, unionCenter);
+        TravessiaGeometry geo = MFTravessia.Build(s1, s2, p, road, a.NormalHeight, b.NormalHeight, p.Altura, p.Altura, 0, unionCenter, lowA, lowB);
         PluginLog.Diag(Mod, $"tempo: superficie e geometria {sw.ElapsedMilliseconds} ms");
         return (s1, s2, geo, roadInfo);
     }
@@ -528,17 +541,23 @@ public sealed partial class MFTravessiaCommands
         return changes.Count > 0 ? (r, s1, s2, h, $"{r.Label}: " + string.Join(", ", changes)) : null;
     }
 
-    private static bool AskParams(Editor ed, AcadDb.Database db, RebaixoInfo a, RebaixoInfo b, TravessiaParams p)
+    private static bool AskParams(Editor ed, AcadDb.Database db, RebaixoInfo a, RebaixoInfo b, TravessiaParams p) =>
+        AskParams(ed, db, $"Travessia {a.Label}-{b.Label}", p);
+
+    /// <summary>Medidas da travessia; clicks = cruzamento pelos cliques (sem plataforma, centralizar e esconsa: a borda e a clicada).</summary>
+    private static bool AskParams(Editor ed, AcadDb.Database db, string title, TravessiaParams p, bool clicks = false)
     {
         while (true)
         {
             string alt = p.Tipo == TravessiaTipo.Elevada ? "ate o topo do meio-fio normal" : "altura livre do meio-fio " + MFTravessia.Cm(p.Altura) + " (lombofaixa ate o topo dele)";
-            string msg = $"\nTravessia {a.Label}-{b.Label}: {p.TipoTexto}, {alt}, plataforma {MFTravessia.N(p.Plataforma)} m, rampas {MFTravessia.N(p.Rampa)} m, " +
-                         $"sarjeta {p.CoberturaTexto}, vigas {(p.Vigas ? $"{MFTravessia.Cm(p.VigaLargura)} x {MFTravessia.Cm(p.VigaAltura)} {p.VigaPosicaoTexto}" : "nao")}, centralizar rebaixos {(p.Centralizar ? "sim" : "nao")}, " +
+            string msg = $"\n{title}: {p.TipoTexto}, {alt}, {(clicks ? "" : $"plataforma {MFTravessia.N(p.Plataforma)} m, ")}rampas {MFTravessia.N(p.Rampa)} m, " +
+                         $"sarjeta {p.CoberturaTexto}, vigas {(p.Vigas ? $"{MFTravessia.Cm(p.VigaLargura)} x {MFTravessia.Cm(p.VigaAltura)} {p.VigaPosicaoTexto}" : "nao")}, {(clicks ? "" : $"centralizar rebaixos {(p.Centralizar ? "sim" : "nao")}, ")}" +
                          $"superficie {(p.Superficie.Length > 0 ? p.Superficie : "automatica")}." +
-                         "\nMudar algo ou Enter para seguir [Tipo/Altura/Plataforma/Rampa/cObertura/Vigas/Centralizar/esConsa/sUperficie/Seguir]";
-            msg = msg.Replace("superficie ", $"{(p.Esconsa ? (p.RampasPerpendiculares ? "esconsa com rampas perpendiculares" : "esconsa") : "reta")}, superficie ");
-            var opt = new PromptKeywordOptions(msg, "Tipo Altura Plataforma Rampa cObertura Vigas Centralizar esConsa sUperficie Seguir") { AllowNone = true };
+                         (clicks ? "\nMudar algo ou Enter para seguir [Tipo/Altura/Rampa/cObertura/Vigas/sUperficie/Seguir]"
+                                 : "\nMudar algo ou Enter para seguir [Tipo/Altura/Plataforma/Rampa/cObertura/Vigas/Centralizar/esConsa/sUperficie/Seguir]");
+            if (!clicks)
+                msg = msg.Replace("superficie ", $"{(p.Esconsa ? (p.RampasPerpendiculares ? "esconsa com rampas perpendiculares" : "esconsa") : "reta")}, superficie ");
+            var opt = new PromptKeywordOptions(msg, clicks ? "Tipo Altura Rampa cObertura Vigas sUperficie Seguir" : "Tipo Altura Plataforma Rampa cObertura Vigas Centralizar esConsa sUperficie Seguir") { AllowNone = true };
             opt.Keywords.Default = "Seguir";
             PromptResult r = ed.GetKeywords(opt);
             if (r.Status == PromptStatus.Cancel)

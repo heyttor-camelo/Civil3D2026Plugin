@@ -49,11 +49,6 @@ public sealed partial class MFTravessiaCommands
             if (!MFRebaixoCommands.OfferFinalizeBefore(doc, "O cruzamento"))
                 return;
             List<RebaixoInfo> items = MFRebaixoData.ReadAll(db);
-            if (items.Count < 3)
-            {
-                ed.WriteMessage($"\nO cruzamento precisa dos rebaixos dos bracos (pelo menos 2 bracos); o desenho tem {items.Count} rebaixo(s). Lance os rebaixos primeiro (MFREBAIXO).\n");
-                return;
-            }
             MFRebaixoSettings settings = MFRebaixoSettingsStore.Load();
             if (!MFTravessia.Surfaces(db).Any(x => x.Name.Equals(settings.TravessiaSuperficie, StringComparison.OrdinalIgnoreCase)))
             {
@@ -78,6 +73,24 @@ public sealed partial class MFTravessiaCommands
     {
         Editor ed = doc.Editor;
         AcadDb.Database db = doc.Database;
+
+        // 2.146.0 (pedido do Heyvid em 03/12/2026): o padrao e marcar as bordas com 2 cliques por braco; o clique
+        // unico no meio (bracos achados pelos rebaixos) fica como opcao Automatico.
+        var pm = new PromptPointOptions("\nBraco 1: clique no meio-fio de um lado da via, onde comeca a rampa [Automatico]: ");
+        pm.SetMessageAndKeywords("\nBraco 1: clique no meio-fio de um lado da via, onde comeca a rampa (ou Automatico: um clique no meio do cruzamento) [Automatico]: ", "Automatico");
+        PromptPointResult first = ed.GetPoint(pm);
+        if (first.Status == PromptStatus.OK)
+        {
+            RunCrossingClicks(doc, items, settings, lap, first.Value);
+            return;
+        }
+        if (first.Status != PromptStatus.Keyword)
+            return;
+        if (items.Count < 3)
+        {
+            ed.WriteMessage($"\nO modo automatico precisa dos rebaixos dos bracos (pelo menos 2 bracos); o desenho tem {items.Count} rebaixo(s). Lance os rebaixos primeiro (MFREBAIXO) ou marque as bordas com os cliques.\n");
+            return;
+        }
 
         PromptPointResult pr = ed.GetPoint(new PromptPointOptions("\nClique no meio do cruzamento (dentro da intersecao): "));
         if (pr.Status != PromptStatus.OK)
@@ -294,7 +307,9 @@ public sealed partial class MFTravessiaCommands
                 (TravessiaSide side1, TravessiaSide side2, TravessiaGeometry geo, string _) cg;
                 try
                 {
-                    cg = Compute(db, x.Arm.A, x.Arm.B, x.StA, x.StB, x.P, center);
+                    // Grelha do braco so no trecho rebaixado (o novo, se o cruzamento mudou o rebaixo).
+                    (double, double) Low(RebaixoInfo r) => plan.FirstOrDefault(v => v.R == r) is { R: not null } q ? (q.S1, q.S2) : (r.S1, r.S2);
+                    cg = Compute(db, x.Arm.A, x.Arm.B, x.StA, x.StB, x.P, center, Low(x.Arm.A), Low(x.Arm.B));
                 }
                 catch (System.Exception ex)
                 {

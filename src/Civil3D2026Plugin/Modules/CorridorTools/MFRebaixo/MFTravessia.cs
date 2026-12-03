@@ -78,6 +78,21 @@ internal sealed class TravessiaParams
     /// </summary>
     public bool RampasPerpendiculares { get; set; }
 
+    /// <summary>Triangulos pintados na rampa (2.146.0). Nao = so a rampa (ex. saida de via de mao unica).</summary>
+    public bool Triangulos { get; set; } = true;
+
+    /// <summary>
+    /// Braco de cruzamento pelos cliques (2.146.0): a borda de fora da plataforma e a reta entre os dois pontos
+    /// clicados nos meios-fios (as estacas/Anchor); a plataforma vai dessa borda para dentro. Sem grelha propria
+    /// (a da uniao cobre o meio-fio rebaixado em volta) e com a faixa reta nos rebaixos do braco (FaixaDe/FaixaAte).
+    /// </summary>
+    public bool BordaClicada { get; set; }
+
+    /// <summary>Faixa de pedestres do braco clicado: de/ate quantos metros da borda para dentro (Ate &lt;= De: sem faixa).</summary>
+    public double FaixaDe { get; set; }
+
+    public double FaixaAte { get; set; }
+
     /// <summary>Vigas baldrame transversais nas duas pontas da lombofaixa (ancoragem no pavimento).</summary>
     public bool Vigas { get; set; } = true;
 
@@ -200,6 +215,13 @@ internal sealed class TravessiaGeometry
     /// <summary>Posicao (t) do centro de cada rebaixo; 0 menos na esconsa com rampas perpendiculares.</summary>
     public double CenterA { get; init; }
     public double CenterB { get; init; }
+
+    /// <summary>Faixa reta do braco clicado (2.146.0): de T0 a T1 no sentido dos carros e de S0 a S1 em FaixaAxis (perpendicular a via).</summary>
+    public bool FaixaReta { get; init; }
+    public double FaixaT0 { get; init; }
+    public double FaixaT1 { get; init; }
+    public double FaixaS0 { get; init; }
+    public double FaixaS1 { get; init; }
     public double TopElevationAtCenter { get; init; }
     public string RoadSource { get; set; } = "";
     public List<string> Notes { get; } = new();
@@ -781,7 +803,7 @@ internal static partial class MFTravessia
     /// </summary>
     public static TravessiaGeometry Build(TravessiaSide a, TravessiaSide b, TravessiaParams p,
         Func<double, double, double?> roadZ, double? normalA, double? normalB, double? finalA = null, double? finalB = null,
-        int outerSign = 0, Point3d? unionCenter = null)
+        int outerSign = 0, Point3d? unionCenter = null, (double S1, double S2)? lowA = null, (double S1, double S2)? lowB = null)
     {
         if (a.Samples.Count < 2)
             throw new InvalidOperationException($"Nao deu para ler o meio-fio de {a.Label} no corredor (Rebuild no corredor e tente de novo).");
@@ -831,6 +853,16 @@ internal static partial class MFTravessia
 
         Point3d origin = new((ca.Edge.X + cb.Edge.X) / 2.0, (ca.Edge.Y + cb.Edge.Y) / 2.0, 0);
         double half = p.Plataforma / 2.0;
+        // Braco pelos cliques (2.146.0): a reta entre os dois pontos clicados e a borda de fora da plataforma
+        // (comeco da rampa dos carros); a plataforma vai dela para dentro do cruzamento.
+        int clickSign = 0;
+        if (p.BordaClicada)
+        {
+            clickSign = outerSign != 0 ? Math.Sign(outerSign)
+                : unionCenter is Point3d uc0 ? (Flat(origin - uc0).DotProduct(along) >= 0 ? 1 : -1)
+                : 0; // fora de uniao (separado): travessia comum centrada na reta clicada
+            origin -= along * (clickSign * half);
+        }
         double halfOrig = half, tA0 = 0, tB0 = 0;
         if (perp)
         {
@@ -857,7 +889,9 @@ internal static partial class MFTravessia
         // Braco de cruzamento (2.145.1): o lado de dentro fica sob o plato da uniao, limitado pelo meio-fio; uma
         // fileira sem meio-fio ali nao impede o braco (teste do Heyvid em 03/12/2026, R01xR06 esconsa na esquina).
         int inSign = 0;
-        if (unionCenter is Point3d uc)
+        if (clickSign != 0)
+            inSign = clickSign;
+        else if (unionCenter is Point3d uc)
             inSign = Flat(origin - uc).DotProduct(along) >= 0 ? 1 : -1;
         else if (outerSign != 0)
             inSign = outerSign;
@@ -913,6 +947,31 @@ internal static partial class MFTravessia
             eb.Add(pb);
             fa.Add(Cross(footA, basePt, across) ?? pa);
             fb.Add(Cross(footB, basePt, across) ?? pb);
+        }
+
+        // Faixa reta do braco clicado: retangulo alinhado com a via, no trecho dos rebaixos, de meio-fio a meio-fio.
+        bool faixaReta = false;
+        double fT0 = 0, fT1 = 0, fS0 = 0, fS1 = 0;
+        if (clickSign != 0 && p.FaixaAte > p.FaixaDe + 0.05)
+        {
+            double border = clickSign * half;
+            double t1 = border - (clickSign * p.FaixaDe), t2 = border - (clickSign * p.FaixaAte);
+            fT0 = Math.Min(t1, t2);
+            fT1 = Math.Max(t1, t2);
+            // De meio-fio a meio-fio: o que cabe nas duas pontas e no meio (meio-fio torto nao deixa listra para fora).
+            fS0 = double.MinValue;
+            fS1 = double.MaxValue;
+            foreach (double tq in new[] { fT0, (fT0 + fT1) / 2.0, fT1 })
+            {
+                Point3d bp = origin + (along * tq);
+                int kr = Enumerable.Range(0, rows.Count).OrderBy(i => Math.Abs(rows[i] - tq)).First();
+                Point3d qa = Cross(lineA, bp, perpendicular) ?? ea[kr];
+                Point3d qb = Cross(lineB, bp, perpendicular) ?? eb[kr];
+                double sa = Flat(qa - bp).DotProduct(perpendicular), sb = Flat(qb - bp).DotProduct(perpendicular);
+                fS0 = Math.Max(fS0, Math.Min(sa, sb));
+                fS1 = Math.Min(fS1, Math.Max(sa, sb));
+            }
+            faixaReta = fS1 - fS0 > 1.0;
         }
 
         int mid = rows.IndexOf(rows.OrderBy(x => Math.Abs(x)).First());
@@ -1021,11 +1080,16 @@ internal static partial class MFTravessia
             CurbTopB = eb0.Z + hb,
             WidthAtAxis = Dist2d(ea0, eb0),
             SkewDeg = skewDeg,
-            FaixaAxis = faixaAxis,
+            FaixaAxis = faixaReta ? perpendicular : faixaAxis,
             FaixaHalf = halfOrig,
             FaixaSpan = Dist2d(ca.Edge, cb.Edge) / 2.0,
             CenterA = tA0,
             CenterB = tB0,
+            FaixaReta = faixaReta,
+            FaixaT0 = fT0,
+            FaixaT1 = fT1,
+            FaixaS0 = fS0,
+            FaixaS1 = fS1,
             TopElevationAtCenter = top[mid, cols / 2].Z,
             RoadSource = fromSurface > 0
                 ? $"pista pela superficie do corredor ({fromSurface} pontos; maior diferenca para a reta entre as bordas {Cm(maxDev)})"
@@ -1033,8 +1097,12 @@ internal static partial class MFTravessia
         };
         result.Notes.AddRange(early);
         var level = new List<(double Min, double Max)>();
-        result.Notes.AddRange(CurbCheck(a, rows, ea, hA, half, p, tA0, halfOrig, level));
-        result.Notes.AddRange(CurbCheck(b, rows, eb, hB, half, p, tB0, halfOrig, level));
+        // Braco clicado: a borda com o meio-fio e conferida pela uniao (o plato dela e que encosta no meio-fio).
+        if (clickSign == 0)
+        {
+            result.Notes.AddRange(CurbCheck(a, rows, ea, hA, half, p, tA0, halfOrig, level));
+            result.Notes.AddRange(CurbCheck(b, rows, eb, hB, half, p, tB0, halfOrig, level));
+        }
         if (level.Count > 0)
         {
             result.CurbLevelMin = level.Min(x => x.Min);
@@ -1055,10 +1123,14 @@ internal static partial class MFTravessia
             result.Notes.Add($"{linear} ponto(s) fora da superficie do corredor: usada a reta entre as bordas.");
 
         // Tampas de concreto sobre a sarjeta, so na plataforma: topo no nivel do plato na borda da pista.
-        if (p.Tampa)
+        // Cruzamento (2.146.0): grelha so onde o meio-fio e rebaixado de fato (S1-S2 do rebaixo); avisa o resto.
+        bool[]? lowRowsA = LoweredRows(a, rows, ea, lowA, half, result.Notes);
+        bool[]? lowRowsB = LoweredRows(b, rows, eb, lowB, half, result.Notes);
+        // Braco clicado: sem grelha propria; a da uniao cobre o meio-fio rebaixado em volta do plato.
+        if (p.Tampa && clickSign == 0)
         {
-            AddLid(result, rows, ea, fa, hA, p, half, true, a.Label, tA0, halfOrig);
-            AddLid(result, rows, eb, fb, hB, p, half, false, b.Label, tB0, halfOrig);
+            AddLid(result, rows, ea, fa, hA, p, half, true, a.Label, tA0, halfOrig, lowRowsA);
+            AddLid(result, rows, eb, fb, hB, p, half, false, b.Label, tB0, halfOrig, lowRowsB);
         }
         if (p.Vigas)
         {
@@ -1069,17 +1141,86 @@ internal static partial class MFTravessia
         return result;
     }
 
+    /// <summary>
+    /// Fileiras em que o meio-fio do lado esta rebaixado (estaca no trecho S1-S2 do rebaixo); null = sem o trecho
+    /// (travessia comum: nao filtra). Avisa quanto da plataforma fica com meio-fio nao rebaixado.
+    /// </summary>
+    private static bool[]? LoweredRows(TravessiaSide side, List<double> rows, List<Point3d> edge, (double S1, double S2)? low, double half, List<string> notes)
+    {
+        if (low is not { } lw)
+            return null;
+        var ok = new bool[rows.Count];
+        double lo = double.MaxValue, hi = double.MinValue;
+        int notLow = 0, plat = 0;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            double? st = StationNear(side, edge[i]);
+            ok[i] = st is double s && s >= lw.S1 - 0.05 && s <= lw.S2 + 0.05;
+            if (Math.Abs(rows[i]) > half + 1e-6)
+                continue;
+            plat++;
+            if (!ok[i])
+            {
+                notLow++;
+                lo = Math.Min(lo, rows[i]);
+                hi = Math.Max(hi, rows[i]);
+            }
+        }
+        if (notLow > 0 && plat > 1)
+            notes.Add($"AVISO {side.Label}: meio-fio nao rebaixado em ~{N(2 * half * notLow / plat)} m dos {N(2 * half)} m da plataforma (de {N(lo)} a {N(hi)} m do eixo); ali fica sem grelha.");
+        return ok;
+    }
+
+    /// <summary>Estaca do meio-fio do lado no ponto da borda (projecao nas secoes lidas); null se longe (mais de 1 m).</summary>
+    private static double? StationNear(TravessiaSide side, Point3d p)
+    {
+        double? best = null;
+        double bestD = 1.0;
+        for (int k = 0; k + 1 < side.Samples.Count; k++)
+        {
+            Point3d a = side.Samples[k].Edge, b = side.Samples[k + 1].Edge;
+            Vector3d ab = Flat(b - a);
+            double len2 = ab.LengthSqrd;
+            double w = len2 < 1e-12 ? 0 : Math.Clamp(Flat(p - a).DotProduct(ab) / len2, 0, 1);
+            double d = Dist2d(a + (ab * w), p);
+            if (d < bestD)
+            {
+                bestD = d;
+                best = side.Samples[k].Station + ((side.Samples[k + 1].Station - side.Samples[k].Station) * w);
+            }
+        }
+        return best;
+    }
+
     private static void AddLid(TravessiaGeometry geo, List<double> rows, List<Point3d> edge, List<Point3d> foot,
-        double[] heights, TravessiaParams p, double half, bool sideA, string label, double center, double halfSel)
+        double[] heights, TravessiaParams p, double half, bool sideA, string label, double center, double halfSel, bool[]? lowered = null)
     {
         // Plataforma e mais a extensao em cada ponta (pedido do Heyvid: "estender a grelha um pouco mais").
         double total = half + p.Rampa;
         // 2.122.0 (pedido do Heyvid em 17/11/2026: "a grelha deve ser somente na parte rebaixada do meio-fio"):
         // nada de grelha/tampa sobre a rampa; o parametro GrelhaExtensao fica so por compatibilidade.
         double reach = halfSel;
-        var idx = Enumerable.Range(0, rows.Count).Where(i => Math.Abs(rows[i] - center) <= reach + 1e-6 && Math.Abs(rows[i]) <= total + 1e-6).ToList();
+        var idx = Enumerable.Range(0, rows.Count).Where(i => Math.Abs(rows[i] - center) <= reach + 1e-6 && Math.Abs(rows[i]) <= total + 1e-6 && (lowered is null || lowered[i])).ToList();
         if (idx.Count < 2)
+        {
+            if (lowered is not null)
+                geo.Notes.Add($"AVISO {label}: meio-fio nao rebaixado na plataforma; {(p.Grelha ? "grelha" : "tampa")} nao desenhada.");
             return;
+        }
+        // So um pedaco continuo (o maior): a grelha nao pula trechos sem rebaixo.
+        if (lowered is not null)
+        {
+            var runs = new List<List<int>>();
+            foreach (int i in idx)
+            {
+                if (runs.Count == 0 || runs[^1][^1] != i - 1)
+                    runs.Add(new List<int>());
+                runs[^1].Add(i);
+            }
+            idx = runs.OrderByDescending(r => r.Count).First();
+            if (idx.Count < 2)
+                return;
+        }
         double width = idx.Average(i => Dist2d(edge[i], foot[i]));
         if (width < 0.05)
         {
@@ -1550,14 +1691,16 @@ internal static partial class MFTravessia
         // Tampas em planta.
         if (g.Lids.Count > 0)
         {
-            foreach (bool sideA in g.Lids.Select(l => l.SideA))
+            // 2.146.0: o contorno da propria grelha (antes a plataforma inteira; agora a grelha pode ser so o trecho rebaixado).
+            foreach ((Point3d[,] lt, Point3d[,] _, bool _) in g.Lids)
             {
-                List<Point3d> e = sideA ? g.EdgeA : g.EdgeB;
-                List<Point3d> f = sideA ? (g.LidFootA.Count > 0 ? g.LidFootA : g.FootA) : (g.LidFootB.Count > 0 ? g.LidFootB : g.FootB);
-                double reach = g.FaixaHalf; // 2.122.0: grelha so na plataforma (sem a ponta sobre a rampa)
-                double center = sideA ? g.CenterA : g.CenterB;
-                List<int> lidRows = Enumerable.Range(0, n).Where(i => Math.Abs(g.Rows[i] - center) <= reach + 1e-6 && Math.Abs(g.Rows[i]) <= g.Total + 1e-6).ToList();
-                count += Hatch(tr, db, ms, Band(e, f, lidRows), lidLayer, "ANSI37", 0.03, Angle(g.Along), 256, data.Id, "PLANTA_" + lidPart, hatches);
+                var loop = new List<Point3d>();
+                int lr = lt.GetLength(0);
+                for (int k = 0; k < lr; k++)
+                    loop.Add(lt[k, 0]);
+                for (int k = lr - 1; k >= 0; k--)
+                    loop.Add(lt[k, 1]);
+                count += Hatch(tr, db, ms, loop, lidLayer, "ANSI37", 0.03, Angle(g.Along), 256, data.Id, "PLANTA_" + lidPart, hatches);
             }
         }
 
@@ -1571,9 +1714,24 @@ internal static partial class MFTravessia
         bool ownAxis = !fAxis.IsEqualTo(g.Across, new Tolerance(1e-6, 1e-6));
         double fs0 = ownAxis ? -g.FaixaSpan + 0.30 : s0, fs1 = ownAxis ? g.FaixaSpan - 0.30 : s1;
         double fHalf = g.FaixaHalf > 0 ? g.FaixaHalf : g.HalfPlatform;
-        Point3d LF(double t, double s) => g.Origin + (g.Along * t) + (fAxis * s);
         double stripe = settings.TravessiaListra, gap = settings.TravessiaListraEspaco;
         double len = Math.Max(fHalf * 2.0 - 1.0, fHalf * 1.2);
+        double tLo = -len / 2, tHi = len / 2;
+        if (g.FaixaReta)
+        {
+            // Braco clicado: retangulo reto alinhado com a via (perpendicular a ela), no trecho dos rebaixos.
+            fAxis = g.FaixaAxis; // perpendicular a via (gravado no Build junto com S0/S1)
+            fs0 = g.FaixaS0 + 0.30;
+            fs1 = g.FaixaS1 - 0.30;
+            tLo = g.FaixaT0;
+            tHi = g.FaixaT1;
+        }
+        else if (p.BordaClicada && outer != 0)
+        {
+            fs1 = fs0 - 1; // braco clicado sem rebaixo: sem faixa
+            notes.Add("braco sem rebaixo: sem faixa de pedestres.");
+        }
+        Point3d LF(double t, double s) => g.Origin + (g.Along * t) + (fAxis * s);
         int stripes = (int)Math.Floor((fs1 - fs0 + gap) / (stripe + gap));
         if (stripes > 0)
         {
@@ -1584,10 +1742,10 @@ internal static partial class MFTravessia
                 double a0 = start + (k * (stripe + gap));
                 var rect = new List<Point3d>
                 {
-                    LF(-len / 2, a0), LF(len / 2, a0), LF(len / 2, a0 + stripe), LF(-len / 2, a0 + stripe)
+                    LF(tLo, a0), LF(tHi, a0), LF(tHi, a0 + stripe), LF(tLo, a0 + stripe)
                 };
                 count += Hatch(tr, db, ms, rect, layerSign, "SOLID", 1, 0, 256, data.Id, "FAIXA", signs);
-                count += PaintSolid(tr, ms, g, -len / 2, len / 2, a0 + (stripe / 2.0), stripe / 2.0, stripe / 2.0, layerSign, data.Id, "FAIXA_3D", fAxis);
+                count += PaintSolid(tr, ms, g, tLo, tHi, a0 + (stripe / 2.0), stripe / 2.0, stripe / 2.0, layerSign, data.Id, "FAIXA_3D", fAxis);
             }
         }
 
@@ -1595,7 +1753,9 @@ internal static partial class MFTravessia
         double rampLen = g.Total - g.HalfPlatform;
         double triH = Math.Min(0.80, rampLen * 0.8), triB = 0.90, triGap = 0.90;
         int tris = (int)Math.Floor((s1 - s0 + triGap) / (triB + triGap));
-        if (tris > 0 && triH > 0.05)
+        if (!p.Triangulos)
+            notes.Add("sem triangulos na rampa (opcao do braco).");
+        else if (tris > 0 && triH > 0.05)
         {
             double used = (tris * triB) + ((tris - 1) * triGap);
             double start = s0 + ((s1 - s0 - used) / 2.0);
@@ -2330,7 +2490,13 @@ internal static partial class MFTravessia
             // e quantos pontos da borda encostam em meio-fio nao rebaixado (so na uniao).
             new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataReal, d.CurbLevelMin ?? -99.0),
             new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataReal, d.CurbLevelMax ?? -99.0),
-            new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataInteger16, (short)Math.Min(short.MaxValue, d.CurbNotLowered)));
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataInteger16, (short)Math.Min(short.MaxValue, d.CurbNotLowered)),
+            // 2.146.0: triangulos na rampa (0 = braco sem triangulos, ex. saida de via de mao unica).
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataInteger16, (short)(d.Params.Triangulos ? 1 : 0)),
+            // 2.146.0: braco de cruzamento pelos cliques (borda = reta entre os Anchor) e a faixa reta (de/ate, m da borda).
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataInteger16, (short)(d.Params.BordaClicada ? 1 : 0)),
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataReal, d.Params.FaixaDe),
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataReal, d.Params.FaixaAte));
     }
 
     /// <summary>Le os dados da travessia gravados no solido do plato (null se nao for um).</summary>
@@ -2371,7 +2537,11 @@ internal static partial class MFTravessia
                 GrelhaExtensao = v.Length >= 35 ? D(34) : 0.0,
                 GrelhaFolgaMF = v.Length >= 36 ? D(35) : 0.0,
                 Esconsa = v.Length >= 41 && B(36),
-                RampasPerpendiculares = v.Length >= 42 && B(41)
+                RampasPerpendiculares = v.Length >= 42 && B(41),
+                Triangulos = v.Length < 46 || B(45),
+                BordaClicada = v.Length >= 49 && B(46),
+                FaixaDe = v.Length >= 49 ? D(47) : 0.0,
+                FaixaAte = v.Length >= 49 ? D(48) : 0.0
             },
             Origin = new Point3d(D(10), D(11), 0),
             CorridorA = S(12),

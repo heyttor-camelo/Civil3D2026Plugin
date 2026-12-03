@@ -116,14 +116,18 @@ internal static partial class MFTravessia
             throw new InvalidOperationException($"eixo fora da baseline de {d.LabelA}");
         if (!MFRebaixoCommands.TryStationAt(db, cb, d.BaselineB, d.AnchorB ?? d.Origin, out double stB))
             throw new InvalidOperationException($"eixo fora da baseline de {d.LabelB}");
-        double span = (d.Params.Plataforma / 2.0) + d.Params.Rampa + 4.0;
+        // Braco clicado: a estaca e a da borda e a plataforma vai inteira para um lado dela.
+        double span = (d.Params.Plataforma / (d.Params.BordaClicada ? 1.0 : 2.0)) + d.Params.Rampa + 4.0;
         TravessiaSide s1 = ReadSide(db, ca, d.BaselineA, d.SubassemblyA, d.LeftA, d.LabelA, d.Origin, stA, stA - span, stA + span);
         TravessiaSide s2 = ReadSide(db, cb, d.BaselineB, d.SubassemblyB, d.LeftB, d.LabelB, d.Origin, stB, stB - span, stB + span);
         RebaixoInfo? ra = NearRebaixo(rebaixos, ca, d.BaselineA, d.LeftA, stA), rb = NearRebaixo(rebaixos, cb, d.BaselineB, d.LeftB, stB);
         Func<double, double, double?> road = RoadSurface(db, new[] { ca, cb }, d.Params.Superficie, out roadInfo);
         // Membro de uniao: o lado de dentro fica sob o plato do cruzamento (sem exigir meio-fio ali).
+        // 2.146.0: no cruzamento, grelha do braco so no trecho rebaixado de cada rebaixo.
+        bool inUnion = d.UnionId.Length > 0;
         return Build(s1, s2, d.Params, road, ra?.NormalHeight, rb?.NormalHeight, ra?.FinalHeight, rb?.FinalHeight,
-            d.UnionId.Length > 0 ? d.OuterSign : 0);
+            inUnion ? d.OuterSign : 0, null,
+            inUnion && ra is not null ? (ra.S1, ra.S2) : null, inUnion && rb is not null ? (rb.S1, rb.S2) : null);
     }
 
     // Pelo lado tambem: os dois lados da rua costumam estar na mesma baseline (MFSARJETA_ESQ/DIR).
@@ -140,9 +144,45 @@ internal static partial class MFTravessia
     /// Linhas do meio-fio (MF/MFSARJETA) de todos os corredores a ate <paramref name="radius"/> do
     /// centro: borda da pista e pe do meio-fio, com elevacao absoluta. Uma lista por peca e trecho.
     /// </summary>
-    private static List<List<CurbSample>> CurbLines(AcadDb.Database db, Point3d center, double radius, List<RebaixoInfo>? rebaixos = null)
+    private static List<List<CurbSample>> CurbLines(AcadDb.Database db, Point3d center, double radius, List<RebaixoInfo>? rebaixos = null) =>
+        CurbLinesEx(db, center, radius, rebaixos).Select(x => x.Samples).ToList();
+
+    /// <summary>Uma linha de meio-fio com a peca de onde veio (corredor, baseline, subassembly e lado).</summary>
+    internal sealed record CurbLine(AcadDb.ObjectId CorridorId, string BaselineKey, string Subassembly, bool Left, List<CurbSample> Samples);
+
+    /// <summary>
+    /// Ponto do meio-fio (borda da pista) mais perto de <paramref name="p"/>, a ate <paramref name="maxDist"/> m, com a peca e a
+    /// estaca (2.146.0, cliques do MFTRAVESSIACRUZAMENTO). Null se nao houver meio-fio perto.
+    /// </summary>
+    internal static (CurbLine Line, Point3d Edge, double Station, Vector3d Dir)? NearestCurb(AcadDb.Database db, Point3d p, double maxDist)
     {
-        var result = new List<List<CurbSample>>();
+        (CurbLine, Point3d, double, Vector3d)? best = null;
+        double bestD = maxDist;
+        foreach (CurbLine line in CurbLinesEx(db, p, maxDist + 15.0, null))
+        {
+            List<CurbSample> s = line.Samples;
+            for (int k = 0; k + 1 < s.Count; k++)
+            {
+                Vector3d ab = Flat(s[k + 1].Edge - s[k].Edge);
+                double len2 = ab.LengthSqrd;
+                if (len2 < 1e-10)
+                    continue;
+                double w = Math.Clamp(Flat(p - s[k].Edge).DotProduct(ab) / len2, 0, 1);
+                Point3d q = s[k].Edge + ((s[k + 1].Edge - s[k].Edge) * w);
+                double d = Dist2d(q, p);
+                if (d < bestD)
+                {
+                    bestD = d;
+                    best = (line, q, s[k].Station + ((s[k + 1].Station - s[k].Station) * w), ab.GetNormal());
+                }
+            }
+        }
+        return best;
+    }
+
+    private static List<CurbLine> CurbLinesEx(AcadDb.Database db, Point3d center, double radius, List<RebaixoInfo>? rebaixos)
+    {
+        var result = new List<CurbLine>();
         using AcadDb.Transaction tr = db.TransactionManager.StartTransaction();
         foreach (AcadDb.ObjectId cid in MFRebaixoData.CorridorIds(db, tr))
         {
@@ -158,6 +198,7 @@ internal static partial class MFTravessia
                     to = st + radius + 5.0;
                 }
                 var lists = new Dictionary<AcadDb.ObjectId, List<CurbSample>>();
+                var meta = new Dictionary<AcadDb.ObjectId, (string Name, bool Left)>();
                 var isMf = new Dictionary<AcadDb.ObjectId, bool>();
                 try
                 {
@@ -265,6 +306,7 @@ internal static partial class MFTravessia
                                         }
                                     }
                                     list.Add(new CurbSample(origin.X, edge, foot, curbTop));
+                                    meta[said] = (saName, o0 < 0);
                                 }
                                 catch
                                 {
@@ -280,8 +322,11 @@ internal static partial class MFTravessia
                 }
 
                 // Em ordem de estaca; quebra onde ha um salto (outra region, trecho sem meio-fio).
-                foreach (List<CurbSample> raw in lists.Values)
+                string lineKey = MFRebaixoCommands.GetBaselineKey(baseline);
+                foreach ((AcadDb.ObjectId lineSa, List<CurbSample> raw) in lists)
                 {
+                    (string Name, bool Left) info = meta.TryGetValue(lineSa, out var mi) ? mi : ("", false);
+                    CurbLine NewLine(List<CurbSample> pts) => new(cid, lineKey, info.Name, info.Left, pts);
                     var current = new List<CurbSample>();
                     foreach (CurbSample s in raw.OrderBy(x => x.Station))
                     {
@@ -290,13 +335,13 @@ internal static partial class MFTravessia
                         if (current.Count > 0 && Dist2d(s.Edge, current[^1].Edge) > 12.0)
                         {
                             if (current.Count > 1)
-                                result.Add(current);
+                                result.Add(NewLine(current));
                             current = new List<CurbSample>();
                         }
                         current.Add(s);
                     }
                     if (current.Count > 1)
-                        result.Add(current);
+                        result.Add(NewLine(current));
                 }
             }
         }
@@ -402,6 +447,27 @@ internal static partial class MFTravessia
         return new UnionCurbLevel(mn, mx, vals.Count, nl, text, warns);
     }
 
+    /// <summary>Ponto mais perto de <paramref name="p"/> nas linhas do pe do meio-fio (de 5 cm ate <paramref name="max"/> m); null se nao houver.</summary>
+    private static Point3d? NearestFoot(List<Seg> feet, Point3d p, double max)
+    {
+        Point3d? best = null;
+        double bestD = max;
+        foreach (Seg s in feet)
+        {
+            Vector3d ab = Flat(s.B - s.A);
+            double len2 = ab.LengthSqrd;
+            double w = len2 < 1e-12 ? 0 : Math.Clamp(Flat(p - s.A).DotProduct(ab) / len2, 0, 1);
+            Point3d q = s.A + ((s.B - s.A) * w);
+            double d = Dist2d(q, p);
+            if (d > 0.05 && d < bestD)
+            {
+                bestD = d;
+                best = q;
+            }
+        }
+        return best;
+    }
+
     /// <summary>Raio do centro: primeiro cruzamento com os segmentos (distancia, ponto com Z, segmento).</summary>
     private static (double S, Point3d P, int Index)? Hit(List<Seg> segs, Point3d c, double dx, double dy, double minS)
     {
@@ -446,7 +512,8 @@ internal static partial class MFTravessia
         for (int k = 0; k < members.Count; k++)
         {
             (Stored d, TravessiaGeometry g) = members[k];
-            int sign = (g.Origin - c).DotProduct(g.Along) >= 0 ? 1 : -1;
+            // Braco pelos cliques: o lado de fora ja vem da borda clicada (a plataforma dele pode ser comprida).
+            int sign = d.Params.BordaClicada && d.OuterSign != 0 ? Math.Sign(d.OuterSign) : (g.Origin - c).DotProduct(g.Along) >= 0 ? 1 : -1;
             d.UnionId = unionId;
             d.OuterSign = sign;
             int row = Enumerable.Range(0, g.Rows.Count).OrderBy(i => Math.Abs(g.Rows[i] - (sign * g.HalfPlatform))).First();
@@ -506,9 +573,9 @@ internal static partial class MFTravessia
             Point3d? foot = null;
             if (member < 0)
             {
-                var fh = Hit(feet, c, dx, dy, hit.Value.S - 0.01);
-                if (fh is not null && fh.Value.S - hit.Value.S is > 0.05 and < 1.5)
-                    foot = fh.Value.P;
+                // 2.146.0: pe do meio-fio mais perto da borda (de frente para ela). Pelo raio, os raios inclinados achavam o pe
+                // longe e a grelha dos cantos saia em cunha.
+                foot = NearestFoot(feet, hit.Value.P, 1.0);
             }
             Seg sg = edges[hit.Value.Index];
             double len = Dist2d(sg.A, sg.B);
@@ -773,12 +840,19 @@ internal static partial class MFTravessia
             TravessiaParams p0 = members[0].Data.Params;
             if (p0.Tampa)
             {
-                bool Covered(Point3d q) => members.Any(m =>
+                // Braco pelos cliques nao tem grelha propria: a da uniao segue o meio-fio rebaixado ali tambem.
+                bool Covered(Point3d q) => members.Any(m => !m.Data.Params.BordaClicada &&
                     Math.Abs((q - m.Geo.Origin).DotProduct(m.Geo.Along)) <= m.Geo.HalfPlatform + 0.02 &&
                     Math.Abs((q - m.Geo.Origin).DotProduct(m.Geo.Across)) <= (m.Geo.WidthAtAxis / 2.0) + 1.5);
                 var run = new List<int>();
                 void Flush()
                 {
+                    // 2.146.0: pontos colados (raios quase iguais) davam face degenerada e a grelha ficava malha, sem solido.
+                    for (int k = run.Count - 1; k > 0; k--)
+                    {
+                        if (Dist2d(rays[run[k]].P, rays[run[k - 1]].P) < 0.05 || Dist2d(rays[run[k]].Foot!.Value, rays[run[k - 1]].Foot!.Value) < 0.02)
+                            run.RemoveAt(k);
+                    }
                     if (run.Count >= 2)
                     {
                         var lt = new Point3d[run.Count, 2];

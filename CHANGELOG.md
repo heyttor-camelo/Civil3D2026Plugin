@@ -1,3 +1,15 @@
+## 2.146.0 - MFREBAIXO v1.38.0 / PassagemRampa v1.36.0: cruzamento pelas bordas clicadas
+
+Pedido do Heyvid em 03/12/2026, depois de ver o cruzamento da 2.145.1 (bracos esconsos, faixa torta, grelha so em parte): "eu delimito onde ficam as rampas, clicando em dois pontos nos meio-fios, um em cada lado da via; entao serao 8 cliques (2 para cada saida/entrada do cruzamento); dai basta fechar a regiao e inserir as faixas nas posicoes dos rebaixos".
+
+- `MFTRAVESSIACRUZAMENTO` agora comeca pelos cliques (padrao): 2 pontos por braco, um em cada meio-fio, encaixados no meio-fio do corredor (ate 3 m do clique), linha elastica e borda provisoria na tela; Enter termina (2 ou mais bracos), Desfazer tira o ultimo. A reta clicada e a borda do plato (comeco da rampa); nada de perpendicular forcada.
+- Plato = a regiao entre as bordas fechada pelo meio-fio real (curvas das esquinas, outras baselines), topo = superficie de topo + altura (motor da uniao). Rampa de cada braco para fora da borda, de meio-fio a meio-fio; viga e triangulos acompanham a borda.
+- Faixa de pedestres de cada braco: retangulo reto alinhado com a via, no trecho rebaixado (S1-S2) dos rebaixos que encostam no meio-fio do braco, listras no sentido dos carros, sem sair do meio-fio. Braco sem rebaixo: sem faixa, com aviso.
+- Grelha so nos trechos de meio-fio rebaixado que encostam no plato (tambem nos bracos do modo automatico e no Refazer de membros de uniao). Grelha dos cantos da uniao agora com o pe do meio-fio de frente para a borda (antes saia em cunha) e sem pontos colados (uma virava malha em vez de solido).
+- Opcao por braco na confirmacao: Triangulos Sim/Nao (padrao Sim), para saida de via de mao unica. Gravada no braco.
+- Confirmacao explica o que cada medida e neste modo (borda, rampa, plato, faixa, sarjeta; a Plataforma nao vale aqui). Travessias que ja estejam dentro do cruzamento: Substituir.
+- O modo de um clique no meio continua como opcao Automatico. Pontos clicados, faixa e triangulos ficam gravados no braco: MFTRAVESSIAREFAZER, Separar, painel e IFC seguem funcionando.
+- Conferido em copia (Boaventura x Jose Goncalves, 8 cliques simulados no console): 4 bracos, bordas retas nos cliques, plato encostando no meio-fio em volta, faixas retas nos rebaixos R01-R08, 8 grelhas solidas so nos trechos rebaixados, braco sem triangulos, Refazer igual ao criado. Imagens em `G:\Meu Drive\Civil3D2026Plugin\diag\cruzamento_cliques_*.png`.
 ## 2.145.1 - MFREBAIXO v1.37.1 / PassagemRampa v1.35.1: travessia do cruzamento inteiro com um clique
 
 Pedido do Heyvid em 02/12/2026: "o lancamento de travessia pode ter um pre-set para cruzamento de vias com rebaixos de todos os lados, formando um cruciforme, dai eu com apenas um clique fechava a uniao toda da intersecao". A 2.145.0 saiu so como DLL de teste e falhou no teste dele (03/12, Boaventura x Jose Goncalves); a 2.145.1 corrige.
