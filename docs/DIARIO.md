@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-03 — LAPTOP-11TNS6P8 (Remote Control), 2.149.0: painel e IFC pelo lado do rebaixo
+
+- Varredura MFRebaixo/MFTravessia/IFC por leituras que juntavam os dois lados pelo nome da peça (commit a5f82b1):
+  MFRebaixoData.MfValues (alturas/seções do painel) agora filtra pelo lado do set (_ESQ_/_DIR_) e, com mais de uma peça do lado, a mais perto do meio do rebaixo (a faixa é lida antes); MFRebaixoPanel.MfKey reconhece GUIA/MF_ (MFSARJETA não tem "Curb") e escolhe por lado e distância; IfcSolidFix só corta o sólido do lado do rebaixo (BaselinePath.IsLeft).
+- Já corretos: hachura/emenda (2.142.0), travessia e união (2.148.0), alvos do topo (por região, os dois lados de propósito).
+- Teste (comando ZZT9REBVAL, só na pasta de teste): cópia da Visconde r-e.dwg — R01 direito passou a ler a peça do offset +4,69 m (antes a do outro lado; painel achava "nenhuma"); cópia da Boaventura v-e.dwg — R03/R04/R07/R08 iguais antes e depois. O corte do IFC não dá para rodar no accoreconsole: só compilado.
+- Entregue 2.149.0 com o Civil aberto (só numeradas), hashes conferidos.
 ## 2026-12-03 — LAPTOP-11TNS6P8 (Remote Control), 2.148.0: cruzamento com a mesma peça de meio-fio dos dois lados
 
 - Inspeção só leitura da pasta EMISSÃO 12.03.26 (Boaventura x José Gonçalves): só o IFC. Cruzamento saiu com 3 braços; braço norte (R07/R08) falhou ("mesmo lugar") porque os dois meios-fios da rua estão na baseline AL:4C10B com a mesma peça MFSARJETA e o ReadSamples do MFTravessia juntava os dois lados. O mesmo erro fazia o platô escapar para o norte, afunilava o braço leste e deixava o R03 quase sem grelha.
