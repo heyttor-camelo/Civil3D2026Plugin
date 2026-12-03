@@ -6,7 +6,7 @@ namespace Civil3D2026Plugin.Infrastructure;
 /// </summary>
 public static class PluginVersions
 {
-    public const string Plugin = "2.146.0";
+    public const string Plugin = "2.147.0";
 
     public const string Hydro = "0.19.7";
     public const string DrenExcel = "5.2";
@@ -25,7 +25,7 @@ public static class PluginVersions
     public const string CorridorSplit = "1.6.0";
     public const string LispTools = "1.2.1";
     public const string Utilitarios = "1.9.0";
-    public const string Layouts = "1.30.0";
+    public const string Layouts = "1.31.0";
     public const string Secao = "0.3.1";
     public const string Ifc = "1.5.1";
     public const string Peds = "1.4.0";

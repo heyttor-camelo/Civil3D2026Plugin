@@ -155,6 +155,8 @@ internal sealed class KeyMapConfig
         c.Mascara.AddRange(Mascara);
         foreach (KeyValuePair<string, int> kv in CoresLayer)
             c.CoresLayer[kv.Key] = kv.Value;
+        foreach (KeyValuePair<string, int> kv in TranspLayer)
+            c.TranspLayer[kv.Key] = kv.Value;
         c.DefinirGeral(Para(layout));
         return c;
     }
@@ -219,6 +221,9 @@ internal sealed class KeyMapConfig
 
     /// <summary>Cor RGB por layer dos objetos da base (vale sobre a cor da base toda).</summary>
     public Dictionary<string, int> CoresLayer { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Transparencia (%) por layer dos objetos da base (0 a 90).</summary>
+    public Dictionary<string, int> TranspLayer { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>Resumo de um layout para a lista do painel.</summary>
@@ -285,6 +290,14 @@ internal static class LayoutKeyMap
                         int bar = v.IndexOf('|');
                         if (bar > 0 && int.TryParse(v.Substring(0, bar), out int rgbL) && bar + 1 < v.Length)
                             cfg.CoresLayer[v.Substring(bar + 1)] = rgbL;
+                        break;
+                    }
+                    case 306:
+                    {
+                        string v = Convert.ToString(tv.Value) ?? "";
+                        int bar = v.IndexOf('|');
+                        if (bar > 0 && int.TryParse(v.Substring(0, bar), out int tL) && bar + 1 < v.Length)
+                            cfg.TranspLayer[v.Substring(bar + 1)] = Math.Clamp(tL, 0, 90);
                         break;
                     }
                     case 282: cfg.LayersOriginais = Convert.ToInt32(tv.Value) != 0; break;
@@ -466,6 +479,8 @@ internal static class LayoutKeyMap
         dados.Add(new TypedValue(97, cfg.CorBaseRgb));
         foreach (KeyValuePair<string, int> kv in cfg.CoresLayer)
             dados.Add(new TypedValue(303, kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + kv.Key));
+        foreach (KeyValuePair<string, int> kv in cfg.TranspLayer)
+            dados.Add(new TypedValue(306, kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + kv.Key));
         if (cfg.CorEscolhido)
         {
             dados.Add(new TypedValue(304, "X:"));
@@ -1854,7 +1869,7 @@ internal static class LayoutKeyMap
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         string pts = rec is null ? "-" : string.Join(";", rec.Select(q => q.X.ToString("0.###", ci) + "," + q.Y.ToString("0.###", ci)));
         using var sha = System.Security.Cryptography.SHA1.Create();
-        byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(pts + "/" + cfg.EspBase + "/" + (cfg.LayersOriginais ? "L" : "U") + "/" + cfg.CorBaseRgb + "/" + string.Join(";", cfg.CoresLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value))));
+        byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(pts + "/" + cfg.EspBase + "/" + (cfg.LayersOriginais ? "L" : "U") + "/" + cfg.CorBaseRgb + "/" + string.Join(";", cfg.CoresLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value)) + "/" + string.Join(";", cfg.TranspLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value))));
         return Convert.ToHexString(h, 0, 8);
     }
 
@@ -2038,7 +2053,7 @@ internal static class LayoutKeyMap
             }
         }
         // Cores escolhidas na janela: por layer (vale primeiro) ou a base toda, em RGB.
-        if (cfg.CorBaseRgb >= 0 || cfg.CoresLayer.Count > 0)
+        if (cfg.CorBaseRgb >= 0 || cfg.CoresLayer.Count > 0 || cfg.TranspLayer.Count > 0)
         {
             int pintados = 0;
             foreach (ObjectId id in btr)
@@ -2049,7 +2064,10 @@ internal static class LayoutKeyMap
                 {
                     if (tr.GetObject(id, OpenMode.ForWrite) is not Entity e)
                         continue;
-                    int rgb = cfg.CoresLayer.TryGetValue(e.Layer, out int rl) ? rl : cfg.CorBaseRgb;
+                    string ln = e.Layer;
+                    if (cfg.TranspLayer.TryGetValue(ln, out int tp) && tp > 0)
+                        e.Transparency = new Autodesk.AutoCAD.Colors.Transparency((byte)Math.Round(255 * (100 - tp) / 100.0));
+                    int rgb = cfg.CoresLayer.TryGetValue(ln, out int rl) ? rl : cfg.CorBaseRgb;
                     if (rgb < 0)
                         continue;
                     e.Color = AcColor.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);

@@ -1,3 +1,9 @@
+## 2.147.0 - LAYOUTS v1.31.0: mapa-chave, cor e transparencia em varias layers de uma vez
+
+Pedido do Heyvid em 03/12/2026.
+
+- Janela do mapa-chave, secao "Cores": caixinha de marcar em cada layer da base e "Marcar todas". "Cor nas marcadas..." aplica uma cor (RGB) em todas as marcadas; "% transparencia nas marcadas" aplica a transparencia digitada (0 a 90 %, 0 tira); "Originais nas marcadas" volta cor e transparencia. A lista mostra a transparencia de cada layer e a previa ja mostra o resultado. Transparencia e gravada por objeto no bloco da base.
+
 ## 2.146.0 - MFREBAIXO v1.38.0 / PassagemRampa v1.36.0: cruzamento pelas bordas clicadas
 
 Pedido do Heyvid em 03/12/2026, depois de ver o cruzamento da 2.145.1 (bracos esconsos, faixa torta, grelha so em parte): "eu delimito onde ficam as rampas, clicando em dois pontos nos meio-fios, um em cada lado da via; entao serao 8 cliques (2 para cada saida/entrada do cruzamento); dai basta fechar a regiao e inserir as faixas nas posicoes dos rebaixos".

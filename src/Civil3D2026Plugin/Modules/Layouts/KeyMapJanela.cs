@@ -41,13 +41,15 @@ internal static class KeyMapJanela
         /// <summary>Cor RGB da base toda (-1 = cores dos objetos) e por layer.</summary>
         public int CorBase = -1;
         public Dictionary<string, int> CoresLayer = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, int> TranspLayer = new(StringComparer.OrdinalIgnoreCase);
 
         public static Ajuste De(KeyMapConfig c) => new()
         {
             Rot = Normalizar(c.Rotacao), Zoom = Math.Clamp(c.Tamanho, ZoomMin, ZoomMax), PanX = c.PanX, PanY = c.PanY,
             TitX = c.TitX, TitY = c.TitY, NorX = c.NorX, NorY = c.NorY, Norte = c.Norte,
             LayersOriginais = c.LayersOriginais, CorAci = c.CorDestaque, CorRgb = c.CorDestaqueRgb,
-            CorBase = c.CorBaseRgb, CoresLayer = new Dictionary<string, int>(c.CoresLayer, StringComparer.OrdinalIgnoreCase)
+            CorBase = c.CorBaseRgb, CoresLayer = new Dictionary<string, int>(c.CoresLayer, StringComparer.OrdinalIgnoreCase),
+            TranspLayer = new Dictionary<string, int>(c.TranspLayer, StringComparer.OrdinalIgnoreCase)
         };
 
         public void Passar(KeyMapConfig c)
@@ -59,6 +61,9 @@ internal static class KeyMapJanela
             c.CoresLayer.Clear();
             foreach (KeyValuePair<string, int> kv in CoresLayer)
                 c.CoresLayer[kv.Key] = kv.Value;
+            c.TranspLayer.Clear();
+            foreach (KeyValuePair<string, int> kv in TranspLayer)
+                c.TranspLayer[kv.Key] = kv.Value;
             if (CorMudou)
             {
                 // Cor escolhida na janela vale para todas as pranchas, inclusive as de aparencia propria.
@@ -179,6 +184,19 @@ internal static class KeyMapJanela
         lado.Children.Add(Linha(qBase, "Base toda", xBase));
         var listaLayers = new WC.StackPanel();
         lado.Children.Add(new WC.TextBlock { Text = "Por layer (vale sobre a base toda):", Foreground = t.Muted, Margin = new SW.Thickness(0, 4, 0, 2) });
+        // Varios de uma vez: marque as layers e use os botoes abaixo.
+        var cTodas = new WC.CheckBox { Content = "Marcar todas", Foreground = t.Text, Margin = new SW.Thickness(0, 0, 0, 2), ToolTip = "Marca ou desmarca todas as layers da lista." };
+        lado.Children.Add(cTodas);
+        var barraLote = new WC.WrapPanel { Margin = new SW.Thickness(0, 0, 0, 4) };
+        var bCorLote = new WC.Button { Content = "Cor nas marcadas...", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Escolhe uma cor (RGB) e aplica em todas as layers marcadas." };
+        var tTransp = new WC.TextBox { Width = 40, Text = "50", Margin = new SW.Thickness(0, 0, 2, 2), VerticalContentAlignment = SW.VerticalAlignment.Center, ToolTip = "Transparencia em % (0 a 90)." };
+        var bTranspLote = new WC.Button { Content = "% transparencia nas marcadas", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Aplica a transparencia digitada (0 a 90 %) em todas as layers marcadas. 0 tira a transparencia." };
+        var bOrigLote = new WC.Button { Content = "Originais nas marcadas", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Volta a cor e a transparencia originais das layers marcadas." };
+        barraLote.Children.Add(bCorLote);
+        barraLote.Children.Add(tTransp);
+        barraLote.Children.Add(bTranspLote);
+        barraLote.Children.Add(bOrigLote);
+        lado.Children.Add(barraLote);
         lado.Children.Add(new WC.ScrollViewer { Content = listaLayers, MaxHeight = 170, VerticalScrollBarVisibility = WC.ScrollBarVisibility.Auto });
         if (d.CorredoresSemEscolha > 0)
             lado.Children.Add(new WC.TextBlock { Text = "O corredor da base so aparece depois de escolher as feature lines e hachuras em \"Corredor...\".", TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 4, 0, 0) });
@@ -240,7 +258,8 @@ internal static class KeyMapJanela
             if (tela.ActualWidth < 10 || tela.ActualHeight < 10)
                 return;
             aj.Passar(cfg);
-            vista = Desenhar(tela, d, PincelDestaque(aj, 110), (rgb, layer) => aj.CoresLayer.TryGetValue(layer, out int cl) ? cl : aj.CorBase >= 0 ? aj.CorBase : rgb);
+            vista = Desenhar(tela, d, PincelDestaque(aj, 110), (rgb, layer) => aj.CoresLayer.TryGetValue(layer, out int cl) ? cl : aj.CorBase >= 0 ? aj.CorBase : rgb,
+                layer => aj.TranspLayer.TryGetValue(layer, out int tp) ? tp : 0);
             lendo = true;
             tRot.Text = aj.Rot.ToString("0.##", CultureInfo.InvariantCulture);
             tZoom.Text = $"{aj.Zoom * 100:0} %";
@@ -296,6 +315,7 @@ internal static class KeyMapJanela
                 return null;
             }
         }
+        var marcadas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void Cores()
         {
             qBase.Fill = aj.CorBase >= 0 ? Pincel(aj.CorBase, 255, CorBase) : null;
@@ -304,6 +324,8 @@ internal static class KeyMapJanela
             foreach (KeyValuePair<string, int> kv in originais)
             {
                 string nome = kv.Key;
+                var marca = new WC.CheckBox { IsChecked = marcadas.Contains(nome), VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(0, 0, 4, 0), ToolTip = "Marca para mudar cor/transparencia junto com outras." };
+                marca.Click += (_, _) => { if (marca.IsChecked == true) marcadas.Add(nome); else marcadas.Remove(nome); };
                 int efetiva = aj.CoresLayer.TryGetValue(nome, out int cl) ? cl : aj.CorBase >= 0 ? aj.CorBase : kv.Value;
                 var q = Quadro("Cor dos objetos da layer " + nome + " no mapa. Clique para escolher (RGB).");
                 q.Fill = Pincel(efetiva, 255, CorBase);
@@ -318,8 +340,14 @@ internal static class KeyMapJanela
                         Redesenhar();
                     }
                 };
-                x.Click += (_, _) => { aj.CoresLayer.Remove(nome); Cores(); Redesenhar(); };
-                listaLayers.Children.Add(Linha(q, nome, x));
+                x.IsEnabled = aj.CoresLayer.ContainsKey(nome) || aj.TranspLayer.ContainsKey(nome);
+                x.ToolTip = "Volta a cor e a transparencia originais desta layer.";
+                x.Click += (_, _) => { aj.CoresLayer.Remove(nome); aj.TranspLayer.Remove(nome); Cores(); Redesenhar(); };
+                string rotulo = aj.TranspLayer.TryGetValue(nome, out int tp) && tp > 0 ? $"{nome}  ({tp} %)" : nome;
+                WC.DockPanel linha = Linha(q, rotulo, x);
+                WC.DockPanel.SetDock(marca, WC.Dock.Left);
+                linha.Children.Insert(0, marca);
+                listaLayers.Children.Add(linha);
             }
         }
         qBase.MouseLeftButtonUp += (_, _) =>
@@ -332,6 +360,67 @@ internal static class KeyMapJanela
             }
         };
         xBase.Click += (_, _) => { aj.CorBase = -1; Cores(); Redesenhar(); };
+        cTodas.Click += (_, _) =>
+        {
+            marcadas.Clear();
+            if (cTodas.IsChecked == true)
+                foreach (string n in originais.Keys)
+                    marcadas.Add(n);
+            Cores();
+        };
+        bool TemMarcada()
+        {
+            if (marcadas.Count > 0)
+                return true;
+            status.Text = "Marque uma ou mais layers na lista.";
+            return false;
+        }
+        bCorLote.Click += (_, _) =>
+        {
+            if (!TemMarcada())
+                return;
+            string primeira = marcadas.First();
+            int atual = aj.CoresLayer.TryGetValue(primeira, out int a) ? a : originais.TryGetValue(primeira, out int o) ? o : -1;
+            if (Escolher(atual) is not int nova)
+                return;
+            foreach (string n in marcadas)
+                aj.CoresLayer[n] = nova;
+            status.Text = $"Cor aplicada em {marcadas.Count} layer(s). Falta \"Aplicar nas pranchas\".";
+            Cores();
+            Redesenhar();
+        };
+        bTranspLote.Click += (_, _) =>
+        {
+            if (!TemMarcada())
+                return;
+            if (!int.TryParse(tTransp.Text.Trim().TrimEnd('%'), out int v) || v < 0 || v > 90)
+            {
+                status.Text = "Transparencia: digite um numero de 0 a 90.";
+                return;
+            }
+            foreach (string n in marcadas)
+            {
+                if (v == 0)
+                    aj.TranspLayer.Remove(n);
+                else
+                    aj.TranspLayer[n] = v;
+            }
+            status.Text = $"Transparencia {v} % em {marcadas.Count} layer(s). Falta \"Aplicar nas pranchas\".";
+            Cores();
+            Redesenhar();
+        };
+        bOrigLote.Click += (_, _) =>
+        {
+            if (!TemMarcada())
+                return;
+            foreach (string n in marcadas)
+            {
+                aj.CoresLayer.Remove(n);
+                aj.TranspLayer.Remove(n);
+            }
+            Cores();
+            Redesenhar();
+        };
         Cores();
         bCorDest.Click += (_, _) =>
         {
@@ -552,7 +641,12 @@ internal static class KeyMapJanela
     private static WM.Brush Pincel(int rgb, byte alfa, WM.Brush padrao)
     {
         if (rgb < 0)
+        {
+            // Sem cor propria: cor padrao da previa, com a transparencia pedida.
+            if (alfa != 255 && alfa != 130 && padrao is WM.SolidColorBrush sb)
+                return Congelado(WM.Color.FromArgb((byte)(sb.Color.A * alfa / 255), sb.Color.R, sb.Color.G, sb.Color.B));
             return padrao;
+        }
         byte r = (byte)(rgb >> 16), g = (byte)(rgb >> 8), b = (byte)rgb;
         if (r < 60 && g < 60 && b < 60)
             r = g = b = 200;
@@ -585,7 +679,7 @@ internal static class KeyMapJanela
         }
     }
 
-    private static Vista Desenhar(WC.Canvas tela, LayoutKeyMap.DadosPrevia d, WM.Brush destaque, Func<int, string, int> cor)
+    private static Vista Desenhar(WC.Canvas tela, LayoutKeyMap.DadosPrevia d, WM.Brush destaque, Func<int, string, int> cor, Func<string, int> transp)
     {
         tela.Children.Clear();
         KeyMapConfig cfg = d.Cfg;
@@ -614,10 +708,11 @@ internal static class KeyMapJanela
         }
 
         var baseGrupo = new WC.Canvas { Width = W, Height = H, Clip = recorte, IsHitTestVisible = false };
-        foreach (IGrouping<int, (Point2d[] Pts, int Rgb, string Layer)> g in d.Areas.GroupBy(a => cor(a.Rgb, a.Layer)))
-            baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(a => a.Pts), Mod2Tela, true, true), Fill = Pincel(g.Key, 130, CorArea) });
-        foreach (IGrouping<int, (Point2d[] Pts, int Rgb, string Layer)> g in d.Linhas.GroupBy(l => cor(l.Rgb, l.Layer)))
-            baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(l => l.Pts), Mod2Tela, false, false), Stroke = Pincel(g.Key, 255, CorBase), StrokeThickness = 0.9 });
+        byte Alfa(int baseAlfa, int tp) => (byte)Math.Round(baseAlfa * (100 - Math.Clamp(tp, 0, 90)) / 100.0);
+        foreach (var g in d.Areas.GroupBy(a => (Cor: cor(a.Rgb, a.Layer), Tp: transp(a.Layer))))
+            baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(a => a.Pts), Mod2Tela, true, true), Fill = Pincel(g.Key.Cor, Alfa(130, g.Key.Tp), CorArea) });
+        foreach (var g in d.Linhas.GroupBy(l => (Cor: cor(l.Rgb, l.Layer), Tp: transp(l.Layer))))
+            baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(l => l.Pts), Mod2Tela, false, false), Stroke = Pincel(g.Key.Cor, Alfa(255, g.Key.Tp), CorBase), StrokeThickness = 0.9 });
 
         // Folhas: contorno de todas; destaque da folha do layout atual.
         foreach ((string nome, List<Point2d[]> regioes) in d.Folhas)
