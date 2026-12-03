@@ -177,11 +177,7 @@ internal static class CorridorSplitOverrides
     private static CivilDb.AppliedAssembly? AppliedAt(CivilDb.BaselineRegion region, double station)
     {
         var col = region.AppliedAssemblies;
-        try
-        {
-            if (col.IsValidStation(station)) return col.GetItemAt(station);
-        }
-        catch (System.Exception) { }
+        // IsValidStation nao existe na API do Civil 2026: so vale a estaca que esta na lista (com tolerancia).
         var stations = col.Stations();
         for (int i = 0; i < stations.Length; i++)
             if (Math.Abs(stations[i] - station) <= StationTol)
