@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-03 — LAPTOP-11TNS6P8 (Remote Control), 2.148.0: cruzamento com a mesma peça de meio-fio dos dois lados
+
+- Inspeção só leitura da pasta EMISSÃO 12.03.26 (Boaventura x José Gonçalves): só o IFC. Cruzamento saiu com 3 braços; braço norte (R07/R08) falhou ("mesmo lugar") porque os dois meios-fios da rua estão na baseline AL:4C10B com a mesma peça MFSARJETA e o ReadSamples do MFTravessia juntava os dois lados. O mesmo erro fazia o platô escapar para o norte, afunilava o braço leste e deixava o R03 quase sem grelha.
+- Correção (commit edfdbfc): ReadSamples fica só com o lado do meio-fio mais perto do rebaixo/clique (lado pela peça); a grelha da união confere o lado do rebaixo (_ESQ_/_DIR_). Aviso "trecho rebaixado passa X m para fora da borda clicada" só no log. 	ools/Limpar-DllsAntigas.ps1 (não apaga com o Civil aberto) e regra no CLAUDE.md.
+- Teste na cópia C:\Temp\hydro-build\teste-rebaixo\v4\travessia\bv-d.dwg com os 8 cliques exatos do log dele: antes 3 braços (reproduzido), depois 4 braços, faixa e grelha nos 8 rebaixos. Imagens: G:\Meu Drive\Civil3D2026Plugin\diag\boaventura_antes_2.146.png e oaventura_depois_2.148.png.
+- Entregue 2.148.0 com o Civil aberto: só as numeradas (atual\, versoes\2.148.0\, C:\Temp\hydro-build, dll da FDX), hashes conferidos.
+- Pendente: Heyvid refazer o cruzamento no desenho dele (MFTRAVESSIACRUZAMENTO, Substituir) e emitir o IFC de novo. Achado fora do escopo: MFRebaixoData.MfValues lê os valores do MF pelo nome da peça (primeira por seção), pode pegar o outro lado em seção com nome igual dos dois lados.
 ## 2026-12-03 — LAPTOP-11TNS6P8 (Remote Control), 2.147.0: mapa-chave (Layouts 1.31.0) compilado e entregue
 
 - Commit b2735e2 (feito na nuvem) compilou sem erro e sem aviso novo (net8, AcadDir .NET 8), ValidateProject OK; nada corrigido. Civil aberto: so as DLLs numeradas 2.147.0 (atual\, versoes\2.147.0\, C:\Temp\hydro-build, dll da FDX); `atual\Civil3D2026Plugin.dll` nao trocada.
