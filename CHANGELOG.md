@@ -1,3 +1,10 @@
+## 2.154.0 - LAYOUTS v1.32.1: mascara do mapa-chave corta hachuras e objetos em layer travada
+
+Pedido do Heyvid em 03/12/2026: hachuras do mapa-chave apareciam muito longe ("conteudo longe do lugar do mapa", base ate 1.100 km no papel).
+
+- Causa 1: hachura da base (ex. do xref) entrava inteira quando o centro dela estava dentro da mascara, mesmo passando muito do contorno. Agora a hachura que passa do contorno e cortada laco a laco; so a parte de dentro vai para o mapa.
+- Causa 2: objetos copiados em layers travadas (ex. layers do xref) nao podiam ser abertos para escrita, entao a varredura que tira o que fica fora do contorno e a pintura das cores escolhidas pulavam esses objetos em silencio. Agora abrem mesmo em layer travada (some o que esta longe e as cores por layer pegam em todos).
+
 ## 2.153.0 - LAYOUTS v1.32.0: mapa-chave, lista de layers com Shift/Ctrl e separada por base
 
 Pedido do Heyvid em 03/12/2026.

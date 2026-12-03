@@ -2000,10 +2000,73 @@ internal static class LayoutKeyMap
             {
                 if (copia is Hatch hc)
                 {
+                    // Hachura inteira dentro do contorno entra como esta; a que passa do contorno e cortada
+                    // laco a laco (antes entrava inteira se o centro estava dentro e ia "la longe").
                     Extents3d x = hc.GeometricExtents;
+                    double rx0 = rec.Min(q => q.X), ry0 = rec.Min(q => q.Y), rx1 = rec.Max(q => q.X), ry1 = rec.Max(q => q.Y);
                     var meio = new Point2d((x.MinPoint.X + x.MaxPoint.X) / 2, (x.MinPoint.Y + x.MaxPoint.Y) / 2);
-                    if (KeyMapRecorte.Dentro(meio, rec))
+                    bool inteira = x.MinPoint.X >= rx0 && x.MinPoint.Y >= ry0 && x.MaxPoint.X <= rx1 && x.MaxPoint.Y <= ry1;
+                    if (inteira && KeyMapRecorte.Dentro(meio, rec))
+                    {
                         Por(copia);
+                        continue;
+                    }
+                    if (x.MaxPoint.X < rx0 || x.MaxPoint.Y < ry0 || x.MinPoint.X > rx1 || x.MinPoint.Y > ry1)
+                        continue; // toda fora
+                    var lacos = new List<Point2d[]>();
+                    for (int li = 0; li < hc.NumberOfLoops; li++)
+                    {
+                        HatchLoop loop = hc.GetLoopAt(li);
+                        if (!loop.IsPolyline)
+                            continue;
+                        Point2d[] lp = loop.Polyline.Cast<BulgeVertex>().Select(v => v.Vertex).ToArray();
+                        if (lp.Length < 3)
+                            continue;
+                        // Recorte convexo: corta a hachura pelo contorno; mascara nao convexa: corta o contorno pelo laco quando o laco e convexo.
+                        Point2d[] parte = KeyMapRecorte.Convexo(rec) ? KeyMapRecorte.PorConvexo(lp, rec)
+                                        : KeyMapRecorte.Convexo(lp) ? KeyMapRecorte.PorConvexo(rec, lp) : Array.Empty<Point2d>();
+                        if (parte.Length >= 3)
+                            lacos.Add(parte);
+                    }
+                    if (lacos.Count == 0)
+                        continue;
+                    var hn = new Hatch();
+                    hn.SetDatabaseDefaults(db);
+                    Por(hn);
+                    try { if (layerUnica.IsNull && !hc.LayerId.IsNull && hc.LayerId.Database == db) hn.LayerId = hc.LayerId; } catch (System.Exception) { }
+                    try { if (layerUnica.IsNull) hn.Color = hc.Color; } catch (System.Exception) { }
+                    try { hn.Transparency = hc.Transparency; } catch (System.Exception) { }
+                    try { hn.SetHatchPattern(hc.PatternType, hc.PatternName); hn.PatternScale = hc.PatternScale; hn.PatternAngle = hc.PatternAngle; }
+                    catch (System.Exception) { hn.SetHatchPattern(HatchPatternType.PreDefined, "SOLID"); }
+                    hn.Associative = false;
+                    int postos = 0;
+                    foreach (Point2d[] lc in lacos)
+                    {
+                        var col2 = new Point2dCollection();
+                        foreach (Point2d q in lc)
+                            col2.Add(q);
+                        col2.Add(lc[0]);
+                        var bul = new DoubleCollection();
+                        for (int bi = 0; bi < col2.Count; bi++)
+                            bul.Add(0);
+                        try
+                        {
+                            hn.AppendLoop(HatchLoopTypes.Polyline, col2, bul);
+                            postos++;
+                        }
+                        catch (Autodesk.AutoCAD.Runtime.Exception)
+                        {
+                        }
+                    }
+                    if (postos > 0)
+                    {
+                        try { hn.EvaluateHatch(true); } catch (Autodesk.AutoCAD.Runtime.Exception) { }
+                        cortados++;
+                    }
+                    else
+                    {
+                        hn.Erase();
+                    }
                     continue;
                 }
                 if (copia is not Curve cv)
@@ -2059,7 +2122,7 @@ internal static class LayoutKeyMap
                         continue;
                     try
                     {
-                        if (tr.GetObject(id, OpenMode.ForWrite) is not Entity e)
+                        if (tr.GetObject(id, OpenMode.ForWrite, false, true) is not Entity e)
                             continue;
                         bool fora;
                         try
@@ -2093,7 +2156,7 @@ internal static class LayoutKeyMap
                     continue;
                 try
                 {
-                    if (tr.GetObject(id, OpenMode.ForWrite) is not Entity e)
+                    if (tr.GetObject(id, OpenMode.ForWrite, false, true) is not Entity e)
                         continue;
                     string ln = e.Layer;
                     if (cfg.TranspLayer.TryGetValue(ln, out int tp) && tp > 0)
