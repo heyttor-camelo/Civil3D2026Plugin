@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-03 (noite) - LAPTOP-11TNS6P8 - 2.152.0 faixa norte da Boaventura
+
+- Faixa do braco norte (R07/R08) saia 15,5 graus torta: os cliques caem no inicio do meio-fio da Jose Goncalves, emendado na curva da esquina, e a direcao da faixa era medida no meio-fio +-0,5 m. Agora (MFREBAIXO 1.38.3) a direcao vem do eixo da via (alinhamento da pista; senao baseline do meio-fio). Teste na copia com os 8 cliques: norte 15,5 -> -0,1 grau; outros bracos iguais (-0,1 / 0,7 / 0,8). Imagens em G:\Meu Drive\Civil3D2026Plugin\diag\boaventura_faixa_norte_*.png.
+- A nuvem publicou ao mesmo tempo a 2.151.0 (CORRSPLIT 1.7.0), que nao compilava (IsValidStation); corrigido. Minha correcao virou 2.152.0, primeira DLL com as duas coisas.
+- Atencao: a Civil3D2026Plugin-2.151.0.dll no Drive (atual, versoes, FDX) e a da faixa SEM o CORRSPLIT 1.7.0 (gerada antes de ver o commit da nuvem). Nao apagada (Civil aberto). Usar a 2.152.0.
+- Pendente: Heyvid dar NETLOAD na 2.152.0, refazer MFTRAVESSIACRUZAMENTO (Substituir) e reexportar o IFC.
 ## 2026-12-03 — LAPTOP-11TNS6P8 (Remote Control), 2.150.0: R05 no IFC e eInvalidInput
 
 - Conferência do IFC reexportado da Boaventura (15:53, plugin 2.148.0): 4 braços, platô dentro das bordas, faixas, 8 grelhas, rebaixos cortados só no próprio canto. Imagem: diag\boaventura_ifc_reexportado_1553.png (leitor de IFC só de teste: 4\travessia\ifc-planta.ps1).
