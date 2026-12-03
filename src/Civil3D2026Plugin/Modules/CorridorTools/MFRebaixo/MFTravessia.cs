@@ -398,7 +398,7 @@ internal static partial class MFTravessia
             ?? throw new InvalidOperationException($"A baseline de {r.Label} nao existe mais.");
 
         Point3d near = r.Path.Count > 0 ? r.Path[r.Path.Count / 2] : r.P1;
-        List<CurbSample> samples = ReadSamples(tr, baseline, r.SubassemblyName, from, to, near);
+        List<CurbSample> samples = ReadSamples(tr, baseline, r.SubassemblyName, from, to, near, r.Left, r.Label);
         var side = new TravessiaSide
         {
             CorridorId = r.CorridorId,
@@ -424,7 +424,7 @@ internal static partial class MFTravessia
             throw new InvalidOperationException($"O corredor de {label} nao existe mais.");
         CivilDb.Baseline baseline = FindBaseline(corridor, baselineKey)
             ?? throw new InvalidOperationException($"A baseline de {label} nao existe mais.");
-        List<CurbSample> samples = ReadSamples(tr, baseline, subassembly, from, to, near);
+        List<CurbSample> samples = ReadSamples(tr, baseline, subassembly, from, to, near, left, label);
         var side = new TravessiaSide
         {
             CorridorId = corridorId,
@@ -552,7 +552,7 @@ internal static partial class MFTravessia
     }
 
     private static List<CurbSample> ReadSamples(AcadDb.Transaction tr, CivilDb.Baseline baseline, string subassemblyName,
-        double from, double to, Point3d near)
+        double from, double to, Point3d near, bool? left = null, string label = "")
     {
         const double eps = 0.0005;
         var byName = new Dictionary<AcadDb.ObjectId, List<CurbSample>>();
@@ -587,7 +587,11 @@ internal static partial class MFTravessia
                         try
                         {
                             if (tr.GetObject(said, AcadDb.OpenMode.ForRead) is CivilDb.Subassembly sa && MFRebaixoCommands.IsMfSubassemblyPublic(sa))
+                            {
                                 k = sa.Name.Equals(subassemblyName, StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+                                if (sa.HasSide)
+                                    sideOf[said] = sa.Side == CivilDb.SubassemblySideType.Left ? -1 : 1;
+                            }
                         }
                         catch
                         {
@@ -599,6 +603,8 @@ internal static partial class MFTravessia
                         continue;
 
                     double o0 = origin.Y;
+                    if (!sideOf.ContainsKey(said))
+                        sideOf[said] = o0 < 0 ? -1 : 1; // peca sem lado: pelo sinal do offset
                     double? footOff = null, footElev = null, top = null;
                     foreach (CivilDb.CalculatedLink link in asa.Links)
                     {
@@ -653,6 +659,19 @@ internal static partial class MFTravessia
         // Pelo nome; sem ele, o MF mais perto do rebaixo. Cada region tem a propria peca (outro id):
         // as pecas com o mesmo nome na mesma baseline sao o mesmo meio-fio e sao juntadas (a lombofaixa
         // passa de uma region para a outra; antes ficava so a de uma region).
+        // 2.148.0: secao tipica com a MESMA peca dos dois lados da baseline (MFSARJETA da Boaventura, R07/R08 do
+        // cruzamento de 03/12/2026): fica so o lado do meio-fio mais perto do rebaixo/clique. Antes os dois lados eram
+        // juntados como se fossem um meio-fio so e os dois lados da travessia caiam no mesmo (plato sem largura).
+        var named = byName.Where(kv => kv.Value.Count > 0).ToList();
+        if (named.Select(kv => sideOf[kv.Key]).Distinct().Count() > 1)
+        {
+            int nearSide = sideOf[named.OrderBy(kv => kv.Value.Min(s => Dist2d(s.Edge, near))).First().Key];
+            if (left is bool lw && (lw ? -1 : 1) != nearSide)
+                PluginLog.Aviso("MFTRAVESSIA", $"{label}: o lado gravado ({(lw ? "esquerdo" : "direito")}) nao e o do meio-fio mais perto; usado o mais perto ({(nearSide < 0 ? "esquerdo" : "direito")}).");
+            foreach (AcadDb.ObjectId other in byName.Keys.Where(x => sideOf[x] != nearSide).ToList())
+                byName.Remove(other);
+            PluginLog.Info("MFTRAVESSIA", $"{label}: peca {subassemblyName} dos dois lados da baseline; usado so o lado {(nearSide < 0 ? "esquerdo" : "direito")}.");
+        }
         List<CurbSample>? best;
         if (byName.Values.Count(x => x.Count > 0) > 1)
         {

@@ -178,7 +178,7 @@ public sealed partial class MFTravessiaCommands
             }
             double lo = pts.Min(a.Inward), hi = pts.Max(a.Inward);
             if (lo < -0.05)
-                a.Notes.Add($"AVISO: o trecho rebaixado passa {MFTravessia.N(-lo)} m para fora da borda clicada (fica sob a rampa); a faixa comeca na borda.");
+                PluginLog.Info(Mod, $"MFTRAVESSIACRUZAMENTO cliques: o trecho rebaixado passa {MFTravessia.N(-lo)} m para fora da borda clicada (fica sob a rampa); a faixa comeca na borda (so no log, pedido do Heyvid 03/12/2026).");
             a.FaixaDe = Math.Max(0, lo);
             a.FaixaAte = Math.Max(a.FaixaDe, hi);
             if (a.FaixaAte - a.FaixaDe < 0.5)

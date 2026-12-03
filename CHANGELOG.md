@@ -1,3 +1,13 @@
+## 2.148.0 - MFREBAIXO v1.38.1 / PassagemRampa v1.36.1: cruzamento com a mesma peca de meio-fio dos dois lados
+
+Cruzamento da Boaventura x Jose Goncalves emitido pelo Heyvid em 03/12/2026 (pasta EMISSAO 12.03.26): saiu com 3 bracos; o braco norte (R07/R08) deu "R07 e R08 estao no mesmo lugar: nao ha largura para o plato".
+
+- Causa: nessa rua os dois meios-fios estao na mesma baseline com a mesma peca (MFSARJETA). A leitura do meio-fio da travessia juntava as pecas de mesmo nome da baseline (para emendar regions) e misturava os dois lados: os dois lados do braco caiam no mesmo meio-fio. O mesmo erro deixava o plato da uniao escapar para o norte, o braco leste afunilado e o R03 quase sem grelha. Agora so fica o lado do meio-fio mais perto do rebaixo/clique (lado pela peca; log quando difere do gravado). Mesmo tipo de erro corrigido no MFREBAIXO na 2.142.0.
+- Grelha da uniao: o meio-fio so conta como rebaixado se o rebaixo for do mesmo lado (antes bastava o nome da peca e a estaca).
+- Vale para MFTRAVESSIA, MFTRAVESSIAREFAZER, uniao e MFTRAVESSIACRUZAMENTO (cliques e automatico).
+- Conferido numa copia do desenho com os mesmos 8 cliques dele: 4 bracos, faixa em todos, grelha nos 8 rebaixos.
+- Cliques: o aviso "o trecho rebaixado passa X m para fora da borda clicada" saiu da linha de comando e fica so no log (resposta do Heyvid: "so comecar na borda").
+- tools/Limpar-DllsAntigas.ps1: limpeza das DLLs versionadas antigas (atual\ e C:\Temp\hydro-build) que nao apaga nada com o Civil aberto.
 ## 2.147.0 - LAYOUTS v1.31.0: mapa-chave, cor e transparencia em varias layers de uma vez
 
 Pedido do Heyvid em 03/12/2026.

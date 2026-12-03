@@ -278,16 +278,22 @@ internal static partial class MFTravessia
                                     // por rebaixado: grelha em volta da uniao inteira (Heyvid, 17/11/2026).
                                     string bkey = MFRebaixoCommands.GetBaselineKey(baseline);
                                     string saName = "";
+                                    bool saLeft = o0 < 0;
                                     try
                                     {
-                                        saName = (tr.GetObject(said, AcadDb.OpenMode.ForRead) as CivilDb.Subassembly)?.Name ?? "";
+                                        if (tr.GetObject(said, AcadDb.OpenMode.ForRead) is CivilDb.Subassembly sub)
+                                        {
+                                            saName = sub.Name ?? "";
+                                            if (sub.HasSide)
+                                                saLeft = sub.Side == CivilDb.SubassemblySideType.Left;
+                                        }
                                     }
                                     catch
                                     {
                                         // Sem nome.
                                     }
                                     bool lowered = rebaixos is null || rebaixos.Any(r => r.CorridorId == cid && r.BaselineKey == bkey &&
-                                        r.SubassemblyName.Equals(saName, StringComparison.OrdinalIgnoreCase) &&
+                                        r.SubassemblyName.Equals(saName, StringComparison.OrdinalIgnoreCase) && (r.Left == saLeft || !(r.SetName.Contains("_ESQ_", StringComparison.OrdinalIgnoreCase) || r.SetName.Contains("_DIR_", StringComparison.OrdinalIgnoreCase))) &&
                                         origin.X >= Math.Min(r.S1, r.S2) - 0.01 && origin.X <= Math.Max(r.S1, r.S2) + 0.01);
                                     if (footElev is not null && lowered)
                                     {
@@ -306,7 +312,7 @@ internal static partial class MFTravessia
                                         }
                                     }
                                     list.Add(new CurbSample(origin.X, edge, foot, curbTop));
-                                    meta[said] = (saName, o0 < 0);
+                                    meta[said] = (saName, saLeft);
                                 }
                                 catch
                                 {

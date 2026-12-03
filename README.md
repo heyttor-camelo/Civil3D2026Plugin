@@ -171,6 +171,8 @@ Carregue esta DLL OU o plugin completo, nunca as duas (os comandos sao os mesmos
   (braco sem rebaixo: sem faixa, com aviso). Grelha so nos trechos de meio-fio rebaixado que encostam no plato. Na
   confirmacao, opcao Triangulos liga/desliga os triangulos de um braco (ex. saida de via de mao unica). A medida
   Plataforma nao vale neste modo. Refazer/Separar/painel/IFC seguem funcionando (os pontos clicados ficam gravados).
+  Rua com a mesma peca de meio-fio dos dois lados da baseline (ex. MFSARJETA esquerda e direita): cada lado le so o seu meio-fio (2.148.0).
+  Se o trecho rebaixado passa para fora da borda clicada, a faixa comeca na borda e o aviso fica so no log (C3DLOG).
   Modo **Automatico** (o de antes, 2.145.1): no primeiro pedido digite A e clique no meio da
   intersecao: o comando acha os rebaixos de cada braco (cruz de 4 bracos ou T de 3; um rebaixo de esquina pode servir
   dois bracos), marca na tela e lista os pares para conferir (Adicionar/Remover rebaixo, Raio da busca, padrao 25 m).

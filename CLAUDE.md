@@ -74,6 +74,8 @@ tools\Copy-DllFdx.ps1 -Dll $dll -Version $v
   o plugin quebra ("invalid program", 11/11/2026).** Com o Civil aberto (`acad.exe`), grave só a versão com
   número no nome (`Civil3D2026Plugin-2.x.y.dll`) e não apague versionadas antigas; o build Release já faz isso
   sozinho (`tools/CivilAberto.targets`, `Copy-DllFdx.ps1`). Ele carrega a de número maior.
+- **Com o Civil aberto (acad.exe) nunca apague DLLs numeradas** (nem na limpeza): limpe só com
+  `tools\Limpar-DllsAntigas.ps1`, que não apaga nada com o Civil aberto (pedido de 03/12/2026).
 - **Pasta de teste local: só `C:\Temp\hydro-build`.** Não crie `hydro-build2` e afins (confunde ele).
   Mantenha só as ~5 DLLs mais recentes lá e em `atual\` (apague as versionadas antigas).
 - **Sempre** copie também a última DLL para `G:\Meu Drive\1 FDX ENGENHARIA\2 - Arquivos de Engenharia\dll`.
