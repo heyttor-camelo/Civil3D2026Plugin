@@ -147,6 +147,15 @@ internal sealed class TravessiaSide
     /// <summary>O meio-fio foi emendado com a curva da esquina (retorno) de outra baseline.</summary>
     public bool CurveSplice { get; set; }
 
+    /// <summary>
+    /// Direcao do eixo da via neste lado (2.151.0): o alinhamento do corredor mais perto e paralelo ao meio-fio; sem ele, a
+    /// baseline do proprio meio-fio na estaca (sem a emenda da curva da esquina). Usada no braco clicado do cruzamento.
+    /// </summary>
+    public Vector3d? AxisDir { get; set; }
+
+    /// <summary>De onde veio <see cref="AxisDir"/> (para o log).</summary>
+    public string AxisFrom { get; set; } = "";
+
     /// <summary>Altura normal do meio-fio (topo - pe) nas pontas do trecho lido, fora do rebaixo.</summary>
     public double? NormalExposed
     {
@@ -410,6 +419,7 @@ internal static partial class MFTravessia
             Station = station
         };
         side.Samples.AddRange(samples);
+        SetAxis(db, tr, baseline, side);
         tr.Commit();
         ExtendAcrossBaselines(db, side, from, to);
         return side;
@@ -436,9 +446,76 @@ internal static partial class MFTravessia
             Station = station
         };
         side.Samples.AddRange(samples);
+        SetAxis(db, tr, baseline, side);
         tr.Commit();
         ExtendAcrossBaselines(db, side, from, to);
         return side;
+    }
+
+    /// <summary>
+    /// Eixo da via no lado (2.151.0, faixa torta no braco norte da Boaventura, 03/12/2026): a direcao do braco era medida no
+    /// meio-fio 0,5 m antes e depois da estaca e, com o clique no comeco do meio-fio, pegava a curva da esquina emendada.
+    /// Agora: alinhamento (baseline "AL:") de qualquer corredor que passa a ate 15 m do meio-fio, paralelo a ele (ate 25
+    /// graus); sem nenhum, a baseline do proprio meio-fio na estaca.
+    /// </summary>
+    private static void SetAxis(AcadDb.Database db, AcadDb.Transaction tr, CivilDb.Baseline own, TravessiaSide side)
+    {
+        try
+        {
+            if (side.Samples.Count < 2)
+                return;
+            CurbSample here = At(side.Samples, side.Station);
+            Vector3d? ownDir = BaselineDir(own, side.Station);
+            if (ownDir is null)
+                return;
+            string ownKey = MFRebaixoCommands.GetBaselineKey(own);
+            if (ownKey.StartsWith("AL:", StringComparison.OrdinalIgnoreCase))
+            {
+                side.AxisDir = ownDir;
+                side.AxisFrom = $"baseline {own.Name} (alinhamento da via)";
+                return;
+            }
+            Vector3d? best = null;
+            string bestFrom = "";
+            double bestOff = 15.0;
+            foreach (AcadDb.ObjectId cid in MFRebaixoData.CorridorIds(db, tr))
+            {
+                if (tr.GetObject(cid, AcadDb.OpenMode.ForRead) is not CivilCorridor corridor)
+                    continue;
+                foreach (CivilDb.Baseline b in corridor.Baselines)
+                {
+                    if (!MFRebaixoCommands.GetBaselineKey(b).StartsWith("AL:", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (!MFRebaixoCommands.TryGetBaselineStationOffset(tr, b, here.Edge, out double st, out double off) || Math.Abs(off) >= bestOff)
+                        continue;
+                    if (st < Math.Min(b.StartStation, b.EndStation) - 0.01 || st > Math.Max(b.StartStation, b.EndStation) + 0.01)
+                        continue;
+                    if (BaselineDir(b, st) is not Vector3d d || Math.Abs(d.DotProduct(ownDir.Value)) < Math.Cos(25.0 * Math.PI / 180.0))
+                        continue;
+                    best = d;
+                    bestOff = Math.Abs(off);
+                    bestFrom = $"alinhamento {b.Name} ({corridor.Name}) a {N(bestOff)} m";
+                }
+            }
+            side.AxisDir = best ?? ownDir;
+            side.AxisFrom = best is null ? $"baseline do meio-fio {own.Name}" : bestFrom;
+        }
+        catch (System.Exception ex)
+        {
+            PluginLog.Info("MFTRAVESSIA", $"{side.Label}: eixo da via nao lido ({ex.Message}); fica a direcao do meio-fio.");
+        }
+    }
+
+    /// <summary>Direcao em planta da baseline na estaca (pontos 1 m antes e depois, dentro dela).</summary>
+    private static Vector3d? BaselineDir(CivilDb.Baseline b, double station)
+    {
+        double lo = Math.Min(b.StartStation, b.EndStation), hi = Math.Max(b.StartStation, b.EndStation);
+        double s0 = Math.Max(lo, station - 1.0), s1 = Math.Min(hi, station + 1.0);
+        if (s1 - s0 < 0.05)
+            return null;
+        Point3d p0 = b.StationOffsetElevationToXYZ(new Point3d(s0, 0, 0)), p1 = b.StationOffsetElevationToXYZ(new Point3d(s1, 0, 0));
+        Vector3d v = Flat(p1 - p0);
+        return v.Length < 1e-6 ? null : v.GetNormal();
     }
 
     /// <summary>
@@ -853,6 +930,20 @@ internal static partial class MFTravessia
         if (dirA.DotProduct(dirB) < 0)
             dirB = dirB.Negate();
         Vector3d along = (dirA + dirB).GetNormal();
+        // Braco clicado (2.151.0): direcao do eixo da via (alinhamento), nao a do meio-fio na estaca do clique, que pega a
+        // curva da esquina quando o clique cai no comeco do meio-fio (faixa torta ~15 graus no braco norte da Boaventura).
+        if (p.BordaClicada && a.AxisDir is Vector3d xa && b.AxisDir is Vector3d xb)
+        {
+            Vector3d ua = Flat(xa).GetNormal(), ub = Flat(xb).GetNormal();
+            if (ua.DotProduct(ub) < 0)
+                ub = ub.Negate();
+            Vector3d road = (ua + ub).GetNormal();
+            if (road.DotProduct(along) < 0)
+                road = road.Negate();
+            double turn = Math.Acos(Math.Clamp(road.DotProduct(along), -1, 1)) * 180.0 / Math.PI;
+            PluginLog.Info("MFTRAVESSIA", $"{a.Label}-{b.Label}: direcao do braco pelo eixo da via ({a.AxisFrom}; {b.AxisFrom}); diferenca para a do meio-fio no clique {turn:0.0} graus.");
+            along = road;
+        }
         Vector3d across = new Vector3d(-along.Y, along.X, 0);
         Vector3d ab = Flat(cb.Edge - ca.Edge);
         if (across.DotProduct(ab) < 0)

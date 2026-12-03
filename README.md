@@ -169,7 +169,8 @@ Carregue esta DLL OU o plugin completo, nunca as duas (os comandos sao os mesmos
   as bordas, limitada pelo meio-fio (pelas curvas das esquinas), com topo = superficie de topo + altura. Para fora de
   cada borda, a rampa (medida Rampa) de meio-fio a meio-fio, com viga e triangulos ao longo da borda. Faixa de
   pedestres: um retangulo reto por braco, no trecho rebaixado dos rebaixos daquele braco, listras no sentido dos carros
-  (braco sem rebaixo: sem faixa, com aviso). Grelha so nos trechos de meio-fio rebaixado que encostam no plato. Na
+  pela direcao do eixo da via do braco (alinhamento da pista; 2.152.0), mesmo com a borda clicada torta ou no inicio
+  da curva da esquina (braco sem rebaixo: sem faixa, com aviso). Grelha so nos trechos de meio-fio rebaixado que encostam no plato. Na
   confirmacao, opcao Triangulos liga/desliga os triangulos de um braco (ex. saida de via de mao unica). A medida
   Plataforma nao vale neste modo. Refazer/Separar/painel/IFC seguem funcionando (os pontos clicados ficam gravados).
   Rua com a mesma peca de meio-fio dos dois lados da baseline (ex. MFSARJETA esquerda e direita): cada lado le so o seu meio-fio (2.148.0).

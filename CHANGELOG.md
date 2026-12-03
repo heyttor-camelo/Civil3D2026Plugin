@@ -1,3 +1,11 @@
+## 2.152.0 - MFREBAIXO v1.38.3 / PassagemRampa v1.36.4: faixa do cruzamento alinhada com o eixo da via
+
+Cruzamento da Boaventura (03/12/2026): a faixa do braco norte (R07/R08) saia girada 15,5 graus em relacao a via.
+
+- Causa: a direcao das listras vinha do meio-fio medido 0,5 m antes e depois do clique. No braco norte os dois cliques caem bem no inicio do meio-fio da Jose Goncalves, onde ele emenda na curva da esquina; a medida pegava a curva e a faixa inteira girava.
+- Agora, no MFTRAVESSIACRUZAMENTO (cliques), a direcao do braco vem do eixo da via: o alinhamento principal da pista (baseline do proprio meio-fio, se for de alinhamento; senao o alinhamento de corredor mais perto do clique, ate 15 m, na mesma direcao). Sem alinhamento, a baseline do meio-fio. A faixa fica um retangulo reto na via, listras no sentido dos carros, e so e recortada pela borda clicada. O log mostra de onde veio a direcao e quanto ela difere da antiga.
+- Conferido numa copia do desenho com os 8 cliques dele (listra x perpendicular da borda): braco norte de 15,5 para -0,1 grau; os outros 3 bracos ficaram como estavam (-0,1 / 0,7 / 0,8 grau). Rampas, triangulos, plato e grelhas sem mudanca.
+
 ## 2.151.0 - CORRSPLIT v1.7.0: regioes com overrides de secao
 
 CORRSPLIT do Heyvid em 03/12/2026 cancelou porque a regiao 'TRECHO - 01' tinha overrides de secao.

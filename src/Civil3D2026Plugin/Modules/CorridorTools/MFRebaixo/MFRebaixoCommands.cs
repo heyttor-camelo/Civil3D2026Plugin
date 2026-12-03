@@ -1767,7 +1767,7 @@ public sealed partial class MFRebaixoCommands
     // Alinhamento: Alignment.StationOffset. Feature line: inversão numérica de
     // Baseline.StationOffsetElevationToXYZ (varredura + refino), a mesma função
     // que o CorridorSplit já usa em baselines de feature line.
-    private static bool
+    internal static bool
         TryGetBaselineStationOffset(
             Transaction tr,
             Baseline baseline,
