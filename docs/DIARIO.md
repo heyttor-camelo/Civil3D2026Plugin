@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-03 — LAPTOP-11TNS6P8 (Remote Control), 2.150.0: R05 no IFC e eInvalidInput
+
+- Conferência do IFC reexportado da Boaventura (15:53, plugin 2.148.0): 4 braços, platô dentro das bordas, faixas, 8 grelhas, rebaixos cortados só no próprio canto. Imagem: diag\boaventura_ifc_reexportado_1553.png (leitor de IFC só de teste: 4\travessia\ifc-planta.ps1).
+- R05 sem GUIA separada (já no IFC das 15:29): a GUIA do canto oeste é um sólido só (A-SARJETAS-1, 126–147 m); o plano na estaca exata 138,123 (S3 do R05) não cortava (cai numa seção do corredor). Correção em IfcSolidFix.Slice: retry a ±2 mm/±1 cm quando o plano passa dentro do pedaço; SeparateBody de cada pedaço. Teste ZZT9IFCREB (corte igual ao do IFC, rodável no accoreconsole) na cópia oaventura\bv-1449.dwg (DWG dele gravado 14:49): GUIA separada nos 8 rebaixos. A exportação IFC completa não roda no accoreconsole.
+- eInvalidInput (15:52) no SetImpliedSelection: id apagado na lista. RunExport agora tira ids apagados/inválidos (aviso).
+- Entregue 2.150.0 (commit abbf204) com o Civil aberto (só numeradas), hashes conferidos.
 ## 2026-12-03 — LAPTOP-11TNS6P8 (Remote Control), 2.149.0: painel e IFC pelo lado do rebaixo
 
 - Varredura MFRebaixo/MFTravessia/IFC por leituras que juntavam os dois lados pelo nome da peça (commit a5f82b1):
