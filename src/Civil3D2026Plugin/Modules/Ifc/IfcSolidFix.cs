@@ -508,23 +508,51 @@ internal static class IfcSolidFix
             Plane? plane = PlaneAt(al, st);
             if (plane is null)
                 continue;
+            (Point3d? at, _) = al.At(st);
             var next = new List<Solid3d>();
             foreach (Solid3d p in pieces)
             {
                 next.Add(p);
-                try
+                if (TrySlice(p, plane) is Solid3d other)
                 {
-                    Solid3d other = p.Slice(plane, true);
-                    if (other is not null && !other.IsNull)
-                        next.Add(other);
+                    next.Add(other);
+                    continue;
                 }
-                catch
+                // 2.150.0: o plano na estaca exata do inicio/fim do rebaixo cai em cima de uma secao do corredor (o Transition
+                // Set poe secao ali) e o AutoCAD as vezes recusa o corte: o pedaco do rebaixo ficava grudado no vizinho e saia
+                // sem marca (GUIA do R05 da Boaventura, 03/12/2026). Se o ponto do plano esta dentro do pedaco, tenta 2 mm e 1 cm ao lado.
+                if (at is not Point3d q || !Inside(p, q))
+                    continue;
+                foreach (double d in new[] { 0.002, -0.002, 0.01, -0.01 })
                 {
-                    // O plano não corta este pedaço.
+                    if (PlaneAt(al, st + d) is Plane p2 && TrySlice(p, p2) is Solid3d o2)
+                    {
+                        next.Add(o2);
+                        break;
+                    }
                 }
             }
             pieces = next;
         }
+        // 2.150.0: o plano e infinito; num meio-fio curvo (canto do cruzamento, uma peca so de 126 a 147 m) ele corta a peca
+        // tambem do outro lado da curva, e o pedaco do rebaixo ficava grudado (no mesmo solido) a um trecho de fora: o centro
+        // caia fora do rebaixo e a peca nao era separada (GUIA do R05 da Boaventura, 03/12/2026). Cada parte solta vira um pedaco.
+        var lumps = new List<Solid3d>();
+        foreach (Solid3d p in pieces)
+        {
+            lumps.Add(p);
+            try
+            {
+                Solid3d[] extra = p.SeparateBody();
+                if (extra is not null)
+                    lumps.AddRange(extra.Where(x => x is not null && !x.IsNull));
+            }
+            catch
+            {
+                // Uma parte so.
+            }
+        }
+        pieces = lumps;
         var result = new List<(Solid3d, int)>();
         foreach (Solid3d p in pieces)
         {
@@ -551,6 +579,33 @@ internal static class IfcSolidFix
         return result;
     }
 
+    private static Solid3d? TrySlice(Solid3d p, Plane plane)
+    {
+        try
+        {
+            Solid3d other = p.Slice(plane, true);
+            return other is not null && !other.IsNull ? other : null;
+        }
+        catch
+        {
+            // O plano nao corta este pedaco.
+            return null;
+        }
+    }
+
+    /// <summary>O ponto (em planta) esta dentro da caixa do pedaco (com 5 cm de folga)?</summary>
+    private static bool Inside(Solid3d p, Point3d q)
+    {
+        try
+        {
+            Extents3d e = p.GeometricExtents;
+            return q.X >= e.MinPoint.X - 0.05 && q.X <= e.MaxPoint.X + 0.05 && q.Y >= e.MinPoint.Y - 0.05 && q.Y <= e.MaxPoint.Y + 0.05;
+        }
+        catch
+        {
+            return false;
+        }
+    }
     private static Plane? PlaneAt(BaselinePath bp, double station)
     {
         (Point3d? p, Vector3d? t) = bp.At(station);

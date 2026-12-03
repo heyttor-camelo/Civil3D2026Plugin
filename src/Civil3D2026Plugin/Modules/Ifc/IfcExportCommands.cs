@@ -329,6 +329,19 @@ public sealed class IfcExportCommands
     internal static string RunExport(Autodesk.AutoCAD.ApplicationServices.Document doc, IfcCriteria criteria, string criteriaPath, string ifc, List<ObjectId> ids, string selection)
     {
         Editor ed = doc.Editor;
+        // 2.150.0: objeto apagado/substituido na lista (ex. logo depois de refazer o cruzamento com Substituir, ou selecionado antes
+        // do comando) fazia o SetImpliedSelection falhar com "eInvalidInput" e a exportacao parava (Boaventura, 03/12/2026 15:52).
+        ids = UsableIds(doc.Database, ids, out int dropped);
+        if (dropped > 0)
+        {
+            PluginLog.Aviso("IFC", $"C3DIFC: {dropped} objeto(s) da lista nao existem mais (apagados ou substituidos); exportados os outros {ids.Count}.");
+            ed.WriteMessage($"\n{dropped} objeto(s) da lista nao existem mais (apagados ou substituidos) e ficaram de fora.");
+        }
+        if (ids.Count == 0)
+        {
+            ed.WriteMessage("\nNada para exportar.\n");
+            return "";
+        }
         // A extensao le sozinha "<nome do ifc>-IfcInfraExportMapping-IFC4X3_ADD2.xlsx" ao lado do .ifc.
         // A planilha e temporaria: apagada depois da exportacao (pedido do Heyvid em 19/11/2026: so o .ifc na pasta).
         string mapping = MappingPath(ifc);
@@ -383,6 +396,32 @@ public sealed class IfcExportCommands
     }
 
     /// <summary>Corredores entre os objetos exportados (para a correção das peças pelo sólido).</summary>
+    /// <summary>So os objetos que ainda existem, sem repetir.</summary>
+    private static List<ObjectId> UsableIds(Database db, IEnumerable<ObjectId> ids, out int dropped)
+    {
+        var ok = new List<ObjectId>();
+        dropped = 0;
+        using Transaction tr = db.TransactionManager.StartTransaction();
+        foreach (ObjectId id in ids.Distinct())
+        {
+            bool good = false;
+            try
+            {
+                good = !id.IsNull && id.IsValid && !id.IsErased && id.Database == db &&
+                    tr.GetObject(id, OpenMode.ForRead, false) is not null;
+            }
+            catch
+            {
+                // Objeto que nao abre: fica de fora.
+            }
+            if (good)
+                ok.Add(id);
+            else
+                dropped++;
+        }
+        tr.Commit();
+        return ok;
+    }
     private static List<ObjectId> CorridorIdsOf(IEnumerable<ObjectId> ids)
     {
         RXClass corridor = RXObject.GetClass(typeof(CivilCorridor));

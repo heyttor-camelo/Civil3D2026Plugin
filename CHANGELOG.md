@@ -1,3 +1,9 @@
+## 2.150.0 - IFC v1.5.3 / PassagemRampa v1.36.3: rebaixo no meio-fio curvo do canto e exportacao depois de Substituir
+
+IFC da Boaventura reexportado pelo Heyvid em 03/12/2026 (15:53): o R05 (canto oeste) saiu sem a peca do meio-fio (GUIA, MF_T30) separada como rebaixo; e a primeira tentativa (15:52) parou com "eInvalidInput".
+
+- Rebaixo no meio-fio do canto: a peca do meio-fio do canto e um solido so (126 a 147 m, curva da esquina). O plano na estaca exata do fim do R05 (138,123) caia em cima de uma secao do corredor e o AutoCAD recusava o corte; o trecho do R05 ficava grudado no vizinho, o centro caia fora do rebaixo e a peca saia sem marca (ja acontecia no IFC das 15:29). Agora, se o plano passa dentro do pedaco e nao corta, tenta 2 mm e 1 cm ao lado; e cada parte solta depois do corte e classificada sozinha. Conferido numa copia do desenho dele (gravado as 14:49): GUIA separada nos 8 rebaixos do cruzamento (antes faltava o R05).
+- Exportacao: objeto apagado ou substituido na lista (ex. logo depois de refazer o cruzamento com Substituir, ou selecionado antes do comando) fazia a selecao da Autodesk falhar com "eInvalidInput" e o C3DIFC parava. Agora esses objetos ficam de fora (aviso na linha de comando e no log) e o resto e exportado.
 ## 2.149.0 - MFREBAIXO v1.38.2 / IFC v1.5.2 / PassagemRampa v1.36.2: painel e IFC com a mesma peca de meio-fio dos dois lados
 
 Continuacao da 2.148.0 (pedido de 03/12/2026): varredura do MFRebaixo/MFTravessia/IFC por leituras que juntavam os dois lados pelo nome da peca.
