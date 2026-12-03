@@ -104,6 +104,7 @@ public static class CommandNames
         public const string MfTravessia = "MFTRAVESSIA";
         public const string MfTravessiaRefazer = "MFTRAVESSIAREFAZER";
         public const string MfTravessiaUnir = "MFTRAVESSIAUNIR";
+        public const string MfTravessiaCruzamento = "MFTRAVESSIACRUZAMENTO";
         public const string MfTravessiaApagar = "MFTRAVESSIAAPAGAR";
         public const string MfTravessiaPlanta = "MFTRAVESSIAPLANTA";
         public const string MfTravessiaSelecionar = "MFTRAVESSIASELECIONAR";

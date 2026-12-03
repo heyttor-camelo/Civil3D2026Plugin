@@ -780,7 +780,8 @@ internal static partial class MFTravessia
     /// da pista (s) a cada 0,5 m. Topo = pista + altura (na rampa, cresce em linha reta de 0 ate a altura).
     /// </summary>
     public static TravessiaGeometry Build(TravessiaSide a, TravessiaSide b, TravessiaParams p,
-        Func<double, double, double?> roadZ, double? normalA, double? normalB, double? finalA = null, double? finalB = null)
+        Func<double, double, double?> roadZ, double? normalA, double? normalB, double? finalA = null, double? finalB = null,
+        int outerSign = 0, Point3d? unionCenter = null)
     {
         if (a.Samples.Count < 2)
             throw new InvalidOperationException($"Nao deu para ler o meio-fio de {a.Label} no corredor (Rebuild no corredor e tente de novo).");
@@ -853,21 +854,61 @@ internal static partial class MFTravessia
         List<Point3d> footA = a.Samples.Select(s => s.Foot).ToList();
         List<Point3d> footB = b.Samples.Select(s => s.Foot).ToList();
         int mouth = 0, tamed = 0;
-        foreach (double t in rows)
+        // Braco de cruzamento (2.145.1): o lado de dentro fica sob o plato da uniao, limitado pelo meio-fio; uma
+        // fileira sem meio-fio ali nao impede o braco (teste do Heyvid em 03/12/2026, R01xR06 esconsa na esquina).
+        int inSign = 0;
+        if (unionCenter is Point3d uc)
+            inSign = Flat(origin - uc).DotProduct(along) >= 0 ? 1 : -1;
+        else if (outerSign != 0)
+            inSign = outerSign;
+        var rawA = new Point3d?[rows.Count];
+        var rawB = new Point3d?[rows.Count];
+        for (int i = 0; i < rows.Count; i++)
         {
-            Point3d basePt = origin + (along * t);
+            Point3d basePt = origin + (along * rows[i]);
             // Depois da curva da esquina (boca da rua transversal) a borda e o prolongamento do
             // alinhamento do meio-fio: a rampa nao invade a transversal alem dele.
-            Point3d pa = Cross(lineA, basePt, across)
-                ?? Alignment(a, basePt, across, ref mouth)
-                ?? throw new InvalidOperationException(OutOfCurb(a, total));
-            Point3d pb = Cross(lineB, basePt, across)
-                ?? Alignment(b, basePt, across, ref mouth)
-                ?? throw new InvalidOperationException(OutOfCurb(b, total));
+            rawA[i] = Cross(lineA, basePt, across) ?? Alignment(a, basePt, across, ref mouth);
+            rawB[i] = Cross(lineB, basePt, across) ?? Alignment(b, basePt, across, ref mouth);
+            if (inSign == 0 && rawA[i] is null)
+                throw new InvalidOperationException(OutOfCurb(a, total));
+            if (inSign == 0 && rawB[i] is null)
+                throw new InvalidOperationException(OutOfCurb(b, total));
+        }
+        if (inSign != 0)
+        {
+            foreach ((Point3d?[] raw, TravessiaSide side) in new[] { (rawA, a), (rawB, b) })
+            {
+                List<int> ok = Enumerable.Range(0, rows.Count).Where(i => raw[i] is not null).ToList();
+                if (ok.Count == 0)
+                    throw new InvalidOperationException(OutOfCurb(side, total));
+                int inner = 0, outer = 0;
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    if (raw[i] is not null)
+                        continue;
+                    // Segue reto (no sentido da pista) a partir da fileira mais perto que achou o meio-fio.
+                    int k = ok.OrderBy(j => Math.Abs(rows[j] - rows[i])).First();
+                    Point3d q = raw[k]!.Value + (along * (rows[i] - rows[k]));
+                    raw[i] = q;
+                    if (inSign * rows[i] >= half - 1e-6)
+                        outer++;
+                    else
+                        inner++;
+                }
+                if (outer > 0)
+                    early.Add($"AVISO {side.Label}: do lado de fora do cruzamento faltou meio-fio em {outer} fileira(s) da rampa/plataforma; a borda seguiu reta no sentido da pista (confira a rampa ali).");
+                if (inner > 0)
+                    PluginLog.Info("MFTRAVESSIA", $"{side.Label}: {inner} fileira(s) do lado de dentro sem meio-fio (ficam sob o plato do cruzamento); borda seguiu reta.");
+            }
+        }
+        for (int i = 0; i < rows.Count; i++)
+        {
+            Point3d basePt = origin + (along * rows[i]);
             // Na curva da esquina a borda nao se afasta mais de 1 m do alinhamento do meio-fio: sem isso a
             // rampa virava uma cunha para dentro do cruzamento (teste do Heyvid, 12/11/2026).
-            pa = Tame(a, basePt, across, pa, ref tamed);
-            pb = Tame(b, basePt, across, pb, ref tamed);
+            Point3d pa = Tame(a, basePt, across, rawA[i]!.Value, ref tamed);
+            Point3d pb = Tame(b, basePt, across, rawB[i]!.Value, ref tamed);
             ea.Add(pa);
             eb.Add(pb);
             fa.Add(Cross(footA, basePt, across) ?? pa);

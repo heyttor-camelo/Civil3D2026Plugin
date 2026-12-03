@@ -154,13 +154,21 @@ Carregue esta DLL OU o plugin completo, nunca as duas (os comandos sao os mesmos
 - Comandos (v1.28.0):
   - Rebaixo: `MFREBAIXO`, `MFREBAIXOPAINEL`, `MFREBAIXOHACHURA`, `MFREBAIXOACERTAR`, `MFREBAIXOMODOREBUILD`,
     `MFREBAIXORECONSTRUIR`, `MFREBAIXORENUMERAR`, `MFREBAIXOSEMALVO`, `MFREBAIXOAPAGAR`, `MFREBAIXOLIMPAR`, `MFREBAIXOSELECIONARPAINEL`, `MFREBAIXOCFG`, `MFREBAIXOHELP`.
-  - Travessia (lombofaixa): `MFTRAVESSIA`, `MFTRAVESSIAUNIR`, `MFTRAVESSIAREFAZER`, `MFTRAVESSIAAPAGAR`,
+  - Travessia (lombofaixa): `MFTRAVESSIA`, `MFTRAVESSIACRUZAMENTO`, `MFTRAVESSIAUNIR`, `MFTRAVESSIAREFAZER`, `MFTRAVESSIAAPAGAR`,
     `MFTRAVESSIAPLANTA`, `MFTRAVESSIASELECIONAR`.
   - IFC: `C3DIFC`, `-C3DIFC`, `C3DIFCRELATORIO`, `C3DCODESETIFC`.
   - Feature lines do meio-fio/ilha usadas como baseline: `FLCOPIARGEOMETRIA`, `FLORIGEM`, `FLFECHADAS`.
   - `C3DPASSAGEMRAMPA` lista os comandos.
 - A passagem semi-elevada antiga (`PASSAGEM*`, 4 Feature Lines) saiu desta DLL na v1.28.0 (o `MFTRAVESSIA` a substitui);
   continua no plugin completo. O nome do arquivo ficou o mesmo para nao atrapalhar quem ja usa.
+- `MFTRAVESSIACRUZAMENTO` (MFREBAIXO v1.37, plugin 2.145.1): **cruzamento inteiro com um clique**. Clique no meio da
+  intersecao: o comando acha os rebaixos de cada braco (cruz de 4 bracos ou T de 3; um rebaixo de esquina pode servir
+  dois bracos), marca na tela e lista os pares para conferir (Adicionar/Remover rebaixo, Raio da busca, padrao 25 m).
+  Usa as medidas da ultima travessia (Enter segue) e faz **direto a uniao** (mesmo resultado do `MFTRAVESSIAUNIR`):
+  plato unico limitado pelo meio-fio, rampa so do lado de fora de cada braco, faixas, triangulos, grelha so onde o
+  meio-fio e rebaixado. Cada braco so precisa de meio-fio do lado de fora (o lado de dentro fica sob o plato). Se ja
+  houver travessias nos bracos, oferece **Substituir**. U desfaz tudo; `MFTRAVESSIAUNIR` > Separar volta a travessias
+  inteiras. Tambem pela opcao **Cruzamento** do `MFTRAVESSIA` e pelo botao "Travessia: cruzamento inteiro" do painel.
 - `MFTRAVESSIAUNIR` (MFREBAIXO v1.15): depois de lancar as travessias de um cruzamento, **une todas num plato so**,
   limitado pelo meio-fio (borda da pista lida do corredor; a sarjeta dos cantos fica livre, com tampa de concreto).
   Em cada travessia fica so a rampa de fora, com a faixa, as tampas e os triangulos. Opcao **Separar** desfaz.

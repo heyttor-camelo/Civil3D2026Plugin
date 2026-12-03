@@ -1,3 +1,12 @@
+## 2.145.1 - MFREBAIXO v1.37.1 / PassagemRampa v1.35.1: travessia do cruzamento inteiro com um clique
+
+Pedido do Heyvid em 02/12/2026: "o lancamento de travessia pode ter um pre-set para cruzamento de vias com rebaixos de todos os lados, formando um cruciforme, dai eu com apenas um clique fechava a uniao toda da intersecao". A 2.145.0 saiu so como DLL de teste e falhou no teste dele (03/12, Boaventura x Jose Goncalves); a 2.145.1 corrige.
+
+- Novo `MFTRAVESSIACRUZAMENTO`, opcao **Cruzamento** no primeiro clique do `MFTRAVESSIA` e botao "Travessia: cruzamento inteiro" no painel (categoria Travessias). Um clique no meio da intersecao: acha os pares de rebaixos frente a frente de cada braco (linha atravessando a rua, meios-fios paralelos; cruz ou T; rebaixo de esquina pode servir dois bracos), destaca na tela, lista e pede confirmacao com Adicionar/Remover/Raio. Usa as medidas da ultima travessia (Enter segue direto). Gera a uniao direto (mesmo motor do `MFTRAVESSIAUNIR`), sem gravar antes travessias soltas. Travessias que ja estejam nos bracos: opcao Substituir (apagadas so depois do Sim final). U desfaz tudo.
+- Correcao do teste do Heyvid ("passa do meio-fio que existe no corredor em R01"): no cruzamento, cada braco so precisa de meio-fio do lado de fora; a fileira do lado de dentro sem meio-fio (rampa interna, esconsa na esquina) segue reta no sentido da pista e fica sob o plato. Fora faltando meio-fio: aviso em vez de abortar; braco impossivel sai da lista com o motivo. Vale tambem para Refazer/redesenhar membros de uniao.
+- Altura normal do meio-fio do rebaixo: agora a maior entre a secao logo antes de S0 e a logo depois de S3 (so a de antes caia na rampa de outro rebaixo ou na esquina e dava 0,3 / 1,0 cm, gerando o aviso falso "o meio-fio sobe no trecho").
+- Conferido em copias: Boaventura (4 bracos, plataforma 4,00 m + rampas 1,00 m): uniao com degrau rampa x plato 0,0 cm e meio-fio rebaixado x plato 0,0 cm; KM_01 (T de 3 bracos) igual a uniao feita pelo caminho antigo. Imagens em `G:\Meu Drive\Civil3D2026Plugin\diag\cruzamento_*.png`.
+
 ## 2.144.0 - MFREBAIXO v1.36.0 / PassagemRampa v1.34.0: meio-fio ignora o alvo do topo por regioes
 
 Pedido do Heyvid em 02/12/2026: "fazer o meio-fio ignorar o target de elevacao que o topo do mf possui, fazendo assim com que ele tenha a altura setada no subassembly! regiao de inicio e fim".

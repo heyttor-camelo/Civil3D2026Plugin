@@ -96,6 +96,9 @@ internal sealed class MFRebaixoSettings
 
     public double TravessiaAjusteMaxMeioFio { get; set; } = 0.04;
 
+    // Cruzamento inteiro (MFTRAVESSIACRUZAMENTO, 2.145.0): raio de busca dos rebaixos em volta do clique (m).
+    public double TravessiaCruzamentoRaio { get; set; } = 25.0;
+
     // Uniao: grelha/tampa tambem nos cantos com meio-fio nao rebaixado (2.123.0: desligado; so onde o meio-fio e rebaixado).
     public bool TravessiaGrelhaCantos { get; set; }
 

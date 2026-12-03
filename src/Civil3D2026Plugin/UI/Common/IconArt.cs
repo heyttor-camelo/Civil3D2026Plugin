@@ -147,6 +147,7 @@ internal static class IconArt
         ["MFTRAVESSIA"] = ("passagem", null),
         ["MFTRAVESSIAREFAZER"] = ("passagem", "atualizar"),
         ["MFTRAVESSIAUNIR"] = ("passagem", "editar"),
+        ["MFTRAVESSIACRUZAMENTO"] = ("passagem", "mais"),
         ["MFREBAIXOCFG"] = ("rebaixo", "config"),
         ["MFREBAIXOHELP"] = ("rebaixo", "ajuda"),
         ["C3DSOLIDARRAY"] = ("solido3d", null),

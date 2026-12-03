@@ -46,6 +46,7 @@ public sealed class PassagemRampaApplication : IExtensionApplication
         ("Rebaixo", C3DCommands.Corridor.MfRebaixoHelp, "Ajuda do MFREBAIXO."),
         ("Travessia", C3DCommands.Corridor.MfTravessia, "Travessia elevada/semi-elevada (lombofaixa) entre dois rebaixos."),
         ("Travessia", C3DCommands.Corridor.MfTravessiaUnir, "Unir (ou separar) as travessias de um cruzamento num plato so."),
+        ("Travessia", C3DCommands.Corridor.MfTravessiaCruzamento, "Cruzamento inteiro: um clique no meio da intersecao faz a uniao direto."),
         ("Travessia", C3DCommands.Corridor.MfTravessiaRefazer, "Redesenhar as travessias depois de mexer no corredor."),
         ("Travessia", C3DCommands.Corridor.MfTravessiaApagar, "Apagar travessias clicando nelas no desenho."),
         ("Travessia", C3DCommands.Corridor.MfTravessiaPlanta, "Ocultar ou mostrar as lombofaixas em planta (o 3D fica)."),

@@ -586,7 +586,7 @@ internal static class MFRebaixoData
     {
         Dictionary<AcadDb.ObjectId, string> names = new();
         double mid = (info.S1 + info.S2) / 2.0;
-        (double Station, Dictionary<string, double> Values)? best = null, before = null;
+        (double Station, Dictionary<string, double> Values)? best = null, before = null, after = null;
 
         foreach ((double station, Dictionary<string, double> values) in MfValues(tr, region, info.SubassemblyName, names))
         {
@@ -594,6 +594,8 @@ internal static class MFRebaixoData
                 best = (station, values);
             if (station < info.S0 - 0.0005 && (before is null || station > before.Value.Station))
                 before = (station, values);
+            if (station > info.S3 + 0.0005 && (after is null || station < after.Value.Station))
+                after = (station, values);
             // Altura obtida no trecho rebaixado (todas as secoes de S1 a S2).
             if (station >= info.S1 - 0.0005 && station <= info.S2 + 0.0005 && Get(values, ExposedOutput) is double ex)
             {
@@ -611,8 +613,13 @@ internal static class MFRebaixoData
             info.HasHighlightParameter = b.Values.ContainsKey(MFRebaixoCommands.HighlightParameterName);
         }
 
-        if (before is { } n)
-            info.NormalHeight = Get(n.Values, ExposedOutput) ?? Get(n.Values, MFRebaixoCommands.EffectiveOutputParameterName);
+        // Altura normal: a maior entre a secao logo antes de S0 e a logo depois de S3 (2.145.1). So a de antes
+        // caia dentro da rampa de outro rebaixo ou na esquina e dava 0,3 cm / 1 cm (teste do Heyvid, 03/12/2026).
+        double? Exposed((double Station, Dictionary<string, double> Values)? s) =>
+            s is { } v ? Get(v.Values, ExposedOutput) ?? Get(v.Values, MFRebaixoCommands.EffectiveOutputParameterName) : null;
+        double? hb = Exposed(before), ha = Exposed(after);
+        if (hb is not null || ha is not null)
+            info.NormalHeight = Math.Max(hb ?? double.MinValue, ha ?? double.MinValue);
         else if (info.ByDepth && info.ExposedAtMiddle.HasValue)
             info.NormalHeight = info.ExposedAtMiddle + info.ValueIn;
         else if (!info.ByDepth)

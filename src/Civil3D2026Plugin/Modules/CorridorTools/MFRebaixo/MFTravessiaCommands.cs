@@ -22,7 +22,7 @@ namespace Civil3D2026Plugin.Modules.CorridorTools.MFRebaixo;
 /// - Semi-elevada: os dois rebaixos vao para o eixo da travessia e a altura final deles passa a
 ///   deixar o topo do meio-fio no nivel do plato. Elevada: plato no nivel da calcada, rebaixos ficam.
 /// </summary>
-public sealed class MFTravessiaCommands
+public sealed partial class MFTravessiaCommands
 {
     /// <summary>Rebaixo escolhido no painel antes de chamar o comando (nome do Transition Set).</summary>
     internal static string? PreSelectedSet;
@@ -73,7 +73,13 @@ public sealed class MFTravessiaCommands
             }
             ed.WriteMessage($"\nSuperficie de topo: {(settings.TravessiaSuperficie.Length > 0 ? settings.TravessiaSuperficie : "automatica (a de topo do corredor)")}.");
 
-            RebaixoInfo? a = PickRebaixo(ed, items, "\nClique no primeiro rebaixo: ", null);
+            // Opcao Cruzamento (2.145.0): um clique no meio da intersecao faz o cruzamento inteiro.
+            RebaixoInfo? a = PickRebaixo(ed, items, "\nClique no primeiro rebaixo ou [Cruzamento]: ", null, "Cruzamento");
+            if (a == CrossingChosen)
+            {
+                RunCrossing(doc, items, settings, Lap);
+                return;
+            }
             if (a is null)
                 return;
             ed.WriteMessage($"\nPrimeiro rebaixo: {Describe(a)}");
@@ -83,29 +89,7 @@ public sealed class MFTravessiaCommands
                 return;
             ed.WriteMessage($"\nSegundo rebaixo: {Describe(b)}");
 
-            var p = new TravessiaParams
-            {
-                Tipo = settings.TravessiaTipo == 1 ? TravessiaTipo.Elevada : TravessiaTipo.SemiElevada,
-                Altura = settings.TravessiaAltura,
-                Plataforma = settings.TravessiaPlataforma,
-                Rampa = settings.TravessiaRampa,
-                Tampa = settings.TravessiaTampa,
-                TampaEspessura = settings.TravessiaTampaEspessura,
-                Centralizar = settings.TravessiaCentralizar,
-                Superficie = settings.TravessiaSuperficie,
-                Cobertura = settings.TravessiaCobertura,
-                GrelhaEspessura = settings.TravessiaGrelhaEspessura,
-                GrelhaBarra = settings.TravessiaGrelhaBarra,
-                GrelhaVao = settings.TravessiaGrelhaVao,
-                GrelhaExtensao = settings.TravessiaGrelhaExtensao,
-                GrelhaFolgaMF = settings.TravessiaGrelhaFolgaMF,
-                RampasPerpendiculares = settings.TravessiaRampasPerpendiculares,
-                Vigas = settings.TravessiaVigas,
-                VigaLargura = settings.TravessiaVigaLargura,
-                VigaAltura = settings.TravessiaVigaAltura,
-                VigaEnterrada = settings.TravessiaVigaEnterrada,
-                VigaRecuo = settings.TravessiaVigaRecuo
-            };
+            TravessiaParams p = ParamsFrom(settings);
             // Desalinhamento dos dois rebaixos ao longo da pista: acima de 0,30 m a travessia sai esconsa
             // por padrao (pedido do Heyvid, 12/11/2026); da para trocar na opcao esConsa.
             double desal = Misalignment(a, b);
@@ -114,28 +98,7 @@ public sealed class MFTravessiaCommands
                 ed.WriteMessage($"\nOs rebaixos estao desalinhados {MFTravessia.N(desal)} m ao longo da pista: travessia esconsa (eixo de um rebaixo ao outro). Opcao esConsa troca para reta (os rebaixos vao para o mesmo eixo).");
             if (!AskParams(ed, db, a, b, p))
                 return;
-
-            settings.TravessiaSuperficie = p.Superficie;
-            settings.TravessiaTipo = (int)p.Tipo;
-            settings.TravessiaAltura = p.Altura;
-            settings.TravessiaPlataforma = p.Plataforma;
-            settings.TravessiaRampa = p.Rampa;
-            settings.TravessiaTampa = p.Tampa;
-            settings.TravessiaTampaEspessura = p.TampaEspessura;
-            settings.TravessiaCentralizar = p.Centralizar;
-            settings.TravessiaCobertura = p.Cobertura;
-            settings.TravessiaGrelhaEspessura = p.GrelhaEspessura;
-            settings.TravessiaGrelhaBarra = p.GrelhaBarra;
-            settings.TravessiaGrelhaVao = p.GrelhaVao;
-            settings.TravessiaGrelhaExtensao = p.GrelhaExtensao;
-            settings.TravessiaGrelhaFolgaMF = p.GrelhaFolgaMF;
-            settings.TravessiaRampasPerpendiculares = p.RampasPerpendiculares;
-            settings.TravessiaVigas = p.Vigas;
-            settings.TravessiaVigaLargura = p.VigaLargura;
-            settings.TravessiaVigaAltura = p.VigaAltura;
-            settings.TravessiaVigaEnterrada = p.VigaEnterrada;
-            settings.TravessiaVigaRecuo = p.VigaRecuo;
-            MFRebaixoSettingsStore.Save(settings);
+            SaveParams(settings, p);
 
             // Eixo: no meio dos dois rebaixos. Reta: estaca do meio na baseline de cada um (os rebaixos
             // vao para o eixo). Esconsa: cada lado fica no centro do proprio rebaixo e o eixo inclina.
@@ -152,29 +115,9 @@ public sealed class MFTravessiaCommands
             var plan = new List<(RebaixoInfo R, double S1, double S2, double H, string Text)>();
             foreach ((RebaixoInfo r, double st) in new[] { (a, stA), (b, stB) })
             {
-                double s1 = r.S1, s2 = r.S2;
-                if (p.Centralizar && p.Tipo == TravessiaTipo.SemiElevada)
-                {
-                    // Trecho rebaixado pelo menos do tamanho da plataforma: o meio-fio fica rente a
-                    // lombofaixa e a grelha na plataforma inteira (encontro conferido em 12/11/2026).
-                    double len = Math.Max(r.LoweredLength, p.Plataforma + 0.20); // 10 cm de folga em cada ponta
-                    s1 = st - (len / 2.0);
-                    s2 = st + (len / 2.0);
-                }
-                double h = r.FinalHeight ?? p.Altura;
-                var changes = new List<string>();
-                if (Math.Abs(s1 - r.S1) > 0.02 || Math.Abs(s2 - r.S2) > 0.02)
-                    changes.Add($"trecho rebaixado {Num(r.S1)}-{Num(r.S2)} -> {Num(s1)}-{Num(s2)}");
-                if (p.Tipo == TravessiaTipo.SemiElevada)
-                {
-                    if (r.FinalHeight is not double cur || Math.Abs(cur - p.Altura) > 0.005)
-                        changes.Add($"altura livre final {(r.FinalHeight is double c ? MFTravessia.Cm(c) : "?")} -> {MFTravessia.Cm(p.Altura)}");
-                    h = p.Altura;
-                    if (r.NormalHeight is double normal && p.Altura > normal + 0.005)
-                        geo.Notes.Add($"AVISO {r.Label}: altura livre {MFTravessia.Cm(p.Altura)} acima da altura normal do meio-fio ({MFTravessia.Cm(normal)}): o meio-fio sobe no trecho.");
-                }
-                if (changes.Count > 0)
-                    plan.Add((r, s1, s2, h, $"{r.Label}: " + string.Join(", ", changes)));
+                var item = PlanFor(r, st, p, geo.Notes);
+                if (item is not null)
+                    plan.Add(item.Value);
             }
             // Confirmacao (regra do Heyvid: acao que mexe em varias pecas explica o que muda e como desfazer).
             ed.WriteMessage($"\n\nTravessia {p.TipoTexto} entre {a.Label} e {b.Label}:");
@@ -370,7 +313,7 @@ public sealed class MFTravessiaCommands
                     RebaixoInfo? ra = RebaixoAt(rebaixos, ca, d.BaselineA, d.LeftA, stA);
                     RebaixoInfo? rb = RebaixoAt(rebaixos, cb, d.BaselineB, d.LeftB, stB);
                     Func<double, double, double?> road = MFTravessia.RoadSurface(db, new[] { ca, cb }, d.Params.Superficie, out string roadInfo);
-                    TravessiaGeometry geo = MFTravessia.Build(s1, s2, d.Params, road, ra?.NormalHeight, rb?.NormalHeight, ra?.FinalHeight, rb?.FinalHeight);
+                    TravessiaGeometry geo = MFTravessia.Build(s1, s2, d.Params, road, ra?.NormalHeight, rb?.NormalHeight, ra?.FinalHeight, rb?.FinalHeight, d.UnionId.Length > 0 ? d.OuterSign : 0);
                     (int count, List<string> notes) = MFTravessia.Draw(db, geo, d, settings);
                     ok++;
                     string line = $"Travessia {d.Id} ({d.LabelA}-{d.LabelB}) refeita: {count} objeto(s). {roadInfo} {MFTravessia.Summary(db, d.Id)}";
@@ -414,7 +357,7 @@ public sealed class MFTravessiaCommands
     // ------------------------------------------------------------------
 
     private static (TravessiaSide A, TravessiaSide B, TravessiaGeometry Geo, string RoadInfo) Compute(
-        AcadDb.Database db, RebaixoInfo a, RebaixoInfo b, double stA, double stB, TravessiaParams p)
+        AcadDb.Database db, RebaixoInfo a, RebaixoInfo b, double stA, double stB, TravessiaParams p, Point3d? unionCenter = null)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         double span = (p.Plataforma / 2.0) + p.Rampa + 4.0;
@@ -425,7 +368,7 @@ public sealed class MFTravessiaCommands
         PluginLog.Diag(Mod, $"{a.Label}: {s1.Samples.Count} secoes do meio-fio em {Num(stA - span)}-{Num(stA + span)}; {b.Label}: {s2.Samples.Count} secoes em {Num(stB - span)}-{Num(stB + span)}");
         Func<double, double, double?> road = MFTravessia.RoadSurface(db, new[] { a.CorridorId, b.CorridorId }, p.Superficie, out string roadInfo);
         // Semi-elevada: o topo do meio-fio fica no fundo da sarjeta + altura livre final (a que o comando aplica).
-        TravessiaGeometry geo = MFTravessia.Build(s1, s2, p, road, a.NormalHeight, b.NormalHeight, p.Altura, p.Altura);
+        TravessiaGeometry geo = MFTravessia.Build(s1, s2, p, road, a.NormalHeight, b.NormalHeight, p.Altura, p.Altura, 0, unionCenter);
         PluginLog.Diag(Mod, $"tempo: superficie e geometria {sw.ElapsedMilliseconds} ms");
         return (s1, s2, geo, roadInfo);
     }
@@ -504,6 +447,85 @@ public sealed class MFTravessiaCommands
             }
             throw new InvalidOperationException($"{r.Label}: {ex.Message} (o rebaixo antigo foi mantido)");
         }
+    }
+
+    private static TravessiaParams ParamsFrom(MFRebaixoSettings settings) => new()
+    {
+        Tipo = settings.TravessiaTipo == 1 ? TravessiaTipo.Elevada : TravessiaTipo.SemiElevada,
+        Altura = settings.TravessiaAltura,
+        Plataforma = settings.TravessiaPlataforma,
+        Rampa = settings.TravessiaRampa,
+        Tampa = settings.TravessiaTampa,
+        TampaEspessura = settings.TravessiaTampaEspessura,
+        Centralizar = settings.TravessiaCentralizar,
+        Superficie = settings.TravessiaSuperficie,
+        Cobertura = settings.TravessiaCobertura,
+        GrelhaEspessura = settings.TravessiaGrelhaEspessura,
+        GrelhaBarra = settings.TravessiaGrelhaBarra,
+        GrelhaVao = settings.TravessiaGrelhaVao,
+        GrelhaExtensao = settings.TravessiaGrelhaExtensao,
+        GrelhaFolgaMF = settings.TravessiaGrelhaFolgaMF,
+        RampasPerpendiculares = settings.TravessiaRampasPerpendiculares,
+        Vigas = settings.TravessiaVigas,
+        VigaLargura = settings.TravessiaVigaLargura,
+        VigaAltura = settings.TravessiaVigaAltura,
+        VigaEnterrada = settings.TravessiaVigaEnterrada,
+        VigaRecuo = settings.TravessiaVigaRecuo
+    };
+
+    private static void SaveParams(MFRebaixoSettings settings, TravessiaParams p)
+    {
+        settings.TravessiaSuperficie = p.Superficie;
+        settings.TravessiaTipo = (int)p.Tipo;
+        settings.TravessiaAltura = p.Altura;
+        settings.TravessiaPlataforma = p.Plataforma;
+        settings.TravessiaRampa = p.Rampa;
+        settings.TravessiaTampa = p.Tampa;
+        settings.TravessiaTampaEspessura = p.TampaEspessura;
+        settings.TravessiaCentralizar = p.Centralizar;
+        settings.TravessiaCobertura = p.Cobertura;
+        settings.TravessiaGrelhaEspessura = p.GrelhaEspessura;
+        settings.TravessiaGrelhaBarra = p.GrelhaBarra;
+        settings.TravessiaGrelhaVao = p.GrelhaVao;
+        settings.TravessiaGrelhaExtensao = p.GrelhaExtensao;
+        settings.TravessiaGrelhaFolgaMF = p.GrelhaFolgaMF;
+        settings.TravessiaRampasPerpendiculares = p.RampasPerpendiculares;
+        settings.TravessiaVigas = p.Vigas;
+        settings.TravessiaVigaLargura = p.VigaLargura;
+        settings.TravessiaVigaAltura = p.VigaAltura;
+        settings.TravessiaVigaEnterrada = p.VigaEnterrada;
+        settings.TravessiaVigaRecuo = p.VigaRecuo;
+        MFRebaixoSettingsStore.Save(settings);
+    }
+
+    /// <summary>
+    /// O que muda num rebaixo para a travessia com eixo na estaca st: trecho rebaixado (centralizar) e altura
+    /// livre final (semi-elevada). null = nada muda.
+    /// </summary>
+    private static (RebaixoInfo R, double S1, double S2, double H, string Text)? PlanFor(RebaixoInfo r, double st, TravessiaParams p, List<string> notes)
+    {
+        double s1 = r.S1, s2 = r.S2;
+        if (p.Centralizar && p.Tipo == TravessiaTipo.SemiElevada)
+        {
+            // Trecho rebaixado pelo menos do tamanho da plataforma: o meio-fio fica rente a
+            // lombofaixa e a grelha na plataforma inteira (encontro conferido em 12/11/2026).
+            double len = Math.Max(r.LoweredLength, p.Plataforma + 0.20); // 10 cm de folga em cada ponta
+            s1 = st - (len / 2.0);
+            s2 = st + (len / 2.0);
+        }
+        double h = r.FinalHeight ?? p.Altura;
+        var changes = new List<string>();
+        if (Math.Abs(s1 - r.S1) > 0.02 || Math.Abs(s2 - r.S2) > 0.02)
+            changes.Add($"trecho rebaixado {Num(r.S1)}-{Num(r.S2)} -> {Num(s1)}-{Num(s2)}");
+        if (p.Tipo == TravessiaTipo.SemiElevada)
+        {
+            if (r.FinalHeight is not double cur || Math.Abs(cur - p.Altura) > 0.005)
+                changes.Add($"altura livre final {(r.FinalHeight is double c ? MFTravessia.Cm(c) : "?")} -> {MFTravessia.Cm(p.Altura)}");
+            h = p.Altura;
+            if (r.NormalHeight is double normal && p.Altura > normal + 0.005)
+                notes.Add($"AVISO {r.Label}: altura livre {MFTravessia.Cm(p.Altura)} acima da altura normal do meio-fio ({MFTravessia.Cm(normal)}): o meio-fio sobe no trecho.");
+        }
+        return changes.Count > 0 ? (r, s1, s2, h, $"{r.Label}: " + string.Join(", ", changes)) : null;
     }
 
     private static bool AskParams(Editor ed, AcadDb.Database db, RebaixoInfo a, RebaixoInfo b, TravessiaParams p)
@@ -682,12 +704,22 @@ public sealed class MFTravessiaCommands
         return r.Value;
     }
 
-    private static RebaixoInfo? PickRebaixo(Editor ed, List<RebaixoInfo> items, string message, RebaixoInfo? auto)
+    /// <summary>Devolvido pelo PickRebaixo quando o usuario escolhe a palavra-chave (ex. Cruzamento).</summary>
+    private static readonly RebaixoInfo CrossingChosen = new();
+
+    private static RebaixoInfo? PickRebaixo(Editor ed, List<RebaixoInfo> items, string message, RebaixoInfo? auto, string? keyword = null)
     {
         while (true)
         {
             var o = new PromptPointOptions(message) { AllowNone = auto is not null };
+            if (keyword is not null)
+            {
+                o.SetMessageAndKeywords(message, keyword);
+                o.AppendKeywordsToMessage = false;
+            }
             PromptPointResult r = ed.GetPoint(o);
+            if (r.Status == PromptStatus.Keyword)
+                return CrossingChosen;
             if (r.Status == PromptStatus.None && auto is not null)
                 return auto;
             if (r.Status != PromptStatus.OK)
