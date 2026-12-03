@@ -53,28 +53,40 @@ internal sealed class CorridorRegionPicker : IDisposable
     }
 
     /// <summary>
-    /// Seleciona exatamente uma regiao por clique dentro de seu contorno.
-    /// ESC cancela apenas esta selecao e devolve foco a janela.
+    /// Selecao continua: cada clique dentro de um contorno marca (ou desmarca)
+    /// a regiao e informa o resultado na linha de comando. Enter ou ESC
+    /// encerram e devolvem o foco a janela. Retorna a ultima regiao clicada.
     /// </summary>
-    public RegionChoice? Pick(Editor editor)
+    public RegionChoice? PickMany(Editor editor, Func<RegionChoice, bool> toggle)
     {
         if (_disposed) return null;
         if (!_loaded || _footprints.Count == 0) return null;
 
-        RegionChoice? chosen = null;
+        RegionChoice? last = null;
         editor.PointMonitor += OnPointMonitor;
         try
         {
-            var options = new PromptPointOptions(
-                "\nCORRSPLIT - clique DENTRO de uma regiao (contorno azul); ESC para voltar: ")
+            while (true)
             {
-                AllowNone = true
-            };
-            PromptPointResult result = editor.GetPoint(options);
-            if (result.Status == PromptStatus.OK)
-            {
+                var options = new PromptPointOptions(
+                    "\nCORRSPLIT - clique dentro de uma regiao para marcar/desmarcar [Enter para terminar]: ")
+                {
+                    AllowNone = true
+                };
+                PromptPointResult result = editor.GetPoint(options);
+                if (result.Status != PromptStatus.OK) break;
+
                 var hit = FindAt(result.Value);
-                if (hit != null) chosen = hit.Choice;
+                if (hit == null)
+                {
+                    editor.WriteMessage("\n  Nenhuma regiao neste ponto. Clique dentro de um contorno azul.");
+                    continue;
+                }
+                bool marked = toggle(hit.Choice);
+                last = hit.Choice;
+                editor.WriteMessage("\n  " + (marked ? "Marcada: " : "Desmarcada: ") +
+                    hit.Choice.RegionName + " (baseline " + hit.Choice.BaselineName + ")" +
+                    (hit.Choice.OverrideSummary.Length > 0 ? " - " + hit.Choice.OverrideSummary : "") + ".");
             }
         }
         finally
@@ -83,7 +95,7 @@ internal sealed class CorridorRegionPicker : IDisposable
             ChangeHover(null);
         }
 
-        return chosen;
+        return last;
     }
 
     /// <summary>

@@ -2,21 +2,34 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Civil.ApplicationServices;
+using Civil3D2026Plugin.Infrastructure;
 
 namespace Civil3D2026Plugin.Modules.CorridorTools.CorridorSplit;
 
 /// <summary>
 /// Motor conservador da separacao. Uma unica transacao abrange destino e origem.
-/// Nao tenta clonar overrides, offset baselines ou Corridor Surfaces na v1.0.
+/// Copia overrides de parametro por estaca (v1.7). Nao clona offset baselines,
+/// overrides de geometria (Section Editor) nem Corridor Surfaces.
 /// </summary>
 internal static class CorridorSplitService
 {
     private const double Tol = 1e-6;
 
-    public static (int Regions, int Baselines) Execute(
-        CivilDocument civil, AcadDb.Transaction tr, CivilDb.Corridor source,
-        string targetName, IReadOnlyList<RegionChoice> selection, bool remove)
+    internal sealed class SplitResult
     {
+        public int Regions;
+        public int Baselines;
+        public int OverridesCopied;
+        public int GeometrySkipped;
+        public List<string> Warnings { get; } = new();
+    }
+
+    public static SplitResult Execute(
+        CivilDocument civil, AcadDb.Transaction tr, CivilDb.Corridor source,
+        string targetName, IReadOnlyList<RegionChoice> selection, bool remove,
+        bool allowGeometryLoss)
+    {
+        var outcome = new SplitResult();
         if (selection.Count == 0) throw new InvalidOperationException("Nenhuma regiao selecionada.");
 
         var grouped = selection.GroupBy(x => x.BaselineIndex).OrderBy(x => x.Key).ToList();
@@ -33,12 +46,19 @@ internal static class CorridorSplitService
                 var region = baseline.BaselineRegions[i];
                 if (indexes.Contains(i))
                 {
-                    if (region.GetOverriddenStations().Length != 0)
-                        throw new InvalidOperationException("Regiao '" + region.Name +
-                            "' possui overrides de secoes (nao suportados na v1.0).");
                     if (region.OffsetBaselines.Count != 0)
                         throw new InvalidOperationException("Regiao '" + region.Name +
-                            "' possui Offset Baselines (nao suportadas na v1.0).");
+                            "' possui Offset Baselines (ainda nao suportadas).");
+                    var overrides = CorridorSplitOverrides.Read(region);
+                    if (overrides.GeometryStations.Count > 0 && !allowGeometryLoss)
+                        throw new InvalidOperationException("Regiao '" + region.Name + "' tem " +
+                            overrides.GeometryStations.Count + " secao(oes) com geometria editada, " +
+                            "que nao podem ser copiadas.");
+                    outcome.GeometrySkipped += overrides.GeometryStations.Count;
+                    foreach (double st in overrides.GeometryStations)
+                        outcome.Warnings.Add("Regiao '" + region.Name + "', estaca " +
+                            CorridorSplitOverrides.Sta(st) + ": geometria editada nao copiada.");
+                    plan.Overrides[i] = overrides;
                 }
             }
             SplitTransitionSets(plan);
@@ -195,6 +215,8 @@ internal static class CorridorSplitService
             VerifyTransitions(plan.MovingTransitions, dstBase.getTransitions());
         }
 
+        CopyParameterOverrides(target, plans, remove, outcome);
+
         if (remove)
         {
             foreach (var plan in plans)
@@ -211,7 +233,72 @@ internal static class CorridorSplitService
             }
             source.Rebuild();
         }
-        return (selection.Count, plans.Count);
+        outcome.Regions = selection.Count;
+        outcome.Baselines = plans.Count;
+        return outcome;
+    }
+
+    /// <summary>
+    /// Overrides de parametro: so depois do destino validado (regioes, targets,
+    /// estacas e transitions), para nao interferir nessas verificacoes.
+    /// </summary>
+    private static void CopyParameterOverrides(
+        CivilDb.Corridor target, List<BaselinePlan> plans, bool remove, SplitResult outcome)
+    {
+        var work = new List<(int Base, int Position, CorridorSplitOverrides.RegionOverrides Data)>();
+        for (int b = 0; b < plans.Count; b++)
+        {
+            int position = 0;
+            foreach (int index in plans[b].Indexes.OrderBy(x => x))
+            {
+                if (plans[b].Overrides.TryGetValue(index, out var data) && data.Parameters.Count > 0)
+                    work.Add((b, position, data));
+                position++;
+            }
+        }
+        if (work.Count == 0) return;
+
+        CivilDb.BaselineRegion Region((int Base, int Position, CorridorSplitOverrides.RegionOverrides Data) w) =>
+            target.Baselines[w.Base].BaselineRegions[w.Position];
+
+        bool added = false;
+        foreach (var w in work)
+            added |= CorridorSplitOverrides.EnsureStations(Region(w), w.Data);
+        if (added) RebuildTarget(target, "estacas dos overrides");
+
+        var failures = new List<string>();
+        int copied = 0;
+        foreach (var w in work)
+            copied += CorridorSplitOverrides.Apply(Region(w), w.Data, failures);
+        if (copied > 0) RebuildTarget(target, "com overrides");
+
+        var verifyFailures = new List<string>();
+        foreach (var w in work)
+            CorridorSplitOverrides.Verify(Region(w), w.Data, verifyFailures);
+        failures.AddRange(verifyFailures.Where(x => !failures.Contains(x)));
+
+        int expected = work.Sum(w => w.Data.Parameters.Count);
+        outcome.OverridesCopied = Math.Max(0, expected - verifyFailures.Count);
+        if (failures.Count == 0) return;
+
+        foreach (var f in failures) PluginLog.Aviso("CORRSPLIT", "Override nao copiado: " + f);
+        if (remove)
+            throw new InvalidOperationException(failures.Count + " override(s) de parametro nao foram " +
+                "copiados; a transferencia foi cancelada para nao perde-los. Primeiro: " + failures[0] +
+                ". Lista completa no log (C3DLOG).");
+        outcome.Warnings.AddRange(failures.Select(f => "Override nao copiado: " + f));
+    }
+
+    private static void RebuildTarget(CivilDb.Corridor target, string phase)
+    {
+        try
+        {
+            target.Rebuild();
+        }
+        catch (System.Exception ex)
+        {
+            throw new InvalidOperationException("Rebuild do Corridor destino (" + phase + "): " + ex.Message, ex);
+        }
     }
 
     private static void SplitTransitionSets(BaselinePlan plan)
@@ -607,6 +694,7 @@ internal static class CorridorSplitService
         public List<CivilDb.CorridorTransitionSet> MovingTransitions { get; } = new();
         public List<CivilDb.CorridorTransitionSet> KeepingTransitions { get; } = new();
         public List<CivilDb.BaselineRegion> NewRegions { get; } = new();
+        public Dictionary<int, CorridorSplitOverrides.RegionOverrides> Overrides { get; } = new();
         public BaselinePlan(CivilDb.Baseline source, HashSet<int> indexes)
         {
             Source = source;

@@ -23,6 +23,20 @@ internal sealed record RegionChoice(int BaselineIndex, int RegionIndex, string L
     public double EndStation { get; init; }
     public string TargetSummary { get; init; } = "";
     public bool HasMissingTargets { get; init; }
+    public int ParameterOverrides { get; init; }
+    public int GeometryOverrides { get; init; }
+
+    /// <summary>Texto da coluna Overrides (vazio se nao houver).</summary>
+    public string OverrideColumn =>
+        ParameterOverrides == 0 && GeometryOverrides == 0 ? "" :
+        GeometryOverrides == 0 ? ParameterOverrides + " estaca(s)" :
+        ParameterOverrides + " + " + GeometryOverrides + " geom.";
+
+    /// <summary>Resumo para a linha de comando (vazio se nao houver).</summary>
+    public string OverrideSummary =>
+        ParameterOverrides == 0 && GeometryOverrides == 0 ? "" :
+        "overrides em " + (ParameterOverrides + GeometryOverrides) + " estaca(s)" +
+        (GeometryOverrides > 0 ? ", " + GeometryOverrides + " com geometria editada" : "");
 }
 
 /// <summary>
@@ -51,6 +65,7 @@ internal sealed class CorridorSplitDialog : Form
     public IReadOnlyList<RegionChoice> Selected { get; private set; } = Array.Empty<RegionChoice>();
     public string TargetName { get; private set; } = "";
     public bool RemoveFromOriginal => _move.Checked;
+    public bool AllowGeometryLoss { get; private set; }
 
     public CorridorSplitDialog(string origin, List<RegionChoice> choices, int surfaces,
         Autodesk.AutoCAD.ApplicationServices.Document document, AcadDb.ObjectId sourceId)
@@ -63,7 +78,7 @@ internal sealed class CorridorSplitDialog : Form
         _sourceId = sourceId;
         foreach (var x in choices) _expanded.Add(x.BaselineIndex);
 
-        Text = "CORRSPLIT v1.6 - Seleção de regiões / Corridor Properties";
+        Text = "CORRSPLIT v" + C3DVersions.CorridorSplit + " - Seleção de regiões";
         StartPosition = FormStartPosition.CenterScreen;
         Size = new Size(1170, 735);
         MinimumSize = new Size(940, 550);
@@ -159,8 +174,8 @@ internal sealed class CorridorSplitDialog : Form
                 ? "ATENÇÃO: a origem possui " + _surfaces +
                   " Corridor Surface(s). Estas superfícies, boundaries e overrides NÃO são clonados nesta versão. " +
                   "Antes de Transferir, salve uma cópia do DWG."
-                : "Cópia transacional de baselines, regiões, assemblies, targets e transitions compatíveis. " +
-                  "Overrides e Offset Baselines ainda não são suportados."
+                : "Copia baselines, regiões, assemblies, targets, transitions e overrides de parâmetro por estaca. " +
+                  "Geometria editada no Section Editor e Offset Baselines não são copiadas."
         };
         layout.Controls.Add(warnings, 0, 6);
 
@@ -238,6 +253,7 @@ internal sealed class CorridorSplitDialog : Form
         AddTextColumn("Inicio", "Estaca início", 100);
         AddTextColumn("Fim", "Estaca fim", 100);
         AddTextColumn("Targets", "Targets", 90);
+        AddTextColumn("Overrides", "Overrides", 110);
 
         _grid.CellClick += (_, args) =>
         {
@@ -310,7 +326,7 @@ internal sealed class CorridorSplitDialog : Form
                 int index = _grid.Rows.Add(state,
                     (expanded ? "▾  " : "▸  ") + first.BaselineName,
                     first.Horizontal, first.Vertical, "", "", "",
-                    count + "/" + regions.Count);
+                    count + "/" + regions.Count, "");
                 var baseRow = _grid.Rows[index];
                 baseRow.Tag = group.Key;
                 baseRow.DefaultCellStyle.BackColor = _baselineBackground;
@@ -326,12 +342,15 @@ internal sealed class CorridorSplitDialog : Form
                         "     └  " + region.RegionName, "", "",
                         region.Assembly,
                         Station(region.StartStation), Station(region.EndStation),
-                        (region.HasMissingTargets ? "⚠ " : "") + region.TargetSummary);
+                        (region.HasMissingTargets ? "⚠ " : "") + region.TargetSummary,
+                        region.OverrideColumn);
                     var row = _grid.Rows[rowIndex];
                     row.Tag = region;
                     if (selected) row.DefaultCellStyle.BackColor = _selectedBackground;
                     if (region.HasMissingTargets)
                         row.Cells["Targets"].Style.ForeColor = Color.DarkGoldenrod;
+                    if (region.GeometryOverrides > 0)
+                        row.Cells["Overrides"].Style.ForeColor = Color.DarkGoldenrod;
                 }
             }
             _grid.ClearSelection();
@@ -394,8 +413,8 @@ internal sealed class CorridorSplitDialog : Form
     {
         try
         {
-            _picker ??= new CorridorRegionPicker(_document, _sourceId, _choices);
-            if (_picker.AvailableRegions == 0)
+            var picker = _picker ??= new CorridorRegionPicker(_document, _sourceId, _choices);
+            if (picker.AvailableRegions == 0)
             {
                 MessageBox.Show(this,
                     "O corredor não possui seções calculadas disponíveis para seleção gráfica.\n" +
@@ -406,11 +425,15 @@ internal sealed class CorridorSplitDialog : Form
 
             RegionChoice? found;
             using (_document.Editor.StartUserInteraction(Handle))
-                found = _picker.Pick(_document.Editor);
+                found = picker.PickMany(_document.Editor, choice =>
+                {
+                    bool marked = _checked.Add(choice);
+                    if (!marked) _checked.Remove(choice);
+                    picker.ShowSelected(_checked);
+                    return marked;
+                });
 
             if (found == null) return;
-            // Repetir o clique alterna o estado da mesma regiao.
-            if (!_checked.Add(found)) _checked.Remove(found);
             _expanded.Add(found.BaselineIndex);
             DrawRows();
             foreach (DataGridViewRow row in _grid.Rows)
@@ -460,6 +483,23 @@ internal sealed class CorridorSplitDialog : Form
             MessageBox.Show(this, "Marque pelo menos uma região na árvore.",
                 "CORRSPLIT", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
+        }
+
+        int geometry = Selected.Sum(x => x.GeometryOverrides);
+        AllowGeometryLoss = false;
+        if (geometry > 0)
+        {
+            string names = string.Join(", ", Selected.Where(x => x.GeometryOverrides > 0)
+                .Select(x => x.RegionName + " (" + x.GeometryOverrides + ")"));
+            if (MessageBox.Show(this,
+                    geometry + " seção(ões) têm geometria editada no Section Editor: " + names + ".\n\n" +
+                    "Essa edição não pode ser copiada pela API. No corredor novo essas estacas " +
+                    "ficam com a seção calculada pela assembly (os overrides de parâmetro são copiados).\n\n" +
+                    "Continuar mesmo assim?",
+                    "CORRSPLIT - Geometria editada",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
+            AllowGeometryLoss = true;
         }
 
         if (_move.Checked &&

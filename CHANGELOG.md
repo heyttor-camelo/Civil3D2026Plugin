@@ -1,3 +1,13 @@
+## 2.151.0 - CORRSPLIT v1.7.0: regioes com overrides de secao
+
+CORRSPLIT do Heyvid em 03/12/2026 cancelou porque a regiao 'TRECHO - 01' tinha overrides de secao.
+
+- Overrides de parametro por estaca (valores de subassembly mudados no Section Editor / Corridor Properties) agora sao copiados para o corredor novo, na mesma estaca e na mesma subassembly. Depois do Rebuild o comando confere cada valor; o que nao ficar igual vai para o aviso e para o log. No modo Transferir, qualquer override que nao copie cancela tudo (nada e removido da origem).
+- Geometria editada no Section Editor nao tem como ser recriada pela API: a janela avisa quais regioes tem e pede confirmacao; essas estacas ficam com a secao calculada no corredor novo.
+- Janela: coluna Overrides (estacas com override por regiao).
+- Selecionar regiao no desenho: agora fica no desenho ate Enter/ESC, cada clique mostra na linha de comando "Marcada"/"Desmarcada" com o nome da regiao (e os overrides dela), e clique fora de um contorno avisa. Antes cada clique voltava para a janela sem mensagem e repetir o clique na mesma regiao a desmarcava.
+- Erro de cancelamento mais curto na linha de comando (detalhes no C3DLOG).
+
 ## 2.150.0 - IFC v1.5.3 / PassagemRampa v1.36.3: rebaixo no meio-fio curvo do canto e exportacao depois de Substituir
 
 IFC da Boaventura reexportado pelo Heyvid em 03/12/2026 (15:53): o R05 (canto oeste) saiu sem a peca do meio-fio (GUIA, MF_T30) separada como rebaixo; e a primeira tentativa (15:52) parou com "eInvalidInput".

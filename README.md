@@ -77,16 +77,16 @@ No Civil 3D, execute `NETLOAD` nessa DLL. Ao carregar, o plugin mostra:
 
 Use `C3DHELP` a qualquer momento para repetir a arvore, com descricoes.
 
-## CORRSPLIT v1.6.0 (teste)
+## CORRSPLIT v1.7.0 (teste)
 
-Execute CORRSPLIT e selecione o corredor de origem. Na janela em arvore, marque as regioes por baseline ou use Selecionar regiao no desenho, que agora desenha o contorno temporario da regiao sob o cursor e permite clicar dentro da faixa para seleciona-la,
+Execute CORRSPLIT e selecione o corredor de origem. Na janela em arvore, marque as regioes por baseline ou use Selecionar regiao no desenho: o contorno da regiao sob o cursor aparece em azul, cada clique marca/desmarca a regiao (mensagem na linha de comando) e Enter volta para a janela;
 informe o novo nome e escolha entre Copiar e Transferir. O comando cria so as
 baselines necessarias e tenta reproduzir assemblies, frequencias, estacas adicionais,
-targets e transitions compativeis. No modo Transferir, remove as regioes da origem
+targets, transitions compativeis e overrides de parametro por estaca. No modo Transferir, remove as regioes da origem
 somente apos criar e validar o corredor novo.
 
-A versao atual nao replica Corridor Surfaces, boundaries, overrides e offset
-baselines. Consulte Modules/CorridorTools/CorridorSplit/README.md para limitacoes
+A versao atual nao replica Corridor Surfaces, boundaries, offset baselines e
+geometria editada no Section Editor (avisa e pede confirmacao). Consulte Modules/CorridorTools/CorridorSplit/README.md para limitacoes
 e roteiro de testes. Teste primeiro em uma copia do DWG e use Copiar.
 
 ## Ribbon

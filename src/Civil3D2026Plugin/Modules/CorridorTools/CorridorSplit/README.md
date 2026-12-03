@@ -1,4 +1,15 @@
-# CORRSPLIT v1.6 - Corridor Split
+# CORRSPLIT v1.7 - Corridor Split
+
+## Atualizacao v1.7 — overrides de secao (03/12/2026)
+
+- Overrides de parametro (BaselineRegion.GetOverriddenStations, IsParameterOverridden): lidos na origem
+  por estaca/subassembly (AppliedSubassembly.Parameters com IsOverriden) e gravados no destino com
+  AppliedSubassembly.GetParameter<T>(KeyName).Value, depois de o destino ser validado. Estaca ausente
+  no destino e acrescentada com AddStation. Rebuild e conferencia de cada valor; falha cancela no modo
+  Transferir e vira aviso no modo Copiar. Codigo em CorridorSplitOverrides.cs.
+- Overrides de geometria (IsGeometryOverridden): sem API para recriar; a janela pede confirmacao e o
+  destino fica com a secao calculada.
+- Selecao no desenho em laco (Enter/ESC termina), com mensagem por clique.
 
 Comando: CORRSPLIT
 DLL: Civil3D2026Plugin.dll (Civil 3D 2026.2 / .NET 8 x64)
