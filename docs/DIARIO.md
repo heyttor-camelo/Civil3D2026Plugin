@@ -15,6 +15,7 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 - Atencao: a Civil3D2026Plugin-2.151.0.dll no Drive (atual, versoes, FDX) e a da faixa SEM o CORRSPLIT 1.7.0 (gerada antes de ver o commit da nuvem). Nao apagada (Civil aberto). Usar a 2.152.0.
 - Pendente: Heyvid dar NETLOAD na 2.152.0, refazer MFTRAVESSIACRUZAMENTO (Substituir) e reexportar o IFC.
 - 2.153.0 (Layouts 1.32.0, mapa-chave: layers com Shift/Ctrl e "Separar por base", commit d246d51, escrita na nuvem) compilou sem erro e sem aviso novo; entregue com o Civil aberto (so numeradas: atual\Civil3D2026Plugin-2.153.0.dll, versoes\2.153.0, C:\Temp\hydro-build, dll da FDX).
+- 2.154.0 (Layouts 1.32.1, mapa-chave: hachura cortada pela mascara e objetos em layer travada, commit 96818d5, nuvem) compilou sem erro e sem aviso novo (net8, AcadDir), ValidateProject OK; nada corrigido. Entregue com o Civil aberto (so numeradas: atual\Civil3D2026Plugin-2.154.0.dll, versoes\2.154.0, C:\Temp\hydro-build, dll da FDX), hashes conferidos.
 ## 2026-12-03 — LAPTOP-11TNS6P8 (Remote Control), 2.150.0: R05 no IFC e eInvalidInput
 
 - Conferência do IFC reexportado da Boaventura (15:53, plugin 2.148.0): 4 braços, platô dentro das bordas, faixas, 8 grelhas, rebaixos cortados só no próprio canto. Imagem: diag\boaventura_ifc_reexportado_1553.png (leitor de IFC só de teste: 4\travessia\ifc-planta.ps1).
