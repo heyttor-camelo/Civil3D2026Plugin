@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-04 - LAPTOP-11TNS6P8 (Gemini) - 2.156.0 selecionar no desenho o bloco da seta do norte
+
+- Pedido do Heyvid logo em seguida: poder clicar no bloco desejado direto no desenho, com um botao igual ao do Civil 3D (caixa de selecao verde + seta do mouse), em vez de escolher o nome na lista.
+- Layouts 1.33.1: botao com icone vetorial de caixa verde tracejada + seta do cursor ao lado do campo "Bloco" em Viewports > Norte e escala grafica (`BotaoSelecionarNoDesenho` em `LayoutPanel.cs`). Dispara `C3DNORTE Bloco` (`LayoutCommands.SelecionarBlocoNorte`), que pede um `BlockReference` no desenho, le o nome efetivo (`LayoutNorte.NomeParaCadastro`, suporta bloco dinamico, rejeita xref/anonimo e volta ao padrao se clicar na `C3D_NORTE`), grava `BlocoEscolhido` e avisa o painel por `LayoutNorte.Changed` (atualiza so o combo, sem perder Altura/Canto/Afastamento digitados). `C3DNORTE` tambem ganhou `[Bloco]` e `[Padrao]`.
+- Compilou sem erro e sem aviso novo (net8, AcadDir), ValidateProject OK. Civil aberto: entregue so a numerada (`atual\Civil3D2026Plugin-2.156.0.dll`, `versoes\2.156.0`, `C:\Temp\hydro-build`, `dll` da FDX), hashes conferidos.
+- Pendente: Heyvid dar `NETLOAD` na 2.156.0 e testar clicando no bloco no desenho.
+
 ## 2026-12-04 - LAPTOP-11TNS6P8 (Gemini) - 2.155.0 seta do norte com bloco proprio
 
 - Pedido do Heyvid: cadastrar um bloco dele como seta do norte no explorador de layouts, no lugar da Arrow10 padrao (ele escreveu "bloco de corte"; confirmado na pergunta que era a seta do norte e que o bloco vem do desenho aberto, escolhido numa lista e lembrado).
