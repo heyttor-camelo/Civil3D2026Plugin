@@ -42,6 +42,7 @@ internal static class KeyMapJanela
         public int CorBase = -1;
         public Dictionary<string, int> CoresLayer = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, int> TranspLayer = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, int> EspLayer = new(StringComparer.OrdinalIgnoreCase);
 
         public static Ajuste De(KeyMapConfig c) => new()
         {
@@ -49,7 +50,8 @@ internal static class KeyMapJanela
             TitX = c.TitX, TitY = c.TitY, NorX = c.NorX, NorY = c.NorY, Norte = c.Norte,
             LayersOriginais = c.LayersOriginais, CorAci = c.CorDestaque, CorRgb = c.CorDestaqueRgb,
             CorBase = c.CorBaseRgb, CoresLayer = new Dictionary<string, int>(c.CoresLayer, StringComparer.OrdinalIgnoreCase),
-            TranspLayer = new Dictionary<string, int>(c.TranspLayer, StringComparer.OrdinalIgnoreCase)
+            TranspLayer = new Dictionary<string, int>(c.TranspLayer, StringComparer.OrdinalIgnoreCase),
+            EspLayer = new Dictionary<string, int>(c.EspLayer, StringComparer.OrdinalIgnoreCase)
         };
 
         public void Passar(KeyMapConfig c)
@@ -64,6 +66,9 @@ internal static class KeyMapJanela
             c.TranspLayer.Clear();
             foreach (KeyValuePair<string, int> kv in TranspLayer)
                 c.TranspLayer[kv.Key] = kv.Value;
+            c.EspLayer.Clear();
+            foreach (KeyValuePair<string, int> kv in EspLayer)
+                c.EspLayer[kv.Key] = kv.Value;
             if (CorMudou)
             {
                 // Cor escolhida na janela vale para todas as pranchas, inclusive as de aparencia propria.
@@ -84,6 +89,19 @@ internal static class KeyMapJanela
     private static Ajuste? _pendente;
     private static Document? _pendenteDoc;
 
+    /// <summary>Janela aberta (sem travar o AutoCAD nem o explorador de pranchas) e acao pedida por ela.</summary>
+    private static SW.Window? _aberta;
+    private static Document? _abertaDoc;
+    private static string _acao = "";
+
+    /// <summary>Acao que a janela pediu ao fechar ("Base", "Mascara"...); "" = nenhuma. Le e limpa.</summary>
+    public static string TirarAcao()
+    {
+        string a = _acao;
+        _acao = "";
+        return a;
+    }
+
     /// <summary>A base ou a mascara mudou: os ajustes guardados voltam ao encaixe automatico (zoom 100 %, centrado).</summary>
     public static void Reenquadrar()
     {
@@ -95,24 +113,32 @@ internal static class KeyMapJanela
     }
 
     /// <summary>
-    /// Abre a janela. Devolve a acao que precisa do desenho ("Base", "Corredor", "Mascara",
+    /// "Espessura", "Area", "Vista") fecham a janela e rodam C3DMAPACHAVE Janela, que pergunta e reabre.
     /// "Espessura", "Area") para o comando executar e reabrir a janela; "" = fechou.
     /// </summary>
-    public static string Abrir(Document doc)
+    public static void Abrir(Document doc)
     {
+        if (_aberta is not null)
+        {
+            if (ReferenceEquals(_abertaDoc, doc))
+            {
+                _aberta.Activate();
+                return;
+            }
+            _aberta.Close();
+        }
         LayoutKeyMap.DadosPrevia? d = LayoutKeyMap.LerPrevia(doc, out string erro);
         if (d is null)
         {
             doc.Editor.WriteMessage("\n[Mapa-chave] " + erro);
             _pendente = null;
-            return "";
+            return;
         }
 
         KeyMapConfig cfg = d.Cfg;
         Ajuste aj = _pendente is not null && ReferenceEquals(_pendenteDoc, doc) ? _pendente : Ajuste.De(cfg);
         _pendente = null;
         _pendenteDoc = null;
-        string acao = "";
 
         ToolTheme t = ToolTheme.Current;
         var w = new SW.Window
@@ -195,10 +221,17 @@ internal static class KeyMapJanela
         var bCorLote = new WC.Button { Content = "Cor...", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Escolhe uma cor (RGB) e aplica em todas as layers selecionadas." };
         var tTransp = new WC.TextBox { Width = 40, Text = "50", Margin = new SW.Thickness(0, 0, 2, 2), VerticalContentAlignment = SW.VerticalAlignment.Center, ToolTip = "Transparencia em % (0 a 90)." };
         var bTranspLote = new WC.Button { Content = "% transparencia", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Aplica a transparencia digitada (0 a 90 %) nas layers selecionadas. 0 tira a transparencia." };
-        var bOrigLote = new WC.Button { Content = "Originais", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Volta a cor e a transparencia originais das layers selecionadas." };
+        var bOrigLote = new WC.Button { Content = "Originais", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Volta a cor, a transparencia e a espessura originais das layers selecionadas." };
+        var cEsp = new WC.ComboBox { Width = 64, Margin = new SW.Thickness(0, 0, 2, 2), ToolTip = "Espessura de linha em mm." };
+        foreach (LineWeight lwv in Enum.GetValues(typeof(LineWeight)).Cast<LineWeight>().Where(v => (int)v >= 0).Distinct().OrderBy(v => (int)v))
+            cEsp.Items.Add(new WC.ComboBoxItem { Content = ((int)lwv / 100.0).ToString("0.00", System.Globalization.CultureInfo.CurrentCulture), Tag = (int)lwv });
+        cEsp.SelectedIndex = Math.Max(0, cEsp.Items.Cast<WC.ComboBoxItem>().ToList().FindIndex(i => (int)i.Tag == 35));
+        var bEspLote = new WC.Button { Content = "Espessura", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Aplica a espessura escolhida (mm) nas layers selecionadas. Vale sobre a espessura da base toda." };
         barraLote.Children.Add(bCorLote);
         barraLote.Children.Add(tTransp);
         barraLote.Children.Add(bTranspLote);
+        barraLote.Children.Add(cEsp);
+        barraLote.Children.Add(bEspLote);
         barraLote.Children.Add(bOrigLote);
         lado.Children.Add(barraLote);
         var listaLayers = new WC.ListBox
@@ -384,10 +417,15 @@ internal static class KeyMapJanela
                         Redesenhar();
                     }
                 };
-                x.IsEnabled = aj.CoresLayer.ContainsKey(nome) || aj.TranspLayer.ContainsKey(nome);
-                x.ToolTip = "Volta a cor e a transparencia originais desta layer.";
-                x.Click += (_, _) => { aj.CoresLayer.Remove(nome); aj.TranspLayer.Remove(nome); Cores(); Redesenhar(); };
-                string rotulo = aj.TranspLayer.TryGetValue(nome, out int tp) && tp > 0 ? $"{nome}  ({tp} %)" : nome;
+                x.IsEnabled = aj.CoresLayer.ContainsKey(nome) || aj.TranspLayer.ContainsKey(nome) || aj.EspLayer.ContainsKey(nome);
+                x.ToolTip = "Volta a cor, a transparencia e a espessura originais desta layer.";
+                x.Click += (_, _) => { aj.CoresLayer.Remove(nome); aj.TranspLayer.Remove(nome); aj.EspLayer.Remove(nome); Cores(); Redesenhar(); };
+                var extras = new List<string>();
+                if (aj.TranspLayer.TryGetValue(nome, out int tp) && tp > 0)
+                    extras.Add($"{tp} %");
+                if (aj.EspLayer.TryGetValue(nome, out int lwL))
+                    extras.Add((lwL / 100.0).ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) + " mm");
+                string rotulo = extras.Count > 0 ? $"{nome}  ({string.Join(", ", extras)})" : nome;
                 var item = new WC.ListBoxItem { Content = Linha(q, rotulo, x), Tag = nome, Padding = new SW.Thickness(grupo is null ? 2 : 12, 1, 2, 1) };
                 listaLayers.Items.Add(item);
                 if (marcadas.Contains(nome))
@@ -449,6 +487,15 @@ internal static class KeyMapJanela
             Cores();
             Redesenhar();
         };
+        bEspLote.Click += (_, _) =>
+        {
+            if (!TemMarcada() || cEsp.SelectedItem is not WC.ComboBoxItem ci)
+                return;
+            foreach (string n in marcadas)
+                aj.EspLayer[n] = (int)ci.Tag;
+            status.Text = $"Espessura {ci.Content} mm em {marcadas.Count} layer(s). Falta \"Aplicar nas pranchas\".";
+            Cores();
+        };
         bOrigLote.Click += (_, _) =>
         {
             if (!TemMarcada())
@@ -457,6 +504,7 @@ internal static class KeyMapJanela
             {
                 aj.CoresLayer.Remove(n);
                 aj.TranspLayer.Remove(n);
+                aj.EspLayer.Remove(n);
             }
             Cores();
             Redesenhar();
@@ -588,10 +636,20 @@ internal static class KeyMapJanela
         // ---- Acoes que pedem cliques no desenho: guarda os ajustes, fecha e o comando reabre.
         void Sair(string qual)
         {
-            acao = qual;
+            _acao = qual;
             _pendente = aj;
             _pendenteDoc = doc;
             w.Close();
+            // A pergunta roda como comando; ao terminar, o comando reabre a janela.
+            doc.SendStringToExecute("\x03\x03" + C3DCommands.Layouts.MapaChave + " Janela ", true, false, true);
+            try
+            {
+                Autodesk.AutoCAD.Internal.Utils.SetFocusToDwgView();
+            }
+            catch
+            {
+                // O comando roda mesmo sem foco.
+            }
         }
         bBase.Click += (_, _) => Sair("Base");
         bCor.Click += (_, _) => Sair("Corredor");
@@ -648,9 +706,33 @@ internal static class KeyMapJanela
         };
 
         w.Loaded += (_, _) => Redesenhar();
-        AcApp.ShowModalWindow(w);
-        LayoutKeyMap.AvisarMudanca();
-        return acao;
+        // Sem travar: o explorador de pranchas e o desenho continuam usaveis com a janela aberta.
+        void TrocouDesenho(object? _, DocumentCollectionEventArgs e)
+        {
+            if (!ReferenceEquals(e.Document, doc))
+                w.Close();
+        }
+        void FechandoDesenho(object? _, DocumentCollectionEventArgs e)
+        {
+            if (ReferenceEquals(e.Document, doc))
+                w.Close();
+        }
+        AcApp.DocumentManager.DocumentActivated += TrocouDesenho;
+        AcApp.DocumentManager.DocumentToBeDestroyed += FechandoDesenho;
+        w.Closed += (_, _) =>
+        {
+            AcApp.DocumentManager.DocumentActivated -= TrocouDesenho;
+            AcApp.DocumentManager.DocumentToBeDestroyed -= FechandoDesenho;
+            if (ReferenceEquals(_aberta, w))
+            {
+                _aberta = null;
+                _abertaDoc = null;
+            }
+            LayoutKeyMap.AvisarMudanca();
+        };
+        _aberta = w;
+        _abertaDoc = doc;
+        AcApp.ShowModelessWindow(w);
     }
 
     private static double Normalizar(double g)

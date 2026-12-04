@@ -157,6 +157,8 @@ internal sealed class KeyMapConfig
             c.CoresLayer[kv.Key] = kv.Value;
         foreach (KeyValuePair<string, int> kv in TranspLayer)
             c.TranspLayer[kv.Key] = kv.Value;
+        foreach (KeyValuePair<string, int> kv in EspLayer)
+            c.EspLayer[kv.Key] = kv.Value;
         c.DefinirGeral(Para(layout));
         return c;
     }
@@ -231,6 +233,9 @@ internal sealed class KeyMapConfig
 
     /// <summary>Transparencia (%) por layer dos objetos da base (0 a 90).</summary>
     public Dictionary<string, int> TranspLayer { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Espessura de linha por layer dos objetos da base (centesimos de mm, ex. 35 = 0,35 mm).</summary>
+    public Dictionary<string, int> EspLayer { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>Resumo de um layout para a lista do painel.</summary>
@@ -306,6 +311,14 @@ internal static class LayoutKeyMap
                         int bar = v.IndexOf('|');
                         if (bar > 0 && int.TryParse(v.Substring(0, bar), out int tL) && bar + 1 < v.Length)
                             cfg.TranspLayer[v.Substring(bar + 1)] = Math.Clamp(tL, 0, 90);
+                        break;
+                    }
+                    case 308:
+                    {
+                        string v = Convert.ToString(tv.Value) ?? "";
+                        int bar = v.IndexOf('|');
+                        if (bar > 0 && int.TryParse(v.Substring(0, bar), out int eL) && bar + 1 < v.Length)
+                            cfg.EspLayer[v.Substring(bar + 1)] = eL;
                         break;
                     }
                     case 282: cfg.LayersOriginais = Convert.ToInt32(tv.Value) != 0; break;
@@ -490,6 +503,8 @@ internal static class LayoutKeyMap
             dados.Add(new TypedValue(303, kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + kv.Key));
         foreach (KeyValuePair<string, int> kv in cfg.TranspLayer)
             dados.Add(new TypedValue(306, kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + kv.Key));
+        foreach (KeyValuePair<string, int> kv in cfg.EspLayer)
+            dados.Add(new TypedValue(308, kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + kv.Key));
         if (cfg.CorEscolhido)
         {
             dados.Add(new TypedValue(304, "X:"));
@@ -1190,6 +1205,93 @@ internal static class LayoutKeyMap
     }
 
     /// <summary>Desenha o mapa-chave de uma folha no layout dela, na caixa dada. Retorna as areas da folha.</summary>
+    /// <summary>Algum ponto do objeto (extensao, vertices de polilinha, lacos de hachura), levado por
+    /// <paramref name="m"/>, cai fora da caixa?</summary>
+    private static bool ForaDe(Entity e, Matrix3d m, double x0, double y0, double x1, double y1)
+    {
+        foreach (Point3d p0 in PontosDe(e))
+        {
+            Point3d p = p0.TransformBy(m);
+            if (double.IsNaN(p.X) || double.IsNaN(p.Y) || p.X < x0 || p.Y < y0 || p.X > x1 || p.Y > y1)
+                return true;
+        }
+        return false;
+    }
+
+    private static IEnumerable<Point3d> PontosDe(Entity e)
+    {
+        Extents3d x = e.GeometricExtents;
+        yield return x.MinPoint;
+        yield return x.MaxPoint;
+        if (e is Polyline pl)
+        {
+            for (int i = 0; i < pl.NumberOfVertices; i++)
+                yield return pl.GetPoint3dAt(i);
+        }
+        else if (e is Hatch h)
+        {
+            for (int i = 0; i < h.NumberOfLoops; i++)
+            {
+                HatchLoop lp = h.GetLoopAt(i);
+                if (lp.IsPolyline)
+                {
+                    foreach (BulgeVertex v in lp.Polyline)
+                        yield return new Point3d(v.Vertex.X, v.Vertex.Y, h.Elevation);
+                }
+                else
+                {
+                    foreach (Curve2d c in lp.Curves)
+                    {
+                        yield return new Point3d(c.StartPoint.X, c.StartPoint.Y, h.Elevation);
+                        yield return new Point3d(c.EndPoint.X, c.EndPoint.Y, h.Elevation);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Apaga do bloco da base o que, no papel (pela transformacao da referencia), cai fora da caixa.
+    /// Registra no log o tipo e a layer do que tirou, para achar a origem.</summary>
+    private static int TirarLongeDaBase(Transaction tr, BlockReference br, double x0, double y0, double x1, double y1)
+    {
+        var def = (BlockTableRecord)tr.GetObject(br.BlockTableRecord, OpenMode.ForRead);
+        Matrix3d m = br.BlockTransform;
+        var tipos = new Dictionary<string, int>();
+        int n = 0;
+        foreach (ObjectId id in def)
+        {
+            if (id.IsErased)
+                continue;
+            try
+            {
+                if (tr.GetObject(id, OpenMode.ForRead, false, true) is not Entity e)
+                    continue;
+                bool fora;
+                try
+                {
+                    fora = ForaDe(e, m, x0, y0, x1, y1);
+                }
+                catch (System.Exception)
+                {
+                    fora = true;
+                }
+                if (!fora)
+                    continue;
+                string k = e.GetType().Name + " (" + e.Layer + ")";
+                tipos[k] = tipos.TryGetValue(k, out int q) ? q + 1 : 1;
+                ((Entity)tr.GetObject(id, OpenMode.ForWrite, false, true)).Erase();
+                n++;
+            }
+            catch (System.Exception)
+            {
+            }
+        }
+        if (n > 0)
+            Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", "Mapa-chave: tirados do bloco da base por ficarem longe: " +
+                string.Join(", ", tipos.OrderByDescending(t => t.Value).Take(8).Select(t => $"{t.Value}x {t.Key}")));
+        return n;
+    }
+
     private static int Desenhar(Transaction tr, DBDictionary dic, BlockTableRecord btr,
         (string Nome, int Ordem, ObjectId Btr, List<Point2d[]> Regioes) folha,
         List<(string Nome, int Ordem, ObjectId Btr, List<Point2d[]> Regioes)> folhas,
@@ -1413,7 +1515,10 @@ internal static class LayoutKeyMap
                         continue;
                     if (id == baseRef.ObjectId)
                     {
-                        Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: a base em {folha.Nome} tem conteudo longe do lugar do mapa ({x.MinPoint.X:0.#},{x.MinPoint.Y:0.#} a {x.MaxPoint.X:0.#},{x.MaxPoint.Y:0.#})");
+                        // A base em si fica; tira do bloco dela o que, ja no papel, cai longe (2.158.0).
+                        int fora2 = TirarLongeDaBase(tr, baseRef, px0 - folga, py0 - folga, px1 + folga, py1 + folga);
+                        Extents3d x2 = baseRef.GeometricExtents;
+                        Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: a base em {folha.Nome} tinha conteudo longe do lugar do mapa ({x.MinPoint.X:0.#},{x.MinPoint.Y:0.#} a {x.MaxPoint.X:0.#},{x.MaxPoint.Y:0.#}); {fora2} objeto(s) tirados do bloco; agora {x2.MinPoint.X:0.#},{x2.MinPoint.Y:0.#} a {x2.MaxPoint.X:0.#},{x2.MaxPoint.Y:0.#}");
                         continue;
                     }
                     e.Erase();
@@ -1885,6 +1990,9 @@ internal static class LayoutKeyMap
 
         /// <summary>De qual objeto da base veio cada copia (mesma ordem de Copias): nome do bloco/xref ou tipo e layer.</summary>
         public List<string> Origens { get; } = new();
+        /// <summary>Posicao na ordem de desenho (draw order) do desenho, paralela a Copias e a Corredores.</summary>
+        public List<long> OrdemCopias { get; } = new();
+        public List<long> OrdemCorredores { get; } = new();
         public Extents3d? Ext { get; set; }
 
         public void Dispose()
@@ -1918,6 +2026,30 @@ internal static class LayoutKeyMap
                 ext = new Extents3d(p, p);
             }
         }
+        // Ordem de desenho (o que fica por cima) igual a do desenho: posicao de cada objeto da base na
+        // draw order do espaco dele (Model). Dentro de xref/bloco vale a ordem das pecas.
+        var ordens = new Dictionary<ObjectId, Dictionary<ObjectId, int>>();
+        long Posicao(Entity e)
+        {
+            try
+            {
+                if (!ordens.TryGetValue(e.BlockId, out Dictionary<ObjectId, int>? mapa))
+                {
+                    mapa = new Dictionary<ObjectId, int>();
+                    var dono = (BlockTableRecord)tr.GetObject(e.BlockId, OpenMode.ForRead);
+                    var dot = (DrawOrderTable)tr.GetObject(dono.DrawOrderTableId, OpenMode.ForRead);
+                    int k = 0;
+                    foreach (ObjectId oid in dot.GetFullDrawOrder(0))
+                        mapa[oid] = k++;
+                    ordens[e.BlockId] = mapa;
+                }
+                return mapa.TryGetValue(e.ObjectId, out int pos) ? pos : int.MaxValue / 2;
+            }
+            catch (System.Exception)
+            {
+                return int.MaxValue / 2;
+            }
+        }
         foreach (ObjectId id in cfg.Base)
         {
             if (id.IsNull || id.IsErased || !id.IsValid)
@@ -1942,10 +2074,15 @@ internal static class LayoutKeyMap
                 if (dc is null)
                     Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: corredor {cor.Name} fora da base (escolha as feature lines/hachuras em Corredor no mapa)");
                 else
+                {
                     col.Corredores.Add(dc);
+                    col.OrdemCorredores.Add(Posicao(ent) * 1_000_000L);
+                }
                 continue;
             }
             string origem = NomeOrigem(tr, ent);
+            long posBase = Posicao(ent) * 1_000_000L;
+            int sub = 0;
             foreach (Entity copia in Simplificar(ent, 0, clonar: true, db, ent.LayerId, ent.Color))
             {
                 // Igual a vista escolhida: o que nao aparece nela fica de fora; overrides da viewport valem.
@@ -1957,6 +2094,7 @@ internal static class LayoutKeyMap
                 }
                 col.Copias.Add(copia);
                 col.Origens.Add(origem);
+                col.OrdemCopias.Add(posBase + Math.Min(sub++, 999_999));
             }
         }
 
@@ -2018,7 +2156,7 @@ internal static class LayoutKeyMap
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         string pts = rec is null ? "-" : string.Join(";", rec.Select(q => q.X.ToString("0.###", ci) + "," + q.Y.ToString("0.###", ci)));
         using var sha = System.Security.Cryptography.SHA1.Create();
-        byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(pts + "/" + cfg.VistaVp + "/" + cfg.EspBase + "/" + (cfg.LayersOriginais ? "L" : "U") + "/" + cfg.CorBaseRgb + "/" + string.Join(";", cfg.CoresLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value)) + "/" + string.Join(";", cfg.TranspLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value))));
+        byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(pts + "/" + cfg.VistaVp + "/" + cfg.EspBase + "/" + (cfg.LayersOriginais ? "L" : "U") + "/" + cfg.CorBaseRgb + "/" + string.Join(";", cfg.CoresLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value)) + "/" + string.Join(";", cfg.TranspLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value)) + "/" + string.Join(";", cfg.EspLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value))));
         return Convert.ToHexString(h, 0, 8);
     }
 
@@ -2067,12 +2205,15 @@ internal static class LayoutKeyMap
         }
         bool nada = rec is { Length: < 3 };
 
-        // Corredores primeiro (hachuras ficam atras das linhas da base).
+        // Corredores e objetos da base entram na ordem de desenho do desenho (o de baixo primeiro).
         int saneados = 0, cortados = 0, pedacos = 0, falhas = 0;
         string? primeiraFalha = null;
-        if (!nada)
-            foreach (KeyMapCorredor.CorDados dc in col.Corredores)
-                KeyMapCorredor.Emitir(tr, db, btr, dc, cfg, rec);
+        var fila = Enumerable.Range(0, col.Corredores.Count)
+            .Select(i => (Ord: i < col.OrdemCorredores.Count ? col.OrdemCorredores[i] : long.MinValue, Cor: i, Cop: -1))
+            .Concat(Enumerable.Range(0, col.Copias.Count)
+                .Select(i => (Ord: i < col.OrdemCopias.Count ? col.OrdemCopias[i] : long.MaxValue, Cor: -1, Cop: i)))
+            .OrderBy(t => t.Ord)
+            .ToList();
 
         ObjectId layerUnica = ObjectId.Null;
         if (!cfg.LayersOriginais)
@@ -2104,10 +2245,16 @@ internal static class LayoutKeyMap
             {
             }
         }
-        foreach (Entity copia in col.Copias)
+        foreach (var f in fila)
         {
             if (nada)
                 continue;
+            if (f.Cor >= 0)
+            {
+                KeyMapCorredor.Emitir(tr, db, btr, col.Corredores[f.Cor], cfg, rec);
+                continue;
+            }
+            Entity copia = col.Copias[f.Cop];
             if (rec is null)
             {
                 Por(copia);
@@ -2245,8 +2392,9 @@ internal static class LayoutKeyMap
                         bool fora;
                         try
                         {
-                            Extents3d x = e.GeometricExtents;
-                            fora = x.MinPoint.X < x0 - folga || x.MinPoint.Y < y0 - folga || x.MaxPoint.X > x1 + folga || x.MaxPoint.Y > y1 + folga;
+                            // Extensao e tambem os vertices (polilinha, lacos da hachura): um vertice perdido
+                            // em 0,0 nem sempre aparece na extensao e levava o zoom da prancha para longe.
+                            fora = ForaDe(e, Matrix3d.Identity, x0 - folga, y0 - folga, x1 + folga, y1 + folga);
                         }
                         catch (System.Exception)
                         {
@@ -2265,7 +2413,7 @@ internal static class LayoutKeyMap
             }
         }
         // Cores escolhidas na janela: por layer (vale primeiro) ou a base toda, em RGB.
-        if (cfg.CorBaseRgb >= 0 || cfg.CoresLayer.Count > 0 || cfg.TranspLayer.Count > 0)
+        if (cfg.CorBaseRgb >= 0 || cfg.CoresLayer.Count > 0 || cfg.TranspLayer.Count > 0 || cfg.EspLayer.Count > 0)
         {
             int pintados = 0;
             foreach (ObjectId id in btr)
@@ -2279,6 +2427,8 @@ internal static class LayoutKeyMap
                     string ln = e.Layer;
                     if (cfg.TranspLayer.TryGetValue(ln, out int tp) && tp > 0)
                         e.Transparency = new Autodesk.AutoCAD.Colors.Transparency((byte)Math.Round(255 * (100 - tp) / 100.0));
+                    if (cfg.EspLayer.TryGetValue(ln, out int lw) && Enum.IsDefined(typeof(LineWeight), lw))
+                        e.LineWeight = (LineWeight)lw; // espessura da layer vale sobre a da base toda
                     int rgb = cfg.CoresLayer.TryGetValue(ln, out int rl) ? rl : cfg.CorBaseRgb;
                     if (rgb < 0)
                         continue;

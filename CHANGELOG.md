@@ -1,3 +1,12 @@
+## 2.158.0 - LAYOUTS v1.35.0: mapa-chave sem zoom fugindo, espessura por layer, ordem do desenho, janela livre
+
+Pedidos do Heyvid em 04/12/2026 depois da 2.157.0.
+
+- Zoom out ainda ia longe: o log mostrava a base indo ate a origem do Model no papel (um ponto em 0,0 que a extensao do objeto nao acusava). A limpeza do bloco da base agora confere tambem os vertices de polilinhas e os lacos das hachuras; e, se a base inserida ainda passar do lugar no papel, o plugin tira do bloco o que esta longe e registra no log o tipo e a layer (antes so avisava).
+- Espessura de linha por layer: na secao "Cores", escolha a espessura (mm) e clique "Espessura" para as layers selecionadas. Vale sobre a espessura da base toda; "Originais" e o "x" voltam ao original.
+- Ordem de desenho: corredor e objetos da base entram no mapa na mesma ordem de desenho (o que fica por cima) do Model. Antes o corredor ia sempre para tras.
+- A janela do mapa-chave nao trava mais o AutoCAD: o explorador de pranchas e o desenho continuam usaveis com ela aberta. Os botoes que pedem clique no desenho (Base, Corredor, Mascara, Espessura, Lugar, Vista) fecham a janela, fazem a pergunta e ela volta sozinha.
+
 ## 2.157.0 - LAYOUTS v1.34.0: base do mapa-chave igual a vista escolhida (Model ou viewport)
 
 Pedido do Heyvid em 04/12/2026: a base deve ir para o mapa identica ao que ele ve na vista escolhida (Model, viewports), inclusive xref com cores de layer trocadas, layers desligadas e congeladas; depois ele ajusta.

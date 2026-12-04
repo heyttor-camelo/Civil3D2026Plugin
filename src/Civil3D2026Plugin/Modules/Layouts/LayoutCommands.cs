@@ -69,37 +69,32 @@ public sealed class LayoutCommands
                 // (base, corredor, mascara, espessura, lugar) a janela devolve, o comando pergunta e reabre.
                 if (LayoutKeyMap.Ler(doc.Database).Base.Count(i => !i.IsNull && !i.IsErased) == 0 && !EscolherBase(doc))
                     return;
-                for (int volta = 0; volta < 50; volta++)
+                // A janela nao trava o AutoCAD: o que ela pede no desenho chega aqui (Sair na janela roda
+                // "C3DMAPACHAVE Janela"); faz a pergunta e reabre a janela.
+                switch (KeyMapJanela.TirarAcao())
                 {
-                    string acao = KeyMapJanela.Abrir(doc);
-                    if (acao.Length == 0)
-                        return;
-                    switch (acao)
-                    {
-                        case "Base":
-                            if (EscolherBase(doc))
-                                KeyMapJanela.Reenquadrar();
-                            break;
-                        case "Corredor":
-                            EscolherCodesCorredor(doc, LayoutKeyMap.Ler(doc.Database), avisarSemCorredor: true);
-                            break;
-                        case "Mascara":
-                            if (EscolherMascara(doc))
-                                KeyMapJanela.Reenquadrar(); // contorno novo: volta ao encaixe automatico nele
-                            break;
-                        case "Espessura":
-                            EscolherEspessura(doc);
-                            break;
-                        case "Area":
-                            EscolherArea(doc);
-                            break;
-                        case "Vista":
-                            EscolherVista(doc);
-                            break;
-                        default:
-                            return;
-                    }
+                    case "Base":
+                        if (EscolherBase(doc))
+                            KeyMapJanela.Reenquadrar();
+                        break;
+                    case "Corredor":
+                        EscolherCodesCorredor(doc, LayoutKeyMap.Ler(doc.Database), avisarSemCorredor: true);
+                        break;
+                    case "Mascara":
+                        if (EscolherMascara(doc))
+                            KeyMapJanela.Reenquadrar(); // contorno novo: volta ao encaixe automatico nele
+                        break;
+                    case "Espessura":
+                        EscolherEspessura(doc);
+                        break;
+                    case "Area":
+                        EscolherArea(doc);
+                        break;
+                    case "Vista":
+                        EscolherVista(doc);
+                        break;
                 }
+                KeyMapJanela.Abrir(doc);
                 return;
             case "Corredor":
                 // Refaz a escolha de feature lines/hachuras dos corredores que ja estao na base.
