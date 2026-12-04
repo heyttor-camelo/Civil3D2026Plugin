@@ -316,11 +316,47 @@ internal static class LayoutNorte
 
     private const string ChaveBloco = "norte_bloco";
 
+    public static event EventHandler? Changed;
+
     /// <summary>Bloco de norte cadastrado (nome do bloco no desenho); vazio = rosa dos ventos padrao.</summary>
     public static string BlocoEscolhido
     {
         get => LayoutSettings.Get(ChaveBloco, "").Trim();
-        set => LayoutSettings.Set(ChaveBloco, (value ?? "").Trim());
+        set
+        {
+            string novo = (value ?? "").Trim();
+            if (novo == BlocoEscolhido)
+                return;
+            LayoutSettings.Set(ChaveBloco, novo);
+            Changed?.Invoke(null, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Nome do bloco de uma insercao clicada no desenho, se puder ser usado como seta do norte; null se nao servir.</summary>
+    public static string? NomeParaCadastro(Transaction tr, BlockReference br, out string? motivo)
+    {
+        motivo = null;
+        ObjectId def = br.IsDynamicBlock ? br.DynamicBlockTableRecord : br.BlockTableRecord;
+        var b = (BlockTableRecord)tr.GetObject(def, OpenMode.ForRead);
+        string nome = b.Name;
+        if (nome.Equals(Bloco, StringComparison.OrdinalIgnoreCase))
+        {
+            motivo = "essa ja e a rosa dos ventos padrao";
+            return "";
+        }
+        if (nome.StartsWith(PrefixoEnvelope, StringComparison.OrdinalIgnoreCase))
+            return nome[PrefixoEnvelope.Length..];
+        if (b.IsFromExternalReference || b.IsDependent || b.IsFromOverlayReference)
+        {
+            motivo = "e uma referencia externa (xref)";
+            return null;
+        }
+        if (b.IsAnonymous || b.IsLayout || nome.StartsWith("*", StringComparison.Ordinal))
+        {
+            motivo = "e um bloco anonimo (sem nome proprio)";
+            return null;
+        }
+        return nome;
     }
 
     /// <summary>Blocos do desenho que podem ser a seta do norte (sem anonimos, layouts, xrefs e os do proprio norte).</summary>

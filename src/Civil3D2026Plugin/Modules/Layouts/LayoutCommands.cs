@@ -484,7 +484,7 @@ public sealed class LayoutCommands
 
     /// <summary>
     /// Seta do norte: clica o ponto no layout; gira pela viewport embaixo (ou a mais perto).
-    /// [Tamanho] muda a altura em mm; [Girar] acerta todos os nortes pelas viewports.
+    /// [Tamanho] muda a altura em mm; [Bloco] escolhe um bloco no desenho; [Padrao] volta a rosa dos ventos; [Girar] acerta todos os nortes pelas viewports.
     /// </summary>
     [CommandMethod(C3DCommands.Layouts.Norte, CommandFlags.Modal)]
     public void Norte()
@@ -499,7 +499,9 @@ public sealed class LayoutCommands
         while (true)
         {
             double tam = LayoutSettings.GetDouble("norte_mm", 20);
-            var ppo = new PromptPointOptions($"\nPonto da seta do norte ({LayoutNorte.Mm(tam)} mm) [Tamanho/Girar]: ", "Tamanho Girar");
+            string atual = LayoutNorte.BlocoEscolhido;
+            string qual = atual.Length > 0 ? $"bloco {atual}" : "padrao";
+            var ppo = new PromptPointOptions($"\nPonto da seta do norte ({LayoutNorte.Mm(tam)} mm, {qual}) [Tamanho/Bloco/Padrao/Girar]: ", "Tamanho Bloco Padrao Girar");
             PromptPointResult ppr = ed.GetPoint(ppo);
             if (ppr.Status == PromptStatus.Keyword && ppr.StringResult == "Tamanho")
             {
@@ -507,6 +509,18 @@ public sealed class LayoutCommands
                 PromptDoubleResult pdr = ed.GetDouble(pdo);
                 if (pdr.Status == PromptStatus.OK)
                     LayoutSettings.Set("norte_mm", pdr.Value);
+                continue;
+            }
+            if (ppr.Status == PromptStatus.Keyword && ppr.StringResult == "Bloco")
+            {
+                SelecionarBlocoNorte(doc, ed);
+                return;
+            }
+            if (ppr.Status == PromptStatus.Keyword && ppr.StringResult == "Padrao")
+            {
+                LayoutNorte.BlocoEscolhido = "";
+                ed.WriteMessage("\nSeta do norte: rosa dos ventos padrao.");
+                PluginLog.Info("Layouts", "Norte: voltou para a rosa dos ventos padrao.");
                 continue;
             }
             if (ppr.Status == PromptStatus.Keyword && ppr.StringResult == "Girar")
@@ -522,6 +536,42 @@ public sealed class LayoutCommands
             OpResult r = LayoutNorte.Inserir(doc, doc.Database.CurrentSpaceId, p, tam, ObjectId.Null);
             ed.WriteMessage("\n" + r.Mensagem);
             PluginLog.Info("Layouts", "Norte: " + r.Mensagem);
+            return;
+        }
+    }
+
+    private static void SelecionarBlocoNorte(Document doc, Editor ed)
+    {
+        while (true)
+        {
+            var peo = new PromptEntityOptions("\nClique no bloco que sera a seta do norte [Padrao]: ", "Padrao");
+            peo.SetRejectMessage("\nO objeto clicado nao e um bloco. Clique em um bloco.");
+            peo.AddAllowedClass(typeof(BlockReference), true);
+            PromptEntityResult per = ed.GetEntity(peo);
+            if (per.Status == PromptStatus.Keyword && per.StringResult == "Padrao")
+            {
+                LayoutNorte.BlocoEscolhido = "";
+                ed.WriteMessage("\nSeta do norte: rosa dos ventos padrao.");
+                PluginLog.Info("Layouts", "Norte: voltou para a rosa dos ventos padrao.");
+                return;
+            }
+            if (per.Status != PromptStatus.OK)
+                return;
+            using Transaction tr = doc.Database.TransactionManager.StartTransaction();
+            var br = (BlockReference)tr.GetObject(per.ObjectId, OpenMode.ForRead);
+            string? nome = LayoutNorte.NomeParaCadastro(tr, br, out string? motivo);
+            tr.Commit();
+            if (nome is null)
+            {
+                ed.WriteMessage($"\nNao serve como seta do norte ({motivo}). Clique em outro bloco.");
+                continue;
+            }
+            LayoutNorte.BlocoEscolhido = nome;
+            string msg = nome.Length == 0
+                ? "Seta do norte: rosa dos ventos padrao."
+                : $"Seta do norte cadastrada: bloco \"{nome}\".";
+            ed.WriteMessage("\n" + msg);
+            PluginLog.Info("Layouts", "Norte: " + msg);
             return;
         }
     }

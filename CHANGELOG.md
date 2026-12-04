@@ -1,3 +1,10 @@
+## 2.156.0 - LAYOUTS v1.33.1: selecionar no desenho o bloco da seta do norte
+
+Pedido do Heyvid em 04/12/2026 (feito pelo Gemini): poder clicar no bloco desejado direto no desenho, com um botao igual ao do Civil 3D (caixa de selecao verde + cursor), em vez de procurar o nome na lista.
+
+- Explorador de layouts > Viewports > Norte e escala grafica: botao com icone de selecao verde e cursor ao lado do campo "Bloco". Ao clicar nele, basta clicar no bloco no desenho (funciona com bloco normal ou dinamico; se clicar numa rosa dos ventos padrao volta ao padrao; rejeita xref e bloco anonimo). O nome ja entra selecionado no campo do painel e fica lembrado.
+- Comando `C3DNORTE` tambem ganhou as opcoes `[Bloco]` (selecionar no desenho) e `[Padrao]` (voltar a rosa dos ventos).
+
 ## 2.155.0 - LAYOUTS v1.33.0: seta do norte com bloco proprio
 
 Pedido do Heyvid em 04/12/2026 (feito pelo Gemini): poder cadastrar um bloco dele como seta do norte, no lugar da rosa dos ventos Arrow10 padrao.

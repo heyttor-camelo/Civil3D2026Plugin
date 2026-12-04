@@ -318,12 +318,14 @@ internal sealed partial class LayoutPanel : SW.Window
                 AcApp.DocumentManager.DocumentActivated -= OnDocumentActivated;
                 LayoutKeyMap.Changed -= OnKeyMapChanged;
                 SheetSeriesSync.Changed -= OnKeyMapChanged;
+                LayoutNorte.Changed -= OnNorteChanged;
                 foreach (Document d in fechado._docsLigados)
                     d.CommandEnded -= OnCommandEnded;
                 fechado._docsLigados.Clear();
             };
             LayoutKeyMap.Changed += OnKeyMapChanged;
             SheetSeriesSync.Changed += OnKeyMapChanged;
+            LayoutNorte.Changed += OnNorteChanged;
             AcApp.DocumentManager.DocumentActivated += OnDocumentActivated;
             AcApp.ShowModelessWindow(_instance);
         }
@@ -339,6 +341,17 @@ internal sealed partial class LayoutPanel : SW.Window
     }
 
     private static void OnKeyMapChanged(object? sender, EventArgs e) => _instance?.AgendarRefresh();
+
+    private static void OnNorteChanged(object? sender, EventArgs e) =>
+        _instance?.Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_instance is not { } p)
+                return;
+            string n = LayoutNorte.BlocoEscolhido;
+            p.MostrarStatus(n.Length > 0 ? $"Bloco da seta do norte: \"{n}\"." : "Seta do norte: rosa dos ventos padrao.");
+            if (p._comboBlocoNorte is { } cb)
+                p.PreencherComboBlocoNorte(cb);
+        }), SW.Threading.DispatcherPriority.Background);
 
     // Comandos que mudam layouts, viewports ou textos das pranchas: o painel se relê ao terminar.
     private static readonly HashSet<string> ComandosQueMudam = new(StringComparer.OrdinalIgnoreCase)
@@ -1952,6 +1965,7 @@ internal sealed partial class LayoutPanel : SW.Window
 
     private void BuildTabs()
     {
+        _comboBlocoNorte = null;
         var tabs = new List<(string Key, string Name, Func<SW.UIElement> Build)> { ("Propriedades", "Propriedades", BuildProperties) };
         switch (_category)
         {
@@ -2316,23 +2330,16 @@ internal sealed partial class LayoutPanel : SW.Window
 
         // ---- Norte ----
         p.Children.Add(Label("Seta do norte", true));
-        p.Children.Add(Label("Rosa dos ventos Arrow10 do Civil 3D ou um bloco seu, escolhido em Bloco. Fica girada pela viewport em que esta: o norte do Model (+Y) como aparece no papel."));
-        const string Padrao = "Rosa dos ventos padrao";
-        var bloco = new WC.ComboBox { Width = 200, ToolTip = "Bloco usado como seta do norte. Os blocos do desenho aberto aparecem na lista; desenhe a seta apontando para cima (+Y). O tamanho e ajustado pela Altura e a seta fica centrada no ponto. A escolha fica lembrada." };
-        bloco.Items.Add(Padrao);
-        string escolhido = LayoutNorte.BlocoEscolhido;
-        List<string> blocos = LayoutNorte.BlocosDoDesenho(Doc?.Database);
-        if (escolhido.Length > 0 && !blocos.Contains(escolhido, StringComparer.OrdinalIgnoreCase))
-            blocos.Insert(0, escolhido); // cadastrado, mas nao existe neste desenho: continua escolhido
-        foreach (string b in blocos)
-            bloco.Items.Add(b);
-        bloco.SelectedItem = escolhido.Length > 0 ? blocos.First(b => b.Equals(escolhido, StringComparison.OrdinalIgnoreCase)) : Padrao;
-        if (bloco.SelectedIndex < 0)
-            bloco.SelectedIndex = 0;
+        p.Children.Add(Label("Rosa dos ventos Arrow10 do Civil 3D ou um bloco seu, escolhido na lista ou clicado no desenho. Fica girada pela viewport em que esta: o norte do Model (+Y) como aparece no papel."));
+        var bloco = new WC.ComboBox { Width = 190, ToolTip = "Bloco usado como seta do norte. Escolha na lista ou clique no botao ao lado para selecionar o bloco direto no desenho; desenhe a seta apontando para cima (+Y). A escolha fica lembrada." };
+        _comboBlocoNorte = bloco;
+        PreencherComboBlocoNorte(bloco);
         bloco.SelectionChanged += (_, _) =>
         {
+            if (_sincronizandoBlocoNorte)
+                return;
             string? b = bloco.SelectedItem as string;
-            LayoutNorte.BlocoEscolhido = b is null || b == Padrao ? "" : b;
+            LayoutNorte.BlocoEscolhido = b is null || b == PadraoBlocoNorte ? "" : b;
         };
         var tam = new WC.TextBox { Width = 60, Text = LayoutSettings.GetDouble("norte_mm", 20).ToString("0.##", CultureInfo.InvariantCulture), ToolTip = "Altura total da seta no papel (do S ao N), em mm." };
         var canto = new WC.ComboBox { Width = 170 };
@@ -2343,18 +2350,23 @@ internal sealed partial class LayoutPanel : SW.Window
             canto.SelectedIndex = 0;
         canto.ToolTip = "Canto da viewport (por dentro) onde a seta entra.";
         var afast = new WC.TextBox { Width = 60, Text = LayoutSettings.GetDouble("norte_afast", 8).ToString("0.##", CultureInfo.InvariantCulture), ToolTip = "Distancia da seta ate as bordas da viewport, em mm." };
-        var l1 = new WC.WrapPanel();
-        l1.Children.Add(Campo("Bloco", bloco));
-        l1.Children.Add(Campo("Altura (mm)", tam));
-        l1.Children.Add(Campo("Canto", canto));
-        l1.Children.Add(Campo("Afastamento (mm)", afast));
-        p.Children.Add(l1);
         void LerNorte()
         {
             LayoutSettings.Set("norte_mm", D(tam, 20));
             LayoutSettings.Set("norte_canto", canto.SelectedItem as string ?? "superior direito");
             LayoutSettings.Set("norte_afast", D(afast, 8));
         }
+        var btPegar = BotaoSelecionarNoDesenho("Selecionar o bloco no desenho (clique no bloco que sera a seta do norte).",
+            () => { LerNorte(); Enviar(C3DCommands.Layouts.Norte + " Bloco"); });
+        var linhaBloco = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
+        linhaBloco.Children.Add(bloco);
+        linhaBloco.Children.Add(btPegar);
+        var l1 = new WC.WrapPanel();
+        l1.Children.Add(Campo("Bloco", linhaBloco));
+        l1.Children.Add(Campo("Altura (mm)", tam));
+        l1.Children.Add(Campo("Canto", canto));
+        l1.Children.Add(Campo("Afastamento (mm)", afast));
+        p.Children.Add(l1);
         var b1 = new WC.WrapPanel();
         b1.Children.Add(ActionButton($"Inserir nas viewports marcadas ({n})", () =>
         {
@@ -3923,5 +3935,69 @@ internal sealed partial class LayoutPanel : SW.Window
             _kmAlvo.Text = TextoAlvoMapa();
         _status.Text = $"{_layoutsMarcados.Count} layout(s) marcado(s); {_vpsMarcadas.Count} viewport(s) em {layoutsVp} layout(s){ls}{bl}{fl}." +
                        (_avisoLeve.Length > 0 ? "   |   MODO LEVE: " + _avisoLeve : "");
+    }
+
+    private const string PadraoBlocoNorte = "Rosa dos ventos padrao";
+    private WC.ComboBox? _comboBlocoNorte;
+    private bool _sincronizandoBlocoNorte;
+
+    private void PreencherComboBlocoNorte(WC.ComboBox bloco)
+    {
+        _sincronizandoBlocoNorte = true;
+        try
+        {
+            bloco.Items.Clear();
+            bloco.Items.Add(PadraoBlocoNorte);
+            string escolhido = LayoutNorte.BlocoEscolhido;
+            List<string> blocos = LayoutNorte.BlocosDoDesenho(Doc?.Database);
+            if (escolhido.Length > 0 && !blocos.Contains(escolhido, StringComparer.OrdinalIgnoreCase))
+                blocos.Insert(0, escolhido); // cadastrado, mas nao existe neste desenho: continua escolhido
+            foreach (string b in blocos)
+                bloco.Items.Add(b);
+            bloco.SelectedItem = escolhido.Length > 0 ? blocos.First(b => b.Equals(escolhido, StringComparison.OrdinalIgnoreCase)) : PadraoBlocoNorte;
+            if (bloco.SelectedIndex < 0)
+                bloco.SelectedIndex = 0;
+        }
+        finally
+        {
+            _sincronizandoBlocoNorte = false;
+        }
+    }
+
+    /// <summary>Botao igual ao do Civil 3D para escolher objeto no desenho: caixa de selecao verde com seta do cursor.</summary>
+    private WC.Button BotaoSelecionarNoDesenho(string dica, Action acao)
+    {
+        var verde = new WM.SolidColorBrush(WM.Color.FromRgb(46, 179, 86));
+        var verdeFundo = new WM.SolidColorBrush(WM.Color.FromArgb(65, 46, 179, 86));
+        verde.Freeze();
+        verdeFundo.Freeze();
+
+        var grupo = new WM.DrawingGroup();
+        grupo.Children.Add(new WM.GeometryDrawing(WM.Brushes.Transparent, null, new WM.RectangleGeometry(new SW.Rect(0, 0, 16, 16))));
+        // Caixa de selecao verde (como o botao Pick in drawing do Civil 3D).
+        var pVerde = new WM.Pen(verde, 1.35) { DashStyle = new WM.DashStyle(new[] { 2.2, 1.4 }, 0) };
+        pVerde.Freeze();
+        grupo.Children.Add(new WM.GeometryDrawing(verdeFundo, pVerde, new WM.RectangleGeometry(new SW.Rect(1.5, 1.5, 9.5, 9.5))));
+        // Seta do cursor no canto inferior direito, apontando para a caixa verde.
+        WM.Geometry seta = WM.Geometry.Parse("M7.6,7.2 L7.6,14.6 L9.7,12.7 L11.3,15.2 L12.7,14.4 L11.1,11.9 L13.8,11.9 Z");
+        seta.Freeze();
+        var pSeta = new WM.Pen(T.Back, 0.9) { LineJoin = WM.PenLineJoin.Round };
+        pSeta.Freeze();
+        grupo.Children.Add(new WM.GeometryDrawing(T.Text, pSeta, seta));
+        var img = new WM.DrawingImage(grupo);
+        img.Freeze();
+
+        var b = new WC.Button
+        {
+            Width = 24,
+            Height = 22,
+            Padding = new SW.Thickness(2),
+            Margin = new SW.Thickness(4, 0, 0, 0),
+            VerticalAlignment = SW.VerticalAlignment.Center,
+            ToolTip = dica,
+            Content = new WC.Image { Source = img, Width = 16, Height = 16, SnapsToDevicePixels = true }
+        };
+        b.Click += (_, _) => acao();
+        return b;
     }
 }
