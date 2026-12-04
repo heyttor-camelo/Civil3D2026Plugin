@@ -1841,8 +1841,12 @@ internal static class LayoutKeyMap
                     {
                         if (_vp.IsLayerFrozenInViewport(lid))
                             info.Visivel = false;
-                        else if (ltr.HasOverrides(_vp.ObjectId))
-                            info.Ov = ltr.GetViewportOverrides(_vp.ObjectId);
+                        else if (ltr.HasOverrides)
+                        {
+                            // HasOverrides e propriedade (algum VP tem override); o deste VP vem em try/catch
+                            try { info.Ov = ltr.GetViewportOverrides(_vp.ObjectId); }
+                            catch (System.Exception) { }
+                        }
                     }
                 }
                 catch (System.Exception)

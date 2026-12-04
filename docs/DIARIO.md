@@ -1,4 +1,4 @@
-# Diário de trabalho
+﻿# Diário de trabalho
 
 Resumo do que foi feito em cada sessão, por máquina, para quem continua em outro computador sem o
 histórico da conversa. **Entradas mais recentes no topo.** Ao encerrar uma sessão, acrescente a sua.
@@ -7,6 +7,10 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 **notebook** (2026, .NET 8).
 
 ---
+
+## 2026-12-04 - LAPTOP-11TNS6P8 (Claude) - 2.157.0 compilada e entregue
+
+- 2.157.0 (Layouts 1.34.0, vista do mapa-chave): erro de build corrigido (`LayerTableRecord.HasOverrides` e propriedade; override do VP lido em try/catch). Civil aberto: so DLLs numeradas (atual, versoes\2.157.0, C:\Temp\hydro-build, FDX).
 
 ## 2026-12-04 - LAPTOP-11TNS6P8 (Gemini) - 2.156.0 selecionar no desenho o bloco da seta do norte
 
