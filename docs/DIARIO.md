@@ -8,6 +8,10 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-04 - LAPTOP-11TNS6P8 (Claude) - 2.158.0 compilada e entregue
+
+- 2.158.0 (Layouts 1.35.0) compilou sem erro (net8, refs acad2026). Civil aberto: entregue so a DLL numerada (atual\Civil3D2026Plugin-2.158.0.dll, versoes\2.158.0, C:\Temp\hydro-build, pasta dll da FDX). Pendente: trocar atual\Civil3D2026Plugin.dll com o Civil fechado.
+
 ## 2026-12-04 - LAPTOP-11TNS6P8 (Claude) - 2.157.0 compilada e entregue
 
 - 2.157.0 (Layouts 1.34.0, vista do mapa-chave): erro de build corrigido (`LayerTableRecord.HasOverrides` e propriedade; override do VP lido em try/catch). Civil aberto: so DLLs numeradas (atual, versoes\2.157.0, C:\Temp\hydro-build, FDX).
