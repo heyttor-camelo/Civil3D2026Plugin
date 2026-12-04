@@ -149,7 +149,8 @@ internal static class KeyMapJanela
         WC.Button bMasc = Botao(cfg.TemMascara ? "Mascara (definida)..." : "Mascara...", "Area delimitadora: so o que esta dentro do contorno aparece e o mapa se encaixa nele. Selecionar polilinha, desenhar ou limpar.");
         WC.Button bEsp = Botao("Espessura...", "Espessura das linhas da base e do contorno das folhas.");
         WC.Button bLugar = Botao(cfg.TemCaixa ? "Lugar no papel..." : "Lugar no papel (falta)...", "Dois cantos no papel: a regiao da prancha onde o mapa fica, igual em todas as pranchas.");
-        foreach (WC.Button b in new[] { bBase, bCor, bMasc, bEsp, bLugar })
+        WC.Button bVista = Botao(string.IsNullOrEmpty(cfg.VistaVp) ? "Vista: Model..." : "Vista: viewport...", "Vista que a base copia: Model ou uma viewport (clique na borda dela). Layers desligadas/congeladas (e congeladas so na viewport) ficam fora do mapa e as cores trocadas na viewport valem. Depois ajuste as cores aqui.");
+        foreach (WC.Button b in new[] { bBase, bCor, bMasc, bEsp, bLugar, bVista })
             grade.Children.Add(b);
         lado.Children.Add(grade);
         string resumo = $"{cfg.Base.Count(i => !i.IsNull && !i.IsErased)} objeto(s) na base" +
@@ -597,6 +598,7 @@ internal static class KeyMapJanela
         bMasc.Click += (_, _) => Sair("Mascara");
         bEsp.Click += (_, _) => Sair("Espessura");
         bLugar.Click += (_, _) => Sair("Area");
+        bVista.Click += (_, _) => Sair("Vista");
 
         bAplicar.Click += (_, _) =>
         {

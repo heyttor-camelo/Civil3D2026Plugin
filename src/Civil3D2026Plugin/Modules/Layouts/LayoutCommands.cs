@@ -93,6 +93,9 @@ public sealed class LayoutCommands
                         case "Area":
                             EscolherArea(doc);
                             break;
+                        case "Vista":
+                            EscolherVista(doc);
+                            break;
                         default:
                             return;
                     }
@@ -383,6 +386,43 @@ public sealed class LayoutCommands
     }
 
     /// <summary>Dois cantos no papel do layout atual (vai para um layout se estiver no Model). Retorna (min, max).</summary>
+    /// <summary>
+    /// Vista que a base do mapa-chave copia: clique na borda de uma viewport (layers congeladas nela e
+    /// cores trocadas nela valem) ou Model (so o estado global das layers).
+    /// </summary>
+    private static bool EscolherVista(Document doc)
+    {
+        Editor ed = doc.Editor;
+        if (Convert.ToInt16(AcApp.GetSystemVariable("TILEMODE")) == 1)
+        {
+            string? primeiro = LayoutOps.OrdemAtual(doc.Database).FirstOrDefault();
+            if (primeiro is not null)
+                LayoutManager.Current.CurrentLayout = primeiro;
+        }
+        if (Convert.ToInt16(AcApp.GetSystemVariable("TILEMODE")) == 0 && Convert.ToInt16(AcApp.GetSystemVariable("CVPORT")) != 1)
+            ed.SwitchToPaperSpace();
+        var peo = new PromptEntityOptions("\nClique na borda da viewport cuja aparencia o mapa-chave copia [Model] <Model>: ") { AllowNone = true };
+        peo.SetRejectMessage("\nTem que ser uma viewport.");
+        peo.AddAllowedClass(typeof(Viewport), true);
+        peo.Keywords.Add("Model");
+        PromptEntityResult per = ed.GetEntity(peo);
+        if (per.Status == PromptStatus.Cancel || per.Status == PromptStatus.Error)
+            return false;
+        KeyMapConfig cfg = LayoutKeyMap.Ler(doc.Database);
+        if (per.Status == PromptStatus.OK)
+        {
+            cfg.VistaVp = per.ObjectId.Handle.ToString();
+            ed.WriteMessage("\nO mapa-chave copia a aparencia desta viewport (layers congeladas nela e cores trocadas nela).");
+        }
+        else
+        {
+            cfg.VistaVp = "";
+            ed.WriteMessage("\nO mapa-chave copia a aparencia do Model (layers desligadas/congeladas ficam de fora).");
+        }
+        LayoutKeyMap.Gravar(doc, cfg);
+        return true;
+    }
+
     private static (Point2d Min, Point2d Max)? EscolherCaixa(Document doc, string oQue)
     {
         Editor ed = doc.Editor;

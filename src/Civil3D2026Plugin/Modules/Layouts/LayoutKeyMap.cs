@@ -151,7 +151,7 @@ internal sealed class KeyMapConfig
     /// <summary>Copia so com o que o desenho do mapa usa, ja com a aparencia do layout.</summary>
     public KeyMapConfig Efetivo(string layout)
     {
-        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas, LayersOriginais = LayersOriginais, CorBaseRgb = CorBaseRgb, Rotacao = Rotacao, Tamanho = Tamanho, Norte = Norte, PanX = PanX, PanY = PanY, TitX = TitX, TitY = TitY, NorX = NorX, NorY = NorY };
+        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas, LayersOriginais = LayersOriginais, VistaVp = VistaVp, CorBaseRgb = CorBaseRgb, Rotacao = Rotacao, Tamanho = Tamanho, Norte = Norte, PanX = PanX, PanY = PanY, TitX = TitX, TitY = TitY, NorX = NorX, NorY = NorY };
         c.Mascara.AddRange(Mascara);
         foreach (KeyValuePair<string, int> kv in CoresLayer)
             c.CoresLayer[kv.Key] = kv.Value;
@@ -222,6 +222,13 @@ internal sealed class KeyMapConfig
     /// <summary>Cor RGB por layer dos objetos da base (vale sobre a cor da base toda).</summary>
     public Dictionary<string, int> CoresLayer { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Vista copiada pela base: "" = Model (layers desligadas/congeladas ficam de fora); handle de uma
+    /// viewport = alem disso, layers congeladas nela ficam de fora e valem as cores/linetype/transparencia
+    /// trocadas so nela (VP overrides).
+    /// </summary>
+    public string VistaVp { get; set; } = "";
+
     /// <summary>Transparencia (%) por layer dos objetos da base (0 a 90).</summary>
     public Dictionary<string, int> TranspLayer { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
@@ -284,6 +291,7 @@ internal static class LayoutKeyMap
                     case 95: cfg.CorDestaqueRgb = Convert.ToInt32(tv.Value); break;
                     case 96: if (est is not null) est.CorDestaqueRgb = Convert.ToInt32(tv.Value); break;
                     case 97: cfg.CorBaseRgb = Convert.ToInt32(tv.Value); break;
+                    case 307: cfg.VistaVp = Convert.ToString(tv.Value) ?? ""; break;
                     case 303:
                     {
                         string v = Convert.ToString(tv.Value) ?? "";
@@ -477,6 +485,7 @@ internal static class LayoutKeyMap
         dados.Add(new TypedValue(282, (short)(cfg.LayersOriginais ? 1 : 0)));
         dados.Add(new TypedValue(95, cfg.CorDestaqueRgb));
         dados.Add(new TypedValue(97, cfg.CorBaseRgb));
+        dados.Add(new TypedValue(307, cfg.VistaVp));
         foreach (KeyValuePair<string, int> kv in cfg.CoresLayer)
             dados.Add(new TypedValue(303, kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + kv.Key));
         foreach (KeyValuePair<string, int> kv in cfg.TranspLayer)
@@ -1770,6 +1779,100 @@ internal static class LayoutKeyMap
         }
     }
 
+    /// <summary>
+    /// Aparencia da vista que a base copia: layers desligadas/congeladas (e congeladas na viewport) ficam
+    /// de fora; cor, linetype, espessura e transparencia trocadas so na viewport passam para o objeto.
+    /// </summary>
+    internal sealed class Vista
+    {
+        private readonly Transaction _tr;
+        private readonly Viewport? _vp;
+        private readonly Dictionary<ObjectId, (bool Visivel, LayerViewportProperties? Ov)> _cache = new();
+        public string Nome { get; } = "Model";
+
+        public Vista(Transaction tr, Database db, string handle)
+        {
+            _tr = tr;
+            if (string.IsNullOrEmpty(handle))
+                return;
+            try
+            {
+                if (db.TryGetObjectId(new Handle(Convert.ToInt64(handle, 16)), out ObjectId id) && !id.IsErased
+                    && tr.GetObject(id, OpenMode.ForRead) is Viewport vp)
+                {
+                    _vp = vp;
+                    string lay = "";
+                    try
+                    {
+                        if (tr.GetObject(vp.OwnerId, OpenMode.ForRead) is BlockTableRecord b && b.IsLayout
+                            && tr.GetObject(b.LayoutId, OpenMode.ForRead) is Autodesk.AutoCAD.DatabaseServices.Layout l)
+                            lay = l.LayoutName;
+                    }
+                    catch (System.Exception)
+                    {
+                    }
+                    Nome = "viewport " + handle + (lay.Length > 0 ? " em " + lay : "");
+                }
+                else
+                {
+                    Nome = "Model (viewport " + handle + " nao existe mais)";
+                }
+            }
+            catch (System.Exception)
+            {
+            }
+        }
+
+        /// <summary>false = nao aparece na vista. true = entra (ja com os overrides da viewport).</summary>
+        public bool Aplicar(Entity e)
+        {
+            ObjectId lid;
+            try { lid = e.LayerId; } catch (System.Exception) { return true; }
+            if (lid.IsNull)
+                return true;
+            if (!_cache.TryGetValue(lid, out (bool Visivel, LayerViewportProperties? Ov) info))
+            {
+                info = (true, null);
+                try
+                {
+                    var ltr = (LayerTableRecord)_tr.GetObject(lid, OpenMode.ForRead);
+                    info.Visivel = !ltr.IsOff && !ltr.IsFrozen;
+                    if (info.Visivel && _vp is not null)
+                    {
+                        if (_vp.IsLayerFrozenInViewport(lid))
+                            info.Visivel = false;
+                        else if (ltr.HasOverrides(_vp.ObjectId))
+                            info.Ov = ltr.GetViewportOverrides(_vp.ObjectId);
+                    }
+                }
+                catch (System.Exception)
+                {
+                }
+                _cache[lid] = info;
+            }
+            if (!info.Visivel)
+                return false;
+            if (info.Ov is LayerViewportProperties ov)
+            {
+                try
+                {
+                    if (ov.IsColorOverridden && e.Color.IsByLayer)
+                        e.Color = ov.Color;
+                    if (ov.IsLinetypeOverridden && e.Linetype.Equals("ByLayer", StringComparison.OrdinalIgnoreCase))
+                        e.LinetypeId = ov.LinetypeObjectId;
+                    if (ov.IsLineWeightOverridden && e.LineWeight == LineWeight.ByLayer)
+                        e.LineWeight = ov.LineWeight;
+                    if (ov.IsTransparencyOverridden && e.Transparency.IsByLayer)
+                        e.Transparency = ov.Transparency;
+                }
+                catch (System.Exception)
+                {
+                }
+            }
+            return true;
+        }
+    }
+
     /// <summary>O que entra na base, lido do Model e ainda sem corte (para o bloco e para a previa da janela).</summary>
     internal sealed class Coleta : IDisposable
     {
@@ -1796,6 +1899,8 @@ internal static class LayoutKeyMap
     internal static Coleta Coletar(Transaction tr, Database db, KeyMapConfig cfg)
     {
         var col = new Coleta();
+        var vista = new Vista(tr, db, cfg.VistaVp);
+        int ocultos = 0;
         Extents3d? ext = null;
         void Soma(Point3d p)
         {
@@ -1839,6 +1944,13 @@ internal static class LayoutKeyMap
             string origem = NomeOrigem(tr, ent);
             foreach (Entity copia in Simplificar(ent, 0, clonar: true, db, ent.LayerId, ent.Color))
             {
+                // Igual a vista escolhida: o que nao aparece nela fica de fora; overrides da viewport valem.
+                if (!vista.Aplicar(copia))
+                {
+                    copia.Dispose();
+                    ocultos++;
+                    continue;
+                }
                 col.Copias.Add(copia);
                 col.Origens.Add(origem);
             }
@@ -1868,6 +1980,8 @@ internal static class LayoutKeyMap
             }
         }
         col.Ext = ext;
+        if (ocultos > 0)
+            Civil3D2026Plugin.Infrastructure.PluginLog.Info("Layouts", $"Mapa-chave: {ocultos} objeto(s) da base fora do mapa por estarem em layer desligada/congelada na vista ({vista.Nome})");
         return col;
     }
 
@@ -1900,7 +2014,7 @@ internal static class LayoutKeyMap
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         string pts = rec is null ? "-" : string.Join(";", rec.Select(q => q.X.ToString("0.###", ci) + "," + q.Y.ToString("0.###", ci)));
         using var sha = System.Security.Cryptography.SHA1.Create();
-        byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(pts + "/" + cfg.EspBase + "/" + (cfg.LayersOriginais ? "L" : "U") + "/" + cfg.CorBaseRgb + "/" + string.Join(";", cfg.CoresLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value)) + "/" + string.Join(";", cfg.TranspLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value))));
+        byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(pts + "/" + cfg.VistaVp + "/" + cfg.EspBase + "/" + (cfg.LayersOriginais ? "L" : "U") + "/" + cfg.CorBaseRgb + "/" + string.Join(";", cfg.CoresLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value)) + "/" + string.Join(";", cfg.TranspLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value))));
         return Convert.ToHexString(h, 0, 8);
     }
 

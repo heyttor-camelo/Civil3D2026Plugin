@@ -1,3 +1,10 @@
+## 2.157.0 - LAYOUTS v1.34.0: base do mapa-chave igual a vista escolhida (Model ou viewport)
+
+Pedido do Heyvid em 04/12/2026: a base deve ir para o mapa identica ao que ele ve na vista escolhida (Model, viewports), inclusive xref com cores de layer trocadas, layers desligadas e congeladas; depois ele ajusta.
+
+- Janela do mapa-chave, botao "Vista: Model..." / "Vista: viewport...": clique na borda de uma viewport (ou Model). A base copia essa vista: objetos em layer desligada ou congelada (e congelada so naquela viewport) ficam fora do mapa e da previa; cor, linetype, espessura e transparencia trocadas so na viewport (VP overrides) passam para os objetos. Cores de layer do xref trocadas no desenho ja valiam (layers do xref ficam na cor do desenho). Depois disso a secao "Cores" ajusta o que quiser.
+- O log conta quantos objetos ficaram de fora por layer oculta.
+
 ## 2.156.0 - LAYOUTS v1.33.1: selecionar no desenho o bloco da seta do norte
 
 Pedido do Heyvid em 04/12/2026 (feito pelo Gemini): poder clicar no bloco desejado direto no desenho, com um botao igual ao do Civil 3D (caixa de selecao verde + cursor), em vez de procurar o nome na lista.
