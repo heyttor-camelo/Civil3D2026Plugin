@@ -740,7 +740,7 @@ internal static class LayoutConjunto
             bool ehEscala;
             using (ResultBuffer? rb = br.GetXDataForApplication(LayoutEscalaGrafica.App))
                 ehEscala = rb is not null;
-            if (nomeBloco.Equals(LayoutNorte.Bloco, StringComparison.OrdinalIgnoreCase) && dNorte >= 0 && d < dNorte)
+            if (LayoutNorte.EhNomeNorte(nomeBloco) && dNorte >= 0 && d < dNorte)
             {
                 norte = br;
                 dNorte = d;

@@ -1,3 +1,12 @@
+## 2.155.0 - LAYOUTS v1.33.0: seta do norte com bloco proprio
+
+Pedido do Heyvid em 04/12/2026 (feito pelo Gemini): poder cadastrar um bloco dele como seta do norte, no lugar da rosa dos ventos Arrow10 padrao.
+
+- Explorador de layouts > Viewports > Norte e escala grafica: novo campo "Bloco" com "Rosa dos ventos padrao" e os blocos do desenho aberto. A escolha fica lembrada (`norte_bloco` em `%APPDATA%\Civil3D2026Plugin\layouts_painel.txt`) e vale para o C3DNORTE, "Inserir nas viewports marcadas", o conjunto norte/escala/malha e a seta do mapa-chave.
+- O bloco dele nao e alterado: o plugin cria um envelope `C3D_NORTE_<nome>` com o bloco escalado para 1 de altura e centrado, entao a Altura (mm), o canto, o afastamento e o "Girar todos pelas viewports" funcionam igual. Se ele editar o bloco, o envelope e reajustado na proxima insercao.
+- A seta deve estar desenhada apontando para cima (+Y) no bloco. Se o desenho aberto nao tem o bloco escolhido, entra a rosa dos ventos padrao e a mensagem avisa.
+- A previa da janela do mapa-chave continua mostrando a seta padrao (so o desenho usa o bloco).
+
 ## 2.154.0 - LAYOUTS v1.32.1: mascara do mapa-chave corta hachuras e objetos em layer travada
 
 Pedido do Heyvid em 03/12/2026: hachuras do mapa-chave apareciam muito longe ("conteudo longe do lugar do mapa", base ate 1.100 km no papel).

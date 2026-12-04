@@ -2316,7 +2316,24 @@ internal sealed partial class LayoutPanel : SW.Window
 
         // ---- Norte ----
         p.Children.Add(Label("Seta do norte", true));
-        p.Children.Add(Label("Rosa dos ventos Arrow10 do Civil 3D (bloco C3D_NORTE). Fica girada pela viewport em que esta: o norte do Model (+Y) como aparece no papel."));
+        p.Children.Add(Label("Rosa dos ventos Arrow10 do Civil 3D ou um bloco seu, escolhido em Bloco. Fica girada pela viewport em que esta: o norte do Model (+Y) como aparece no papel."));
+        const string Padrao = "Rosa dos ventos padrao";
+        var bloco = new WC.ComboBox { Width = 200, ToolTip = "Bloco usado como seta do norte. Os blocos do desenho aberto aparecem na lista; desenhe a seta apontando para cima (+Y). O tamanho e ajustado pela Altura e a seta fica centrada no ponto. A escolha fica lembrada." };
+        bloco.Items.Add(Padrao);
+        string escolhido = LayoutNorte.BlocoEscolhido;
+        List<string> blocos = LayoutNorte.BlocosDoDesenho(Doc?.Database);
+        if (escolhido.Length > 0 && !blocos.Contains(escolhido, StringComparer.OrdinalIgnoreCase))
+            blocos.Insert(0, escolhido); // cadastrado, mas nao existe neste desenho: continua escolhido
+        foreach (string b in blocos)
+            bloco.Items.Add(b);
+        bloco.SelectedItem = escolhido.Length > 0 ? blocos.First(b => b.Equals(escolhido, StringComparison.OrdinalIgnoreCase)) : Padrao;
+        if (bloco.SelectedIndex < 0)
+            bloco.SelectedIndex = 0;
+        bloco.SelectionChanged += (_, _) =>
+        {
+            string? b = bloco.SelectedItem as string;
+            LayoutNorte.BlocoEscolhido = b is null || b == Padrao ? "" : b;
+        };
         var tam = new WC.TextBox { Width = 60, Text = LayoutSettings.GetDouble("norte_mm", 20).ToString("0.##", CultureInfo.InvariantCulture), ToolTip = "Altura total da seta no papel (do S ao N), em mm." };
         var canto = new WC.ComboBox { Width = 170 };
         foreach (string c in new[] { "superior direito", "superior esquerdo", "inferior direito", "inferior esquerdo" })
@@ -2327,6 +2344,7 @@ internal sealed partial class LayoutPanel : SW.Window
         canto.ToolTip = "Canto da viewport (por dentro) onde a seta entra.";
         var afast = new WC.TextBox { Width = 60, Text = LayoutSettings.GetDouble("norte_afast", 8).ToString("0.##", CultureInfo.InvariantCulture), ToolTip = "Distancia da seta ate as bordas da viewport, em mm." };
         var l1 = new WC.WrapPanel();
+        l1.Children.Add(Campo("Bloco", bloco));
         l1.Children.Add(Campo("Altura (mm)", tam));
         l1.Children.Add(Campo("Canto", canto));
         l1.Children.Add(Campo("Afastamento (mm)", afast));

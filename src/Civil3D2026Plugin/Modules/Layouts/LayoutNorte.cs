@@ -16,6 +16,8 @@ namespace Civil3D2026Plugin.Modules.Layouts;
 /// aparece no papel girado pelo TwistAngle da viewport, entao a rotacao do bloco = giro da
 /// viewport em que ele esta. "Girar" refaz isso em todos os layouts (e as sheets do Plan &amp;
 /// Profile fazem sozinhas ao atualizar), inclusive nas copias do layout base.
+/// Bloco proprio: escolhido no painel (preferencia norte_bloco), entra num envelope C3D_NORTE_&lt;nome&gt;
+/// com 1 unidade de altura e centro na origem, entao todo o resto (cantos, conjunto, mapa-chave) funciona igual.
 /// </summary>
 internal static class LayoutNorte
 {
@@ -62,8 +64,9 @@ internal static class LayoutNorte
         btr.AppendEntity(br);
         tr.AddNewlyCreatedDBObject(br, true);
         Marcar(tr, db, br);
+        string qual = Descricao(tr, def);
         tr.Commit();
-        return new OpResult(1, 0, $"Norte inserido ({tamanho:0.#} mm), {onde}.");
+        return new OpResult(1, 0, $"Norte inserido ({tamanho:0.#} mm, {qual}), {onde}.");
     }
 
     /// <summary>Um norte em cada viewport marcada, no canto escolhido (dentro da viewport, a "afastamento" mm das bordas).</summary>
@@ -72,9 +75,11 @@ internal static class LayoutNorte
         using DocumentLock _ = doc.LockDocument();
         Database db = doc.Database;
         int n = 0, falhas = 0;
+        string descricao;
         using (Transaction tr = db.TransactionManager.StartTransaction())
         {
             ObjectId def = GarantirBloco(tr, db);
+            descricao = Descricao(tr, def);
             foreach (ObjectId id in viewports)
             {
                 try
@@ -102,7 +107,17 @@ internal static class LayoutNorte
         }
         return new OpResult(n, falhas, n == 0 && falhas == 0
             ? "Marque as viewports (na miniatura ou na lista)."
-            : $"Norte inserido em {n} viewport(s), no canto {canto}" + (falhas > 0 ? $"; {falhas} falha(s) (log: Ctrl+Shift+L)." : "."));
+            : $"Norte inserido em {n} viewport(s), no canto {canto} ({descricao})" + (falhas > 0 ? $"; {falhas} falha(s) (log: Ctrl+Shift+L)." : "."));
+    }
+
+    /// <summary>Qual seta saiu: a padrao ou o bloco cadastrado (e aviso se o cadastrado nao existe no desenho).</summary>
+    private static string Descricao(Transaction tr, ObjectId def)
+    {
+        string nome = ((BlockTableRecord)tr.GetObject(def, OpenMode.ForRead)).Name;
+        if (nome.StartsWith(PrefixoEnvelope, StringComparison.OrdinalIgnoreCase))
+            return "bloco " + nome[PrefixoEnvelope.Length..];
+        string escolhido = BlocoEscolhido;
+        return escolhido.Length > 0 ? $"rosa dos ventos padrao: o bloco {escolhido} nao existe neste desenho" : "rosa dos ventos padrao";
     }
 
     // ------------------------------------------------------------------
@@ -163,7 +178,11 @@ internal static class LayoutNorte
         return (girados, total);
     }
 
-    /// <summary>Norte do plugin: XData C3D_NORTE ou bloco C3D_NORTE.</summary>
+    /// <summary>Nome de bloco de norte do plugin: C3D_NORTE ou o envelope de um bloco cadastrado (C3D_NORTE_...).</summary>
+    public static bool EhNomeNorte(string nome) =>
+        nome.Equals(Bloco, StringComparison.OrdinalIgnoreCase) || nome.StartsWith(PrefixoEnvelope, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Norte do plugin: XData C3D_NORTE ou bloco C3D_NORTE (ou envelope de bloco cadastrado).</summary>
     private static bool EhNorte(Transaction tr, BlockReference br)
     {
         // Norte do mapa-chave gira com o mapa, nao com a viewport embaixo dele.
@@ -176,7 +195,7 @@ internal static class LayoutNorte
         try
         {
             ObjectId def = br.IsDynamicBlock ? br.DynamicBlockTableRecord : br.BlockTableRecord;
-            return ((BlockTableRecord)tr.GetObject(def, OpenMode.ForRead)).Name.Equals(Bloco, StringComparison.OrdinalIgnoreCase);
+            return EhNomeNorte(((BlockTableRecord)tr.GetObject(def, OpenMode.ForRead)).Name);
         }
         catch (System.Exception)
         {
@@ -263,8 +282,176 @@ internal static class LayoutNorte
     // Definicao do bloco (Arrow10 do Civil 3D, normalizado)
     // ------------------------------------------------------------------
 
-    /// <summary>Bloco C3D_NORTE; se o desenho ja tem um com esse nome, usa o dele.</summary>
+    /// <summary>
+    /// Bloco do norte, com 1 unidade de altura e centrado na origem. Com um bloco cadastrado no painel
+    /// (preferencia norte_bloco) e existente no desenho: o envelope C3D_NORTE_&lt;nome&gt;; senao o C3D_NORTE
+    /// (Arrow10; se o desenho ja tem um com esse nome, usa o dele).
+    /// </summary>
     public static ObjectId GarantirBloco(Transaction tr, Database db)
+    {
+        string escolhido = BlocoEscolhido;
+        if (escolhido.Length > 0)
+        {
+            try
+            {
+                ObjectId env = GarantirEnvelope(tr, db, escolhido, out string? motivo);
+                if (!env.IsNull)
+                    return env;
+                PluginLog.Aviso(Mod, $"Norte: bloco cadastrado \"{escolhido}\" nao usado ({motivo}); usada a rosa dos ventos padrao.");
+            }
+            catch (System.Exception ex)
+            {
+                PluginLog.Erro(Mod, $"Norte: bloco cadastrado \"{escolhido}\"", ex);
+            }
+        }
+        return GarantirPadrao(tr, db);
+    }
+
+    // ------------------------------------------------------------------
+    // Bloco proprio (cadastrado no painel)
+    // ------------------------------------------------------------------
+
+    /// <summary>Prefixo do bloco envelope que leva o bloco cadastrado normalizado (altura 1, centro na origem).</summary>
+    public const string PrefixoEnvelope = "C3D_NORTE_";
+
+    private const string ChaveBloco = "norte_bloco";
+
+    /// <summary>Bloco de norte cadastrado (nome do bloco no desenho); vazio = rosa dos ventos padrao.</summary>
+    public static string BlocoEscolhido
+    {
+        get => LayoutSettings.Get(ChaveBloco, "").Trim();
+        set => LayoutSettings.Set(ChaveBloco, (value ?? "").Trim());
+    }
+
+    /// <summary>Blocos do desenho que podem ser a seta do norte (sem anonimos, layouts, xrefs e os do proprio norte).</summary>
+    public static List<string> BlocosDoDesenho(Database? db)
+    {
+        var nomes = new List<string>();
+        if (db is null)
+            return nomes;
+        try
+        {
+            using Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            foreach (ObjectId id in bt)
+            {
+                var b = (BlockTableRecord)tr.GetObject(id, OpenMode.ForRead);
+                if (b.IsAnonymous || b.IsLayout || b.IsFromExternalReference || b.IsDependent || b.IsFromOverlayReference)
+                    continue;
+                if (EhNomeNorte(b.Name) || b.Name.StartsWith("*", StringComparison.Ordinal))
+                    continue;
+                nomes.Add(b.Name);
+            }
+            tr.Commit();
+        }
+        catch (System.Exception ex)
+        {
+            PluginLog.Erro(Mod, "Norte: lista de blocos", ex);
+        }
+        nomes.Sort(StringComparer.OrdinalIgnoreCase);
+        return nomes;
+    }
+
+    /// <summary>
+    /// Envelope C3D_NORTE_&lt;nome&gt; com uma insercao do bloco escolhido, escalada para 1 unidade de altura
+    /// e com o centro da extensao na origem (a insercao fica no centro da seta, como a padrao). O bloco
+    /// dele nao muda; se ele editar o bloco, o envelope e reajustado na proxima insercao.
+    /// </summary>
+    private static ObjectId GarantirEnvelope(Transaction tr, Database db, string nome, out string? motivo)
+    {
+        motivo = null;
+        var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+        if (!bt.Has(nome))
+        {
+            motivo = "nao existe neste desenho";
+            return ObjectId.Null;
+        }
+        ObjectId origemId = bt[nome];
+        var origem = (BlockTableRecord)tr.GetObject(origemId, OpenMode.ForRead);
+        if (!Extensao(tr, origem, out Extents3d ext))
+        {
+            motivo = "bloco vazio ou sem extensao";
+            return ObjectId.Null;
+        }
+        double altura = ext.MaxPoint.Y - ext.MinPoint.Y;
+        if (altura < 1e-9)
+            altura = ext.MaxPoint.X - ext.MinPoint.X;
+        if (altura < 1e-9)
+        {
+            motivo = "bloco sem tamanho";
+            return ObjectId.Null;
+        }
+        double s = 1 / altura;
+        var centro = new Point3d((ext.MinPoint.X + ext.MaxPoint.X) / 2, (ext.MinPoint.Y + ext.MaxPoint.Y) / 2, 0);
+        Point3d pos = Point3d.Origin - (centro - origem.Origin) * s;
+
+        string nomeEnv = PrefixoEnvelope + nome;
+        BlockTableRecord env;
+        if (bt.Has(nomeEnv))
+        {
+            env = (BlockTableRecord)tr.GetObject(bt[nomeEnv], OpenMode.ForRead);
+            BlockReference? unica = null;
+            int n = 0;
+            foreach (ObjectId id in env)
+            {
+                n++;
+                if (tr.GetObject(id, OpenMode.ForRead) is BlockReference r)
+                    unica = r;
+            }
+            if (n == 1 && unica is not null && unica.BlockTableRecord == origemId && unica.Position.DistanceTo(pos) < 1e-9 &&
+                Math.Abs(unica.ScaleFactors.X - s) < 1e-12 && Math.Abs(unica.Rotation) < 1e-12)
+                return env.ObjectId;
+            // Bloco dele mudou (ou o envelope foi mexido): refaz o conteudo, as insercoes acompanham.
+            env.UpgradeOpen();
+            foreach (ObjectId id in env)
+                tr.GetObject(id, OpenMode.ForWrite).Erase();
+            PluginLog.Info(Mod, $"Norte: envelope {nomeEnv} reajustado ao bloco {nome}.");
+        }
+        else
+        {
+            bt.UpgradeOpen();
+            env = new BlockTableRecord { Name = nomeEnv, Origin = Point3d.Origin, Comments = $"Seta do norte (Civil3D2026Plugin): bloco {nome} com 1 de altura, centrado" };
+            bt.Add(env);
+            tr.AddNewlyCreatedDBObject(env, true);
+        }
+        var br = new BlockReference(pos, origemId) { ScaleFactors = new Scale3d(s), Layer = "0", ColorIndex = 0, LineWeight = LineWeight.ByBlock };
+        env.AppendEntity(br);
+        tr.AddNewlyCreatedDBObject(br, true);
+        return env.ObjectId;
+    }
+
+    /// <summary>Extensao do conteudo do bloco (coordenadas do bloco), sem definicoes de atributo.</summary>
+    private static bool Extensao(Transaction tr, BlockTableRecord btr, out Extents3d ext)
+    {
+        ext = new Extents3d();
+        bool tem = false;
+        foreach (ObjectId id in btr)
+        {
+            if (tr.GetObject(id, OpenMode.ForRead) is not Entity e || e is AttributeDefinition || !e.Visible)
+                continue;
+            try
+            {
+                Extents3d x = e.GeometricExtents;
+                if (tem)
+                    ext.AddExtents(x);
+                else
+                    ext = x;
+                tem = true;
+            }
+            catch (Autodesk.AutoCAD.Runtime.Exception)
+            {
+                // Entidade sem extensao (ex.: xline): fica fora da medida.
+            }
+        }
+        return tem;
+    }
+
+    // ------------------------------------------------------------------
+    // Bloco padrao (Arrow10)
+    // ------------------------------------------------------------------
+
+    /// <summary>Bloco C3D_NORTE; se o desenho ja tem um com esse nome, usa o dele.</summary>
+    private static ObjectId GarantirPadrao(Transaction tr, Database db)
     {
         var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
         if (bt.Has(Bloco))
