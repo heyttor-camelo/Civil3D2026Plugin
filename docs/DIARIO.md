@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-04 - LAPTOP-11TNS6P8 (Gemini) - 2.155.0 seta do norte com bloco proprio
+
+- Pedido do Heyvid: cadastrar um bloco dele como seta do norte no explorador de layouts, no lugar da Arrow10 padrao (ele escreveu "bloco de corte"; confirmado na pergunta que era a seta do norte e que o bloco vem do desenho aberto, escolhido numa lista e lembrado).
+- Layouts 1.33.0: campo "Bloco" em Viewports > Norte e escala grafica (preferencia `norte_bloco`). `LayoutNorte.GarantirBloco` agora devolve um envelope `C3D_NORTE_<nome>` com o bloco dele escalado para 1 de altura e centrado (bloco dele intacto; reajusta se ele editar o bloco); sem o bloco no desenho, cai na padrao com aviso. Vale para C3DNORTE, viewports marcadas, conjunto e mapa-chave. `EhNomeNorte` reconhece o envelope (Girar e leitura do conjunto).
+- Compilou sem erro e sem aviso novo (net8, AcadDir), ValidateProject OK. Civil aberto: entregue so a numerada (atual\Civil3D2026Plugin-2.155.0.dll, versoes\2.155.0, C:\Temp\hydro-build, dll da FDX), hashes conferidos.
+- Nao testado no Civil nesta sessao. Pendente: Heyvid dar NETLOAD na 2.155.0 e testar com um bloco dele (seta desenhada apontando para +Y). A previa da janela do mapa-chave ainda desenha a seta padrao.
+
 ## 2026-12-03 (noite) - LAPTOP-11TNS6P8 - 2.152.0 faixa norte da Boaventura
 
 - Faixa do braco norte (R07/R08) saia 15,5 graus torta: os cliques caem no inicio do meio-fio da Jose Goncalves, emendado na curva da esquina, e a direcao da faixa era medida no meio-fio +-0,5 m. Agora (MFREBAIXO 1.38.3) a direcao vem do eixo da via (alinhamento da pista; senao baseline do meio-fio). Teste na copia com os 8 cliques: norte 15,5 -> -0,1 grau; outros bracos iguais (-0,1 / 0,7 / 0,8). Imagens em G:\Meu Drive\Civil3D2026Plugin\diag\boaventura_faixa_norte_*.png.
