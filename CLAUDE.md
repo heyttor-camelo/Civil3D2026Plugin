@@ -1,7 +1,7 @@
 # CLAUDE.md — contexto do Civil3D2026Plugin
 
-Arquivo lido automaticamente pelo Claude Code. Resume o projeto, as regras de trabalho e como
-compilar e entregar a DLL. **Leia também `docs/DIARIO.md` (entradas mais recentes no topo) antes de
+Arquivo lido automaticamente pelo Claude Code (e importado pelo `GEMINI.md`, que o Gemini CLI lê). Resume o
+projeto, as regras de trabalho e como compilar e entregar a DLL. **Leia também `docs/DIARIO.md` (entradas mais recentes no topo) antes de
 começar** — é o histórico do que foi feito em cada máquina.
 
 ## Quem é o usuário e como falar com ele
@@ -30,7 +30,14 @@ começar** — é o histórico do que foi feito em cada máquina.
    O Heyvid não usa mais o Visual Studio: quem compila é o Claude, e ele só dá `NETLOAD` na DLL do Drive.
 4. Ao terminar um bloco grande de trabalho, acrescente uma entrada em `docs/DIARIO.md` (data, máquina,
    o que foi feito, pendências), commit "Diario: <data> <maquina>" e push.
-5. Não mexa no `Pipes Catalog` (`C:\ProgramData\Autodesk\C3D 2026\enu\Pipes Catalog`) sem o aval dele,
+5. **Textos das janelas do plugin com cara profissional:** rótulos curtos, explicação no tooltip, nada de
+   contagem entre colchetes ou frases soltas de "debug" na interface (pedido de 19/11/2026).
+6. **Um passo de cada vez:** nada de vários agentes/subagentes em paralelo sem perguntar a ele antes
+   (gastou o limite de uso dele em 23/11/2026).
+7. **QTO:** antes de mexer no módulo QTO leia `docs/QTO-CONTEXTO.md` (o que não pode regredir).
+8. **MFSARJETA:** o `.pkt` em `subassemblies/MFSARJETA/` é gerado por `gen_mfsarjeta.py`; nunca edite o
+   `.pkt` à mão nem no Subassembly Composer.
+9. Não mexa no `Pipes Catalog` (`C:\ProgramData\Autodesk\C3D 2026\enu\Pipes Catalog`) sem o aval dele,
    sempre com backup antes e com o Civil 3D fechado.
 
 ## Build e entrega
@@ -154,6 +161,9 @@ o do **Viário** (categorias, barra de comandos com ícones, vista gráfica/moni
   `FDX Metric Structures` e `FDX Metric Pipes` do `Pipes Catalog` para a cópia do Drive
   (`...\FDX-Catalogo-2026-10-21`), guardando antes a cópia antiga do Drive como backup (ex. renomear
   para `FDX-Catalogo-2026-10-21-backup-<data-hora>`, na mesma pasta). Pedido do Heyvid em 29/10/2026.
+  Sincronize também o catálogo completo compartilhado
+  `G:\Meu Drive\1 FDX ENGENHARIA\2 - Arquivos de Engenharia\C3D CATALOGO FDX` (é o que a equipe usa direto no
+  `SETPIPENETWORKCATALOG`), com backup antes em `C3D CATALOGO FDX - backups` (pasta ao lado, fora dele).
 - Scripts em `tools/`: `Ampliar-Faixas-FDX.ps1` (medidas em faixa 1 mm–100 m), `Liberar-Profundidade-FDX.ps1`,
   `Sanitize-CsbimCatalog.ps1`, `Fix-DuplicateColumnIds.ps1`, `Export-PartData.ps1`. Todos fazem backup.
 - O caminho das peças de receita do Inventor (_IPE, `tools/inventor/ipe-catalogo/`) foi **abandonado**
