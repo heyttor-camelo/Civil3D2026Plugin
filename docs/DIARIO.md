@@ -1,4 +1,4 @@
-﻿# Diário de trabalho
+# Diário de trabalho
 
 Resumo do que foi feito em cada sessão, por máquina, para quem continua em outro computador sem o
 histórico da conversa. **Entradas mais recentes no topo.** Ao encerrar uma sessão, acrescente a sua.
