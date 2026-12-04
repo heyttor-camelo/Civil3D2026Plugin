@@ -8,6 +8,10 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-04 - LAPTOP-11TNS6P8 (Claude) - 2.158.1 compilada e entregue
+
+- Layouts 1.35.1 compilada (net8, refs acad2026); Civil aberto: so DLLs numeradas no Drive, C:Temphydro-build e FDX.
+
 ## 2026-12-04 - LAPTOP-11TNS6P8 (Claude) - 2.158.0 compilada e entregue
 
 - 2.158.0 (Layouts 1.35.0) compilou sem erro (net8, refs acad2026). Civil aberto: entregue so a DLL numerada (atual\Civil3D2026Plugin-2.158.0.dll, versoes\2.158.0, C:\Temp\hydro-build, pasta dll da FDX). Pendente: trocar atual\Civil3D2026Plugin.dll com o Civil fechado.
