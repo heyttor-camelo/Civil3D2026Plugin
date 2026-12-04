@@ -1,3 +1,7 @@
+## 2.158.1 - LAYOUTS v1.35.1: seta do norte do mapa-chave em layer propria
+
+- Pedido do Heyvid em 04/12/2026: a seta do norte do mapa-chave vai para a layer `MAPA_CHAVE_NORTE` (antes ficava na `MAPA_CHAVE_TEXTO`, junto com o titulo e os textos das folhas). Vale ao aplicar o mapa de novo.
+
 ## 2.158.0 - LAYOUTS v1.35.0: mapa-chave sem zoom fugindo, espessura por layer, ordem do desenho, janela livre
 
 Pedidos do Heyvid em 04/12/2026 depois da 2.157.0.

@@ -254,6 +254,7 @@ internal static class LayoutKeyMap
     public const string LayerBase = "MAPA_CHAVE_BASE";
     public const string LayerFolhas = "MAPA_CHAVE_FOLHAS";
     public const string LayerTexto = "MAPA_CHAVE_TEXTO";
+    public const string LayerNorte = "MAPA_CHAVE_NORTE";
     public const string LayerDestaque = "MAPA_CHAVE_DESTAQUE";
 
     /// <summary>Disparado depois de gerar, remover ou mudar a configuracao (o painel se atualiza).</summary>
@@ -1186,8 +1187,8 @@ internal static class LayoutKeyMap
     private static (ObjectId Bloco, Extents3d? Ext, DBDictionary Dic) Preparar(Transaction tr, Database db, KeyMapConfig cfg, bool reconstruirBase)
     {
         GarantirApp(tr, db);
-        foreach (string l in new[] { LayerBase, LayerFolhas, LayerTexto, LayerDestaque })
-            GarantirLayer(tr, db, l, l == LayerDestaque ? cfg.CorDestaque : l == LayerTexto ? (short)7 : (short)8);
+        foreach (string l in new[] { LayerBase, LayerFolhas, LayerTexto, LayerDestaque, LayerNorte })
+            GarantirLayer(tr, db, l, l == LayerDestaque ? cfg.CorDestaque : l == LayerTexto || l == LayerNorte ? (short)7 : (short)8);
         var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
         ObjectId blocoId = bt.Has(Bloco) ? bt[Bloco] : ObjectId.Null;
         var dic = (DBDictionary)tr.GetObject(db.LayoutDictionaryId, OpenMode.ForRead);
@@ -1494,7 +1495,7 @@ internal static class LayoutKeyMap
             {
                 ScaleFactors = new Scale3d(tam),
                 Rotation = enc.Ang,
-                Layer = LayerTexto
+                Layer = LayerNorte // layer propria da seta do norte (pedido de 04/12/2026)
             };
             Add(norte, TagNorte);
         }
