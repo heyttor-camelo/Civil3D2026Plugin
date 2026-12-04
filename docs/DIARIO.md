@@ -10,7 +10,7 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ## 2026-12-04 - LAPTOP-11TNS6P8 (Claude) - 2.158.1 compilada e entregue
 
-- Layouts 1.35.1 compilada (net8, refs acad2026); Civil aberto: so DLLs numeradas no Drive, C:Temphydro-build e FDX.
+- Layouts 1.35.1 compilada (net8, refs acad2026); Civil aberto: so DLLs numeradas no Drive, C:/Temp/hydro-build e FDX.
 
 ## 2026-12-04 - LAPTOP-11TNS6P8 (Claude) - 2.158.0 compilada e entregue
 
