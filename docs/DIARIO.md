@@ -8,6 +8,11 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-09 - LAPTOP-11TNS6P8 (Claude) - 2.159.0 compilada e entregue
+
+- Perfis 1.0.0 (C3DCOPIARPERFIL) compilou sem erro (net8, refs acad2026). Unico aviso novo (CS0618 `ProfilePVI.Station` obsoleto em `ProfileCopyCommands.LerPvis`) corrigido trocando por `RawStation` (igual ao Viario). ValidateProject OK.
+- Civil aberto: so DLLs numeradas (atual\Civil3D2026Plugin-2.159.0.dll, versoes\2.159.0, C:\Temp\hydro-build, dll da FDX), hashes conferidos. Pendente: trocar atual\Civil3D2026Plugin.dll com o Civil fechado; Heyvid testar o comando.
+
 ## 2026-12-04 - LAPTOP-11TNS6P8 (Claude) - 2.158.1 compilada e entregue
 
 - Layouts 1.35.1 compilada (net8, refs acad2026); Civil aberto: so DLLs numeradas no Drive, C:/Temp/hydro-build e FDX.
