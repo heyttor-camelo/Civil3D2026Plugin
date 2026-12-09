@@ -508,6 +508,7 @@ C3DNORTE           -> [Tamanho/Bloco/Padrao/Girar] seta do norte no layout, gira
 C3DGIRARLEADERS    -> [Todos na viewport/Selecionar] gira o texto dos leaders (MLEADER e LEADER) do Model para ficar horizontal na viewport com vista girada; as setas ficam no lugar. Dentro da viewport usa ela; no papel pede um clique dentro dela (ou use a viewport/leaders ja selecionados). Na aba Model usa a vista atual. Ctrl+Z desfaz
 ESCALAGRAF         -> escala grafica pela escala da viewport (ex-ESCALAGRAF_V2.LSP, mesmo fluxo)
 NP                 -> [Configurar/Atualizar] numeracao de pranchas na linha de comando
+RENUMERARLAYOUT    -> renomeia todas as abas, na ordem, para prefixo + numero (pergunta prefixo, algarismos e numero inicial); U desfaz
 C3DPRANCHACODIGO   -> campo do carimbo com o nome da aba de cada prancha; oferece renomear as abas para o codigo (arquivo ...-PLA-R00, aba ...-PLA-001-R00)
 ```
 

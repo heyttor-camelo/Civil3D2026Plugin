@@ -229,7 +229,7 @@ internal static class LayoutSheetCode
     // ------------------------------------------------------------------
 
     /// <summary>Renomeia em duas passadas (nome temporario), para trocas entre abas do lote funcionarem.</summary>
-    private static int Renomear(List<(string Antigo, string Novo)> plano, List<string> falhas)
+    internal static int Renomear(List<(string Antigo, string Novo)> plano, List<string> falhas)
     {
         LayoutManager lm = LayoutManager.Current;
         string marca = "~cod" + Guid.NewGuid().ToString("N")[..6] + "_";

@@ -32,6 +32,9 @@ internal static class KeyMapJanela
     {
         public double Rot, Zoom = 1, PanX, PanY, TitX = -1, TitY = -1, NorX = -1, NorY = -1;
         public bool Norte, LayersOriginais = true;
+        /// <summary>Numeracao das folhas: do carimbo do layout ou propria; total (0 = automatico), algarismos e inicio.</summary>
+        public bool UsarCarimbo = true;
+        public int TotalManual, Digitos = 2, Inicio = 1;
 
         /// <summary>Cor da hachura que marca a folha (ACI e RGB; Rgb -1 = usa o ACI). CorMudou = escolhida nesta janela.</summary>
         public short CorAci = 1;
@@ -48,6 +51,7 @@ internal static class KeyMapJanela
         {
             Rot = Normalizar(c.Rotacao), Zoom = Math.Clamp(c.Tamanho, ZoomMin, ZoomMax), PanX = c.PanX, PanY = c.PanY,
             TitX = c.TitX, TitY = c.TitY, NorX = c.NorX, NorY = c.NorY, Norte = c.Norte,
+            UsarCarimbo = c.UsarCarimbo, TotalManual = c.TotalManual, Digitos = c.Digitos, Inicio = c.Inicio,
             LayersOriginais = c.LayersOriginais, CorAci = c.CorDestaque, CorRgb = c.CorDestaqueRgb,
             CorBase = c.CorBaseRgb, CoresLayer = new Dictionary<string, int>(c.CoresLayer, StringComparer.OrdinalIgnoreCase),
             TranspLayer = new Dictionary<string, int>(c.TranspLayer, StringComparer.OrdinalIgnoreCase),
@@ -58,6 +62,7 @@ internal static class KeyMapJanela
         {
             c.Rotacao = Rot; c.Tamanho = Zoom; c.PanX = PanX; c.PanY = PanY;
             c.TitX = TitX; c.TitY = TitY; c.NorX = NorX; c.NorY = NorY; c.Norte = Norte;
+            c.UsarCarimbo = UsarCarimbo; c.TotalManual = TotalManual; c.Digitos = Digitos; c.Inicio = Inicio;
             c.LayersOriginais = LayersOriginais;
             c.CorBaseRgb = CorBase;
             c.CoresLayer.Clear();
@@ -281,6 +286,57 @@ internal static class KeyMapJanela
         lado.Children.Add(cNorte);
         lado.Children.Add(bPadrao);
         lado.Children.Add(Dica(d.Titulo ? "Na previa: arraste o texto MAPA CHAVE e a seta do norte." : "Na previa: arraste a seta do norte. Esta prancha esta sem titulo no estilo."));
+
+        // ---- Numeracao das folhas
+        lado.Children.Add(Titulo("Numeracao das folhas"));
+        var rCarimbo = new WC.RadioButton { Content = "Do carimbo do layout", GroupName = "kmNum", IsChecked = aj.UsarCarimbo, Foreground = t.Text,
+            ToolTip = "Usa o numero e o total dos textos marcados no carimbo de cada prancha (aba Numeracao do explorador). Prancha sem texto marcado recebe a numeracao propria." };
+        var rPropria = new WC.RadioButton { Content = "Propria", GroupName = "kmNum", IsChecked = !aj.UsarCarimbo, Foreground = t.Text, Margin = new SW.Thickness(0, 2, 0, 0),
+            ToolTip = "Numera as folhas que aparecem no mapa em sequencia, na ordem das abas." };
+        lado.Children.Add(rCarimbo);
+        lado.Children.Add(rPropria);
+        var gNum = new WC.Grid { Margin = new SW.Thickness(0, 4, 0, 0) };
+        gNum.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = SW.GridLength.Auto });
+        gNum.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = SW.GridLength.Auto });
+        for (int i = 0; i < 3; i++)
+            gNum.RowDefinitions.Add(new WC.RowDefinition { Height = SW.GridLength.Auto });
+        WC.TextBlock Rot(string s, int linha)
+        {
+            var tb = new WC.TextBlock { Text = s, Foreground = t.Text, VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(0, 0, 8, 3) };
+            WC.Grid.SetRow(tb, linha);
+            gNum.Children.Add(tb);
+            return tb;
+        }
+        Rot("Total", 0);
+        Rot("Algarismos", 1);
+        Rot("Primeira folha", 2);
+        var tTotal = new WC.TextBox { Width = 60, Text = aj.TotalManual > 0 ? aj.TotalManual.ToString(CultureInfo.InvariantCulture) : "", Margin = new SW.Thickness(0, 0, 0, 3),
+            ToolTip = "Total de folhas mostrado depois da barra. Vazio = automatico (numero da ultima folha do mapa)." };
+        var cDig = new WC.ComboBox { Width = 60, Margin = new SW.Thickness(0, 0, 0, 3), ToolTip = "Quantidade de algarismos: 1 = 1/4, 2 = 01/04, 3 = 001/004." };
+        for (int i = 1; i <= 4; i++)
+            cDig.Items.Add(i.ToString(CultureInfo.InvariantCulture));
+        cDig.SelectedIndex = Math.Clamp(aj.Digitos, 1, 4) - 1;
+        var tInicio = new WC.TextBox { Width = 60, Text = aj.Inicio.ToString(CultureInfo.InvariantCulture), Margin = new SW.Thickness(0, 0, 0, 3),
+            ToolTip = "Numero da primeira folha na numeracao propria." };
+        WC.Grid.SetColumn(tTotal, 1); WC.Grid.SetRow(tTotal, 0);
+        WC.Grid.SetColumn(cDig, 1); WC.Grid.SetRow(cDig, 1);
+        WC.Grid.SetColumn(tInicio, 1); WC.Grid.SetRow(tInicio, 2);
+        gNum.Children.Add(tTotal);
+        gNum.Children.Add(cDig);
+        gNum.Children.Add(tInicio);
+        lado.Children.Add(gNum);
+        void LerNumeracao()
+        {
+            aj.UsarCarimbo = rCarimbo.IsChecked == true;
+            aj.TotalManual = int.TryParse(tTotal.Text.Trim(), out int tt) && tt > 0 ? tt : 0;
+            aj.Digitos = cDig.SelectedIndex + 1;
+            aj.Inicio = int.TryParse(tInicio.Text.Trim(), out int ii) && ii >= 0 ? ii : 1;
+        }
+        rCarimbo.Click += (_, _) => LerNumeracao();
+        rPropria.Click += (_, _) => LerNumeracao();
+        cDig.SelectionChanged += (_, _) => LerNumeracao();
+        tTotal.LostFocus += (_, _) => LerNumeracao();
+        tInicio.LostFocus += (_, _) => LerNumeracao();
 
         var status = new WC.TextBlock { TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 10, 0, 0) };
         var bAplicar = new WC.Button { Content = "Aplicar nas pranchas", Padding = new SW.Thickness(12, 4, 12, 4), Margin = new SW.Thickness(0, 16, 0, 0), IsEnabled = cfg.TemCaixa, ToolTip = "Grava os ajustes e redesenha o mapa-chave em todas as pranchas que o recebem. U desfaz." };
@@ -667,6 +723,7 @@ internal static class KeyMapJanela
                 return;
             try
             {
+                LerNumeracao();
                 KeyMapConfig atual = LayoutKeyMap.Ler(doc.Database);
                 aj.Passar(atual);
                 if (!atual.Automatico)

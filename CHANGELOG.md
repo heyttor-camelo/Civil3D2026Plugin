@@ -1,3 +1,11 @@
+## 2.161.0 - LAYOUTS v1.37.0: numeracao das folhas do mapa-chave na janela; comando RENUMERARLAYOUT
+
+Pedidos do Heyvid em 09/12/2026.
+
+- Mapa-chave: a numeracao propria pulava numeros (usava a posicao da aba entre todos os layouts, inclusive os que nao aparecem no mapa). Agora numera 1, 2, 3... so as folhas que aparecem no mapa, na ordem das abas.
+- Janela do mapa-chave, secao "Numeracao das folhas": "Do carimbo do layout" (numero e total dos textos marcados no carimbo) ou "Propria"; Total (vazio = automatico, numero da ultima folha); Algarismos (1 a 4: 1/4, 01/04, 001/004); Primeira folha. Vale ao "Aplicar nas pranchas".
+- Novo `RENUMERARLAYOUT`: sem janela, pergunta o prefixo, a quantidade de algarismos e o numero inicial e renomeia todas as abas na ordem (ex. PLA-001, PLA-002...). Mostra a primeira e a ultima troca e pede confirmacao; U desfaz.
+
 ## 2.160.0 - LAYOUTS v1.36.0: codigo de cada prancha no carimbo (C3DPRANCHACODIGO)
 
 Pedido do Heyvid em 09/12/2026 (BRT Amazonas, codificacao `VR742-PB-SL11-GEO-PLA-001-R00`): o campo ao lado do carimbo mostrava o nome do arquivo, igual em todas as pranchas; deve mostrar o codigo de cada prancha, copiado do nome da aba.

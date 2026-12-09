@@ -917,6 +917,15 @@ public sealed class LayoutCommands
             LayoutSheetCode.Executar(doc);
     }
 
+    /// <summary>Renomeia as abas para prefixo + numero, so pela linha de comando.</summary>
+    [CommandMethod(C3DCommands.Layouts.Renumerar, CommandFlags.Modal)]
+    public void Renumerar()
+    {
+        Document? doc = AcApp.DocumentManager.MdiActiveDocument;
+        if (doc is not null)
+            LayoutRenumerar.Executar(doc);
+    }
+
     private static bool Escolher(Document doc, bool numero)
     {
         var opt = new PromptNestedEntityOptions(numero

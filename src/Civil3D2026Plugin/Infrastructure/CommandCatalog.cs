@@ -446,6 +446,8 @@ public static class CommandCatalog
                         "[Configurar/Atualizar]: numero e total nos textos marcados (busca com filtros no explorador ou clique no Configurar), na ordem das abas."),
                     new CommandDefinition(C3DCommands.Layouts.CodigoPrancha, "Codigo da prancha",
                         "O texto do carimbo que mostrava o nome do arquivo passa a mostrar o nome da aba de cada prancha (campo); oferece renomear as abas para o codigo com o sequencial antes da revisao (arquivo ...-PLA-R00, aba ...-PLA-001-R00)."),
+                    new CommandDefinition(C3DCommands.Layouts.Renumerar, "Renumerar layouts",
+                        "Renomeia todas as abas, na ordem, para prefixo + numero (pergunta o prefixo, os algarismos e o numero inicial). U desfaz."),
                     new CommandDefinition(C3DCommands.Layouts.Norte, "Seta do norte",
                         "[Tamanho/Girar]: insere a seta do norte (Arrow10 do Civil) no ponto clicado do layout, girada pela viewport embaixo dela; Girar acerta todos os nortes pelas viewports (as sheets do Plan & Profile fazem sozinhas)."),
                     new CommandDefinition(C3DCommands.Layouts.EscalaGrafica, "Escala grafica",

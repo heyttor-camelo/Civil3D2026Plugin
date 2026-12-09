@@ -94,6 +94,12 @@ internal sealed class KeyMapConfig
 
     /// <summary>Total informado a mao (0 = quantidade de layouts com folha).</summary>
     public int TotalManual { get; set; }
+
+    /// <summary>Algarismos do numero da folha na numeracao propria (ex. 2 = 01, 3 = 001).</summary>
+    public int Digitos { get; set; } = 2;
+
+    /// <summary>Numero da primeira folha na numeracao propria.</summary>
+    public int Inicio { get; set; } = 1;
     public bool Titulo { get; set; } = true;
 
     /// <summary>Formato antigo (ate 2.95.4): lista "so nestes layouts". Convertida em Fora/Extras ao ler.</summary>
@@ -151,7 +157,7 @@ internal sealed class KeyMapConfig
     /// <summary>Copia so com o que o desenho do mapa usa, ja com a aparencia do layout.</summary>
     public KeyMapConfig Efetivo(string layout)
     {
-        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas, LayersOriginais = LayersOriginais, VistaVp = VistaVp, CorBaseRgb = CorBaseRgb, Rotacao = Rotacao, Tamanho = Tamanho, Norte = Norte, PanX = PanX, PanY = PanY, TitX = TitX, TitY = TitY, NorX = NorX, NorY = NorY };
+        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Digitos = Digitos, Inicio = Inicio, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas, LayersOriginais = LayersOriginais, VistaVp = VistaVp, CorBaseRgb = CorBaseRgb, Rotacao = Rotacao, Tamanho = Tamanho, Norte = Norte, PanX = PanX, PanY = PanY, TitX = TitX, TitY = TitY, NorX = NorX, NorY = NorY };
         c.Mascara.AddRange(Mascara);
         foreach (KeyValuePair<string, int> kv in CoresLayer)
             c.CoresLayer[kv.Key] = kv.Value;
@@ -331,6 +337,8 @@ internal static class LayoutKeyMap
                     case 41: cfg.FatorTexto = Convert.ToDouble(tv.Value); break;
                     case 73: cfg.UsarCarimbo = Convert.ToInt32(tv.Value) != 0; break;
                     case 74: cfg.TotalManual = Convert.ToInt32(tv.Value); break;
+                    case 90: cfg.Digitos = Math.Clamp(Convert.ToInt32(tv.Value), 1, 5); break;
+                    case 91: cfg.Inicio = Math.Max(0, Convert.ToInt32(tv.Value)); break;
                     case 75: cfg.Titulo = Convert.ToInt32(tv.Value) != 0; break;
                     case 280: cfg.Agrupar = Convert.ToInt32(tv.Value) != 0; break;
                     case 79: { bool d = Convert.ToInt32(tv.Value) != 0; if (est is not null) est.Destaque = d; else cfg.Destaque = d; break; }
@@ -486,6 +494,8 @@ internal static class LayoutKeyMap
         foreach (Point2d m in cfg.Mascara)
             dados.Add(new TypedValue(17, new Point3d(m.X, m.Y, 0)));
         dados.Add(new TypedValue(93, cfg.EspBase));
+        dados.Add(new TypedValue(90, cfg.Digitos));
+        dados.Add(new TypedValue(91, cfg.Inicio));
         dados.Add(new TypedValue(94, cfg.EspFolhas));
         dados.Add(new TypedValue(52, cfg.Rotacao));
         dados.Add(new TypedValue(44, cfg.Tamanho));
@@ -973,7 +983,7 @@ internal static class LayoutKeyMap
                     // Texto reescrito a mao fica fixo; o que ainda e o numero/nome da folha continua automatico.
                     string nomeFolha = tag.Substring(TagFolha.Length);
                     int k = folhas.FindIndex(f => f.Nome.Equals(nomeFolha, StringComparison.OrdinalIgnoreCase));
-                    if (k < 0 || mt.Contents != RotuloFolha(tr, dic, cfgLayout, folhas[k].Nome, folhas[k].Ordem, totalFolhas))
+                    if (k < 0 || mt.Contents != RotuloFolha(tr, dic, cfgLayout, folhas[k].Nome, NumeroDe(folhas, folhas[k].Nome), totalFolhas))
                     {
                         tag = null;
                         textosFixos++;
@@ -1365,7 +1375,7 @@ internal static class LayoutKeyMap
                         string nomeM = tagM.Substring(TagFolha.Length);
                         int kM = folhas.FindIndex(f => f.Nome.Equals(nomeM, StringComparison.OrdinalIgnoreCase));
                         if (kM >= 0)
-                            mtM.Contents = RotuloFolha(tr, dic, cfg, folhas[kM].Nome, folhas[kM].Ordem, totalFolhas);
+                            mtM.Contents = RotuloFolha(tr, dic, cfg, folhas[kM].Nome, NumeroDe(folhas, folhas[kM].Nome), totalFolhas);
                     }
                     Add(copia, tagM);
                 }
@@ -1410,7 +1420,7 @@ internal static class LayoutKeyMap
             alt *= Math.Max(0.1, cfg.FatorTexto);
             if (cfg.PosTexto.TryGetValue(outra.Nome, out Point2d movido))
                 pos = Papel(movido); // texto movido a mao e copiado para o estilo
-            string texto = RotuloFolha(tr, dic, cfg, outra.Nome, outra.Ordem, totalFolhas);
+            string texto = RotuloFolha(tr, dic, cfg, outra.Nome, NumeroDe(folhas, outra.Nome), totalFolhas);
             Add(new MText
             {
                 Contents = texto,
@@ -2767,10 +2777,29 @@ internal static class LayoutKeyMap
         return Math.Atan2(b.Y - a.Y, b.X - a.X);
     }
 
-    /// <summary>Numero/total do carimbo (textos marcados) ou ordem/quantidade de layouts.</summary>
+    /// <summary>Posicao (1, 2, 3...) da folha entre as pranchas que aparecem no mapa, na ordem das abas.
+    /// Antes usava a ordem da aba entre todos os layouts e pulava numeros (pedido de 09/12/2026).</summary>
+    private static int NumeroDe(List<(string Nome, int Ordem, ObjectId Btr, List<Point2d[]> Regioes)> folhas, string nome)
+    {
+        int n = 0;
+        foreach (var f in folhas)
+        {
+            if (f.Regioes.Count == 0)
+                continue;
+            n++;
+            if (f.Nome.Equals(nome, StringComparison.OrdinalIgnoreCase))
+                return n;
+        }
+        return Math.Max(1, folhas.FindIndex(f => f.Nome.Equals(nome, StringComparison.OrdinalIgnoreCase)) + 1);
+    }
+
+    /// <summary>Numero/total do carimbo (textos marcados) ou numeracao propria (inicio, algarismos, total).</summary>
     private static string RotuloFolha(Transaction tr, DBDictionary dic, KeyMapConfig cfg, string nome, int ordem, int total)
     {
-        string numero = Fmt(ordem), tot = "/" + Fmt(total);
+        int dig = Math.Clamp(cfg.Digitos, 1, 5);
+        if (cfg.TotalManual <= 0)
+            total += cfg.Inicio - 1; // total automatico = numero da ultima folha
+        string numero = (ordem + cfg.Inicio - 1).ToString(new string('0', dig)), tot = "/" + total.ToString(new string('0', dig));
         if (cfg.UsarCarimbo && dic.Contains(nome))
         {
             var lay = (Autodesk.AutoCAD.DatabaseServices.Layout)tr.GetObject(dic.GetAt(nome), OpenMode.ForRead);
@@ -2782,8 +2811,6 @@ internal static class LayoutKeyMap
         string num = numero + tot;
         return cfg.Rotulo switch { 1 => nome, 2 => nome + "\\P" + num, _ => num };
     }
-
-    private static string Fmt(int n) => n < 10 ? "0" + n : n.ToString();
 
     private static double Area(Point2d[] p)
     {
