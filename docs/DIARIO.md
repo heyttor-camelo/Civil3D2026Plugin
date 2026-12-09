@@ -8,6 +8,10 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-09 - LAPTOP-11TNS6P8 (Claude) - 2.162.1 compilada e entregue
+
+- Layouts 1.37.2 (mapa-chave usa so os numeros do texto do carimbo) compilada net8 e entregue com o Civil aberto: so DLLs numeradas (`atual\Civil3D2026Plugin-2.162.1.dll`, `versoes\2.162.1`, `C:\Temp\hydro-build`, pasta dll da FDX).
+
 ## 2026-12-09 - LAPTOP-11TNS6P8 (Claude) - 2.162.0 mapa-chave corrompia o DWG com xref
 
 - Heyvid: o `VR742-PB-SL11-GEO-PLA-R00.dwg` (Sinfronio) abre ha dias com "2096 errors found during open"; RECOVER: 326 erros, 1048 objetos apagados. Nao era o C3DPRANCHACODIGO (nem chegou a ser rodado; log da sessao).
