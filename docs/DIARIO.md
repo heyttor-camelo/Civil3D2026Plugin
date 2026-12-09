@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-09 - LAPTOP-11TNS6P8 (Claude) - 2.160.0 codigo da prancha no carimbo (BRT Amazonas)
+
+- Heyvid mostrou o DWG modelo do carimbo (`12 OFICINA BH\2 SINFRÔNIO BROCHADO\VR742-PB-SL11-GEO-PLA-R00.dwg`, 6 pranchas, abas 01 a 06) e a planilha `BRT Amazonas - Critérios de codificação de arquivos v3.xlsx` (codigo = `VR742-ETAPA-UNIDADE-DISCIPLINA-TIPO-SEQUENCIAL-REVISAO`). O carimbo dele e de textos soltos na layer `FOR_TEXTO` (nao e bloco com atributos); a faixa vertical da direita repete o codigo e termina num campo com o nome do arquivo, igual em todas as pranchas.
+- Pedido: esse campo mostrar o codigo de cada prancha, copiado do nome da aba. Layouts 1.36.0: comando `C3DPRANCHACODIGO` (`LayoutSheetCode.cs`) troca o campo por um ligado ao nome da propria aba (AcObjProp do objeto Layout, nao o CTAB, que mostraria a aba aberta em todas) e oferece renomear as abas para o nome do arquivo com o sequencial antes da revisao.
+- Testado numa copia do DWG no accoreconsole com uma DLL so desse arquivo (a principal nao carrega la): 6 abas renomeadas para `VR742-PB-SL11-GEO-PLA-001-R00` a `006` e o campo avaliou certo nas 6. Nao testado no Civil com tela.
+- Compilou sem erro e sem aviso novo (net8, AcadDir), ValidateProject OK. Civil aberto: so numeradas (atual\Civil3D2026Plugin-2.160.0.dll, versoes\2.160.0, C:\Temp\hydro-build, dll da FDX), hashes conferidos.
+- Achados no carimbo do modelo, avisados a ele e nao mexidos: projetista diferente entre as pranchas 01, 02-05 e 06; subtitulo "PROJETO FUNCIONAL TERMINAL AMAZONAS" nas 01-05; ART do projetista em branco.
+- Pendente: Heyvid dar NETLOAD na 2.160.0 e rodar `C3DPRANCHACODIGO`; dizer se quer um comando para preencher/conferir o resto do carimbo pelo codigo; trocar atual\Civil3D2026Plugin.dll com o Civil fechado.
 ## 2026-12-09 - LAPTOP-11TNS6P8 (Claude) - 2.159.0 compilada e entregue
 
 - Perfis 1.0.0 (C3DCOPIARPERFIL) compilou sem erro (net8, refs acad2026). Unico aviso novo (CS0618 `ProfilePVI.Station` obsoleto em `ProfileCopyCommands.LerPvis`) corrigido trocando por `RawStation` (igual ao Viario). ValidateProject OK.
