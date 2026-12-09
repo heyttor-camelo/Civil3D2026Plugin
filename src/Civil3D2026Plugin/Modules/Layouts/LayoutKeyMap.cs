@@ -100,6 +100,9 @@ internal sealed class KeyMapConfig
 
     /// <summary>Numero da primeira folha na numeracao propria.</summary>
     public int Inicio { get; set; } = 1;
+
+    /// <summary>Texto da folha = nome da aba do layout (em vez de numero/total).</summary>
+    public bool NomeAba { get; set; }
     public bool Titulo { get; set; } = true;
 
     /// <summary>Formato antigo (ate 2.95.4): lista "so nestes layouts". Convertida em Fora/Extras ao ler.</summary>
@@ -157,7 +160,7 @@ internal sealed class KeyMapConfig
     /// <summary>Copia so com o que o desenho do mapa usa, ja com a aparencia do layout.</summary>
     public KeyMapConfig Efetivo(string layout)
     {
-        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Digitos = Digitos, Inicio = Inicio, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas, LayersOriginais = LayersOriginais, VistaVp = VistaVp, CorBaseRgb = CorBaseRgb, Rotacao = Rotacao, Tamanho = Tamanho, Norte = Norte, PanX = PanX, PanY = PanY, TitX = TitX, TitY = TitY, NorX = NorX, NorY = NorY };
+        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Digitos = Digitos, Inicio = Inicio, NomeAba = NomeAba, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas, LayersOriginais = LayersOriginais, VistaVp = VistaVp, CorBaseRgb = CorBaseRgb, Rotacao = Rotacao, Tamanho = Tamanho, Norte = Norte, PanX = PanX, PanY = PanY, TitX = TitX, TitY = TitY, NorX = NorX, NorY = NorY };
         c.Mascara.AddRange(Mascara);
         foreach (KeyValuePair<string, int> kv in CoresLayer)
             c.CoresLayer[kv.Key] = kv.Value;
@@ -339,6 +342,7 @@ internal static class LayoutKeyMap
                     case 74: cfg.TotalManual = Convert.ToInt32(tv.Value); break;
                     case 90: cfg.Digitos = Math.Clamp(Convert.ToInt32(tv.Value), 1, 5); break;
                     case 91: cfg.Inicio = Math.Max(0, Convert.ToInt32(tv.Value)); break;
+                    case 92: cfg.NomeAba = Convert.ToInt32(tv.Value) != 0; break;
                     case 75: cfg.Titulo = Convert.ToInt32(tv.Value) != 0; break;
                     case 280: cfg.Agrupar = Convert.ToInt32(tv.Value) != 0; break;
                     case 79: { bool d = Convert.ToInt32(tv.Value) != 0; if (est is not null) est.Destaque = d; else cfg.Destaque = d; break; }
@@ -496,6 +500,7 @@ internal static class LayoutKeyMap
         dados.Add(new TypedValue(93, cfg.EspBase));
         dados.Add(new TypedValue(90, cfg.Digitos));
         dados.Add(new TypedValue(91, cfg.Inicio));
+        dados.Add(new TypedValue(92, cfg.NomeAba ? 1 : 0));
         dados.Add(new TypedValue(94, cfg.EspFolhas));
         dados.Add(new TypedValue(52, cfg.Rotacao));
         dados.Add(new TypedValue(44, cfg.Tamanho));
@@ -2948,30 +2953,12 @@ internal static class LayoutKeyMap
         if (cfg.TotalManual <= 0)
             total += cfg.Inicio - 1; // total automatico = numero da ultima folha
         string numero = (ordem + cfg.Inicio - 1).ToString(new string('0', dig)), tot = "/" + total.ToString(new string('0', dig));
-        if (cfg.UsarCarimbo && dic.Contains(nome))
-        {
-            var lay = (Autodesk.AutoCAD.DatabaseServices.Layout)tr.GetObject(dic.GetAt(nome), OpenMode.ForRead);
-            (string? n, string? t) = LayoutNumbering.LerNumeracao(tr, lay);
-            // O texto marcado pode ser o texto inteiro do carimbo ("PRANCHA: 005/006"), quando a
-            // numeracao (NP) foi configurada e nao terminou: usa so os numeros dele (09/12/2026).
-            List<string> gn = Numeros(n), gt = Numeros(t);
-            if (gn.Count > 0)
-                numero = gn[0];
-            if (gt.Count > 0)
-                tot = "/" + gt[^1];
-            else if (gn.Count > 1)
-                tot = "/" + gn[^1];
-            if (cfg.TotalManual > 0)
-                tot = "/" + cfg.TotalManual.ToString(new string('0', dig)); // total digitado na janela vale
-        }
+        // Numeracao do mapa e so dele: nao le nada do NP/carimbo (pedido de 09/12/2026).
+        if (cfg.NomeAba)
+            return nome;
         string num = numero + tot;
         return cfg.Rotulo switch { 1 => nome, 2 => nome + "\\P" + num, _ => num };
     }
-
-    /// <summary>Grupos de algarismos do texto, com os zeros como aparecem ("PRANCHA: 005/006" da 005 e 006).</summary>
-    private static List<string> Numeros(string? texto) =>
-        string.IsNullOrWhiteSpace(texto) ? new List<string>()
-            : System.Text.RegularExpressions.Regex.Matches(texto, @"\d+").Select(m => m.Value).ToList();
 
     private static double Area(Point2d[] p)
     {

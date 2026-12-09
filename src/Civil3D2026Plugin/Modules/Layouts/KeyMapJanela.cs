@@ -32,8 +32,8 @@ internal static class KeyMapJanela
     {
         public double Rot, Zoom = 1, PanX, PanY, TitX = -1, TitY = -1, NorX = -1, NorY = -1;
         public bool Norte, LayersOriginais = true;
-        /// <summary>Numeracao das folhas: do carimbo do layout ou propria; total (0 = automatico), algarismos e inicio.</summary>
-        public bool UsarCarimbo = true;
+        /// <summary>Numeracao das folhas: numero/total proprios do mapa ou nome da aba; total (0 = automatico), algarismos e inicio.</summary>
+        public bool NomeAba;
         public int TotalManual, Digitos = 2, Inicio = 1;
 
         /// <summary>Cor da hachura que marca a folha (ACI e RGB; Rgb -1 = usa o ACI). CorMudou = escolhida nesta janela.</summary>
@@ -51,7 +51,7 @@ internal static class KeyMapJanela
         {
             Rot = Normalizar(c.Rotacao), Zoom = Math.Clamp(c.Tamanho, ZoomMin, ZoomMax), PanX = c.PanX, PanY = c.PanY,
             TitX = c.TitX, TitY = c.TitY, NorX = c.NorX, NorY = c.NorY, Norte = c.Norte,
-            UsarCarimbo = c.UsarCarimbo, TotalManual = c.TotalManual, Digitos = c.Digitos, Inicio = c.Inicio,
+            NomeAba = c.NomeAba, TotalManual = c.TotalManual, Digitos = c.Digitos, Inicio = c.Inicio,
             LayersOriginais = c.LayersOriginais, CorAci = c.CorDestaque, CorRgb = c.CorDestaqueRgb,
             CorBase = c.CorBaseRgb, CoresLayer = new Dictionary<string, int>(c.CoresLayer, StringComparer.OrdinalIgnoreCase),
             TranspLayer = new Dictionary<string, int>(c.TranspLayer, StringComparer.OrdinalIgnoreCase),
@@ -62,7 +62,7 @@ internal static class KeyMapJanela
         {
             c.Rotacao = Rot; c.Tamanho = Zoom; c.PanX = PanX; c.PanY = PanY;
             c.TitX = TitX; c.TitY = TitY; c.NorX = NorX; c.NorY = NorY; c.Norte = Norte;
-            c.UsarCarimbo = UsarCarimbo; c.TotalManual = TotalManual; c.Digitos = Digitos; c.Inicio = Inicio;
+            c.NomeAba = NomeAba; c.TotalManual = TotalManual; c.Digitos = Digitos; c.Inicio = Inicio;
             c.LayersOriginais = LayersOriginais;
             c.CorBaseRgb = CorBase;
             c.CoresLayer.Clear();
@@ -289,12 +289,12 @@ internal static class KeyMapJanela
 
         // ---- Numeracao das folhas
         lado.Children.Add(Titulo("Numeracao das folhas"));
-        var rCarimbo = new WC.RadioButton { Content = "Do carimbo do layout", GroupName = "kmNum", IsChecked = aj.UsarCarimbo, Foreground = t.Text,
-            ToolTip = "Usa o numero e o total dos textos marcados no carimbo de cada prancha (aba Numeracao do explorador). Prancha sem texto marcado recebe a numeracao propria." };
-        var rPropria = new WC.RadioButton { Content = "Propria", GroupName = "kmNum", IsChecked = !aj.UsarCarimbo, Foreground = t.Text, Margin = new SW.Thickness(0, 2, 0, 0),
-            ToolTip = "Numera as folhas que aparecem no mapa em sequencia, na ordem das abas." };
-        lado.Children.Add(rCarimbo);
+        var rPropria = new WC.RadioButton { Content = "Numero e total", GroupName = "kmNum", IsChecked = !aj.NomeAba, Foreground = t.Text,
+            ToolTip = "Numera as folhas que aparecem no mapa em sequencia, na ordem das abas (ex. 01/06). Independe da numeracao do carimbo (NP)." };
+        var rAba = new WC.RadioButton { Content = "Nome da aba", GroupName = "kmNum", IsChecked = aj.NomeAba, Foreground = t.Text, Margin = new SW.Thickness(0, 2, 0, 0),
+            ToolTip = "Cada folha mostra o nome da aba do layout." };
         lado.Children.Add(rPropria);
+        lado.Children.Add(rAba);
         var gNum = new WC.Grid { Margin = new SW.Thickness(0, 4, 0, 0) };
         gNum.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = SW.GridLength.Auto });
         gNum.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = SW.GridLength.Auto });
@@ -327,12 +327,12 @@ internal static class KeyMapJanela
         lado.Children.Add(gNum);
         void LerNumeracao()
         {
-            aj.UsarCarimbo = rCarimbo.IsChecked == true;
+            aj.NomeAba = rAba.IsChecked == true;
             aj.TotalManual = int.TryParse(tTotal.Text.Trim(), out int tt) && tt > 0 ? tt : 0;
             aj.Digitos = cDig.SelectedIndex + 1;
             aj.Inicio = int.TryParse(tInicio.Text.Trim(), out int ii) && ii >= 0 ? ii : 1;
         }
-        rCarimbo.Click += (_, _) => LerNumeracao();
+        rAba.Click += (_, _) => LerNumeracao();
         rPropria.Click += (_, _) => LerNumeracao();
         cDig.SelectionChanged += (_, _) => LerNumeracao();
         tTotal.LostFocus += (_, _) => LerNumeracao();

@@ -3870,11 +3870,9 @@ internal sealed partial class LayoutPanel : SW.Window
 
         // ---- Opcoes do desenho inteiro
         p.Children.Add(Label("Para todas as pranchas", true));
-        var usarCarimbo = new WC.CheckBox { Content = "Numero/total vindos dos textos marcados do carimbo (senao, ordem das abas)", IsChecked = _kmCfg.UsarCarimbo, Margin = new SW.Thickness(0, 4, 0, 0) };
         var auto = new WC.CheckBox { Content = "Refazer sozinho quando viewports ou layouts mudarem", IsChecked = _kmCfg.Automatico, Margin = new SW.Thickness(0, 4, 0, 0) };
         var totalMan = new WC.TextBox { Width = 60, HorizontalAlignment = SW.HorizontalAlignment.Left, Text = _kmCfg.TotalManual > 0 ? _kmCfg.TotalManual.ToString() : "" };
         var agrupar = new WC.CheckBox { Content = "Agrupar o mapa de cada prancha (seleciona e move tudo junto)", IsChecked = _kmCfg.Agrupar, Margin = new SW.Thickness(0, 4, 0, 0) };
-        p.Children.Add(usarCarimbo);
         p.Children.Add(auto);
         p.Children.Add(agrupar);
         p.Children.Add(Label("Total de folhas (vazio = contar sozinho)"));
@@ -3890,7 +3888,6 @@ internal sealed partial class LayoutPanel : SW.Window
             try
             {
                 KeyMapConfig cfg = LayoutKeyMap.Ler(doc.Database);
-                cfg.UsarCarimbo = usarCarimbo.IsChecked == true;
                 cfg.Automatico = auto.IsChecked == true;
                 cfg.Agrupar = agrupar.IsChecked == true;
                 cfg.TotalManual = int.TryParse(totalMan.Text, out int tm) && tm > 0 ? tm : 0;

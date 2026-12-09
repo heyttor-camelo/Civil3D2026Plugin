@@ -1,3 +1,8 @@
+## 2.162.2 - LAYOUTS v1.37.3: numeracao do mapa-chave independente do NP
+
+- Pedido do Heyvid em 09/12/2026: o mapa-chave e a numeracao das pranchas (NP) sao comandos distintos; o mapa nao le mais nada do carimbo nem dos textos marcados pelo NP.
+- Janela do mapa-chave, "Numeracao das folhas": "Numero e total" (sequencia propria do mapa, com Total, Algarismos e Primeira folha) ou "Nome da aba". A opcao do painel "Numero/total vindos dos textos marcados do carimbo" saiu.
+
 ## 2.162.1 - LAYOUTS v1.37.2: mapa-chave le so os numeros do texto do carimbo
 
 - Relato do Heyvid em 09/12/2026: com "Do carimbo do layout", a folha saia "PRANCHA: 005/006/006". O texto marcado pela numeracao (NP > Configurar sem terminar) era o texto inteiro do carimbo, e o mapa usava ele todo como numero e ainda somava o total. Agora o mapa pega so os numeros do texto (005 e 006); o Total digitado na janela vale sobre o do carimbo.
