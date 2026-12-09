@@ -2952,13 +2952,26 @@ internal static class LayoutKeyMap
         {
             var lay = (Autodesk.AutoCAD.DatabaseServices.Layout)tr.GetObject(dic.GetAt(nome), OpenMode.ForRead);
             (string? n, string? t) = LayoutNumbering.LerNumeracao(tr, lay);
-            if (!string.IsNullOrWhiteSpace(n)) numero = n.Trim();
-            if (!string.IsNullOrWhiteSpace(t))
-                tot = t.Trim().StartsWith('/') ? t.Trim() : "/" + t.Trim();
+            // O texto marcado pode ser o texto inteiro do carimbo ("PRANCHA: 005/006"), quando a
+            // numeracao (NP) foi configurada e nao terminou: usa so os numeros dele (09/12/2026).
+            List<string> gn = Numeros(n), gt = Numeros(t);
+            if (gn.Count > 0)
+                numero = gn[0];
+            if (gt.Count > 0)
+                tot = "/" + gt[^1];
+            else if (gn.Count > 1)
+                tot = "/" + gn[^1];
+            if (cfg.TotalManual > 0)
+                tot = "/" + cfg.TotalManual.ToString(new string('0', dig)); // total digitado na janela vale
         }
         string num = numero + tot;
         return cfg.Rotulo switch { 1 => nome, 2 => nome + "\\P" + num, _ => num };
     }
+
+    /// <summary>Grupos de algarismos do texto, com os zeros como aparecem ("PRANCHA: 005/006" da 005 e 006).</summary>
+    private static List<string> Numeros(string? texto) =>
+        string.IsNullOrWhiteSpace(texto) ? new List<string>()
+            : System.Text.RegularExpressions.Regex.Matches(texto, @"\d+").Select(m => m.Value).ToList();
 
     private static double Area(Point2d[] p)
     {
