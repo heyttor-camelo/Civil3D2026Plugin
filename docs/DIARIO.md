@@ -8,6 +8,10 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-09 - LAPTOP-11TNS6P8 (Claude) - 2.161.0 entregue (Layouts 1.37.0)
+
+Compilada net8 sem erros; com o Civil aberto foram gravadas so as DLLs numeradas (atual\Civil3D2026Plugin-2.161.0.dll, versoes\2.161.0, C:\Temp\hydro-build, pasta dll da FDX).
+
 ## 2026-12-09 - LAPTOP-11TNS6P8 (Claude) - 2.160.0 codigo da prancha no carimbo (BRT Amazonas)
 
 - Heyvid mostrou o DWG modelo do carimbo (`12 OFICINA BH\2 SINFRÔNIO BROCHADO\VR742-PB-SL11-GEO-PLA-R00.dwg`, 6 pranchas, abas 01 a 06) e a planilha `BRT Amazonas - Critérios de codificação de arquivos v3.xlsx` (codigo = `VR742-ETAPA-UNIDADE-DISCIPLINA-TIPO-SEQUENCIAL-REVISAO`). O carimbo dele e de textos soltos na layer `FOR_TEXTO` (nao e bloco com atributos); a faixa vertical da direita repete o codigo e termina num campo com o nome do arquivo, igual em todas as pranchas.
