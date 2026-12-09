@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-09 - LAPTOP-11TNS6P8 (Claude) - 2.162.0 mapa-chave corrompia o DWG com xref
+
+- Heyvid: o `VR742-PB-SL11-GEO-PLA-R00.dwg` (Sinfronio) abre ha dias com "2096 errors found during open"; RECOVER: 326 erros, 1048 objetos apagados. Nao era o C3DPRANCHACODIGO (nem chegou a ser rodado; log da sessao).
+- Diagnostico em copias (accoreconsole + DLL de teste so com leitura): os 1048 objetos estao todos no bloco `C3D_MAPACHAVE`, mais 163 hachuras com layer invalida. Reproduzido: explodir a referencia de um xref e gravar as pecas num bloco deixa o arquivo pedindo RECOVER; hachuras ficam ilegiveis, curvas com layer invalida. O id da layer dessas pecas diz `Database == db` (por isso o `Sanear` antigo nao pegava) e o nome vem como `XREF|layer`. Apagar objeto recem-criado, hachura sem laco, polilinha de 1 vertice, clone de hachura associativa: testados, NAO causam isso.
+- Correcao (Layouts 1.37.1, `LayoutKeyMap.cs`): `AcertarLayer` (layer valida so se esta na tabela daqui, sem `|`), `Sanear` com a mesma regra para linetype, `HachuraLimpa` (refaz a hachura pelos lacos). No teste (120 hachuras e 120 curvas explodidas dos 3 xrefs dele) o arquivo salvo abriu sem RECOVER e sem objeto perdido.
+- Nao testado: o mapa-chave inteiro no Civil com tela (a DLL principal nao carrega no accoreconsole). Copia boa das 16h17 guardada em `C:\Temp\sinfronio-backup`.
+- Civil aberto: so numeradas (atual\Civil3D2026Plugin-2.162.0.dll, versoes\2.162.0, C:\Temp\hydro-build, dll da FDX).
+- Pendente: Heyvid abrir com RECOVER, NETLOAD na 2.162.0, refazer o mapa-chave, salvar e reabrir para confirmar; conferir se as cores do mapa ficaram iguais (linhas de xref tracejadas agora saem continuas).
 ## 2026-12-09 - LAPTOP-11TNS6P8 (Claude) - 2.161.0 entregue (Layouts 1.37.0)
 
 Compilada net8 sem erros; com o Civil aberto foram gravadas so as DLLs numeradas (atual\Civil3D2026Plugin-2.161.0.dll, versoes\2.161.0, C:\Temp\hydro-build, pasta dll da FDX).
