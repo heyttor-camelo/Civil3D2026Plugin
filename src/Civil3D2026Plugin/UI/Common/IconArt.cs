@@ -91,6 +91,7 @@ internal static class IconArt
         ["juntar"] = new (char, string)[] { ('L', "M2,13 L6.6,8.9 M9.4,7.1 L14,3"), ('F', "M8,6.4 a1.6,1.6 0 1 0 0.01,0 Z") },
         ["quebrar"] = new (char, string)[] { ('L', "M2,8 H6.5 M9.5,8 H14"), ('A', "M8,2 V14") },
         ["numerartexto"] = new (char, string)[] { ('L', "M2.5,3.5 H9.5 M6,3.5 V12.5"), ('F', "M10,8 h4.5 v5.5 h-4.5 Z"), ('A', "M11.6,9.4 L12.4,9 V12.4") },
+        ["perfilcopiar"] = new (char, string)[] { ('L', "M1.5,7 L5.5,3.5 L10,5.5 L14.5,2.5"), ('A', "M1.5,13.5 L5.5,10 L10,12 L14.5,9"), ('F', "M4.6,9.1 h1.8 v1.8 h-1.8 Z M9.1,11.1 h1.8 v1.8 h-1.8 Z"), ('S', "M11.5,5.2 h1.1 v1.7 h1.1 L12.05,8.8 L10.4,6.9 h1.1 Z") },
     };
 
     /// <summary>Selos da Ribbon (variantes do comando: ajuda, configurar, atualizar...), no canto inferior direito.</summary>
@@ -217,6 +218,7 @@ internal static class IconArt
         ["C3DCOPIARLAYERS"] = ("camadas", null),
         ["C3DUNIRHACHURAS"] = ("hachura", "juntar"),
         ["C3DBYBLOCK"] = ("bloco", null),
+        ["C3DCOPIARPERFIL"] = ("perfilcopiar", null),
         ["C3DLISP"] = ("lisp", null),
         ["C3DLISPLIST"] = ("lisp", "lista"),
         ["C3DLISPCARREGAR"] = ("lisp", "atualizar"),

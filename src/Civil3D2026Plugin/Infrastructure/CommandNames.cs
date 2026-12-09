@@ -193,6 +193,8 @@ public static class CommandNames
     public static class Geometria
     {
         public const string PointNormalDebug = "PTNORMALDBG";
+        /// <summary>Copia um perfil para outro alinhamento como perfil de layout editavel.</summary>
+        public const string CopiarPerfil = "C3DCOPIARPERFIL";
     }
 
     /// <summary>Utilitarios convertidos das LISPs: mantem o nome antigo do comando.</summary>

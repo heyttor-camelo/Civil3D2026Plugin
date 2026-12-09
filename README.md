@@ -510,6 +510,18 @@ ESCALAGRAF         -> escala grafica pela escala da viewport (ex-ESCALAGRAF_V2.L
 NP                 -> [Configurar/Atualizar] numeracao de pranchas na linha de comando
 ```
 
+## Copiar perfil (C3DCOPIARPERFIL, Perfis v1.0.0)
+
+Copia um perfil para outro alinhamento como **perfil de layout editavel**, com PVIs e curvas verticais
+(o perfil sobreposto nativo do Civil fica preso a origem e nao e editavel).
+
+1. Clique no perfil de origem (ou na vista de perfil/alinhamento e escolha o perfil pelo numero).
+2. Clique no alinhamento de destino (ou numa vista de perfil dele).
+3. Estacas: `Projecao` (padrao, pelo ponto em planta; bordos, offsets e paralelos), `Estaca` (mesma
+   estaca, com diferenca opcional) ou `Proporcional`. Depois, diferenca de elevacao (0 = igual) e nome.
+
+O perfil e cortado no limite do destino; curvas cortadas viram PVI simples (avisado). `U` desfaz.
+
 ## Utilitarios e LISPs (C3DLISP, LispTools v1.1.0, Utilitarios v1.9.0)
 
 `Modules/Utilitarios`: rotinas que eram LISP e foram convertidas para C#, com o mesmo comando (ALLTORGB, TLEN, JOBECOUNT, SMARTHATCH, LSLAYOUTS, MOFF/MOFFSET, SEPARA_CURVAS_RAIO, KB/PP), mais o `C3DOBJLAYERS` (copia so a aba Object Layers das Drawing Settings de outro DWG/DWT) o `C3DORDEMDESENHO` (copia a ordem de desenho de outro DWG/DWT, por layer ou por objeto, ou do Model/de um layout do proprio desenho para os layouts; no C3DLAYOUT vai para os layouts marcados) e o `C3DCOPIARLAYERS` (copia o estado das layers de outro DWG/DWT, com os xrefs casados pelo arquivo) e o `C3DUNIRHACHURAS` (remonta o contorno original de hachuras picadas, como as filled regions exportadas do Revit, e as troca por uma hachura associativa; geometria em `Utilitarios/Contorno`, testes em `tests/Contorno.Tests`). O `C3DBYBLOCK` passa o conteudo de blocos (inclusive os blocos de dentro, em todos os niveis) para ByBlock: numa janela escolhe-se quais propriedades (cor, tipo de linha, espessura, transparencia, estilo de plotagem), a layer (manter, 0 ou uma layer unica) e se os blocos de dentro sao explodidos; muda a definicao, entao todas as insercoes acompanham, e um UNDO desfaz. As maiores (QHPE, JPLUS, MAPACHAVE...) continuam como LISP embutida ate serem convertidas.

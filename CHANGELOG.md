@@ -1,3 +1,12 @@
+## 2.159.0 - PERFIS v1.0.0: copiar perfil para outro alinhamento (C3DCOPIARPERFIL)
+
+Pedido do Heyvid em 09/12/2026: copiar o perfil de um alinhamento para outro ja editavel (o perfil sobreposto nativo nao e editavel).
+
+- Novo comando `C3DCOPIARPERFIL` (Ribbon, Geral > Copiar perfil, icone novo): clique no perfil de origem (na vista de perfil; ou na vista/alinhamento e escolha o perfil na lista), depois no alinhamento de destino (ou numa vista de perfil dele).
+- Cria um perfil de layout comum no destino, com os PVIs e as curvas verticais (parabola simetrica, assimetrica e circular), mesmo estilo e layer da origem. Perfis de superficie/sobrepostos sem PVIs viram PVIs nos vertices.
+- Correspondencia das estacas: `Projecao` (padrao; ponto da origem em planta levado ao destino, para bordos, offsets e paralelos), `Estaca` (mesma estaca, com diferenca opcional) ou `Proporcional` (estica no comprimento do destino). Opcao de somar uma diferenca de elevacao.
+- Corta no inicio/fim do alinhamento de destino com um PVI na elevacao da origem; curva que ficaria cortada vira PVI simples (avisado no fim e no `C3DLOG`). Tudo numa operacao: `U` desfaz.
+
 ## 2.158.1 - LAYOUTS v1.35.1: seta do norte do mapa-chave em layer propria
 
 - Pedido do Heyvid em 04/12/2026: a seta do norte do mapa-chave vai para a layer `MAPA_CHAVE_NORTE` (antes ficava na `MAPA_CHAVE_TEXTO`, junto com o titulo e os textos das folhas). Vale ao aplicar o mapa de novo.

@@ -74,6 +74,18 @@ public static class CommandCatalog
                 }),
 
             new(
+                "Geral",
+                "Alinhamentos e perfis",
+                C3DVersions.Perfis,
+                new[]
+                {
+                    new CommandDefinition(
+                        C3DCommands.Geometria.CopiarPerfil,
+                        "Copiar perfil",
+                        "Copia um perfil para outro alinhamento como perfil de layout editavel, com PVIs e curvas verticais. Estacas por projecao em planta, mesma estaca ou proporcional; corta no limite do destino. U desfaz.")
+                }),
+
+            new(
                 "Hydro",
                 "Apoio a Pipe Network",
                 C3DVersions.Hydro,
