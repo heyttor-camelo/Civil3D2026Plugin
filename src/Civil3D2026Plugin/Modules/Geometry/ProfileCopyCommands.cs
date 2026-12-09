@@ -293,7 +293,7 @@ public sealed class ProfileCopyCommands
         try
         {
             foreach (CivilDb.ProfilePVI pvi in src.PVIs)
-                lista.Add(new SourcePvi { S = pvi.Station, Z = pvi.Elevation });
+                lista.Add(new SourcePvi { S = pvi.RawStation, Z = pvi.Elevation });
         }
         catch
         {
