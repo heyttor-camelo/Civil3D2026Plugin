@@ -484,7 +484,7 @@ planta (um ou mais trechos) + profundidade a frente/atras + faixa de elevacao + 
 Convencao: o inicio da linha fica a esquerda da tela; "frente" e o lado esquerdo da
 linha (alem do plano), "atras" o direito. Inverter sentido troca os dois.
 
-## Explorador de layouts (C3DLAYOUT, Layouts v1.33.1)
+## Explorador de layouts (C3DLAYOUT, Layouts v1.36.0)
 
 Modulo em `Modules/Layouts`, no mesmo molde do explorador da rede viaria. Categorias: Layouts (abrir, renomear em lote, reordenar, ordenar pelo nome, copiar, excluir, replicar objetos nas pranchas), Viewports (travar, ligar, escala), Page setup (nomeado ou direto, importar de DWG/DWT), Numeracao de pranchas (ex-NP), Layer state nas viewports (ex-LSLAYOUTS), Carimbo em lote, Mapa-chave e Pranchas do eixo.
 
@@ -508,6 +508,7 @@ C3DNORTE           -> [Tamanho/Bloco/Padrao/Girar] seta do norte no layout, gira
 C3DGIRARLEADERS    -> [Todos na viewport/Selecionar] gira o texto dos leaders (MLEADER e LEADER) do Model para ficar horizontal na viewport com vista girada; as setas ficam no lugar. Dentro da viewport usa ela; no papel pede um clique dentro dela (ou use a viewport/leaders ja selecionados). Na aba Model usa a vista atual. Ctrl+Z desfaz
 ESCALAGRAF         -> escala grafica pela escala da viewport (ex-ESCALAGRAF_V2.LSP, mesmo fluxo)
 NP                 -> [Configurar/Atualizar] numeracao de pranchas na linha de comando
+C3DPRANCHACODIGO   -> campo do carimbo com o nome da aba de cada prancha; oferece renomear as abas para o codigo (arquivo ...-PLA-R00, aba ...-PLA-001-R00)
 ```
 
 ## Copiar perfil (C3DCOPIARPERFIL, Perfis v1.0.0)

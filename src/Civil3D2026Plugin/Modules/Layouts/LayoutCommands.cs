@@ -905,6 +905,18 @@ public sealed class LayoutCommands
         ed.Regen();
     }
 
+    /// <summary>
+    /// Codigo da prancha no carimbo: o texto que mostrava o nome do arquivo passa a mostrar o nome
+    /// da aba de cada prancha (campo), e as abas podem ser renomeadas para o codigo com o sequencial.
+    /// </summary>
+    [CommandMethod(C3DCommands.Layouts.CodigoPrancha, CommandFlags.Modal)]
+    public void CodigoPrancha()
+    {
+        Document? doc = AcApp.DocumentManager.MdiActiveDocument;
+        if (doc is not null)
+            LayoutSheetCode.Executar(doc);
+    }
+
     private static bool Escolher(Document doc, bool numero)
     {
         var opt = new PromptNestedEntityOptions(numero

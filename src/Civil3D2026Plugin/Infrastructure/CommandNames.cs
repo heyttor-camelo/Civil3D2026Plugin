@@ -243,6 +243,7 @@ public static class CommandNames
         public const string Prancha = "C3DPRANCHA";
         public const string Pranchas = "C3DPRANCHAS";
         public const string Numerar = "NP";
+        public const string CodigoPrancha = "C3DPRANCHACODIGO";
         public const string Norte = "C3DNORTE";
         /// <summary>Mesmo nome da LISP ESCALAGRAF_V2 (convertida para C#).</summary>
         public const string EscalaGrafica = "ESCALAGRAF";

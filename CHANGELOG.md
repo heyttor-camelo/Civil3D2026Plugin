@@ -1,3 +1,10 @@
+## 2.160.0 - LAYOUTS v1.36.0: codigo de cada prancha no carimbo (C3DPRANCHACODIGO)
+
+Pedido do Heyvid em 09/12/2026 (BRT Amazonas, codificacao `VR742-PB-SL11-GEO-PLA-001-R00`): o campo ao lado do carimbo mostrava o nome do arquivo, igual em todas as pranchas; deve mostrar o codigo de cada prancha, copiado do nome da aba.
+
+- Novo comando `C3DPRANCHACODIGO` (Ribbon, Layouts > Codigo da prancha): acha em todas as pranchas o texto do carimbo com o campo do nome do arquivo (ou pede um clique nele, e pega o texto na mesma posicao das outras pranchas) e troca por um campo ligado ao nome da aba daquela prancha. O campo aponta para a propria aba, entao fica certo em todas mesmo com outra aba aberta, e acompanha se a aba for renomeada.
+- Abas ainda sem o codigo (ex.: `01`, `02`): o comando lista o que vai mudar e oferece renomear para o nome do arquivo com o sequencial antes da revisao (arquivo `VR742-PB-SL11-GEO-PLA-R00`, aba `01` vira `VR742-PB-SL11-GEO-PLA-001-R00`). Responder `Nao` liga o campo sem renomear.
+- Funciona com o carimbo em layer travada. Tudo numa operacao: `U` desfaz.
 ## 2.159.0 - PERFIS v1.0.0: copiar perfil para outro alinhamento (C3DCOPIARPERFIL)
 
 Pedido do Heyvid em 09/12/2026: copiar o perfil de um alinhamento para outro ja editavel (o perfil sobreposto nativo nao e editavel).
