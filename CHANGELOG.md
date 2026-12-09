@@ -1,3 +1,10 @@
+## 2.162.0 - LAYOUTS v1.37.1: mapa-chave nao estraga mais o DWG com xref (erros ao abrir / RECOVER)
+
+Relato do Heyvid em 09/12/2026: o DWG da Sinfronio abria sempre com "2096 errors were found in the drawing file during open"; o RECOVER achava 326 erros e apagava 1048 objetos.
+
+- Causa: o mapa-chave copiava para o bloco `C3D_MAPACHAVE` hachuras e curvas explodidas dos xrefs ainda ligadas ao desenho do xref (layer `XREF|nome`, linetype, contorno da hachura). O arquivo salvo assim ficava com 1048 hachuras ilegiveis e outras com layer invalida. Os objetos apagados pelo RECOVER eram so desses, dentro do bloco do mapa; nada do projeto se perdia.
+- Correcao: toda hachura da base e refeita no bloco so com os lacos, o padrao e a cor (`HachuraLimpa`); layer e linetype de xref ou de outro desenho sao trocados por uma layer daqui (mesmo nome sem o prefixo do xref, ou a `MAPA_CHAVE_BASE`), mantendo a cor que o objeto tinha pela layer do xref (`AcertarLayer`, `Sanear`). O teste antigo pelo banco de dados do id nao pegava as pecas explodidas de xref.
+- Para consertar um DWG ja afetado: abrir com RECOVER, carregar esta versao, refazer o mapa-chave (Aplicar) e salvar.
 ## 2.161.0 - LAYOUTS v1.37.0: numeracao das folhas do mapa-chave na janela; comando RENUMERARLAYOUT
 
 Pedidos do Heyvid em 09/12/2026.

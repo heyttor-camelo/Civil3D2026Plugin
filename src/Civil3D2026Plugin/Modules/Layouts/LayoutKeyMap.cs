@@ -2235,6 +2235,18 @@ internal static class LayoutKeyMap
         }
         void Por(Entity e)
         {
+            if (e is Hatch origem)
+            {
+                // Hachura copiada/explodida (xref, bloco) nunca entra como veio: e refeita so com os lacos.
+                Hatch? nova = HachuraLimpa(tr, db, btr, origem, layerUnica.IsNull);
+                if (nova is null)
+                    return;
+                if (cfg.EspBase >= 0)
+                    nova.LineWeight = LineWeight.ByBlock;
+                saneados++;
+                Unica(nova);
+                return;
+            }
             if (cfg.EspBase >= 0)
                 e.LineWeight = LineWeight.ByBlock;
             btr.AppendEntity(e);
@@ -2308,9 +2320,16 @@ internal static class LayoutKeyMap
                         continue;
                     var hn = new Hatch();
                     hn.SetDatabaseDefaults(db);
-                    Por(hn);
-                    try { if (layerUnica.IsNull && !hc.LayerId.IsNull && hc.LayerId.Database == db) hn.LayerId = hc.LayerId; } catch (System.Exception) { }
-                    try { if (layerUnica.IsNull) hn.Color = hc.Color; } catch (System.Exception) { }
+                    if (cfg.EspBase >= 0)
+                        hn.LineWeight = LineWeight.ByBlock;
+                    btr.AppendEntity(hn);
+                    tr.AddNewlyCreatedDBObject(hn, true);
+                    Unica(hn);
+                    if (layerUnica.IsNull)
+                    {
+                        try { hn.Color = hc.Color; } catch (System.Exception) { }
+                        AcertarLayer(tr, db, hc, hn);
+                    }
                     try { hn.Transparency = hc.Transparency; } catch (System.Exception) { }
                     try { hn.SetHatchPattern(hc.PatternType, hc.PatternName); hn.PatternScale = hc.PatternScale; hn.PatternAngle = hc.PatternAngle; }
                     catch (System.Exception) { hn.SetHatchPattern(HatchPatternType.PreDefined, "SOLID"); }
@@ -2355,8 +2374,11 @@ internal static class LayoutKeyMap
                     // Primeiro entra no bloco, depois recebe layer/cor/tipo de linha do original: copiar as
                     // propriedades com a polilinha ainda fora do desenho falhava e a linha sumia do mapa (2.138.0).
                     Por(pl);
-                    try { if (layerUnica.IsNull && !copia.LayerId.IsNull && copia.LayerId.Database == db) pl.LayerId = copia.LayerId; } catch (System.Exception) { }
-                    try { if (layerUnica.IsNull) pl.Color = copia.Color; } catch (System.Exception) { }
+                    if (layerUnica.IsNull)
+                    {
+                        try { pl.Color = copia.Color; } catch (System.Exception) { }
+                        AcertarLayer(tr, db, copia, pl);
+                    }
                     try { pl.LinetypeId = copia.LinetypeId; } catch (System.Exception) { }
                     try { pl.LinetypeScale = copia.LinetypeScale; } catch (System.Exception) { }
                     try { if (cfg.EspBase < 0) pl.LineWeight = copia.LineWeight; } catch (System.Exception) { }
@@ -2470,16 +2492,21 @@ internal static class LayoutKeyMap
     /// </summary>
     internal static bool Sanear(Transaction tr, Database db, Entity e)
     {
-        bool mexeu = false;
-        if (e.LayerId.IsNull || e.LayerId.Database != db)
+        bool mexeu = AcertarLayer(tr, db, e, e);
+        // Linetype: so vale o que esta na tabela deste desenho e nao e de xref ("XREF|nome"). O teste
+        // pelo Database do id nao basta: peca explodida de xref diz que o id e deste desenho, e o
+        // arquivo salvo abria pedindo RECOVER (09/12/2026).
+        bool ltOk = false;
+        try
         {
-            string nome = "";
-            try { nome = e.Layer; } catch (System.Exception) { }
-            var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
-            e.LayerId = nome.Length > 0 && lt.Has(nome) ? lt[nome] : (lt.Has(LayerBase) ? lt[LayerBase] : db.LayerZero);
-            mexeu = true;
+            string ln = e.Linetype;
+            var ltt = (LinetypeTable)tr.GetObject(db.LinetypeTableId, OpenMode.ForRead);
+            ltOk = ln.Length > 0 && ln.IndexOf('|') < 0 && !e.LinetypeId.IsNull && e.LinetypeId.Database == db && ltt.Has(ln) && ltt[ln] == e.LinetypeId;
         }
-        if (e.LinetypeId.IsNull || e.LinetypeId.Database != db)
+        catch (System.Exception)
+        {
+        }
+        if (!ltOk)
         {
             e.LinetypeId = SymbolUtilityServices.GetLinetypeByLayerId(db);
             mexeu = true;
@@ -2496,6 +2523,127 @@ internal static class LayoutKeyMap
         {
         }
         return mexeu;
+    }
+
+    /// <summary>
+    /// Poe <paramref name="destino"/> (ja no desenho) numa layer valida deste desenho, a partir da layer
+    /// de <paramref name="origem"/> (pode ser o proprio destino). Layer de xref ("XREF|nome") ou de
+    /// outro banco de dados nao serve: usa a layer daqui com o mesmo nome (sem o prefixo do xref) ou,
+    /// sem ela, a layer da base, mantendo a cor que o objeto tinha pela layer de origem. True se trocou.
+    /// </summary>
+    private static bool AcertarLayer(Transaction tr, Database db, Entity origem, Entity destino)
+    {
+        var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+        string nome = "";
+        bool ok = false;
+        try
+        {
+            nome = origem.Layer;
+            ok = nome.Length > 0 && nome.IndexOf('|') < 0 && !origem.LayerId.IsNull && origem.LayerId.Database == db
+                 && lt.Has(nome) && lt[nome] == origem.LayerId;
+        }
+        catch (System.Exception)
+        {
+        }
+        if (ok)
+        {
+            if (destino.LayerId != origem.LayerId)
+                destino.LayerId = origem.LayerId;
+            return false;
+        }
+
+        string limpo = nome.IndexOf('|') >= 0 ? nome[(nome.LastIndexOf('|') + 1)..] : nome;
+        ObjectId alvo = ObjectId.Null;
+        if (limpo.Length > 0 && lt.Has(limpo) && !lt[limpo].IsErased)
+            alvo = lt[limpo];
+        if (alvo.IsNull)
+        {
+            // Sem layer equivalente aqui: a cor "pela layer" vira cor do objeto, para o mapa nao mudar de cara.
+            try
+            {
+                if (destino.Color.IsByLayer && !origem.LayerId.IsNull && tr.GetObject(origem.LayerId, OpenMode.ForRead) is LayerTableRecord lo)
+                    destino.Color = lo.Color;
+            }
+            catch (System.Exception)
+            {
+            }
+            alvo = lt.Has(LayerBase) && !lt[LayerBase].IsErased ? lt[LayerBase] : db.LayerZero;
+        }
+        destino.LayerId = alvo;
+        return true;
+    }
+
+    /// <summary>
+    /// Hachura nova no bloco com os lacos, o padrao e a cor de <paramref name="h"/>, que e descartada.
+    /// A hachura copiada ou explodida de um xref guarda ligacoes com o desenho de origem (contorno
+    /// associativo, layer): gravada assim, o DWG abria com "errors found" e o RECOVER apagava as
+    /// hachuras do mapa-chave (Sinfronio, 09/12/2026). Null se nenhum laco entrou.
+    /// </summary>
+    private static Hatch? HachuraLimpa(Transaction tr, Database db, BlockTableRecord btr, Hatch h, bool layerDaOrigem)
+    {
+        var n = new Hatch();
+        n.SetDatabaseDefaults(db);
+        btr.AppendEntity(n);
+        tr.AddNewlyCreatedDBObject(n, true);
+        try { n.Normal = h.Normal; n.Elevation = h.Elevation; } catch (System.Exception) { }
+        try { n.Transparency = h.Transparency; } catch (System.Exception) { }
+        if (layerDaOrigem)
+        {
+            try { n.Color = h.Color; } catch (System.Exception) { }
+            AcertarLayer(tr, db, h, n);
+        }
+        try
+        {
+            if (h.IsGradient)
+            {
+                n.HatchObjectType = HatchObjectType.GradientObject;
+                n.SetGradient(h.GradientType, h.GradientName);
+                n.GradientAngle = h.GradientAngle;
+                n.GradientOneColorMode = h.GradientOneColorMode;
+                n.SetGradientColors(h.GetGradientColors());
+            }
+            else
+            {
+                n.SetHatchPattern(h.PatternType, h.PatternName);
+                if (!string.Equals(h.PatternName, "SOLID", StringComparison.OrdinalIgnoreCase))
+                {
+                    n.PatternScale = h.PatternScale;
+                    n.PatternAngle = h.PatternAngle;
+                    n.SetHatchPattern(h.PatternType, h.PatternName);
+                }
+            }
+        }
+        catch (System.Exception)
+        {
+            try
+            {
+                n.HatchObjectType = HatchObjectType.HatchObject;
+                n.SetHatchPattern(HatchPatternType.PreDefined, "SOLID");
+            }
+            catch (System.Exception)
+            {
+            }
+        }
+        n.Associative = false;
+        int postos = 0;
+        for (int i = 0; i < h.NumberOfLoops; i++)
+        {
+            try
+            {
+                n.AppendLoop(h.GetLoopAt(i));
+                postos++;
+            }
+            catch (System.Exception)
+            {
+            }
+        }
+        if (postos == 0)
+        {
+            n.Erase();
+            return null;
+        }
+        try { n.EvaluateHatch(true); } catch (System.Exception) { }
+        return n;
     }
 
     /// <summary>
