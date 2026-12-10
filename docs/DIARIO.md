@@ -8,6 +8,17 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-10 - LAPTOP-11TNS6P8 (Claude) - 2.163.0 C3DWEEDFEATURES (copia do Weed nativo + so pontos de elevacao)
+
+- Pedido do Heyvid: copia "fiel e exata" do `WEEDFEATURES`, so com uma caixa a mais, "Weed only elevation points" (o nativo tira PI junto).
+- Janela: medidas e textos tirados do recurso do Civil (dialogo 17108 do `C3D\en-US\AeccUiLandRes.dll`); prompts do `AeccLandCoreRes.dll`. WinForms com cara de janela nativa, de proposito (nao o tema do plugin).
+- Regra: o comando nativo roda sem tela. No accoreconsole, `(arxload "AeccLandCore.crx")` libera o `WEEDFEATURES` com perguntas na linha de comando (angulo em RADIANOS e rampa em FRACAO ali, apesar do texto dizer grau e %). Rodei ~60 casos e a regra do plugin (`FeatureLineWeedCalc`) deu igual em todos. Achados: Close Point Removal roda antes dos fatores; nele os PIs so se comparam entre si e o ponto de elevacao perde para o PI vizinho; fatores marcados valem juntos (E); Length = distancia em planta do mantido anterior ao seguinte (<=); Grade pela corda; arco conta como corda (o nativo apaga as pontas do arco).
+- O comando do plugin tambem rodou sem tela (DLL de teste com os mesmos arquivos e as opcoes no lugar da janela, `OptionsForTest`): resultado igual ao nativo em feature line, polilinha 3D e fechada; com a caixa ligada nenhum PI saiu; `U` desfez tudo.
+- Banco de testes (fora do git): `C:\Temp\hydro-build\teste-weed` (`batch.ps1` = nativo, `mine.ps1` = plugin, `cases.txt`, `cmp` compara).
+- NAO testado: a janela e o preview dentro do Civil com tela (so a imagem da janela, renderizada fora), a opcao Partial (no console o nativo recusa os pontos digitados) e o total "M" em linha fechada.
+- Compilada net8 (AcadDir), sem aviso novo, ValidateProject OK. Civil aberto: so numeradas (`atual\Civil3D2026Plugin-2.163.0.dll`, `versoes\2.163.0`, `C:\Temp\hydro-build`, dll da FDX), hashes conferidos.
+- Pendente: Heyvid dar NETLOAD na 2.163.0 e testar `C3DWEEDFEATURES`; trocar `atual\Civil3D2026Plugin.dll` com o Civil fechado.
+
 ## 2026-12-10 - LAPTOP-11TNS6P8 (Claude) - 2.162.4 faixa de pranchas no nome do arquivo (BRT Amazonas)
 
 - Regra nova do Heyvid: o DWG com todas as pranchas chama `...-PLA-001-0NN-R00` (001 ate o numero de pranchas); o carimbo de cada prancha mostra o codigo so com o numero dela. `LayoutSheetCode.Codigo` passou a trocar a faixa pelo sequencial. Testado em copia da Sinfronio com nome 001-006 (accoreconsole): 6 abas e 6 campos certos.

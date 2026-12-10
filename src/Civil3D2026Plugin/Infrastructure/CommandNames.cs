@@ -179,6 +179,7 @@ public static class CommandNames
         public const string CopiarGeometria = "FLCOPIARGEOMETRIA";
         public const string Origem = "FLORIGEM";
         public const string Fechadas = "FLFECHADAS";
+        public const string Weed = "C3DWEEDFEATURES";
     }
 
     public static class Superficies

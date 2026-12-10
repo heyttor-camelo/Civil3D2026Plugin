@@ -524,6 +524,17 @@ Copia um perfil para outro alinhamento como **perfil de layout editavel**, com P
 
 O perfil e cortado no limite do destino; curvas cortadas viram PVI simples (avisado). `U` desfaz.
 
+## Weed de feature lines so nos pontos de elevacao (C3DWEEDFEATURES)
+
+Copia do `WEEDFEATURES` do Civil 3D: mesmos prompts (`Select a feature line, 3d polyline or polyline or [Multiple/Partial]`),
+mesma janela **Weed Vertices** (Angle, Grade, Length com o botao de medir no desenho, Close Point Removal / 3D distance,
+contagem "N of M vertices will be weeded", OK / Cancel / Help), mesmo preview no desenho (triangulo = PI, circulo = ponto de
+elevacao; verde fica, vermelho sai) e a mesma regra de remocao, medida no comando nativo. Os valores iniciais sao os do
+comando nativo no desenho (Settings > Feature Line > Commands > WeedFeatures) e sao gravados la ao dar OK.
+
+A unica diferenca e a caixa **Weed only elevation points**: ligada (padrao), nenhum PI e removido, so pontos de elevacao;
+desligada, o resultado e o do comando nativo. `U` desfaz tudo de uma vez.
+
 ## Utilitarios e LISPs (C3DLISP, LispTools v1.1.0, Utilitarios v1.9.0)
 
 `Modules/Utilitarios`: rotinas que eram LISP e foram convertidas para C#, com o mesmo comando (ALLTORGB, TLEN, JOBECOUNT, SMARTHATCH, LSLAYOUTS, MOFF/MOFFSET, SEPARA_CURVAS_RAIO, KB/PP), mais o `C3DOBJLAYERS` (copia so a aba Object Layers das Drawing Settings de outro DWG/DWT) o `C3DORDEMDESENHO` (copia a ordem de desenho de outro DWG/DWT, por layer ou por objeto, ou do Model/de um layout do proprio desenho para os layouts; no C3DLAYOUT vai para os layouts marcados) e o `C3DCOPIARLAYERS` (copia o estado das layers de outro DWG/DWT, com os xrefs casados pelo arquivo) e o `C3DUNIRHACHURAS` (remonta o contorno original de hachuras picadas, como as filled regions exportadas do Revit, e as troca por uma hachura associativa; geometria em `Utilitarios/Contorno`, testes em `tests/Contorno.Tests`). O `C3DBYBLOCK` passa o conteudo de blocos (inclusive os blocos de dentro, em todos os niveis) para ByBlock: numa janela escolhe-se quais propriedades (cor, tipo de linha, espessura, transparencia, estilo de plotagem), a layer (manter, 0 ou uma layer unica) e se os blocos de dentro sao explodidos; muda a definicao, entao todas as insercoes acompanham, e um UNDO desfaz. As maiores (QHPE, JPLUS, MAPACHAVE...) continuam como LISP embutida ate serem convertidas.

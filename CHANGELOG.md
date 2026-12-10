@@ -1,3 +1,11 @@
+## 2.163.0 - FEATURE LINES: C3DWEEDFEATURES, copia do Weed nativo com "Weed only elevation points"
+
+- Pedido do Heyvid em 10/12/2026: "uma copia, fiel e exata" do `WEEDFEATURES`, so com uma opcao a mais para tirar apenas pontos de elevacao (o nativo trata PI e ponto de elevacao juntos).
+- `C3DWEEDFEATURES`: mesmos prompts (um objeto, Multiple, Partial), janela Weed Vertices com as medidas e os textos do recurso do proprio Civil, contagem ao vivo, botao de medir o comprimento no desenho, Help, e o preview do nativo (triangulo = PI, circulo = ponto de elevacao; verde fica, vermelho sai). Vale para feature lines, polilinhas e polilinhas 3D.
+- A regra de remocao foi medida no comando nativo (rodado sem tela em ~60 casos) e a do plugin da o mesmo resultado em todos: Close Point Removal primeiro (PIs entre si; depois os pontos de elevacao de cada trecho, que perdem para o PI vizinho), depois os fatores marcados, todos juntos (deflexao em planta, diferenca de rampa pela corda, distancia em planta entre o vertice mantido anterior e o seguinte). Arco conta como corda.
+- Caixa **Weed only elevation points** (ligada por padrao, lembrada): nenhum PI sai. Valores iniciais lidos dos settings do comando nativo no desenho e gravados la no OK. `U` desfaz.
+- Na Ribbon, grupo Feature Lines.
+
 ## 2.162.4 - LAYOUTS v1.37.4: codigo da prancha aceita a faixa de pranchas no nome do arquivo
 
 - Pedido do Heyvid em 10/12/2026: o DWG que guarda todas as pranchas leva a faixa antes da revisao (`VR742-PB-SL11-GEO-PLA-001-006-R00`), e o carimbo de cada prancha mostra o codigo so com o numero dela (`...-PLA-005-R00`). O `C3DPRANCHACODIGO` agora troca a faixa pelo numero da prancha; antes sairia `...-001-005-R00`.

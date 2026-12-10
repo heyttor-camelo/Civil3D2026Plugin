@@ -6,7 +6,7 @@ namespace Civil3D2026Plugin.Infrastructure;
 /// </summary>
 public static class PluginVersions
 {
-    public const string Plugin = "2.162.4";
+    public const string Plugin = "2.163.0";
 
     public const string Hydro = "0.19.7";
     public const string DrenExcel = "5.2";
