@@ -180,6 +180,7 @@ public static class CommandNames
         public const string Origem = "FLORIGEM";
         public const string Fechadas = "FLFECHADAS";
         public const string Weed = "C3DWEEDFEATURES";
+        public const string ElevPerfil = "C3DELEVPERFIL";
     }
 
     public static class Superficies

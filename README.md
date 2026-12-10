@@ -535,6 +535,26 @@ comando nativo no desenho (Settings > Feature Line > Commands > WeedFeatures) e 
 A unica diferenca e a caixa **Weed only elevation points**: ligada (padrao), nenhum PI e removido, so pontos de elevacao;
 desligada, o resultado e o do comando nativo. `U` desfaz tudo de uma vez.
 
+## Elevacoes da feature line pelo perfil (C3DELEVPERFIL)
+
+Edita de uma vez a elevacao de varios pontos de uma feature line, escolhendo o trecho no profile view (o do `QUICKPROFILE` ou
+qualquer outro em que ela apareca).
+
+1. Clique no profile view (ou na feature line). A feature line que segue o alinhamento do profile view e achada sozinha; se
+   houver mais de uma, o comando pede `Select a feature line`.
+2. `Specify the start point or [All/Undo]` e `Specify the end point`: clique no perfil (vale o ponto de estaca mais proxima) ou
+   em planta. Os pontos ficam marcados como no preview do weed (triangulo = PI, circulo = ponto de elevacao); em vermelho, o trecho.
+3. `Specify option [Grade/Elevation/Raise/Flatten/Surface/eXit]`:
+   - `Grade`: igual ao Set Grade/Slope Between Points (elevacao do inicio; depois rampa em %, `Slope`, `Elevation` ou `Difference`
+     do fim; os pontos do meio sao interpolados);
+   - `Elevation`: todos os pontos do trecho na mesma elevacao;
+   - `Raise`: sobe ou desce o trecho por uma diferenca;
+   - `Flatten`: elevacao constante (a do ponto inicial) ou rampa constante entre as duas pontas;
+   - `Surface`: elevacoes tiradas da superficie.
+
+O comando volta para o ponto inicial para editar outro trecho; Enter encerra. `Undo` desfaz a ultima edicao dentro do comando
+e `U`, depois, desfaz tudo.
+
 ## Utilitarios e LISPs (C3DLISP, LispTools v1.1.0, Utilitarios v1.9.0)
 
 `Modules/Utilitarios`: rotinas que eram LISP e foram convertidas para C#, com o mesmo comando (ALLTORGB, TLEN, JOBECOUNT, SMARTHATCH, LSLAYOUTS, MOFF/MOFFSET, SEPARA_CURVAS_RAIO, KB/PP), mais o `C3DOBJLAYERS` (copia so a aba Object Layers das Drawing Settings de outro DWG/DWT) o `C3DORDEMDESENHO` (copia a ordem de desenho de outro DWG/DWT, por layer ou por objeto, ou do Model/de um layout do proprio desenho para os layouts; no C3DLAYOUT vai para os layouts marcados) e o `C3DCOPIARLAYERS` (copia o estado das layers de outro DWG/DWT, com os xrefs casados pelo arquivo) e o `C3DUNIRHACHURAS` (remonta o contorno original de hachuras picadas, como as filled regions exportadas do Revit, e as troca por uma hachura associativa; geometria em `Utilitarios/Contorno`, testes em `tests/Contorno.Tests`). O `C3DBYBLOCK` passa o conteudo de blocos (inclusive os blocos de dentro, em todos os niveis) para ByBlock: numa janela escolhe-se quais propriedades (cor, tipo de linha, espessura, transparencia, estilo de plotagem), a layer (manter, 0 ou uma layer unica) e se os blocos de dentro sao explodidos; muda a definicao, entao todas as insercoes acompanham, e um UNDO desfaz. As maiores (QHPE, JPLUS, MAPACHAVE...) continuam como LISP embutida ate serem convertidas.

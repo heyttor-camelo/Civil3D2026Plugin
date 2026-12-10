@@ -1,0 +1,947 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
+using Autodesk.AutoCAD.Runtime;
+using Autodesk.Civil;
+using Autodesk.Civil.ApplicationServices;
+using Civil3D2026Plugin.Infrastructure;
+using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
+
+namespace Civil3D2026Plugin.Modules.FeatureLines;
+
+/// <summary>
+/// C3DELEVPERFIL (10/12/2026, pedido do Heyvid): editar a elevacao de varios pontos de uma feature line de uma vez,
+/// escolhendo o trecho no profile view (o do QUICKPROFILE ou qualquer outro em que a feature line apareca).
+/// O trecho e escolhido como no SETFEATUREGRADE nativo (ponto inicial, ponto final), so que clicando no perfil; os
+/// pontos ganham as marcas do preview do C3DWEEDFEATURES (triangulo = PI, circulo = ponto de elevacao; vermelho = no
+/// trecho). Prompts e contas da opcao Grade copiados do SETFEATUREGRADE (rodado sem tela no accoreconsole: mantem a
+/// elevacao inicial, a final sai por rampa %, talude, elevacao ou diferenca, e os pontos do meio sao interpolados
+/// pela distancia em planta). As demais opcoes sao as do Elevation Editor: Raise/Lower, Flatten (Constant Elevation /
+/// Constant Grade) e Elevations from Surface.
+/// </summary>
+public sealed class FeatureLineProfileElevCommands
+{
+    private const string Mod = "C3DELEVPERFIL";
+    private const short ColorFree = 3; // verde, como no nativo
+    private const short ColorRange = 1; // vermelho
+
+    private sealed class Node
+    {
+        public Point3d P;
+        public bool IsPi;
+        public double Dist; // distancia em planta desde o inicio
+        public bool InView;
+        public Point3d V; // posicao no profile view
+    }
+
+    private sealed class Session
+    {
+        public AcadDb.ObjectId FeatureLineId;
+        public AcadDb.ObjectId ViewId;
+        public List<Node> Nodes = new();
+        public AcadDb.Extents3d ViewExtents;
+        public bool HasViewExtents;
+        public int Start = -1; // ponto inicial ja escolhido
+        public int End = -1; // ponto final (ou o que esta sob o cursor)
+        public int Hover = -1;
+    }
+
+    [CommandMethod(C3DCommands.FeatureLines.ElevPerfil, CommandFlags.Modal)]
+    public void EditInProfile()
+    {
+        Document? doc = AcApp.DocumentManager.MdiActiveDocument;
+        if (doc is null)
+            return;
+        Editor ed = doc.Editor;
+        FeaturePointGlyphs? glyphs = null;
+        PointMonitorEventHandler? monitor = null;
+        try
+        {
+            Session? s = Select(doc);
+            if (s is null)
+                return;
+
+            Func<double, string> elev = ReadElevationFormat();
+            glyphs = new FeaturePointGlyphs();
+            FeaturePointGlyphs g = glyphs;
+            Paint(s, g);
+            g.Show();
+
+            bool pickingEnd = false;
+            monitor = (_, e) =>
+            {
+                try
+                {
+                    int i = Nearest(s, e.Context.ComputedPoint);
+                    if (pickingEnd)
+                    {
+                        if (i == s.End)
+                            return;
+                        s.End = i;
+                    }
+                    else
+                    {
+                        if (i == s.Hover)
+                            return;
+                        s.Hover = i;
+                    }
+
+                    Paint(s, g);
+                    g.Refresh();
+                }
+                catch
+                {
+                    // o preview nunca derruba o Civil
+                }
+            };
+            ed.PointMonitor += monitor;
+
+            var history = new Stack<double[]>();
+            Matrix3d ucs = ed.CurrentUserCoordinateSystem;
+            while (true)
+            {
+                s.Start = s.End = s.Hover = -1;
+                pickingEnd = false;
+                Paint(s, g);
+                g.Refresh();
+
+                var po = new PromptPointOptions("\nSpecify the start point or") { AllowNone = true };
+                po.Keywords.Add("All");
+                if (history.Count > 0)
+                    po.Keywords.Add("Undo");
+                po.AppendKeywordsToMessage = true;
+                PromptPointResult r1 = ed.GetPoint(po);
+                if (r1.Status == PromptStatus.Keyword && r1.StringResult == "Undo")
+                {
+                    double[] old = history.Pop();
+                    var back = new Dictionary<int, double>();
+                    for (int i = 0; i < old.Length && i < s.Nodes.Count; i++)
+                    {
+                        if (Math.Abs(old[i] - s.Nodes[i].P.Z) > 1e-9)
+                            back[i] = old[i];
+                    }
+
+                    if (Apply(doc, s, back))
+                        ed.WriteMessage("\nLast elevation edit undone.");
+                    continue;
+                }
+
+                if (r1.Status == PromptStatus.Keyword && r1.StringResult == "All")
+                {
+                    s.Start = 0;
+                    s.End = s.Nodes.Count - 1;
+                }
+                else if (r1.Status == PromptStatus.OK)
+                {
+                    s.Start = s.End = Nearest(s, r1.Value.TransformBy(ucs));
+                    s.Hover = -1;
+                    pickingEnd = true;
+                    Paint(s, g);
+                    g.Refresh();
+                    bool ok = false;
+                    while (true)
+                    {
+                        PromptPointResult r2 = ed.GetPoint(new PromptPointOptions("\nSpecify the end point: "));
+                        if (r2.Status != PromptStatus.OK)
+                            break;
+                        int b = Nearest(s, r2.Value.TransformBy(ucs));
+                        if (b == s.Start)
+                        {
+                            ed.WriteMessage("\nInvalid selection. The end point must be different then the start point.\n");
+                            continue;
+                        }
+
+                        s.End = b;
+                        ok = true;
+                        break;
+                    }
+
+                    pickingEnd = false;
+                    if (!ok)
+                        break;
+                }
+                else
+                {
+                    break;
+                }
+
+                Paint(s, g);
+                g.Refresh();
+                Node a = s.Nodes[s.Start], z = s.Nodes[s.End];
+                ed.WriteMessage($"\nStart Elevation {elev(a.P.Z)},  End Elevation {elev(z.P.Z)},  Distance {elev(Math.Abs(z.Dist - a.Dist))}\n");
+
+                Dictionary<int, double>? change = AskOption(doc, s, elev);
+                if (change is null || change.Count == 0)
+                    continue;
+                double[] before = s.Nodes.Select(n => n.P.Z).ToArray();
+                if (Apply(doc, s, change))
+                    history.Push(before);
+            }
+        }
+        catch (System.Exception ex)
+        {
+            PluginLog.Erro(Mod, "EditInProfile", ex);
+            ed.WriteMessage("\n" + Mod + ": " + ex.Message + "\n");
+        }
+        finally
+        {
+            if (monitor is not null)
+                ed.PointMonitor -= monitor;
+            glyphs?.Close();
+        }
+    }
+
+    // ------------------------------------------------------------------ opcoes
+
+    /// <summary>Pergunta a opcao e devolve a nova elevacao de cada ponto do trecho (indice -> Z); null = nada a fazer.</summary>
+    private static Dictionary<int, double>? AskOption(Document doc, Session s, Func<double, string> elev)
+    {
+        Editor ed = doc.Editor;
+        var ko = new PromptKeywordOptions("\nSpecify option") { AllowNone = true };
+        ko.Keywords.Add("Grade");
+        ko.Keywords.Add("Elevation");
+        ko.Keywords.Add("Raise");
+        ko.Keywords.Add("Flatten");
+        ko.Keywords.Add("Surface");
+        ko.Keywords.Add("eXit");
+        ko.Keywords.Default = "Grade";
+        ko.AppendKeywordsToMessage = true;
+        PromptResult r = ed.GetKeywords(ko);
+        if (r.Status != PromptStatus.OK)
+            return null;
+
+        int lo = Math.Min(s.Start, s.End), hi = Math.Max(s.Start, s.End);
+        Node a = s.Nodes[s.Start], z = s.Nodes[s.End];
+        double run = Math.Abs(z.Dist - a.Dist);
+        var res = new Dictionary<int, double>();
+
+        void Ramp(double z0, double z1)
+        {
+            for (int i = lo; i <= hi; i++)
+            {
+                double f = run > 1e-9 ? Math.Abs(s.Nodes[i].Dist - a.Dist) / run : 0;
+                res[i] = z0 + ((z1 - z0) * f);
+            }
+        }
+
+        switch (r.StringResult)
+        {
+            case "Grade":
+            {
+                // igual ao SETFEATUREGRADE: elevacao do inicio, depois rampa / talude / elevacao / diferenca do fim
+                double? z0 = AskDouble(ed, "\nSpecify elevation", a.P.Z, elev(a.P.Z));
+                if (z0 is null)
+                    return null;
+                if (run < 1e-9)
+                {
+                    ed.WriteMessage("\nNo solution found.");
+                    return null;
+                }
+
+                double z1 = z.P.Z;
+                ed.WriteMessage("\n" + Status(run, z0.Value, z1, elev) + "\n");
+                double grade = (z1 - z0.Value) / run * 100;
+                // o valor entre <> so aparece pelo DefaultValue; Enter devolve esse valor arredondado, que nao muda nada
+                double shown = Math.Round(grade, 2);
+                var go = new PromptDoubleOptions("\nSpecify grade or") { AllowNone = true, AllowNegative = true, AllowZero = true, DefaultValue = shown, UseDefaultValue = true };
+                go.Keywords.Add("Slope");
+                go.Keywords.Add("Elevation");
+                go.Keywords.Add("Difference");
+                go.AppendKeywordsToMessage = true;
+                PromptDoubleResult gr = ed.GetDouble(go);
+                if (gr.Status == PromptStatus.OK && Math.Abs(gr.Value - shown) < 1e-9)
+                {
+                    // Enter: mantem a rampa mostrada
+                }
+                else if (gr.Status == PromptStatus.OK)
+                {
+                    z1 = z0.Value + (gr.Value / 100 * run);
+                }
+                else if (gr.Status == PromptStatus.None)
+                {
+                    // Enter: mantem a rampa mostrada (a elevacao final nao muda)
+                }
+                else if (gr.Status == PromptStatus.Keyword)
+                {
+                    switch (gr.StringResult)
+                    {
+                        case "Slope":
+                        {
+                            double cur = Math.Abs(z1 - z0.Value) > 1e-12 ? run / (z1 - z0.Value) : 0;
+                            double? v = AskDouble(ed, "\nSpecify slope", cur, cur.ToString("0.00", CultureInfo.InvariantCulture));
+                            if (v is null)
+                                return null;
+                            if (Math.Abs(v.Value) < 1e-12)
+                            {
+                                ed.WriteMessage("\nNo solution found.");
+                                return null;
+                            }
+
+                            z1 = z0.Value + (run / v.Value);
+                            break;
+                        }
+
+                        case "Elevation":
+                        {
+                            double? v = AskDouble(ed, "\nSpecify elevation", z1, elev(z1));
+                            if (v is null)
+                                return null;
+                            z1 = v.Value;
+                            break;
+                        }
+
+                        default:
+                        {
+                            double d = z1 - z0.Value;
+                            double? v = AskDouble(ed, "\nSpecify elevation difference", d, d.ToString("0.000", CultureInfo.InvariantCulture));
+                            if (v is null)
+                                return null;
+                            z1 = z0.Value + v.Value;
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    return null;
+                }
+
+                Ramp(z0.Value, z1);
+                ed.WriteMessage("\n" + Status(run, z0.Value, z1, elev) + "\n");
+                break;
+            }
+
+            case "Elevation":
+            {
+                double? v = AskDouble(ed, "\nSpecify elevation", a.P.Z, elev(a.P.Z));
+                if (v is null)
+                    return null;
+                for (int i = lo; i <= hi; i++)
+                    res[i] = v.Value;
+                ed.WriteMessage($"\n{hi - lo + 1} points set to elevation {elev(v.Value)}");
+                break;
+            }
+
+            case "Raise":
+            {
+                double? v = AskDouble(ed, "\nSpecify elevation difference", 0, "0.000");
+                if (v is null || Math.Abs(v.Value) < 1e-12)
+                    return null;
+                for (int i = lo; i <= hi; i++)
+                    res[i] = s.Nodes[i].P.Z + v.Value;
+                ed.WriteMessage($"\n{hi - lo + 1} points were {(v.Value > 0 ? "raised" : "lowered")} {elev(Math.Abs(v.Value))}");
+                break;
+            }
+
+            case "Flatten":
+            {
+                // janela Flatten do Elevation Editor: Constant Elevation / Constant Grade
+                var fo = new PromptKeywordOptions("\nFlatten to constant") { AllowNone = true };
+                fo.Keywords.Add("Elevation");
+                fo.Keywords.Add("Grade");
+                fo.Keywords.Default = "Grade";
+                fo.AppendKeywordsToMessage = true;
+                PromptResult fr = ed.GetKeywords(fo);
+                if (fr.Status != PromptStatus.OK)
+                    return null;
+                if (fr.StringResult == "Elevation")
+                    Ramp(a.P.Z, a.P.Z);
+                else
+                    Ramp(a.P.Z, z.P.Z);
+                ed.WriteMessage("\n" + Status(run, a.P.Z, fr.StringResult == "Elevation" ? a.P.Z : z.P.Z, elev));
+                break;
+            }
+
+            case "Surface":
+            {
+                AcadDb.ObjectId surfaceId = PickSurface(doc);
+                if (surfaceId.IsNull)
+                    return null;
+                int outside = 0;
+                using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+                {
+                    var surf = (CivilDb.Surface)tr.GetObject(surfaceId, AcadDb.OpenMode.ForRead);
+                    for (int i = lo; i <= hi; i++)
+                    {
+                        try
+                        {
+                            res[i] = surf.FindElevationAtXY(s.Nodes[i].P.X, s.Nodes[i].P.Y);
+                        }
+                        catch
+                        {
+                            outside++;
+                        }
+                    }
+
+                    tr.Commit();
+                }
+
+                if (outside == 1)
+                    ed.WriteMessage("\nThe point is not on the surface.");
+                else if (outside > 1)
+                    ed.WriteMessage($"\n{outside} points are not on the surface.");
+                break;
+            }
+
+            default:
+                return null;
+        }
+
+        // so o que muda de verdade
+        foreach (int i in res.Keys.ToList())
+        {
+            if (Math.Abs(res[i] - s.Nodes[i].P.Z) < 1e-9)
+                res.Remove(i);
+        }
+
+        return res;
+    }
+
+    /// <summary>Linha de situacao do SETFEATUREGRADE: "Distance 125.000m,  Grade 3.60,  Slope 27.78:1,  Elevation 104.500m".</summary>
+    private static string Status(double run, double z0, double z1, Func<double, string> elev)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        double grade = run > 1e-9 ? (z1 - z0) / run * 100 : 0;
+        string slope = Math.Abs(z1 - z0) > 1e-12 ? (run / (z1 - z0)).ToString("0.00", inv) + ":1" : "Horizontal";
+        return $"Distance {elev(run)},  Grade {grade.ToString("0.00", inv)},  Slope {slope},  Elevation {elev(z1)}";
+    }
+
+    private static double? AskDouble(Editor ed, string message, double current, string shown)
+    {
+        var o = new PromptDoubleOptions($"{message} <{shown}>: ") { AllowNone = true, AllowNegative = true, AllowZero = true };
+        PromptDoubleResult r = ed.GetDouble(o);
+        if (r.Status == PromptStatus.None)
+            return current;
+        return r.Status == PromptStatus.OK ? r.Value : null;
+    }
+
+    private static AcadDb.ObjectId PickSurface(Document doc)
+    {
+        Editor ed = doc.Editor;
+        try
+        {
+            AcadDb.ObjectIdCollection all = CivilApplication.ActiveDocument.GetSurfaceIds();
+            if (all.Count == 0)
+            {
+                ed.WriteMessage("\nThere are no surfaces in the drawing.");
+                return AcadDb.ObjectId.Null;
+            }
+
+            if (all.Count == 1)
+                return all[0];
+        }
+        catch
+        {
+            // segue para a escolha no desenho
+        }
+
+        var o = new PromptEntityOptions("\nSelect a surface: ");
+        o.SetRejectMessage("\n*Invalid selection*");
+        o.AddAllowedClass(typeof(CivilDb.Surface), false);
+        PromptEntityResult r = ed.GetEntity(o);
+        return r.Status == PromptStatus.OK ? r.ObjectId : AcadDb.ObjectId.Null;
+    }
+
+    // ------------------------------------------------------------------ aplicar
+
+    /// <summary>
+    /// Grava as elevacoes. <c>SetPointElevation</c> fica lento com muitos pontos de elevacao (802 pontos: 21 s; o Civil
+    /// refaz a linha a cada chamada), entao os pontos de elevacao que mudam saem e voltam em lote com o Z novo
+    /// (<c>DeleteElevationPoints</c> + <c>InsertElevationPoints</c>: 800 pontos em 0,07 s, mesma posicao) e so os PIs
+    /// usam <c>SetPointElevation</c>. Qualquer erro aborta a transacao: a feature line fica como estava.
+    /// </summary>
+    private static bool Apply(Document doc, Session s, Dictionary<int, double> change)
+    {
+        if (change.Count == 0)
+            return false;
+        Editor ed = doc.Editor;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            using (doc.LockDocument())
+            using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+            {
+                var fl = (CivilDb.FeatureLine)tr.GetObject(s.FeatureLineId, AcadDb.OpenMode.ForWrite);
+                int changedPis = change.Keys.Count(i => s.Nodes[i].IsPi);
+                int elevTotal = s.Nodes.Count(n => !n.IsPi);
+                // muitos PIs numa linha cheia de pontos de elevacao: tira todos os pontos de elevacao durante a troca
+                bool liftAll = (long)changedPis * elevTotal > 4000;
+
+                using var del = new Point3dCollection();
+                using var ins = new Point3dCollection();
+                for (int i = 0; i < s.Nodes.Count; i++)
+                {
+                    Node n = s.Nodes[i];
+                    if (n.IsPi)
+                        continue;
+                    bool changed = change.TryGetValue(i, out double nz);
+                    if (!changed && !liftAll)
+                        continue;
+                    del.Add(n.P);
+                    ins.Add(new Point3d(n.P.X, n.P.Y, changed ? nz : n.P.Z));
+                }
+
+                if (del.Count > 0)
+                    fl.DeleteElevationPoints(del);
+
+                if (changedPis > 0)
+                {
+                    Point3dCollection now = fl.GetPoints(FeatureLinePointType.AllPoints);
+                    int k = 0;
+                    for (int i = 0; i < s.Nodes.Count; i++)
+                    {
+                        Node n = s.Nodes[i];
+                        if (!n.IsPi)
+                            continue;
+                        // as duas listas estao na mesma ordem: avanca ate o PI na lista atual
+                        while (k < now.Count && (Math.Abs(now[k].X - n.P.X) > 1e-5 || Math.Abs(now[k].Y - n.P.Y) > 1e-5))
+                            k++;
+                        if (k >= now.Count)
+                            throw new InvalidOperationException("PI not found after update.");
+                        if (change.TryGetValue(i, out double nz))
+                            fl.SetPointElevation(k, nz);
+                        k++;
+                    }
+                }
+
+                if (ins.Count > 0)
+                    fl.InsertElevationPoints(ins);
+
+                if (ReadNodes(fl).Count != s.Nodes.Count)
+                    throw new InvalidOperationException("Point count changed during update.");
+                tr.Commit();
+            }
+        }
+        catch (System.Exception ex)
+        {
+            PluginLog.Erro(Mod, $"gravar {change.Count} elevacao(oes) em {s.FeatureLineId.Handle}", ex);
+            ed.WriteMessage("\nError: Unable to edit the object. " + ex.Message);
+            return false;
+        }
+
+        PluginLog.Info(Mod, $"{change.Count} elevacao(oes) gravada(s) em {s.FeatureLineId.Handle}; {sw.Elapsed.TotalSeconds:0.00} s.");
+        Reload(doc, s);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ selecao
+
+    private static Session? Select(Document doc)
+    {
+        Editor ed = doc.Editor;
+        var o = new PromptEntityOptions("\nSelect a profile view or feature line: ") { AllowNone = false };
+        o.SetRejectMessage("\n*Invalid selection*");
+        o.AddAllowedClass(typeof(CivilDb.ProfileView), false);
+        o.AddAllowedClass(typeof(CivilDb.Profile), false);
+        o.AddAllowedClass(typeof(CivilDb.FeatureLine), false);
+        PromptEntityResult r = ed.GetEntity(o);
+        if (r.Status != PromptStatus.OK)
+            return null;
+        Point3d pick = r.PickedPoint.TransformBy(ed.CurrentUserCoordinateSystem);
+
+        var s = new Session();
+        AcadDb.ObjectId alignmentId = AcadDb.ObjectId.Null;
+        using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+        {
+            AcadDb.DBObject obj = tr.GetObject(r.ObjectId, AcadDb.OpenMode.ForRead);
+            List<AcadDb.ObjectId> views = AllOf(tr, doc.Database, typeof(CivilDb.ProfileView));
+            switch (obj)
+            {
+                case CivilDb.ProfileView pv:
+                    s.ViewId = pv.ObjectId;
+                    break;
+                case CivilDb.Profile pf:
+                {
+                    // o perfil desenhado: o profile view e o que contem o clique (ou o unico do alinhamento)
+                    var mine = views.Where(v => ((CivilDb.ProfileView)tr.GetObject(v, AcadDb.OpenMode.ForRead)).AlignmentId == pf.AlignmentId).ToList();
+                    s.ViewId = mine.FirstOrDefault(v => Inside(Extents(tr, v), pick));
+                    if (s.ViewId.IsNull && mine.Count > 0)
+                        s.ViewId = mine[0];
+                    break;
+                }
+
+                case CivilDb.FeatureLine fl:
+                    s.FeatureLineId = fl.ObjectId;
+                    // clicada dentro de um profile view (feature line projetada)?
+                    s.ViewId = views.FirstOrDefault(v => Inside(Extents(tr, v), pick));
+                    break;
+            }
+
+            if (s.ViewId.IsNull && !s.FeatureLineId.IsNull)
+            {
+                // feature line clicada em planta: o profile view cujo alinhamento segue a linha
+                var picked = (CivilDb.FeatureLine)tr.GetObject(s.FeatureLineId, AcadDb.OpenMode.ForRead);
+                List<Node> nodes = ReadNodes(picked);
+                double length = picked.Length2D;
+                var follow = views.Where(v => Follows(Alignment(tr, v), nodes, length) != 0).ToList();
+                if (follow.Count == 1)
+                    s.ViewId = follow[0];
+            }
+
+            tr.Commit();
+        }
+
+        if (s.ViewId.IsNull)
+        {
+            var o2 = new PromptEntityOptions("\nSelect a profile view: ");
+            o2.SetRejectMessage("\n*Invalid selection*");
+            o2.AddAllowedClass(typeof(CivilDb.ProfileView), false);
+            PromptEntityResult r2 = ed.GetEntity(o2);
+            if (r2.Status != PromptStatus.OK)
+                return null;
+            s.ViewId = r2.ObjectId;
+        }
+
+        if (s.FeatureLineId.IsNull)
+        {
+            // a feature line do profile view: a unica que segue o alinhamento dele (caso do QUICKPROFILE)
+            using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+            {
+                CivilDb.Alignment? al = Alignment(tr, s.ViewId);
+                var follow = new List<AcadDb.ObjectId>();
+                if (al is not null)
+                {
+                    AcadDb.Extents3d? box = TryExtents(al);
+                    foreach (AcadDb.ObjectId id in AllOf(tr, doc.Database, typeof(CivilDb.FeatureLine)))
+                    {
+                        var fl = (CivilDb.FeatureLine)tr.GetObject(id, AcadDb.OpenMode.ForRead);
+                        AcadDb.Extents3d? fb = TryExtents(fl);
+                        if (box is not null && fb is not null && !Overlap(box.Value, fb.Value, 1.0))
+                            continue;
+                        if (Follows(al, ReadNodes(fl), fl.Length2D) != 0)
+                            follow.Add(id);
+                    }
+                }
+
+                if (follow.Count == 1)
+                    s.FeatureLineId = follow[0];
+                tr.Commit();
+            }
+        }
+
+        if (s.FeatureLineId.IsNull)
+        {
+            var o3 = new PromptEntityOptions("\nSelect a feature line: ");
+            o3.SetRejectMessage("\n*Invalid selection*");
+            o3.AddAllowedClass(typeof(CivilDb.FeatureLine), false);
+            PromptEntityResult r3 = ed.GetEntity(o3);
+            if (r3.Status != PromptStatus.OK)
+                return null;
+            s.FeatureLineId = r3.ObjectId;
+        }
+
+        using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+        {
+            var fl = (CivilDb.FeatureLine)tr.GetObject(s.FeatureLineId, AcadDb.OpenMode.ForRead);
+            string? blocked = null;
+            if (fl.IsReferenceObject)
+                blocked = "Error: Unable to edit the object.";
+            else if (((AcadDb.LayerTableRecord)tr.GetObject(fl.LayerId, AcadDb.OpenMode.ForRead)).IsLocked)
+                blocked = "The layer is locked";
+            tr.Commit();
+            if (blocked is not null)
+            {
+                ed.WriteMessage("\n" + blocked);
+                return null;
+            }
+        }
+
+        Reload(doc, s);
+        if (s.Nodes.Count < 2)
+            return null;
+        if (!s.Nodes.Any(n => n.InView))
+        {
+            ed.WriteMessage("\nThe feature line is outside of the profile view's extent.");
+            return null;
+        }
+
+        return s;
+    }
+
+    /// <summary>Le os pontos da feature line e onde cada um cai no profile view.</summary>
+    private static void Reload(Document doc, Session s)
+    {
+        using AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction();
+        var fl = (CivilDb.FeatureLine)tr.GetObject(s.FeatureLineId, AcadDb.OpenMode.ForRead);
+        s.Nodes = ReadNodes(fl);
+        var pv = (CivilDb.ProfileView)tr.GetObject(s.ViewId, AcadDb.OpenMode.ForRead);
+        var al = (CivilDb.Alignment)tr.GetObject(pv.AlignmentId, AcadDb.OpenMode.ForRead);
+        AcadDb.Extents3d? ext = TryExtents(pv);
+        s.HasViewExtents = ext is not null;
+        if (ext is not null)
+            s.ViewExtents = ext.Value;
+
+        int follows = Follows(al, s.Nodes, fl.Length2D);
+        double st0 = pv.StationStart, st1 = pv.StationEnd;
+        foreach (Node n in s.Nodes)
+        {
+            double station, offset = 0;
+            if (follows > 0)
+            {
+                station = al.StartingStation + n.Dist;
+            }
+            else if (follows < 0)
+            {
+                station = al.EndingStation - n.Dist;
+            }
+            else
+            {
+                try
+                {
+                    station = 0;
+                    al.StationOffset(n.P.X, n.P.Y, ref station, ref offset);
+                }
+                catch
+                {
+                    continue; // o ponto nao projeta no alinhamento
+                }
+            }
+
+            if (station < Math.Min(st0, st1) - 1e-6 || station > Math.Max(st0, st1) + 1e-6)
+                continue;
+            double x = 0, y = 0;
+            try
+            {
+                pv.FindXYAtStationAndElevation(station, n.P.Z, ref x, ref y);
+            }
+            catch
+            {
+                continue;
+            }
+
+            n.V = new Point3d(x, y, 0);
+            n.InView = true;
+        }
+
+        tr.Commit();
+    }
+
+    private static List<Node> ReadNodes(CivilDb.FeatureLine fl)
+    {
+        var nodes = new List<Node>();
+        Point3dCollection all = fl.GetPoints(FeatureLinePointType.AllPoints);
+        Point3dCollection pis = fl.GetPoints(FeatureLinePointType.PIPoint);
+        // PI = ponto que esta na lista de PIs, pela posicao em planta (igual ao C3DWEEDFEATURES)
+        var cells = new HashSet<(long, long)>();
+        foreach (Point3d q in pis)
+            cells.Add(((long)Math.Round(q.X * 1e4), (long)Math.Round(q.Y * 1e4)));
+        var curve = (AcadDb.Curve)(object)fl;
+        double total = fl.Length2D, last = 0;
+        for (int i = 0; i < all.Count; i++)
+        {
+            Point3d p = all[i];
+            long cx = (long)Math.Round(p.X * 1e4), cy = (long)Math.Round(p.Y * 1e4);
+            bool isPi = false;
+            for (long dx = -1; dx <= 1 && !isPi; dx++)
+            {
+                for (long dy = -1; dy <= 1 && !isPi; dy++)
+                    isPi = cells.Contains((cx + dx, cy + dy));
+            }
+
+            double d;
+            try
+            {
+                d = curve.GetDistAtPoint(p);
+            }
+            catch
+            {
+                d = last;
+            }
+
+            // linha fechada: o ultimo ponto repete o primeiro e a distancia dele e o comprimento todo
+            if (i == all.Count - 1 && i > 0 && d < last - 1e-6)
+                d = total;
+            last = d;
+            nodes.Add(new Node { P = p, IsPi = isPi, Dist = d });
+        }
+
+        // linha fechada: a lista repete o primeiro ponto no fim; e o mesmo vertice, entao fica so o primeiro
+        if (nodes.Count > 2 && Math.Abs(nodes[0].P.X - nodes[^1].P.X) < 1e-5 && Math.Abs(nodes[0].P.Y - nodes[^1].P.Y) < 1e-5)
+            nodes.RemoveAt(nodes.Count - 1);
+
+        return nodes;
+    }
+
+    /// <summary>1 = o alinhamento segue a feature line (mesmo sentido), -1 = sentido contrario, 0 = nao segue.</summary>
+    private static int Follows(CivilDb.Alignment? al, List<Node> nodes, double total)
+    {
+        if (al is null || nodes.Count < 2)
+            return 0;
+        try
+        {
+            if (Math.Abs(al.Length - total) > Math.Max(0.01, total * 1e-4))
+                return 0;
+            int dir = 0;
+            foreach (int i in new[] { 0, nodes.Count / 2, nodes.Count - 1 })
+            {
+                double st = 0, off = 0;
+                al.StationOffset(nodes[i].P.X, nodes[i].P.Y, ref st, ref off);
+                if (Math.Abs(off) > 0.01)
+                    return 0;
+                if (i == 0 || i == nodes.Count - 1)
+                {
+                    // nas pontas de linha fechada a estaca pode sair no outro extremo
+                    continue;
+                }
+
+                if (Math.Abs(st - (al.StartingStation + nodes[i].Dist)) < 0.02)
+                    dir = 1;
+                else if (Math.Abs(st - (al.EndingStation - nodes[i].Dist)) < 0.02)
+                    dir = -1;
+                else
+                    return 0;
+            }
+
+            if (dir == 0)
+            {
+                // so dois pontos: decide pela ponta inicial
+                double st = 0, off = 0;
+                al.StationOffset(nodes[0].P.X, nodes[0].P.Y, ref st, ref off);
+                dir = Math.Abs(st - al.StartingStation) <= Math.Abs(st - al.EndingStation) ? 1 : -1;
+            }
+
+            return dir;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private static CivilDb.Alignment? Alignment(AcadDb.Transaction tr, AcadDb.ObjectId viewId)
+    {
+        try
+        {
+            var pv = (CivilDb.ProfileView)tr.GetObject(viewId, AcadDb.OpenMode.ForRead);
+            return tr.GetObject(pv.AlignmentId, AcadDb.OpenMode.ForRead) as CivilDb.Alignment;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static List<AcadDb.ObjectId> AllOf(AcadDb.Transaction tr, AcadDb.Database db, Type type)
+    {
+        RXClass cls = RXObject.GetClass(type);
+        var list = new List<AcadDb.ObjectId>();
+        var space = (AcadDb.BlockTableRecord)tr.GetObject(AcadDb.SymbolUtilityServices.GetBlockModelSpaceId(db), AcadDb.OpenMode.ForRead);
+        foreach (AcadDb.ObjectId id in space)
+        {
+            if (id.ObjectClass.IsDerivedFrom(cls))
+                list.Add(id);
+        }
+
+        return list;
+    }
+
+    private static AcadDb.Extents3d? Extents(AcadDb.Transaction tr, AcadDb.ObjectId id) =>
+        TryExtents((AcadDb.Entity)tr.GetObject(id, AcadDb.OpenMode.ForRead));
+
+    private static AcadDb.Extents3d? TryExtents(AcadDb.Entity ent)
+    {
+        try
+        {
+            return ent.GeometricExtents;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool Inside(AcadDb.Extents3d? e, Point3d p) =>
+        e is not null && p.X >= e.Value.MinPoint.X && p.X <= e.Value.MaxPoint.X && p.Y >= e.Value.MinPoint.Y && p.Y <= e.Value.MaxPoint.Y;
+
+    private static bool Overlap(AcadDb.Extents3d a, AcadDb.Extents3d b, double margin) =>
+        a.MinPoint.X - margin <= b.MaxPoint.X && b.MinPoint.X - margin <= a.MaxPoint.X &&
+        a.MinPoint.Y - margin <= b.MaxPoint.Y && b.MinPoint.Y - margin <= a.MaxPoint.Y;
+
+    /// <summary>Ponto da feature line mais perto do clique: pela estaca se o clique foi no profile view, senao em planta.</summary>
+    private static int Nearest(Session s, Point3d wcs)
+    {
+        bool inView = s.HasViewExtents && Inside(s.ViewExtents, wcs);
+        int best = -1;
+        double bd = double.MaxValue;
+        for (int i = 0; i < s.Nodes.Count; i++)
+        {
+            Node n = s.Nodes[i];
+            double d;
+            if (inView)
+            {
+                if (!n.InView)
+                    continue;
+                d = Math.Abs(n.V.X - wcs.X) + (Math.Abs(n.V.Y - wcs.Y) * 1e-6);
+            }
+            else
+            {
+                double dx = n.P.X - wcs.X, dy = n.P.Y - wcs.Y;
+                d = (dx * dx) + (dy * dy);
+            }
+
+            if (d < bd)
+            {
+                bd = d;
+                best = i;
+            }
+        }
+
+        return best < 0 ? 0 : best;
+    }
+
+    // ------------------------------------------------------------------ preview
+
+    private static void Paint(Session s, FeaturePointGlyphs g)
+    {
+        int lo = -1, hi = -1;
+        if (s.Start >= 0 && s.End >= 0)
+        {
+            lo = Math.Min(s.Start, s.End);
+            hi = Math.Max(s.Start, s.End);
+        }
+
+        var marks = new List<FeaturePointGlyphs.Mark>(s.Nodes.Count * 2);
+        var links = new List<FeaturePointGlyphs.Link>(s.Nodes.Count);
+        int prev = -1;
+        for (int i = 0; i < s.Nodes.Count; i++)
+        {
+            Node n = s.Nodes[i];
+            bool hot = (i >= lo && i <= hi) || i == s.Hover;
+            short color = hot ? ColorRange : ColorFree;
+            marks.Add(new FeaturePointGlyphs.Mark(n.P, n.IsPi, color));
+            if (!n.InView)
+                continue;
+            marks.Add(new FeaturePointGlyphs.Mark(n.V, n.IsPi, color));
+            if (prev >= 0)
+                links.Add(new FeaturePointGlyphs.Link(s.Nodes[prev].V, n.V, prev >= lo && i <= hi && lo >= 0 ? ColorRange : ColorFree));
+            prev = i;
+        }
+
+        g.Set(marks, links);
+    }
+
+    /// <summary>Elevacao e distancia como o Civil mostra na linha de comando (precisao do desenho, "m" ou "'").</summary>
+    private static Func<double, string> ReadElevationFormat()
+    {
+        int precision = 3;
+        string unit = "m";
+        try
+        {
+            var amb = CivilApplication.ActiveDocument.Settings.DrawingSettings.AmbientSettings;
+            precision = amb.Elevation.Precision.Value;
+            string u = amb.Elevation.Unit.Value.ToString();
+            unit = u.Contains("Meter", StringComparison.OrdinalIgnoreCase) ? "m" : u.Contains("Foot", StringComparison.OrdinalIgnoreCase) || u.Contains("Feet", StringComparison.OrdinalIgnoreCase) ? "'" : string.Empty;
+        }
+        catch
+        {
+            // padrao do template metrico
+        }
+
+        string fmt = "0" + (precision > 0 ? "." + new string('0', Math.Min(precision, 8)) : string.Empty);
+        return v => v.ToString(fmt, CultureInfo.InvariantCulture) + unit;
+    }
+}

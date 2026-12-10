@@ -1,3 +1,11 @@
+## 2.164.0 - FEATURE LINES: C3DELEVPERFIL, elevacoes de varios pontos da feature line pelo perfil
+
+- Pedido do Heyvid em 10/12/2026: editar de uma vez a elevacao de varios pontos de uma feature line, escolhendo o trecho no profile view (o do `QUICKPROFILE` ou outro), com a selecao do Set Grade/Slope Between Points e as marcas do preview do `C3DWEEDFEATURES`.
+- `C3DELEVPERFIL` (Ribbon, grupo Feature Lines): clique no profile view (ou no perfil, ou na feature line); a feature line que segue o alinhamento do profile view e achada sozinha. Depois `Specify the start point or [All/Undo]` e `Specify the end point`, clicando no perfil (vale o ponto de estaca mais proxima) ou em planta. Todos os pontos ganham a marca (triangulo = PI, circulo = ponto de elevacao; verde, e vermelho no trecho), no perfil e em planta, e o trecho acompanha o cursor.
+- Opcoes do trecho: `Grade` (igual ao `SETFEATUREGRADE`: elevacao do inicio, depois rampa em %, `Slope`, `Elevation` ou `Difference` do fim, com os pontos do meio interpolados pela distancia em planta), `Elevation` (todos na mesma elevacao), `Raise` (sobe/desce), `Flatten` (`Elevation` ou `Grade` constante, como no Elevation Editor) e `Surface` (elevacoes da superficie). Prompts e linhas de situacao copiados do recurso do Civil (`AeccLandCoreRes.dll`).
+- Conferido sem tela (accoreconsole): 4 casos do `SETFEATUREGRADE` nativo e o plugin deram o mesmo resultado; tambem trecho invertido, clique em planta, linha com arco, linha fechada, feature line que nao segue o alinhamento (projetada), `Undo` dentro do comando e `U` depois (desfaz tudo).
+- Rapido: `SetPointElevation` um por um leva 21 s numa linha de 800 pontos de elevacao; os pontos de elevacao do trecho saem e voltam em lote com a elevacao nova (805 pontos em 0,09 s, mesma posicao) e so os PIs sao gravados um por um. Erro no meio aborta a transacao: a feature line fica como estava.
+
 ## 2.163.1 - FEATURE LINES: C3DWEEDFEATURES apaga os pontos de elevacao de uma vez (era lento)
 
 - Heyvid em 10/12/2026: "ficou identico", "so ta lento mesmo". No desenho dele (34 feature lines, 5576 vertices) o OK levou 8 minutos para tirar 3562 vertices: apagando um por um, o Civil refaz a feature line inteira a cada ponto.

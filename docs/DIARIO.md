@@ -8,6 +8,17 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-10 - LAPTOP-11TNS6P8 (Claude) - 2.164.0 C3DELEVPERFIL (elevacoes da feature line pelo perfil)
+
+- Pedido do Heyvid: editar a elevacao de varios pontos de uma feature line de uma vez pelo profile view (o do QUICKPROFILE), trecho escolhido como no Set Grade/Slope Between Points, marcas do preview do weed, opcoes de elevacao, delta Z e as do nativo.
+- `C3DELEVPERFIL` (`FeatureLineProfileElevCommands.cs`, marcas em `FeaturePointGlyphs.cs`; o `WeedGlyphs` do weed nao foi mexido). Tudo na linha de comando, com os prompts do `AeccLandCoreRes.dll` (dump das strings em `C:\Temp\hydro-build\teste-perfil\*Res.txt`).
+- Nativo sem tela: `SETFEATUREGRADE` roda no accoreconsole com `(arxload "AeccLandCore.crx")`; a rampa ali e em % e o ponto inicial sempre cai no inicio da linha (o console nao acerta o ponto clicado). O `QUICKPROFILE` NAO roda sem tela (esta no `AeccUiLand.arx`); no teste o profile view foi criado pela API (alinhamento em cima da feature line).
+- Medido: `SetPointElevation(i, z)` usa o indice da lista AllPoints e fica lento so com pontos de elevacao (802 pontos: 21 s; 801 PIs sem ponto de elevacao: 0,4 s). Por isso os pontos de elevacao saem e voltam em lote (`DeleteElevationPoints` + `InsertElevationPoints`, posicao identica). `FeatureLine` e um `Curve`: `GetDistAtPoint` da a distancia em planta. Em linha fechada a lista repete o primeiro ponto no fim e `SetPointElevation` recusa esse indice.
+- Banco de testes (fora do git): `C:\Temp\hydro-build\teste-perfil` (`t1.ps1` a `t4.ps1`, `saida-n1.txt` = nativo). 4 casos iguais ao nativo e mais 15 do plugin conferidos.
+- NAO testado: nada com tela (clique no perfil do QUICKPROFILE de verdade, marcas, trecho acompanhando o cursor) e a opcao Surface (o desenho de teste nao tem superficie).
+- Compilada net8 (AcadDir), sem aviso novo, ValidateProject OK. Civil aberto: so numeradas (`atual\Civil3D2026Plugin-2.164.0.dll`, `versoes\2.164.0`, `C:\Temp\hydro-build`, dll da FDX), hashes conferidos.
+- Pendente: Heyvid dar NETLOAD na 2.164.0 (reabrir o Civil) e testar `C3DELEVPERFIL` num QUICKPROFILE; trocar `atual\Civil3D2026Plugin.dll` com o Civil fechado.
+
 ## 2026-12-10 - LAPTOP-11TNS6P8 (Claude) - 2.163.1 C3DWEEDFEATURES rapido
 
 - Heyvid testou a 2.163.0 no Civil: "ficou identico o comando", "o preview ficou identico ao do civil"; so estava lento. No log dele: 3562 vertices em 34 feature lines, 8 minutos entre o OK e o fim, 49 recusados ("The point is not an elevation point").
