@@ -1,3 +1,10 @@
+## 2.162.3 - IFC v1.5.4: sarjeta recriada do solido nao sai mais como Camada (IfcCourse)
+
+- Revisao do `VR742-PB-SL11-GEO-PLA-R00.ifc` (Sinfronio, 10/12/2026): a exportacao da Autodesk descartou as 55 sarjetas (code Sarjeta com estilo de shape "Basic" no Code Set); o plugin recriou 51 do solido do corredor, mas 12 sairam IfcCourse na cor da base, porque sem peca do mesmo code no .ifc a classe era copiada da peca vizinha (a BASE).
+- `IfcSolidFix`: peca acrescentada sem outra do mesmo code no .ifc recebe a classe do mapeamento por code (SARJETA = IfcKerb) e a cor de uma peca dessa classe na mesma subassembly; ao trocar de classe o PredefinedType e zerado.
+- Resumo da exportacao: lista as pecas acrescentadas por code e sugere o `C3DCODESETIFC` quando um code foi omitido em muitas pecas.
+- C3DPassagemRampa v1.36.5 (compila os mesmos arquivos do IFC).
+
 ## 2.162.2 - LAYOUTS v1.37.3: numeracao do mapa-chave independente do NP
 
 - Pedido do Heyvid em 09/12/2026: o mapa-chave e a numeracao das pranchas (NP) sao comandos distintos; o mapa nao le mais nada do carimbo nem dos textos marcados pelo NP.

@@ -674,6 +674,10 @@ public sealed class IfcExportCommands
                             : "Peças corrigidas: 0");
                         if (fix.Added > 0)
                             extra.Add($"Peças acrescentadas: {fix.Added} (omitidas pela exportação; geradas do sólido do corredor, property set C3D_PECA)");
+                        foreach (var kvAdd in fix.AddedByCode.OrderByDescending(x => x.Value))
+                            extra.Add($"   {kvAdd.Key}: {kvAdd.Value}");
+                        if (fix.AddedByCode.Values.Any(n => n >= 5))
+                            extra.Add("   Code omitido em muitas peças: confira o estilo de shape no Code Set (C3DCODESETIFC).");
                     }
                     if (fix.Classified > 0)
                         extra.Add($"Peças classificadas pelo code: {fix.Classified}");

@@ -8,6 +8,16 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-10 - LAPTOP-11TNS6P8 (Claude) - 2.162.3 revisao do IFC da Sinfronio (IFC 1.5.4)
+
+- Heyvid pediu para conferir o `EMISSÃO
+.09.26VR742-PB-SL11-GEO-PLA-R00.ifc` (exportado 10/12 08:23). Conferido numa copia em `C:Tempifc-revisao` com scripts node (sem abrir o DWG): nomes, georreferencia (EPSG 31983, ponto base) e malhas OK.
+- Achados: as 55 sarjetas foram excluidas pela Autodesk (code Sarjeta com estilo "Basic" no Code Set deste desenho; C3DCODESETIFC nao rodado, por isso tambem nenhum IfcMaterial); 51 recriadas do solido, 12 delas como IfcCourse (classe copiada da BASE vizinha). Corrigido no `IfcSolidFix` (classe pelo mapeamento por code) e resumo detalhado por code.
+- Heyvid relatou "gaps retangulares entre uma secao e outra" no IFC que nao existem no C3D. NAO localizados no arquivo do Drive: planta rasterizada a 5 cm (so 3 frestas de fio de cabelo entre pavimentos de baselines vizinhas e a ilha do inicio), degraus de topo por camada, faces invertidas, pecas soltas, GlobalId repetido, tudo limpo. Hipotese: no visualizador as 12 sarjetas IfcCourse somem/mudam de cor ao filtrar por classe. Pedido a ele um print ou o local.
+- Tambem avisado: PAV_ESQ so exporta PAVIMENTO1/2 (demais shapes sem code), so 1 rebaixo (R01), regioes com nome "[Copy]" repetido, 6 sample lines como anotacao.
+- Compilada net8 (AcadDir), ValidateProject OK. Civil aberto: so numeradas (atualCivil3D2026Plugin-2.162.3.dll, versoes.162.3, C:Temphydro-build, dll da FDX). Correcao NAO testada no Civil (precisa exportar de novo).
+- Pendente: Heyvid dar NETLOAD na 2.162.3, rodar C3DCODESETIFC e exportar de novo; indicar onde ve os gaps.
+
 ## 2026-12-09 - LAPTOP-11TNS6P8 (Claude) - 2.162.2 compilada e entregue
 
 - Layouts 1.37.3 (numeracao do mapa-chave: Numero e total ou Nome da aba) compilada net8 e entregue com o Civil aberto: so DLLs numeradas (`atual\Civil3D2026Plugin-2.162.2.dll`, `versoes\2.162.2`, `C:\Temp\hydro-build`, pasta dll da FDX).

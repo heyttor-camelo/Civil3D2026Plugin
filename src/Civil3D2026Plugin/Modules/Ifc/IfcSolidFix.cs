@@ -37,6 +37,8 @@ internal static class IfcSolidFix
         public int ReplacedByVolume;
         public int Classified;
         public int Added;
+        /// <summary>Quantas peças foram acrescentadas por code (a exportação omitiu o code inteiro ou parte dele).</summary>
+        public Dictionary<string, int> AddedByCode = new(StringComparer.OrdinalIgnoreCase);
         public int LinksRemoved;
         public HashSet<string> RebaixoCodes = new();
         public long Milliseconds;
@@ -438,7 +440,20 @@ internal static class IfcSolidFix
                     continue;
                 }
                 string code = Field(kv.Key, 4);
-                Product same = all.FirstOrDefault(p => Field(p.Key, 4) == code) ?? sib;
+                Product? sameCode = all.FirstOrDefault(p => Field(p.Key, 4) == code);
+                // Sem peça do mesmo code no .ifc (a exportação omitiu o code inteiro): a classe vem do mapeamento por code,
+                // e a cor de uma peça dessa classe (de preferência na mesma subassembly). Nunca a classe da vizinha: a base
+                // da sarjeta faria a sarjeta sair IfcCourse.
+                string? mapped = sameCode is null
+                    ? code.Split(',').Select(c => c.Trim()).Select(c => options.CodeClasses.TryGetValue(c, out string? v) ? v : null).FirstOrDefault(v => v is not null)
+                    : null;
+                string? mappedType = mapped?.Trim().Split('.')[0].ToUpperInvariant();
+                if (mappedType is not null && (!mappedType.StartsWith("IFC", StringComparison.Ordinal) || mappedType == "IFCBUILTELEMENT"))
+                    mappedType = null;
+                Product same = sameCode
+                    ?? (mappedType is null ? null : all.FirstOrDefault(p => p.Key.StartsWith(prefix, StringComparison.Ordinal) && step.TypeOf(p.Id) == mappedType)
+                        ?? all.FirstOrDefault(p => step.TypeOf(p.Id) == mappedType))
+                    ?? sib;
                 var sp = solidProps.TryGetValue(kv.Key, out var d) ? d : new Dictionary<string, string>();
                 string name = sp.TryGetValue("codename", out string? cn) && cn.Length > 0 ? cn : code;
                 double[] place = step.Placement(sib.Placement);
@@ -461,8 +476,9 @@ internal static class IfcSolidFix
                     ("Origem", "IFCLABEL('Solido do corredor (peca omitida pela exportacao)')")
                 };
                 int nid = edits.AddCopy(sib.Id, sib.Shape, sibMesh.Select(c => c.Tfs).ToList(), IfcReport.Encode(name), local, m.Tris, m.Closed, pset,
-                    "C3D_PECA", copyPsets: false, styleTfs: sameMesh.Count > 0 ? sameMesh[0].Tfs : 0, newType: step.TypeOf(same.Id));
+                    "C3D_PECA", copyPsets: false, styleTfs: sameMesh.Count > 0 ? sameMesh[0].Tfs : 0, newType: mappedType ?? step.TypeOf(same.Id));
                 r.Added++;
+                r.AddedByCode[name] = r.AddedByCode.TryGetValue(name, out int nAdded) ? nAdded + 1 : 1;
                 r.Details.Add($"#{nid} {name} acrescentada do solido [{kv.Key}] (vizinha #{sib.Id}, classe de #{same.Id})");
             }
         }
@@ -1460,6 +1476,8 @@ internal static class IfcSolidFix
                         pl = pl.Substring(0, end) + ",$);";
                     else if (newType == "IFCBUILTELEMENT")
                         pl = pl.Substring(0, pl.LastIndexOf(',', end)) + ");";
+                    else
+                        pl = pl.Substring(0, pl.LastIndexOf(',', end)) + ",$);"; // o PredefinedType de uma classe não vale para outra
                 }
                 int g = pl.IndexOf("('", StringComparison.Ordinal);
                 int ge = pl.IndexOf('\'', g + 2);
