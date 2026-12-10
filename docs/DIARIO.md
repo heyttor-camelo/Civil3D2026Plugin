@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-10 - LAPTOP-11TNS6P8 (Claude) - 2.162.4 faixa de pranchas no nome do arquivo (BRT Amazonas)
+
+- Regra nova do Heyvid: o DWG com todas as pranchas chama `...-PLA-001-0NN-R00` (001 ate o numero de pranchas); o carimbo de cada prancha mostra o codigo so com o numero dela. `LayoutSheetCode.Codigo` passou a trocar a faixa pelo sequencial. Testado em copia da Sinfronio com nome 001-006 (accoreconsole): 6 abas e 6 campos certos.
+- Ontem (09/12): Levindo Coelho codificada em copia nova `8 LEVINDO COELHO\VR742-PB-SL20-GEO-PLA-R00.dwg` (SL20/GEO/PB confirmados por ele; ART do projetista em branco).
+- Pendente: ele renomear os DWGs (Salvar como) para o nome com a faixa; estavam abertos no Civil. Civil aberto: so DLLs numeradas.
+
 ## 2026-12-10 - LAPTOP-11TNS6P8 (Claude) - 2.162.3 revisao do IFC da Sinfronio (IFC 1.5.4)
 
 - Heyvid pediu para conferir o `EMISSÃO
