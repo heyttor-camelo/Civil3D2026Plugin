@@ -25,6 +25,8 @@ internal static class LayoutSheetCode
     public const string App = "C3D_PRANCHA_COD";
 
     private static readonly Regex ComSequencial = new(@"^(?<p>.+)-(?<s>\d{2,4})-(?<r>R\d{1,3})$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // Arquivo com todas as pranchas leva a faixa no nome: ...-PLA-001-006-R00 (pedido de 10/12/2026).
+    private static readonly Regex ComFaixa = new(@"^(?<p>.+?)-\d{2,4}-\d{2,4}-(?<r>R\d{1,3})$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex ComRevisao = new(@"^(?<p>.+?)[-_ ](?<r>R\d{1,3})$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     internal sealed record Prancha(string Nome, ObjectId LayoutId, int Sequencial, List<ObjectId> Textos);
@@ -37,7 +39,9 @@ internal static class LayoutSheetCode
     public static string Codigo(string arquivo, int sequencial)
     {
         string seq = sequencial.ToString("000", CultureInfo.InvariantCulture);
-        Match m = ComSequencial.Match(arquivo);
+        Match m = ComFaixa.Match(arquivo);
+        if (!m.Success)
+            m = ComSequencial.Match(arquivo);
         if (m.Success)
             return $"{m.Groups["p"].Value}-{seq}-{m.Groups["r"].Value}";
         m = ComRevisao.Match(arquivo);

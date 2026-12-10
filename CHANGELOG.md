@@ -1,3 +1,7 @@
+## 2.162.4 - LAYOUTS v1.37.4: codigo da prancha aceita a faixa de pranchas no nome do arquivo
+
+- Pedido do Heyvid em 10/12/2026: o DWG que guarda todas as pranchas leva a faixa antes da revisao (`VR742-PB-SL11-GEO-PLA-001-006-R00`), e o carimbo de cada prancha mostra o codigo so com o numero dela (`...-PLA-005-R00`). O `C3DPRANCHACODIGO` agora troca a faixa pelo numero da prancha; antes sairia `...-001-005-R00`.
+
 ## 2.162.3 - IFC v1.5.4: sarjeta recriada do solido nao sai mais como Camada (IfcCourse)
 
 - Revisao do `VR742-PB-SL11-GEO-PLA-R00.ifc` (Sinfronio, 10/12/2026): a exportacao da Autodesk descartou as 55 sarjetas (code Sarjeta com estilo de shape "Basic" no Code Set); o plugin recriou 51 do solido do corredor, mas 12 sairam IfcCourse na cor da base, porque sem peca do mesmo code no .ifc a classe era copiada da peca vizinha (a BASE).
