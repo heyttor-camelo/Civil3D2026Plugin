@@ -1,3 +1,10 @@
+## 2.163.1 - FEATURE LINES: C3DWEEDFEATURES apaga os pontos de elevacao de uma vez (era lento)
+
+- Heyvid em 10/12/2026: "ficou identico", "so ta lento mesmo". No desenho dele (34 feature lines, 5576 vertices) o OK levou 8 minutos para tirar 3562 vertices: apagando um por um, o Civil refaz a feature line inteira a cada ponto.
+- Os pontos de elevacao de cada feature line agora saem numa chamada so (`DeleteElevationPoints`): no teste, 400 pontos de uma linha de 800 cairam de 15 s para 0,04 s. Os PIs (so com a caixa "Weed only elevation points" desligada) continuam um por um, porque a API nao tem remocao de PI em lote.
+- PI e ponto de elevacao passam a ser separados pela posicao em planta; casando as duas listas em sequencia, em algumas linhas os PIs eram tratados como ponto de elevacao e o Civil recusava apagar (49 vertices recusados no desenho dele, nada apagado errado).
+- O log registra o tempo da remocao.
+
 ## 2.163.0 - FEATURE LINES: C3DWEEDFEATURES, copia do Weed nativo com "Weed only elevation points"
 
 - Pedido do Heyvid em 10/12/2026: "uma copia, fiel e exata" do `WEEDFEATURES`, so com uma opcao a mais para tirar apenas pontos de elevacao (o nativo trata PI e ponto de elevacao juntos).

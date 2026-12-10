@@ -8,6 +8,15 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-10 - LAPTOP-11TNS6P8 (Claude) - 2.163.1 C3DWEEDFEATURES rapido
+
+- Heyvid testou a 2.163.0 no Civil: "ficou identico o comando", "o preview ficou identico ao do civil"; so estava lento. No log dele: 3562 vertices em 34 feature lines, 8 minutos entre o OK e o fim, 49 recusados ("The point is not an elevation point").
+- Medido no accoreconsole (`ZZWTIME` no banco de testes): `DeleteElevationPoint`/`InsertElevationPoint` um por um ficam cada vez mais lentos com o tamanho da linha (800 pontos: inserir 17 s, apagar 400 em 15 s; ordem, undo desligado e transacao por ponto nao mudam nada). `FeatureLine.DeleteElevationPoints(Point3dCollection)` apaga os mesmos 400 em 0,05 s. Existe tambem `InsertElevationPoints`. Nao ha versao em lote para PI.
+- Correcao: pontos de elevacao de cada linha numa chamada so; PIs um por um (so no modo igual ao nativo). PI x ponto de elevacao separados pela posicao em planta (as listas de `GetPoints` nem sempre casam em sequencia; era a causa dos 49 recusados).
+- Reconferido sem tela: 12 casos iguais ao nativo; 400 pontos removidos em 0,04 s.
+- Civil aberto: so numeradas (`atual\Civil3D2026Plugin-2.163.1.dll`, `versoes\2.163.1`, `C:\Temp\hydro-build`, dll da FDX), hashes conferidos.
+- Pendente: Heyvid dar NETLOAD na 2.163.1 (precisa reabrir o Civil, a 2.163.0 esta carregada); trocar `atual\Civil3D2026Plugin.dll` com o Civil fechado.
+
 ## 2026-12-10 - LAPTOP-11TNS6P8 (Claude) - 2.163.0 C3DWEEDFEATURES (copia do Weed nativo + so pontos de elevacao)
 
 - Pedido do Heyvid: copia "fiel e exata" do `WEEDFEATURES`, so com uma caixa a mais, "Weed only elevation points" (o nativo tira PI junto).

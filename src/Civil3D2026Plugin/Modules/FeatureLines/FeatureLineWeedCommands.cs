@@ -269,12 +269,38 @@ public sealed class FeatureLineWeedCommands
                 t.Kind = Kind.FeatureLine;
                 Point3dCollection all = fl.GetPoints(FeatureLinePointType.AllPoints);
                 Point3dCollection pis = fl.GetPoints(FeatureLinePointType.PIPoint);
-                int j = 0;
+                // PI = ponto que esta na lista de PIs, pela posicao em planta (as duas listas nem sempre vem na mesma
+                // ordem: casar em sequencia deixava PIs marcados como ponto de elevacao, 10/12/2026).
+                var cells = new Dictionary<(long, long), List<Point3d>>();
+                foreach (Point3d q in pis)
+                {
+                    (long, long) key = ((long)Math.Floor(q.X * 100), (long)Math.Floor(q.Y * 100));
+                    if (!cells.TryGetValue(key, out List<Point3d>? list))
+                        cells[key] = list = new List<Point3d>();
+                    list.Add(q);
+                }
+
                 foreach (Point3d p in all)
                 {
-                    bool isPi = j < pis.Count && Math.Abs(pis[j].X - p.X) < 1e-6 && Math.Abs(pis[j].Y - p.Y) < 1e-6;
-                    if (isPi)
-                        j++;
+                    long cx = (long)Math.Floor(p.X * 100), cy = (long)Math.Floor(p.Y * 100);
+                    bool isPi = false;
+                    for (long dx = -1; dx <= 1 && !isPi; dx++)
+                    {
+                        for (long dy = -1; dy <= 1 && !isPi; dy++)
+                        {
+                            if (!cells.TryGetValue((cx + dx, cy + dy), out List<Point3d>? list))
+                                continue;
+                            foreach (Point3d q in list)
+                            {
+                                if (Math.Abs(q.X - p.X) < 1e-5 && Math.Abs(q.Y - p.Y) < 1e-5)
+                                {
+                                    isPi = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
                     t.Points.Add(new WeedPoint(p.X, p.Y, p.Z, isPi));
                 }
 
@@ -348,6 +374,7 @@ public sealed class FeatureLineWeedCommands
     private static void Apply(Document doc, List<Target> targets)
     {
         int done = 0, failed = 0;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         using (doc.LockDocument())
         using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
         {
@@ -356,9 +383,39 @@ public sealed class FeatureLineWeedCommands
                 if (!t.Removed.Any(r => r))
                     continue;
                 AcadDb.DBObject obj = tr.GetObject(t.Id, AcadDb.OpenMode.ForWrite);
-                for (int i = Math.Min(t.Last, t.Removed.Length - 1); i >= Math.Max(t.First, 0); i--)
+                int hi = Math.Min(t.Last, t.Removed.Length - 1), lo = Math.Max(t.First, 0);
+                List<AcadDb.ObjectId>? vertexIds = obj is AcadDb.Polyline3d poly ? poly.Cast<AcadDb.ObjectId>().ToList() : null;
+
+                // Pontos de elevacao: todos de uma vez. Um por um o Civil refaz a linha a cada ponto
+                // (3562 pontos levaram 8 minutos; 400 pontos de uma linha de 800: 15 s um por um, 0,05 s assim).
+                bool bulkDone = false;
+                if (obj is CivilDb.FeatureLine flBulk)
                 {
-                    if (!t.Removed[i])
+                    using var elev = new Point3dCollection();
+                    for (int i = lo; i <= hi; i++)
+                    {
+                        if (t.Removed[i] && !t.Points[i].IsPi)
+                            elev.Add(new Point3d(t.Points[i].X, t.Points[i].Y, t.Points[i].Z));
+                    }
+
+                    if (elev.Count > 0)
+                    {
+                        try
+                        {
+                            flBulk.DeleteElevationPoints(elev);
+                            done += elev.Count;
+                            bulkDone = true;
+                        }
+                        catch (System.Exception ex)
+                        {
+                            PluginLog.Erro(Mod, $"DeleteElevationPoints de {t.Id.Handle} ({elev.Count} pontos); vou um por um", ex);
+                        }
+                    }
+                }
+
+                for (int i = hi; i >= lo; i--)
+                {
+                    if (!t.Removed[i] || (bulkDone && !t.Points[i].IsPi))
                         continue;
                     try
                     {
@@ -372,16 +429,9 @@ public sealed class FeatureLineWeedCommands
                                 else
                                     fl.DeleteElevationPoint(p);
                                 break;
-                            case AcadDb.Polyline3d p3:
-                                int k = 0;
-                                foreach (AcadDb.ObjectId vid in p3)
-                                {
-                                    if (k++ != i)
-                                        continue;
-                                    tr.GetObject(vid, AcadDb.OpenMode.ForWrite).Erase();
-                                    break;
-                                }
-
+                            case AcadDb.Polyline3d:
+                                if (vertexIds is not null && i < vertexIds.Count)
+                                    tr.GetObject(vertexIds[i], AcadDb.OpenMode.ForWrite).Erase();
                                 break;
                             case AcadDb.Polyline pl:
                                 if (i > 0)
@@ -404,7 +454,7 @@ public sealed class FeatureLineWeedCommands
             tr.Commit();
         }
 
-        PluginLog.Info(Mod, $"{done} vertice(s) removido(s) em {targets.Count} objeto(s); {failed} recusado(s) pelo Civil.");
+        PluginLog.Info(Mod, $"{done} vertice(s) removido(s) em {targets.Count} objeto(s); {failed} recusado(s) pelo Civil; {sw.Elapsed.TotalSeconds:0.00} s.");
         if (failed > 0)
             doc.Editor.WriteMessage($"\n{failed} vertices could not be weeded.");
     }
