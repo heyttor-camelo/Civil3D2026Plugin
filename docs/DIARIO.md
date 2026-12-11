@@ -8,6 +8,8 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-11 - LAPTOP-11TNS6P8 (Claude) - 2.165.0 compilada e entregue (Layouts 1.38.0: numeros das folhas arrastaveis na previa do mapa-chave); Civil aberto, so DLLs numeradas no Drive/FDX/hydro-build.
+
 ## 2026-12-11 - LAPTOP-11TNS6P8 (Claude) - 2.164.5 compilada e entregue (Layouts: botao Fechar do mapa-chave); Civil fechado, atual\Civil3D2026Plugin.dll trocada + numeradas no Drive/FDX/hydro-build.
 
 ## 2026-12-11 - LAPTOP-11TNS6P8 (Claude) - 2.164.4 compilada e entregue (Layouts 1.37.8: numero da folha no mapa-chave na maior viewport dentro do mapa); Civil aberto, so DLLs numeradas no Drive/FDX/hydro-build.
