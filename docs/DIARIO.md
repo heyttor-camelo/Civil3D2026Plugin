@@ -8,6 +8,8 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 2026-12-11 - LAPTOP-11TNS6P8 (Claude) - 2.164.2 compilada e entregue (Layouts 1.37.6: feature lines do corredor no mapa-chave quebram nos vaos entre regioes); Civil aberto, so DLLs numeradas no Drive/FDX/hydro-build.
+
 ## 2026-12-11 - LAPTOP-11TNS6P8 (Claude) - 2.164.1 compilada e entregue (Layouts 1.37.5: lista de viewports mostra a parte do nome do layout que muda); Civil aberto, so DLLs numeradas no Drive/FDX/hydro-build.
 
 ## 2026-12-10 - LAPTOP-11TNS6P8 (Claude) - 2.164.0 C3DELEVPERFIL (elevacoes da feature line pelo perfil)
