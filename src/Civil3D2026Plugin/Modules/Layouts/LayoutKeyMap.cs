@@ -1419,7 +1419,16 @@ internal static class LayoutKeyMap
                 continue; // sem texto nas folhas
             Point2d[] maiorModel = outra.Regioes.OrderByDescending(Area).First();
             if (rec is not null && (rec.Length < 3 || !KeyMapRecorte.Dentro(Centroide(maiorModel), rec)))
-                continue; // folha fora do que o mapa mostra
+            {
+                // Folha so em parte dentro da mascara: o numero vai na parte de dentro (antes sumia).
+                Point2d[] parteDentro = rec.Length >= 3 && KeyMapRecorte.Convexo(rec) ? KeyMapRecorte.PorConvexo(maiorModel, rec) : Array.Empty<Point2d>();
+                if (parteDentro.Length < 3 || Area(parteDentro) < Area(maiorModel) * 0.02)
+                {
+                    Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: folha {outra.Nome} sem numero no mapa de {folha.Nome}: a viewport dela fica fora da mascara (refaca a mascara se a area do projeto mudou)");
+                    continue; // folha fora do que o mapa mostra
+                }
+                maiorModel = parteDentro;
+            }
             Point2d[] maior = maiorModel.Select(Papel).ToArray();
             (Point2d pos, double ang, double alt, double larg) = GeometriaRotulo(maior, cfg.Rotulo == 2);
             alt *= Math.Max(0.1, cfg.FatorTexto);

@@ -1,3 +1,7 @@
+## 2.164.3 - LAYOUTS v1.37.7: numero da folha no mapa-chave quando a folha passa da mascara
+
+- Relato do Heyvid em 11/12/2026 (Nelio Cerqueira): o mapa-chave nao punha o numero das folhas. O numero so entrava se o centro da viewport ficasse dentro da mascara; folha em parte fora ficava sem numero. Agora o numero vai na parte da folha que fica dentro da mascara; folha toda fora continua sem numero e o log avisa (sinal de mascara de outra area, ex. desenho copiado de outro projeto).
+
 ## 2.164.2 - LAYOUTS v1.37.6: feature lines do corredor no mapa-chave nao atravessam mais a hachura
 
 - Relato do Heyvid em 11/12/2026 (Levindo Coelho): no mapa-chave as feature lines do corredor atravessavam a hachura do pavimento. A linha ligava o ultimo ponto de uma regiao ao primeiro da proxima, cruzando o vao entre elas (cruzamentos). Agora a linha quebra onde nao ha regiao entre dois pontos seguidos (pela estaca no alinhamento da baseline) e onde o salto e muito maior que o espacamento normal dos pontos.
