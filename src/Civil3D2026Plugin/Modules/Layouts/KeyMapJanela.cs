@@ -165,8 +165,14 @@ internal static class KeyMapJanela
         // ---- Lateral: controles
         var lado = new WC.StackPanel { Width = 280, Margin = new SW.Thickness(10, 0, 4, 0) };
         var rolagem = new WC.ScrollViewer { Content = lado, VerticalScrollBarVisibility = WC.ScrollBarVisibility.Auto };
-        WC.DockPanel.SetDock(rolagem, WC.Dock.Right);
-        raiz.Children.Add(rolagem);
+        // Botoes finais fixos embaixo da lateral: ficam sempre visiveis, mesmo com a janela baixa.
+        var rodape = new WC.StackPanel { Width = 280, Margin = new SW.Thickness(10, 4, 4, 0) };
+        var coluna = new WC.DockPanel { LastChildFill = true };
+        WC.DockPanel.SetDock(rodape, WC.Dock.Bottom);
+        coluna.Children.Add(rodape);
+        coluna.Children.Add(rolagem);
+        WC.DockPanel.SetDock(coluna, WC.Dock.Right);
+        raiz.Children.Add(coluna);
 
         WC.TextBlock Titulo(string texto) => new() { Text = texto, FontWeight = SW.FontWeights.SemiBold, Foreground = t.Text, Margin = new SW.Thickness(0, 10, 0, 4) };
         WC.TextBlock Dica(string texto) => new() { Text = texto, TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Muted, Margin = new SW.Thickness(0, 3, 0, 0) };
@@ -339,13 +345,19 @@ internal static class KeyMapJanela
         tInicio.LostFocus += (_, _) => LerNumeracao();
 
         var status = new WC.TextBlock { TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 10, 0, 0) };
-        var bAplicar = new WC.Button { Content = "Aplicar nas pranchas", Padding = new SW.Thickness(12, 4, 12, 4), Margin = new SW.Thickness(0, 16, 0, 0), IsEnabled = cfg.TemCaixa, ToolTip = "Grava os ajustes e redesenha o mapa-chave em todas as pranchas que o recebem. U desfaz." };
+        var bAplicar = new WC.Button { Content = "Aplicar nas pranchas", Padding = new SW.Thickness(12, 4, 12, 4), Margin = new SW.Thickness(0, 6, 0, 0), IsEnabled = cfg.TemCaixa, ToolTip = "Grava os ajustes e redesenha o mapa-chave em todas as pranchas que o recebem. U desfaz." };
         var bApagar = new WC.Button { Content = "Apagar mapa-chave", Padding = new SW.Thickness(12, 4, 12, 4), Margin = new SW.Thickness(0, 6, 0, 0), ToolTip = "Apaga o mapa-chave de todas as pranchas. A configuracao (base, corredor, mascara) fica guardada para gerar de novo. U desfaz." };
         var bFechar = new WC.Button { Content = "Fechar", Padding = new SW.Thickness(12, 4, 12, 4), Margin = new SW.Thickness(0, 6, 0, 0), IsCancel = true, ToolTip = "Fecha sem aplicar os ajustes que ainda nao foram aplicados." };
-        lado.Children.Add(bAplicar);
-        lado.Children.Add(bApagar);
-        lado.Children.Add(bFechar);
-        lado.Children.Add(status);
+        rodape.Children.Add(bAplicar);
+        rodape.Children.Add(bApagar);
+        rodape.Children.Add(bFechar);
+        rodape.Children.Add(status);
+        // Janela sem modo (modeless): IsCancel nao fecha sozinho, entao Fechar e Esc fecham aqui.
+        bFechar.Click += (_, _) => w.Close();
+        w.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; w.Close(); }
+        };
 
         // ---- Previa
         var borda = new WC.Border { Background = ToolTheme.GraphicBack, BorderBrush = t.Line, BorderThickness = new SW.Thickness(1) };

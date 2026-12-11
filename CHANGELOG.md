@@ -1,3 +1,7 @@
+## 2.164.5 - LAYOUTS v1.37.9: botao Fechar do mapa-chave volta a fechar
+
+- Relato do Heyvid em 11/12/2026: o botao "Fechar" da janela do mapa-chave nao fazia nada. Desde que a janela ficou sem modo (2.158.0), o "IsCancel" do WPF nao fecha mais sozinho. Agora Fechar e Esc fecham a janela. Os botoes Aplicar/Apagar/Fechar ficam fixos embaixo da lateral, sempre visiveis mesmo com a janela baixa.
+
 ## 2.164.4 - LAYOUTS v1.37.8: numero da folha no mapa-chave vai na viewport de planta
 
 - Relato do Heyvid em 11/12/2026 (Nelio Cerqueira): o numero das folhas continuava sem sair. O log mostrou a causa: cada prancha tem a viewport do perfil, que tambem e "em planta" (olha o profile view no Model) e era maior que a da planta; o numero ia para ela, longe do mapa, e era descartado. Agora o numero vai na maior viewport que aparece dentro do mapa.
