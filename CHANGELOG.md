@@ -1,3 +1,7 @@
+## 2.164.1 - LAYOUTS v1.37.5: explorador mostra a parte do nome que muda entre as pranchas
+
+- Relato do Heyvid em 11/12/2026 (Levindo Coelho): na lista de viewports todas as linhas pareciam a mesma prancha, porque os nomes longos (VR742-PB-SL20-GEO-PLA-001-R00, -002-R00...) cortavam na coluna. Agora a coluna Layout mostra so o que muda depois do comeco comum (ex. "...001-R00  #1"); o nome inteiro continua no cabecalho e nas propriedades.
+
 ## 2.164.0 - FEATURE LINES: C3DELEVPERFIL, elevacoes de varios pontos da feature line pelo perfil
 
 - Pedido do Heyvid em 10/12/2026: editar de uma vez a elevacao de varios pontos de uma feature line, escolhendo o trecho no profile view (o do `QUICKPROFILE` ou outro), com a selecao do Set Grade/Slope Between Points e as marcas do preview do `C3DWEEDFEATURES`.

@@ -1032,11 +1032,17 @@ internal sealed partial class LayoutPanel : SW.Window
         double[] widths;
         bool comCheck;
 
+        // Nomes longos com o mesmo comeco (ex. VR742-PB-SL20-GEO-PLA-001-R00, -002-R00...) cortavam
+        // na coluna e todas as linhas pareciam a mesma prancha: mostra so a parte que muda (11/12/2026).
+        string prefixoComum = PrefixoComum(_folhas.Select(f => f.Nome).ToList());
+        string Curto(string nome) => prefixoComum.Length >= 8 && nome.Length > prefixoComum.Length
+            ? "\u2026" + nome.Substring(prefixoComum.Length) : nome;
+
         switch (_category)
         {
             case "VIEWPORTS":
                 headers = new[] { "Layout", "Escala", "Tamanho", "Estado", "Aplicado" };
-                widths = new[] { 150.0, 90, 100, 110, 110 };
+                widths = new[] { 170.0, 90, 100, 110, 110 };
                 comCheck = true;
                 rows = _folhas.SelectMany(f => f.Viewports.Select((v, i) => new Row
                 {
@@ -1045,7 +1051,7 @@ internal sealed partial class LayoutPanel : SW.Window
                     Checked = _vpsMarcadas.Contains(v.Id),
                     Cells = new[]
                     {
-                        $"{f.Nome}  #{i + 1}",
+                        $"{Curto(f.Nome)}  #{i + 1}",
                         EscalaTexto(v.EscalaCustom) + (v.Escala.Length > 0 ? $"  {v.Escala}" : ""),
                         $"{v.Largura:0.#} x {v.Altura:0.#}",
                         EstadoTexto(v),
@@ -3206,6 +3212,23 @@ internal sealed partial class LayoutPanel : SW.Window
     }
 
     /// <summary>Roda um comando na linha de comando (prompts precisam de contexto de comando).</summary>
+    /// <summary>Comeco comum a todos os nomes (cortado num separador "-", "_" ou espaco); "" se so um nome.</summary>
+    private static string PrefixoComum(List<string> nomes)
+    {
+        if (nomes.Count < 2)
+            return "";
+        string p = nomes[0];
+        foreach (string n in nomes.Skip(1))
+        {
+            int k = 0;
+            while (k < p.Length && k < n.Length && char.ToUpperInvariant(p[k]) == char.ToUpperInvariant(n[k]))
+                k++;
+            p = p[..k];
+        }
+        int corte = p.LastIndexOfAny(new[] { '-', '_', ' ' });
+        return corte >= 0 ? p[..(corte + 1)] : "";
+    }
+
     private void Enviar(string comando)
     {
         if (Doc is not Document doc)
