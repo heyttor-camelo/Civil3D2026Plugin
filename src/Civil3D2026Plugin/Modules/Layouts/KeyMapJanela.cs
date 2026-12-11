@@ -47,6 +47,10 @@ internal static class KeyMapJanela
         public Dictionary<string, int> TranspLayer = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, int> EspLayer = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>Numeros de folha arrastados na previa (nome do layout -> posicao no Model) e pedido de voltar ao padrao.</summary>
+        public Dictionary<string, Point2d> Textos = new(StringComparer.OrdinalIgnoreCase);
+        public bool LimparTextos;
+
         public static Ajuste De(KeyMapConfig c) => new()
         {
             Rot = Normalizar(c.Rotacao), Zoom = Math.Clamp(c.Tamanho, ZoomMin, ZoomMax), PanX = c.PanX, PanY = c.PanY,
@@ -74,6 +78,19 @@ internal static class KeyMapJanela
             c.EspLayer.Clear();
             foreach (KeyValuePair<string, int> kv in EspLayer)
                 c.EspLayer[kv.Key] = kv.Value;
+            if (LimparTextos)
+            {
+                c.PosTexto.Clear();
+                foreach (KeyMapEstilo e in c.Estilos.Values)
+                    e.PosTexto.Clear();
+            }
+            // Numero arrastado na janela vale para todas as pranchas, inclusive as de aparencia propria.
+            foreach (KeyValuePair<string, Point2d> kv in Textos)
+            {
+                c.PosTexto[kv.Key] = kv.Value;
+                foreach (KeyMapEstilo e in c.Estilos.Values)
+                    e.PosTexto[kv.Key] = kv.Value;
+            }
             if (CorMudou)
             {
                 // Cor escolhida na janela vale para todas as pranchas, inclusive as de aparencia propria.
@@ -288,10 +305,10 @@ internal static class KeyMapJanela
 
         lado.Children.Add(Titulo("Titulo e norte"));
         var cNorte = new WC.CheckBox { Content = "Seta do norte", IsChecked = aj.Norte, Foreground = t.Text, ToolTip = "Seta do norte no mapa, girada junto com ele." };
-        var bPadrao = new WC.Button { Content = "Posicoes padrao", Padding = new SW.Thickness(8, 1, 8, 1), Margin = new SW.Thickness(0, 6, 0, 0), HorizontalAlignment = SW.HorizontalAlignment.Left, ToolTip = "Titulo no topo e seta no canto superior direito do lugar." };
+        var bPadrao = new WC.Button { Content = "Posicoes padrao", Padding = new SW.Thickness(8, 1, 8, 1), Margin = new SW.Thickness(0, 6, 0, 0), HorizontalAlignment = SW.HorizontalAlignment.Left, ToolTip = "Titulo no topo, seta no canto superior direito do lugar e numeros das folhas na posicao automatica." };
         lado.Children.Add(cNorte);
         lado.Children.Add(bPadrao);
-        lado.Children.Add(Dica(d.Titulo ? "Na previa: arraste o texto MAPA CHAVE e a seta do norte." : "Na previa: arraste a seta do norte. Esta prancha esta sem titulo no estilo."));
+        lado.Children.Add(Dica(d.Titulo ? "Na previa: arraste o texto MAPA CHAVE, a seta do norte e os numeros das folhas." : "Na previa: arraste a seta do norte e os numeros das folhas. Esta prancha esta sem titulo no estilo."));
 
         // ---- Numeracao das folhas
         lado.Children.Add(Titulo("Numeracao das folhas"));
@@ -614,7 +631,7 @@ internal static class KeyMapJanela
         bZero.Click += (_, _) => sRot.Value = 0;
         bVp.Click += (_, _) => { if (d.GiroViewport is double g) sRot.Value = Normalizar(g); };
         bEnquadrar.Click += (_, _) => { aj.Zoom = 1; aj.PanX = 0; aj.PanY = 0; Redesenhar(); };
-        bPadrao.Click += (_, _) => { aj.TitX = aj.TitY = aj.NorX = aj.NorY = -1; Redesenhar(); };
+        bPadrao.Click += (_, _) => { aj.TitX = aj.TitY = aj.NorX = aj.NorY = -1; aj.Textos.Clear(); aj.LimparTextos = true; Redesenhar(); };
         tRot.KeyDown += (_, e) =>
         {
             if (e.Key != System.Windows.Input.Key.Enter || lendo)
@@ -626,7 +643,8 @@ internal static class KeyMapJanela
         tela.SizeChanged += (_, _) => Redesenhar();
 
         // ---- Mouse na previa: arrastar o mapa, o titulo ou a seta; roda = zoom em torno do cursor.
-        int alvo = 0; // 0 nada, 1 mapa, 2 titulo, 3 norte
+        int alvo = 0; // 0 nada, 1 mapa, 2 titulo, 3 norte, 4 numero de folha
+        string folhaArrastada = "";
         Point2d ultimo = default;
         tela.MouseLeftButtonDown += (_, e) =>
         {
@@ -636,8 +654,14 @@ internal static class KeyMapJanela
             LayoutKeyMap.Encaixe enc = vista.Enc;
             double m = Math.Min(enc.Bw, enc.Bh), alt = m * 0.05, tamN = m * 0.14;
             Point2d pt = LayoutKeyMap.PosTitulo(cfg, enc), pn = LayoutKeyMap.PosNorte(cfg, enc, d.Titulo);
+            LayoutKeyMap.RotuloPrevia? rot = vista.Rotulos.LastOrDefault(r => SobreRotulo(r, p));
             if (aj.Norte && p.GetDistanceTo(pn) < tamN * 0.7)
                 alvo = 3;
+            else if (rot is not null)
+            {
+                alvo = 4;
+                folhaArrastada = rot.Nome;
+            }
             else if (d.Titulo && Math.Abs(p.X - pt.X) < alt * 5 && p.Y < pt.Y + alt * 0.5 && p.Y > pt.Y - alt * 2)
                 alvo = 2;
             else
@@ -671,6 +695,13 @@ internal static class KeyMapJanela
                     Point2d pn = LayoutKeyMap.PosNorte(cfg, enc, d.Titulo);
                     aj.NorX = Math.Clamp((pn.X - x0) / enc.Bw + fx, 0, 1);
                     aj.NorY = Math.Clamp((pn.Y - y0) / enc.Bh + fy, 0, 1);
+                    break;
+                }
+                case 4:
+                {
+                    LayoutKeyMap.RotuloPrevia? rot = vista.Rotulos.FirstOrDefault(r => r.Nome.Equals(folhaArrastada, StringComparison.OrdinalIgnoreCase));
+                    if (rot is not null)
+                        aj.Textos[folhaArrastada] = enc.Model(new Point2d(rot.Pos.X + p.X - ultimo.X, rot.Pos.Y + p.Y - ultimo.Y));
                     break;
                 }
             }
@@ -851,6 +882,7 @@ internal static class KeyMapJanela
         public LayoutKeyMap.Encaixe Enc = null!;
         public double W, H, E;
         public Point2d Meio;
+        public List<LayoutKeyMap.RotuloPrevia> Rotulos = new();
 
         public Point2d Papel(SW.Point t) => new(Meio.X + (t.X - W / 2) / E, Meio.Y - (t.Y - H / 2) / E);
     }
@@ -920,6 +952,19 @@ internal static class KeyMapJanela
         }
         tela.Children.Add(baseGrupo);
 
+        // Numeros das folhas, onde vao sair na prancha (arrastaveis para desencavalar).
+        List<LayoutKeyMap.RotuloPrevia> rotulos = LayoutKeyMap.RotulosPrevia(d, cfg, enc);
+        foreach (LayoutKeyMap.RotuloPrevia r in rotulos)
+        {
+            var tb = new WC.TextBlock { Text = r.Texto, Foreground = CorCaixa, FontSize = Math.Max(5, r.Alt * e * 1.3), TextAlignment = SW.TextAlignment.Center, IsHitTestVisible = false, ToolTip = r.Nome };
+            tb.Measure(new SW.Size(double.PositiveInfinity, double.PositiveInfinity));
+            SW.Point ponto = Tela(r.Pos); // ponto de insercao = centro da base do texto
+            WC.Canvas.SetLeft(tb, ponto.X - tb.DesiredSize.Width / 2);
+            WC.Canvas.SetTop(tb, ponto.Y - tb.DesiredSize.Height);
+            tb.RenderTransform = new WM.RotateTransform(-r.Ang * 180 / Math.PI, tb.DesiredSize.Width / 2, tb.DesiredSize.Height);
+            tela.Children.Add(tb);
+        }
+
         // Titulo (ponto = topo-centro do texto, como no desenho).
         double bw = enc.Bw, bh = enc.Bh, m = Math.Min(bw, bh);
         if (d.Titulo)
@@ -954,7 +999,17 @@ internal static class KeyMapJanela
             n.RenderTransform = new WM.RotateTransform(-a * 180 / Math.PI, n.DesiredSize.Width / 2, n.DesiredSize.Height / 2);
             tela.Children.Add(n);
         }
-        return new Vista { Enc = enc, W = W, H = H, E = e, Meio = mid };
+        return new Vista { Enc = enc, W = W, H = H, E = e, Meio = mid, Rotulos = rotulos };
+    }
+
+    /// <summary>Clique (papel) em cima do numero de folha: na faixa do texto, no giro dele.</summary>
+    private static bool SobreRotulo(LayoutKeyMap.RotuloPrevia r, Point2d p)
+    {
+        double dx = p.X - r.Pos.X, dy = p.Y - r.Pos.Y, c = Math.Cos(-r.Ang), sn = Math.Sin(-r.Ang);
+        double x = dx * c - dy * sn, y = dx * sn + dy * c;
+        string[] linhas = r.Texto.Split('\n');
+        double meiaLarg = Math.Max(1, linhas.Max(l => l.Length)) * r.Alt * 0.45 + r.Alt * 0.3;
+        return Math.Abs(x) <= meiaLarg && y >= -r.Alt * 0.4 && y <= r.Alt * (1.5 * linhas.Length + 0.2);
     }
 
     private static WS.Rectangle Retangulo(SW.Point a, SW.Point b, WM.Brush borda, WM.Brush? fundo, bool tracejado)

@@ -1,3 +1,7 @@
+## 2.165.0 - LAYOUTS v1.38.0: numeros das folhas na previa do mapa-chave, arrastaveis
+
+- Pedido do Heyvid em 11/12/2026: os numeros 001/002 e 002/002 saiam encavalados e, movidos no layout, voltavam ao lugar padrao quando o mapa atualizava. Agora a previa da janela mostra os numeros das folhas onde vao sair; arraste cada um para o lugar certo e "Aplicar nas pranchas" grava a posicao (no Model, vale em todas as pranchas e nas atualizacoes). "Posicoes padrao" volta titulo, seta e numeros ao automatico.
+
 ## 2.164.5 - LAYOUTS v1.37.9: botao Fechar do mapa-chave volta a fechar
 
 - Relato do Heyvid em 11/12/2026: o botao "Fechar" da janela do mapa-chave nao fazia nada. Desde que a janela ficou sem modo (2.158.0), o "IsCancel" do WPF nao fecha mais sozinho. Agora Fechar e Esc fecham a janela. Os botoes Aplicar/Apagar/Fechar ficam fixos embaixo da lateral, sempre visiveis mesmo com a janela baixa.

@@ -1417,31 +1417,7 @@ internal static class LayoutKeyMap
 
             if (cfg.Rotulo == 3)
                 continue; // sem texto nas folhas
-            // Viewport que recebe o numero: a maior que aparece no mapa. A prancha pode ter outra viewport
-            // "em planta" maior que fica longe (ex. a do perfil, que olha o profile view no Model) e o
-            // numero ia para ela, fora do mapa, e sumia (Nelio Cerqueira, 11/12/2026).
-            Point2d[]? maiorModel = null;
-            foreach (Point2d[] cand in outra.Regioes.OrderByDescending(Area))
-            {
-                if (rec is null || (rec.Length >= 3 && KeyMapRecorte.Dentro(Centroide(cand), rec)))
-                {
-                    maiorModel = cand;
-                    break;
-                }
-            }
-            if (maiorModel is null && rec is { Length: >= 3 } && KeyMapRecorte.Convexo(rec))
-            {
-                // Folha so em parte dentro da mascara: o numero vai na parte de dentro.
-                foreach (Point2d[] cand in outra.Regioes.OrderByDescending(Area))
-                {
-                    Point2d[] parte = KeyMapRecorte.PorConvexo(cand, rec);
-                    if (parte.Length >= 3 && Area(parte) >= Area(cand) * 0.02)
-                    {
-                        maiorModel = parte;
-                        break;
-                    }
-                }
-            }
+            Point2d[]? maiorModel = RegiaoDoRotulo(outra.Regioes, rec);
             if (maiorModel is null)
             {
                 Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: folha {outra.Nome} sem numero no mapa de {folha.Nome}: nenhuma viewport dela fica dentro da mascara");
@@ -2915,6 +2891,59 @@ internal static class LayoutKeyMap
     // ------------------------------------------------------------------
     // Utilitarios
     // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Viewport que recebe o numero: a maior que aparece no mapa. A prancha pode ter outra viewport
+    /// "em planta" maior que fica longe (ex. a do perfil, que olha o profile view no Model) e o
+    /// numero ia para ela, fora do mapa, e sumia (Nelio Cerqueira, 11/12/2026). null = nenhuma aparece.
+    /// </summary>
+    private static Point2d[]? RegiaoDoRotulo(List<Point2d[]> regioes, Point2d[]? rec)
+    {
+        foreach (Point2d[] cand in regioes.OrderByDescending(Area))
+            if (rec is null || (rec.Length >= 3 && KeyMapRecorte.Dentro(Centroide(cand), rec)))
+                return cand;
+        if (rec is { Length: >= 3 } && KeyMapRecorte.Convexo(rec))
+        {
+            // Folha so em parte dentro da mascara: o numero vai na parte de dentro.
+            foreach (Point2d[] cand in regioes.OrderByDescending(Area))
+            {
+                Point2d[] parte = KeyMapRecorte.PorConvexo(cand, rec);
+                if (parte.Length >= 3 && Area(parte) >= Area(cand) * 0.02)
+                    return parte;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Numero de uma folha como sai no mapa (para a previa da janela).</summary>
+    internal sealed record RotuloPrevia(string Nome, string Texto, Point2d Pos, double Ang, double Alt, double Larg);
+
+    /// <summary>
+    /// Numeros das folhas no papel, no mesmo lugar em que Desenhar os poe (posicao padrao ou movida a mao,
+    /// guardada em PosTexto no Model). A geometria do rotulo nao muda com escala/giro, entao e calculada no Model.
+    /// </summary>
+    internal static List<RotuloPrevia> RotulosPrevia(DadosPrevia d, KeyMapConfig cfg, Encaixe enc)
+    {
+        var lista = new List<RotuloPrevia>();
+        if (cfg.Rotulo == 3 || cfg.Molde.Length > 0)
+            return lista;
+        Point2d[]? rec = Recorte(cfg, enc);
+        int total = cfg.TotalManual > 0 ? cfg.TotalManual : d.Folhas.Count;
+        for (int k = 0; k < d.Folhas.Count; k++)
+        {
+            (string nome, List<Point2d[]> regioes) = d.Folhas[k];
+            Point2d[]? reg = RegiaoDoRotulo(regioes, rec);
+            if (reg is null)
+                continue;
+            (Point2d pos, double ang, double alt, double larg) = GeometriaRotulo(reg, cfg.Rotulo == 2);
+            alt *= Math.Max(0.1, cfg.FatorTexto);
+            if (cfg.PosTexto.TryGetValue(nome, out Point2d movido))
+                pos = movido;
+            string texto = RotuloFolha(null!, null!, cfg, nome, k + 1, total).Replace("\\P", "\n");
+            lista.Add(new RotuloPrevia(nome, texto, enc.Papel(pos), ang + enc.Ang, alt * enc.S, Math.Max(larg, alt * 4) * enc.S));
+        }
+        return lista;
+    }
 
     /// <summary>
     /// Posicao, rotacao, altura e largura do rotulo, como na LISP (MK:ViewportLabelGeom):
