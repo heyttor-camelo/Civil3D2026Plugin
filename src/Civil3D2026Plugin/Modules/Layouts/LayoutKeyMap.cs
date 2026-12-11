@@ -1417,17 +1417,35 @@ internal static class LayoutKeyMap
 
             if (cfg.Rotulo == 3)
                 continue; // sem texto nas folhas
-            Point2d[] maiorModel = outra.Regioes.OrderByDescending(Area).First();
-            if (rec is not null && (rec.Length < 3 || !KeyMapRecorte.Dentro(Centroide(maiorModel), rec)))
+            // Viewport que recebe o numero: a maior que aparece no mapa. A prancha pode ter outra viewport
+            // "em planta" maior que fica longe (ex. a do perfil, que olha o profile view no Model) e o
+            // numero ia para ela, fora do mapa, e sumia (Nelio Cerqueira, 11/12/2026).
+            Point2d[]? maiorModel = null;
+            foreach (Point2d[] cand in outra.Regioes.OrderByDescending(Area))
             {
-                // Folha so em parte dentro da mascara: o numero vai na parte de dentro (antes sumia).
-                Point2d[] parteDentro = rec.Length >= 3 && KeyMapRecorte.Convexo(rec) ? KeyMapRecorte.PorConvexo(maiorModel, rec) : Array.Empty<Point2d>();
-                if (parteDentro.Length < 3 || Area(parteDentro) < Area(maiorModel) * 0.02)
+                if (rec is null || (rec.Length >= 3 && KeyMapRecorte.Dentro(Centroide(cand), rec)))
                 {
-                    Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: folha {outra.Nome} sem numero no mapa de {folha.Nome}: a viewport dela fica fora da mascara (refaca a mascara se a area do projeto mudou)");
-                    continue; // folha fora do que o mapa mostra
+                    maiorModel = cand;
+                    break;
                 }
-                maiorModel = parteDentro;
+            }
+            if (maiorModel is null && rec is { Length: >= 3 } && KeyMapRecorte.Convexo(rec))
+            {
+                // Folha so em parte dentro da mascara: o numero vai na parte de dentro.
+                foreach (Point2d[] cand in outra.Regioes.OrderByDescending(Area))
+                {
+                    Point2d[] parte = KeyMapRecorte.PorConvexo(cand, rec);
+                    if (parte.Length >= 3 && Area(parte) >= Area(cand) * 0.02)
+                    {
+                        maiorModel = parte;
+                        break;
+                    }
+                }
+            }
+            if (maiorModel is null)
+            {
+                Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: folha {outra.Nome} sem numero no mapa de {folha.Nome}: nenhuma viewport dela fica dentro da mascara");
+                continue; // folha fora do que o mapa mostra
             }
             Point2d[] maior = maiorModel.Select(Papel).ToArray();
             (Point2d pos, double ang, double alt, double larg) = GeometriaRotulo(maior, cfg.Rotulo == 2);
