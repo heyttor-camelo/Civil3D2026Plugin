@@ -1,3 +1,7 @@
+## 2.164.2 - LAYOUTS v1.37.6: feature lines do corredor no mapa-chave nao atravessam mais a hachura
+
+- Relato do Heyvid em 11/12/2026 (Levindo Coelho): no mapa-chave as feature lines do corredor atravessavam a hachura do pavimento. A linha ligava o ultimo ponto de uma regiao ao primeiro da proxima, cruzando o vao entre elas (cruzamentos). Agora a linha quebra onde nao ha regiao entre dois pontos seguidos (pela estaca no alinhamento da baseline) e onde o salto e muito maior que o espacamento normal dos pontos.
+
 ## 2.164.1 - LAYOUTS v1.37.5: explorador mostra a parte do nome que muda entre as pranchas
 
 - Relato do Heyvid em 11/12/2026 (Levindo Coelho): na lista de viewports todas as linhas pareciam a mesma prancha, porque os nomes longos (VR742-PB-SL20-GEO-PLA-001-R00, -002-R00...) cortavam na coluna. Agora a coluna Layout mostra so o que muda depois do comeco comum (ex. "...001-R00  #1"); o nome inteiro continua no cabecalho e nas propriedades.

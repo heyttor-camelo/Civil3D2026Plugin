@@ -224,6 +224,19 @@ internal static class KeyMapCorredor
         var cores = new Dictionary<ObjectId, (AcCor? Cor, string? Layer)>();
         foreach (CivilDb.Baseline b in c.Baselines)
         {
+            // Trechos com regiao (estaca inicial/final): a feature line nao pode ligar um ponto ao do outro
+            // lado de um vao sem regiao (cruzamento), senao atravessa a hachura no mapa (11/12/2026).
+            var regioes = new List<(double I, double F)>();
+            try
+            {
+                foreach (CivilDb.BaselineRegion r in b.BaselineRegions)
+                    regioes.Add((Math.Min(r.StartStation, r.EndStation), Math.Max(r.StartStation, r.EndStation)));
+            }
+            catch (System.Exception)
+            {
+            }
+            CivilDb.Alignment? al = null;
+            try { al = tr.GetObject(b.AlignmentId, OpenMode.ForRead) as CivilDb.Alignment; } catch (System.Exception) { }
             var grupos = new List<CivilDb.BaselineFeatureLines>();
             try { grupos.Add(b.MainBaselineFeatureLines); } catch (System.Exception) { }
             try
@@ -244,21 +257,87 @@ internal static class KeyMapCorredor
                         string code = fl.CodeName ?? "";
                         if (!cfg.CorPontos.Contains(code))
                             continue;
-                        var pts = new List<Point2d>();
-                        foreach (CivilDb.FeatureLinePoint fp in fl.FeatureLinePoints)
-                        {
-                            var q = new Point2d(fp.XYZ.X, fp.XYZ.Y);
-                            if (pts.Count == 0 || pts[^1].GetDistanceTo(q) > 1e-4)
-                                pts.Add(q);
-                        }
-                        if (pts.Count < 2)
-                            continue;
                         (AcCor? corFl, string? layerFl) = CorDaFeatureLine(tr, db, c, fl, cores);
-                        d.Linhas.Add(new CorLinha(code, pts.ToArray(), corFl, layerFl));
+                        foreach (Point2d[] trecho in Trechos(g == grupos[0] ? al : null, fl, regioes))
+                            d.Linhas.Add(new CorLinha(code, trecho, corFl, layerFl));
                     }
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Pontos da feature line em trechos continuos: quebra onde dois pontos seguidos ficam em regioes
+    /// diferentes com vao entre elas (ex. cruzamento sem a subassembly) ou onde o salto e muito maior
+    /// que o espacamento normal dos pontos.
+    /// </summary>
+    private static List<Point2d[]> Trechos(CivilDb.Alignment? al, CivilDb.CorridorFeatureLine fl, List<(double I, double F)> regioes)
+    {
+        var pts = new List<(Point2d P, double Est)>();
+        foreach (CivilDb.FeatureLinePoint fp in fl.FeatureLinePoints)
+        {
+            var q = new Point2d(fp.XYZ.X, fp.XYZ.Y);
+            if (pts.Count > 0 && pts[^1].P.GetDistanceTo(q) <= 1e-4)
+                continue;
+            double est = double.NaN;
+            if (al is not null)
+            {
+                try
+                {
+                    double st = 0, off = 0;
+                    al.StationOffset(fp.XYZ.X, fp.XYZ.Y, ref st, ref off);
+                    est = st;
+                }
+                catch (System.Exception)
+                {
+                }
+            }
+            pts.Add((q, est));
+        }
+        var saida = new List<Point2d[]>();
+        if (pts.Count < 2)
+            return saida;
+
+        // Espacamento tipico (mediana) para achar saltos anormais quando a estaca nao for lida.
+        var passos = new List<double>();
+        for (int i = 1; i < pts.Count; i++)
+            passos.Add(pts[i - 1].P.GetDistanceTo(pts[i].P));
+        passos.Sort();
+        double mediana = passos[passos.Count / 2];
+        double limite = Math.Max(5 * mediana, 30);
+
+        int Regiao(double est)
+        {
+            if (double.IsNaN(est))
+                return -1;
+            for (int k = 0; k < regioes.Count; k++)
+                if (est >= regioes[k].I - 0.01 && est <= regioes[k].F + 0.01)
+                    return k;
+            return -2; // fora de qualquer regiao
+        }
+        bool Vao(double e0, double e1)
+        {
+            if (double.IsNaN(e0) || double.IsNaN(e1) || regioes.Count == 0)
+                return false;
+            double meio = (e0 + e1) / 2;
+            return Regiao(meio) == -2 && Math.Abs(e1 - e0) > 0.05;
+        }
+
+        var atual = new List<Point2d> { pts[0].P };
+        for (int i = 1; i < pts.Count; i++)
+        {
+            bool quebra = Vao(pts[i - 1].Est, pts[i].Est) || pts[i - 1].P.GetDistanceTo(pts[i].P) > limite;
+            if (quebra)
+            {
+                if (atual.Count >= 2)
+                    saida.Add(atual.ToArray());
+                atual = new List<Point2d>();
+            }
+            atual.Add(pts[i].P);
+        }
+        if (atual.Count >= 2)
+            saida.Add(atual.ToArray());
+        return saida;
     }
 
     /// <summary>
