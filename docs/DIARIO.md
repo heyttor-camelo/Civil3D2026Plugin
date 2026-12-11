@@ -1,6 +1,4 @@
-# Di## 2026-12-11 - LAPTOP-11TNS6P8 (Claude) - 2.164.3 compilada e entregue (Layouts 1.37.7: numero da folha no mapa-chave dentro da mascara); Civil fechado, atual\Civil3D2026Plugin.dll trocada + numeradas no Drive/FDX/hydro-build.
-
-ário de trabalho
+# Diário de trabalho
 
 Resumo do que foi feito em cada sessão, por máquina, para quem continua em outro computador sem o
 histórico da conversa. **Entradas mais recentes no topo.** Ao encerrar uma sessão, acrescente a sua.
@@ -9,6 +7,8 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 **notebook** (2026, .NET 8).
 
 ---
+
+## 2026-12-11 - LAPTOP-11TNS6P8 (Claude) - 2.164.3 compilada e entregue (Layouts 1.37.7: numero da folha no mapa-chave dentro da mascara); Civil fechado, atual\Civil3D2026Plugin.dll trocada + numeradas no Drive/FDX/hydro-build.
 
 ## 2026-12-11 - LAPTOP-11TNS6P8 (Claude) - 2.164.2 compilada e entregue (Layouts 1.37.6: feature lines do corredor no mapa-chave quebram nos vaos entre regioes); Civil aberto, so DLLs numeradas no Drive/FDX/hydro-build.
 
