@@ -1,4 +1,6 @@
-# Diário de trabalho
+# Di## 2026-12-11 - LAPTOP-11TNS6P8 (Claude) - 2.164.3 compilada e entregue (Layouts 1.37.7: numero da folha no mapa-chave dentro da mascara); Civil fechado, atual\Civil3D2026Plugin.dll trocada + numeradas no Drive/FDX/hydro-build.
+
+ário de trabalho
 
 Resumo do que foi feito em cada sessão, por máquina, para quem continua em outro computador sem o
 histórico da conversa. **Entradas mais recentes no topo.** Ao encerrar uma sessão, acrescente a sua.
