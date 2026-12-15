@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 15/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.166.0 compilada e entregue (MFREBAIXO 1.39.0: MFTRAVESSIA forma Perpendicular para rebaixos desalinhados; C3DPassagemRampa 1.37.0)
+
+- Build Release net8 (refs acad2026) sem erros e sem avisos novos; ValidateProject OK. Commit b8564bc.
+- Civil aberto (acad.exe): gravadas so as numeradas (Civil3D2026Plugin-2.166.0.dll, C3DPassagemRampa-1.37.0.dll) em `atual\`, `versoes\2.166.0`, `C:\Temp\hydro-build` e pasta dll da FDX; `atual\Civil3D2026Plugin.dll` nao trocada; nada apagado. Hashes conferidos.
+- Teste no accoreconsole na copia `teste-rebaixo\perp\bv-perp.dwg` (Boaventura), R01 x R06 desalinhados 1,81 m, forma Perpendicular: plato retangular a 90 graus da pista (12,8 x -77,1 graus), cobre os dois rebaixos ao longo da pista, 7 listras paralelas e retas. Imagem `G:\Meu Drive\Civil3D2026Plugin\diag\travessia_perpendicular_R01_R06_2166.png`. A rampa de tras encosta na esquina (meio-fio curvo) e fica mais larga (8,98 m), como o meio-fio manda.
+
 ## 2026-12-11 - LAPTOP-11TNS6P8 (Claude) - 2.165.0 compilada e entregue (Layouts 1.38.0: numeros das folhas arrastaveis na previa do mapa-chave); Civil aberto, so DLLs numeradas no Drive/FDX/hydro-build.
 
 ## 2026-12-11 - LAPTOP-11TNS6P8 (Claude) - 2.164.5 compilada e entregue (Layouts: botao Fechar do mapa-chave); Civil fechado, atual\Civil3D2026Plugin.dll trocada + numeradas no Drive/FDX/hydro-build.
