@@ -91,7 +91,7 @@ internal sealed partial class MFRebaixoPanel
         var lines = new List<string> { "LOMBOFAIXA " + TravName(t) };
         if (t.Data is { } d)
         {
-            lines.Add($"Tipo: {d.Params.TipoTexto}{(d.Params.Esconsa ? (d.Params.RampasPerpendiculares ? ", esconsa (rampas perpendiculares)" : ", esconsa") : "")}   plataforma {N(d.Params.Plataforma, "0.00")} m   rampas {N(d.Params.Rampa, "0.00")} m");
+            lines.Add($"Tipo: {d.Params.TipoTexto}{(d.Params.Esconsa ? ", " + d.Params.FormaTexto : "")}   plataforma {N(d.Params.Plataforma, "0.00")} m   rampas {N(d.Params.Rampa, "0.00")} m");
             lines.Add($"Sarjeta: {d.Params.CoberturaTexto}");
             if (d.Params.Vigas)
                 lines.Add($"Vigas baldrame: {Cm(d.Params.VigaLargura)} x {Cm(d.Params.VigaAltura)}, {d.Params.VigaPosicaoTexto}");
@@ -220,7 +220,8 @@ internal sealed partial class MFRebaixoPanel
         p.Children.Add(Prop("Rebaixos", $"{d.LabelA} ({(d.LeftA ? "esquerdo" : "direito")})  e  {d.LabelB} ({(d.LeftB ? "esquerdo" : "direito")})"));
         p.Children.Add(Prop("Superficie de topo", d.Params.Superficie.Length > 0 ? d.Params.Superficie : "automatica (a de topo do corredor)"));
         string skew = t.Solids.FirstOrDefault(s => s.Part == "PLATO").Props?.TryGetValue("Esconsidade", out string? sk) == true ? sk : "";
-        p.Children.Add(Prop("Eixo da travessia", d.Params.Esconsa ? $"esconso (de um rebaixo ao outro){(skew.Length > 0 ? $", {skew} graus com a perpendicular a pista" : "")}" : "perpendicular a pista"));
+        p.Children.Add(Prop("Forma", d.Params.Forma == TravessiaForma.Perpendicular ? "perpendicular a pista, cobrindo os dois rebaixos"
+            : d.Params.Esconsa ? $"{d.Params.FormaTexto}{(skew.Length > 0 ? $", {skew} graus com a perpendicular a pista" : "")}" : "perpendicular a pista"));
         if (d.UnionId.Length > 0)
             p.Children.Add(Prop("Uniao do cruzamento", $"{d.UnionId} (so a rampa de fora fica nesta travessia)"));
 
@@ -257,8 +258,20 @@ internal sealed partial class MFRebaixoPanel
         p.Children.Add(EditRow("t_ge", "Grelha alem da plataforma (cada ponta)", N(d.Params.GrelhaExtensao, "0.00"), "m"));
         p.Children.Add(EditRow("t_gf", "Grelha alem do pe do meio-fio", N(d.Params.GrelhaFolgaMF, "0.000"), "m"));
         p.Children.Add(EditRow("t_tampa", "Espessura da tampa de concreto", N(d.Params.TampaEspessura, "0.000"), "m"));
-        var rperp = new WC.CheckBox { Content = "Esconsa: rampas perpendiculares a pista (so a faixa inclinada)", IsChecked = d.Params.RampasPerpendiculares, IsEnabled = d.Params.Esconsa, Foreground = T.Text, Margin = new SW.Thickness(0, 6, 0, 3) };
-        p.Children.Add(rperp);
+        // Forma com rebaixos desalinhados (2.166.0): perpendicular, obliqua ou mista (so a faixa inclinada).
+        var forma = new WC.ComboBox { Width = 160, HorizontalAlignment = SW.HorizontalAlignment.Left, Margin = new SW.Thickness(0, 3, 0, 3), IsEnabled = d.Params.Esconsa,
+            ToolTip = "Rebaixos desalinhados ao longo da pista. Perpendicular: plato retangular cobrindo os dois rebaixos, faixa reta. Obliqua: eixo de um rebaixo ao outro. Mista: rampas perpendiculares, so a faixa inclinada." };
+        forma.Items.Add("perpendicular");
+        forma.Items.Add("obliqua");
+        forma.Items.Add("mista");
+        forma.SelectedIndex = d.Params.Forma switch { TravessiaForma.Perpendicular => 0, TravessiaForma.Mista => 2, _ => 1 };
+        WC.Grid formaRow = new() { Margin = new SW.Thickness(0, 3, 0, 3) };
+        formaRow.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(190) });
+        formaRow.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = SW.GridLength.Auto });
+        formaRow.Children.Add(new WC.TextBlock { Text = "Forma (rebaixos desalinhados)", Foreground = T.Muted, VerticalAlignment = SW.VerticalAlignment.Center });
+        WC.Grid.SetColumn(forma, 1);
+        formaRow.Children.Add(forma);
+        p.Children.Add(formaRow);
         var vigas = new WC.CheckBox { Content = "Vigas baldrame nas duas pontas", IsChecked = d.Params.Vigas, Foreground = T.Text, Margin = new SW.Thickness(0, 6, 0, 3) };
         p.Children.Add(vigas);
         p.Children.Add(EditRow("t_vl", "Largura da viga", N(d.Params.VigaLargura, "0.000"), "m"));
@@ -277,7 +290,7 @@ internal sealed partial class MFRebaixoPanel
                 p.Children.Add(Label(line));
         }
         acts.Children.Add(ActionButton("Conferir meio-fio x lombofaixa", CheckTrav));
-        acts.Children.Add(ActionButton("Aplicar e redesenhar", () => ApplyTrav(tipo.SelectedIndex == 1, cob.SelectedIndex, vigas.IsChecked == true, naPlat.IsChecked == true, rperp.IsChecked == true), true));
+        acts.Children.Add(ActionButton("Aplicar e redesenhar", () => ApplyTrav(tipo.SelectedIndex == 1, cob.SelectedIndex, vigas.IsChecked == true, naPlat.IsChecked == true, forma.SelectedIndex), true));
         acts.Children.Add(ActionButton("Redesenhar como esta", () => RedrawTrav(null)));
         acts.Children.Add(ActionButton("Zoom no desenho", ZoomTrav));
         if (d.UnionId.Length > 0)
@@ -372,7 +385,7 @@ internal sealed partial class MFRebaixoPanel
         p.Children.Add(Prop("Total de concreto", N(concreto, "0.000") + " m3 (plato + tampas + parte enterrada das vigas)"));
     }
 
-    private void ApplyTrav(bool elevada, int cobertura, bool vigas, bool vigaNaPlataforma = true, bool rampasPerp = false)
+    private void ApplyTrav(bool elevada, int cobertura, bool vigas, bool vigaNaPlataforma = true, int forma = 1)
     {
         if (_currentTrav?.Data is not { } d)
         {
@@ -409,8 +422,12 @@ internal sealed partial class MFRebaixoPanel
             VigaRecuo = vigaNaPlataforma ? -1 : Math.Max(0, vr.Value),
             Centralizar = d.Params.Centralizar,
             Superficie = d.Params.Superficie,
-            Esconsa = d.Params.Esconsa,
-            RampasPerpendiculares = d.Params.Esconsa && rampasPerp
+            // Forma: so muda entre perpendicular/obliqua/mista se ja foi feita com os rebaixos desalinhados.
+            Forma = !d.Params.Esconsa ? TravessiaForma.Alinhada : forma == 0 ? TravessiaForma.Perpendicular : forma == 2 ? TravessiaForma.Mista : TravessiaForma.Obliqua,
+            Triangulos = d.Params.Triangulos,
+            BordaClicada = d.Params.BordaClicada,
+            FaixaDe = d.Params.FaixaDe,
+            FaixaAte = d.Params.FaixaAte
         };
         TravessiaParams old = d.Params;
         d.Params = p;

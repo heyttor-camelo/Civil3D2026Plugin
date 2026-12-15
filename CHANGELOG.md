@@ -1,3 +1,9 @@
+## 2.166.0 - MFREBAIXO v1.39.0 / PassagemRampa v1.37.0: travessia perpendicular entre rebaixos desalinhados
+
+- Pedido do Heyvid em 15/12/2026: com os rebaixos desalinhados ao longo da pista, o `MFTRAVESSIA` so fazia a travessia obliqua (ou levava os rebaixos para o mesmo eixo pela opcao escondida `esConsa`). Agora, logo depois do clique no segundo rebaixo, o comando pergunta a forma: **Perpendicular** (plato retangular perpendicular a pista, cobrindo os dois rebaixos, faixa de pedestres reta; os rebaixos ficam onde estao), **Obliqua** (eixo de um rebaixo ao outro, como antes), **Mista** (rampas perpendiculares, so a faixa inclinada; a antiga "esconsa com rampas perpendiculares") ou **Alinhar** (os rebaixos vao para o mesmo eixo, o corredor muda). A ultima escolha fica como padrao. Rebaixos alinhados (ate 0,30 m) seguem sem a pergunta.
+- Na lista de opcoes, `esConsa` virou `Forma`. A forma fica gravada na travessia (Refazer e o painel mantem); no painel, a caixa "rampas perpendiculares" virou a lista **Forma** (perpendicular/obliqua/mista).
+- Painel: "Aplicar e redesenhar" mantem triangulos e os dados do braco de cruzamento pelos cliques (antes se perdiam ao aplicar).
+
 ## 2.165.0 - LAYOUTS v1.38.0: numeros das folhas na previa do mapa-chave, arrastaveis
 
 - Pedido do Heyvid em 11/12/2026: os numeros 001/002 e 002/002 saiam encavalados e, movidos no layout, voltavam ao lugar padrao quando o mapa atualizava. Agora a previa da janela mostra os numeros das folhas onde vao sair; arraste cada um para o lugar certo e "Aplicar nas pranchas" grava a posicao (no Model, vale em todas as pranchas e nas atualizacoes). "Posicoes padrao" volta titulo, seta e numeros ao automatico.

@@ -108,6 +108,9 @@ internal sealed class MFRebaixoSettings
     public double TravessiaGrelhaFolgaMF { get; set; } = 0.01;
     // Esconsa: rampas perpendiculares a pista (true) ou paralelas ao eixo inclinado (false, padrao).
     public bool TravessiaRampasPerpendiculares { get; set; }
+    // Forma com rebaixos desalinhados (2.166.0): -1 = ainda nao escolhida (obliqua ou mista, pelo item acima);
+    // senao o valor de TravessiaForma (0 obliqua, 1 mista, 2 perpendicular, 3 rebaixos no mesmo eixo).
+    public int TravessiaForma { get; set; } = -1;
     public bool TravessiaVigas { get; set; } = true;
     public double TravessiaVigaLargura { get; set; } = 0.15;
     public double TravessiaVigaAltura { get; set; } = 0.30;

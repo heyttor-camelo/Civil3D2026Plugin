@@ -91,14 +91,27 @@ public sealed partial class MFTravessiaCommands
 
             TravessiaParams p = ParamsFrom(settings);
             // Desalinhamento dos dois rebaixos ao longo da pista: acima de 0,30 m a travessia sai esconsa
-            // por padrao (pedido do Heyvid, 12/11/2026); da para trocar na opcao esConsa.
+            // (pedido do Heyvid, 12/11/2026); a forma (perpendicular, obliqua...) e perguntada (2.166.0).
             double desal = Misalignment(a, b);
             p.Esconsa = desal > 0.30;
             if (desal > 0.30)
-                ed.WriteMessage($"\nOs rebaixos estao desalinhados {MFTravessia.N(desal)} m ao longo da pista: travessia esconsa (eixo de um rebaixo ao outro). Opcao esConsa troca para reta (os rebaixos vao para o mesmo eixo).");
+            {
+                // 2.166.0 (pedido do Heyvid): a forma e perguntada aqui, com a ultima escolha como padrao.
+                p.Forma = settings.TravessiaForma is >= 0 and <= 3 ? (TravessiaForma)settings.TravessiaForma
+                    : settings.TravessiaRampasPerpendiculares ? TravessiaForma.Mista : TravessiaForma.Obliqua;
+                ed.WriteMessage($"\nOs rebaixos estao desalinhados {MFTravessia.N(desal)} m ao longo da pista.");
+                if (AskForma(ed, p) is not TravessiaForma forma)
+                    return;
+                p.Forma = forma;
+            }
             if (!AskParams(ed, db, a, b, p))
                 return;
             SaveParams(settings, p);
+            if (desal > 0.30)
+            {
+                settings.TravessiaForma = (int)p.Forma;
+                MFRebaixoSettingsStore.Save(settings);
+            }
 
             // Eixo: no meio dos dois rebaixos. Reta: estaca do meio na baseline de cada um (os rebaixos
             // vao para o eixo). Esconsa: cada lado fica no centro do proprio rebaixo e o eixo inclina.
@@ -121,7 +134,7 @@ public sealed partial class MFTravessiaCommands
             }
             // Confirmacao (regra do Heyvid: acao que mexe em varias pecas explica o que muda e como desfazer).
             ed.WriteMessage($"\n\nTravessia {p.TipoTexto} entre {a.Label} e {b.Label}:");
-            ed.WriteMessage($"\n  plataforma {MFTravessia.N(p.Plataforma)} m + rampas de {MFTravessia.N(p.Rampa)} m, {MFTravessia.N(geo.WidthAtAxis)} m de borda a borda" + (p.Esconsa ? $", esconsa {MFTravessia.N(geo.SkewDeg, "0.0")} graus" : ""));
+            ed.WriteMessage($"\n  plataforma {MFTravessia.N(p.Plataforma)} m + rampas de {MFTravessia.N(p.Rampa)} m, {MFTravessia.N(geo.WidthAtAxis)} m de borda a borda" + (p.Forma == TravessiaForma.Perpendicular ? ", perpendicular a pista cobrindo os dois rebaixos" : p.Esconsa ? $", {p.FormaTexto} ({MFTravessia.N(geo.SkewDeg, "0.0")} graus)" : ""));
             ed.WriteMessage($"\n  topo do meio-fio (onde a lombofaixa chega): {a.Label} elevacao {MFTravessia.N(geo.CurbTopA, "0.000")}, plato {MFTravessia.Cm(geo.HeightA)} sobre a pista; {b.Label} elevacao {MFTravessia.N(geo.CurbTopB, "0.000")}, plato {MFTravessia.Cm(geo.HeightB)} sobre a pista");
             ed.WriteMessage($"\n  {geo.RoadSource}");
             ed.WriteMessage($"\n  sarjeta: {p.CoberturaTexto}{(p.Tampa ? ", nos dois lados" : "")}");
@@ -554,10 +567,10 @@ public sealed partial class MFTravessiaCommands
                          $"sarjeta {p.CoberturaTexto}, vigas {(p.Vigas ? $"{MFTravessia.Cm(p.VigaLargura)} x {MFTravessia.Cm(p.VigaAltura)} {p.VigaPosicaoTexto}" : "nao")}, {(clicks ? "" : $"centralizar rebaixos {(p.Centralizar ? "sim" : "nao")}, ")}" +
                          $"superficie {(p.Superficie.Length > 0 ? p.Superficie : "automatica")}." +
                          (clicks ? "\nMudar algo ou Enter para seguir [Tipo/Altura/Rampa/cObertura/Vigas/sUperficie/Seguir]"
-                                 : "\nMudar algo ou Enter para seguir [Tipo/Altura/Plataforma/Rampa/cObertura/Vigas/Centralizar/esConsa/sUperficie/Seguir]");
+                                 : "\nMudar algo ou Enter para seguir [Tipo/Altura/Plataforma/Rampa/cObertura/Vigas/Centralizar/Forma/sUperficie/Seguir]");
             if (!clicks)
-                msg = msg.Replace("superficie ", $"{(p.Esconsa ? (p.RampasPerpendiculares ? "esconsa com rampas perpendiculares" : "esconsa") : "reta")}, superficie ");
-            var opt = new PromptKeywordOptions(msg, clicks ? "Tipo Altura Rampa cObertura Vigas sUperficie Seguir" : "Tipo Altura Plataforma Rampa cObertura Vigas Centralizar esConsa sUperficie Seguir") { AllowNone = true };
+                msg = msg.Replace("superficie ", $"forma {p.FormaTexto}, superficie ");
+            var opt = new PromptKeywordOptions(msg, clicks ? "Tipo Altura Rampa cObertura Vigas sUperficie Seguir" : "Tipo Altura Plataforma Rampa cObertura Vigas Centralizar Forma sUperficie Seguir") { AllowNone = true };
             opt.Keywords.Default = "Seguir";
             PromptResult r = ed.GetKeywords(opt);
             if (r.Status == PromptStatus.Cancel)
@@ -641,23 +654,10 @@ public sealed partial class MFTravessiaCommands
                     }
                     break;
                 }
-                case "esConsa":
-                {
-                    var t = new PromptKeywordOptions("\nEsconsa: eixo de um rebaixo ao outro. Reta: perpendicular a pista, os rebaixos vao para o eixo.\nTravessia [Esconsa/Reta]", "Esconsa Reta") { AllowNone = true };
-                    t.Keywords.Default = p.Esconsa ? "Esconsa" : "Reta";
-                    PromptResult tr = ed.GetKeywords(t);
-                    if (tr.Status == PromptStatus.OK)
-                        p.Esconsa = tr.StringResult == "Esconsa";
-                    if (p.Esconsa)
-                    {
-                        var rp = new PromptKeywordOptions("\nParalelas: rampas paralelas ao eixo inclinado. Perpendiculares: rampas de frente para o carro, so a faixa inclinada.\nRampas da esconsa [Paralelas/Perpendiculares]", "Paralelas Perpendiculares") { AllowNone = true };
-                        rp.Keywords.Default = p.RampasPerpendiculares ? "Perpendiculares" : "Paralelas";
-                        PromptResult rr = ed.GetKeywords(rp);
-                        if (rr.Status == PromptStatus.OK)
-                            p.RampasPerpendiculares = rr.StringResult == "Perpendiculares";
-                    }
+                case "Forma":
+                    if (AskForma(ed, p) is TravessiaForma fm)
+                        p.Forma = fm;
                     break;
-                }
                 case "sUperficie":
                     if (AskSurface(ed, db, p.Superficie) is string sn)
                         p.Superficie = sn;
@@ -673,6 +673,34 @@ public sealed partial class MFTravessiaCommands
                 }
             }
         }
+    }
+
+    /// <summary>Forma da travessia entre rebaixos desalinhados (2.166.0); null = cancelado.</summary>
+    private static TravessiaForma? AskForma(Editor ed, TravessiaParams p)
+    {
+        var t = new PromptKeywordOptions(
+            "\nPerpendicular: plato retangular perpendicular a pista, cobrindo os dois rebaixos, faixa reta." +
+            "\nObliqua: eixo de um rebaixo ao outro. Mista: rampas perpendiculares, so a faixa inclinada." +
+            "\nAlinhar: perpendicular, os rebaixos vao para o mesmo eixo (o corredor muda)." +
+            "\nForma da travessia [Perpendicular/Obliqua/Mista/Alinhar]", "Perpendicular Obliqua Mista Alinhar") { AllowNone = true };
+        t.Keywords.Default = p.Forma switch
+        {
+            TravessiaForma.Perpendicular => "Perpendicular",
+            TravessiaForma.Mista => "Mista",
+            TravessiaForma.Alinhada => "Alinhar",
+            _ => "Obliqua"
+        };
+        PromptResult r = ed.GetKeywords(t);
+        if (r.Status == PromptStatus.Cancel)
+            return null;
+        string k = r.Status == PromptStatus.OK && !string.IsNullOrEmpty(r.StringResult) ? r.StringResult : t.Keywords.Default;
+        return k switch
+        {
+            "Perpendicular" => TravessiaForma.Perpendicular,
+            "Mista" => TravessiaForma.Mista,
+            "Alinhar" => TravessiaForma.Alinhada,
+            _ => TravessiaForma.Obliqua
+        };
     }
 
     /// <summary>

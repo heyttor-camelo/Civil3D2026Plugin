@@ -21,6 +21,19 @@ internal enum TravessiaTipo
     Elevada = 1
 }
 
+/// <summary>Forma da travessia entre rebaixos desalinhados ao longo da pista.</summary>
+internal enum TravessiaForma
+{
+    /// <summary>Esconsa: eixo de um rebaixo ao outro, plataforma em paralelogramo.</summary>
+    Obliqua = 0,
+    /// <summary>Esconsa com rampas perpendiculares a pista; so a faixa inclinada.</summary>
+    Mista = 1,
+    /// <summary>Plato retangular perpendicular a pista cobrindo os dois rebaixos, faixa reta.</summary>
+    Perpendicular = 2,
+    /// <summary>Perpendicular no meio dos dois; os rebaixos vao para o mesmo eixo.</summary>
+    Alinhada = 3
+}
+
 /// <summary>Parametros da travessia (lombofaixa) entre dois rebaixos.</summary>
 internal sealed class TravessiaParams
 {
@@ -77,6 +90,33 @@ internal sealed class TravessiaParams
     /// a plataforma cresce o desalinhamento entre os rebaixos. Nao: rampas paralelas ao eixo inclinado.
     /// </summary>
     public bool RampasPerpendiculares { get; set; }
+
+    /// <summary>
+    /// Travessia perpendicular com rebaixos desalinhados (2.166.0, pedido do Heyvid): rampas perpendiculares a pista
+    /// e a faixa de pedestres tambem reta (perpendicular a pista), cobrindo os dois rebaixos; a plataforma cresce o
+    /// desalinhamento. So vale com Esconsa e RampasPerpendiculares (os rebaixos ficam onde estao).
+    /// </summary>
+    public bool FaixaPerpendicular { get; set; }
+
+    /// <summary>Forma com rebaixos desalinhados: Perpendicular, Obliqua, Mista (so a faixa inclinada) ou Alinhada (rebaixos no mesmo eixo).</summary>
+    public TravessiaForma Forma
+    {
+        get => !Esconsa ? TravessiaForma.Alinhada : !RampasPerpendiculares ? TravessiaForma.Obliqua : FaixaPerpendicular ? TravessiaForma.Perpendicular : TravessiaForma.Mista;
+        set
+        {
+            Esconsa = value != TravessiaForma.Alinhada;
+            RampasPerpendiculares = value is TravessiaForma.Perpendicular or TravessiaForma.Mista;
+            FaixaPerpendicular = value == TravessiaForma.Perpendicular;
+        }
+    }
+
+    public string FormaTexto => Forma switch
+    {
+        TravessiaForma.Perpendicular => "perpendicular a pista",
+        TravessiaForma.Obliqua => "obliqua",
+        TravessiaForma.Mista => "obliqua com rampas perpendiculares",
+        _ => "perpendicular, rebaixos no mesmo eixo"
+    };
 
     /// <summary>Triangulos pintados na rampa (2.146.0). Nao = so a rampa (ex. saida de via de mao unica).</summary>
     public bool Triangulos { get; set; } = true;
@@ -952,7 +992,9 @@ internal static partial class MFTravessia
         bool perp = p.Esconsa && p.RampasPerpendiculares && ab.Length > 0.05;
         if (p.Esconsa && ab.Length > 0.05 && !perp)
             across = ab.GetNormal(); // esconsa: linhas transversais paralelas ao eixo entre os dois rebaixos
-        Vector3d faixaAxis = p.Esconsa && ab.Length > 0.05 ? ab.GetNormal() : across;
+        // Perpendicular (2.166.0): faixa reta, perpendicular a pista, cobrindo a plataforma que contem os dois rebaixos.
+        bool faixaPerp = perp && p.FaixaPerpendicular;
+        Vector3d faixaAxis = p.Esconsa && ab.Length > 0.05 && !faixaPerp ? ab.GetNormal() : across;
         if (ab.Length < 0.05)
             throw new InvalidOperationException($"{a.Label} e {b.Label} estao no mesmo lugar: nao ha largura para o plato.");
         if (ab.Length < 1.0)
@@ -1191,7 +1233,7 @@ internal static partial class MFTravessia
             WidthAtAxis = Dist2d(ea0, eb0),
             SkewDeg = skewDeg,
             FaixaAxis = faixaReta ? perpendicular : faixaAxis,
-            FaixaHalf = halfOrig,
+            FaixaHalf = faixaPerp ? half : halfOrig,
             FaixaSpan = Dist2d(ca.Edge, cb.Edge) / 2.0,
             CenterA = tA0,
             CenterB = tB0,
@@ -2606,7 +2648,9 @@ internal static partial class MFTravessia
             // 2.146.0: braco de cruzamento pelos cliques (borda = reta entre os Anchor) e a faixa reta (de/ate, m da borda).
             new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataInteger16, (short)(d.Params.BordaClicada ? 1 : 0)),
             new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataReal, d.Params.FaixaDe),
-            new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataReal, d.Params.FaixaAte));
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataReal, d.Params.FaixaAte),
+            // 2.166.0: travessia perpendicular com rebaixos desalinhados (faixa reta cobrindo os dois).
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataInteger16, (short)(d.Params.FaixaPerpendicular ? 1 : 0)));
     }
 
     /// <summary>Le os dados da travessia gravados no solido do plato (null se nao for um).</summary>
@@ -2651,7 +2695,8 @@ internal static partial class MFTravessia
                 Triangulos = v.Length < 46 || B(45),
                 BordaClicada = v.Length >= 49 && B(46),
                 FaixaDe = v.Length >= 49 ? D(47) : 0.0,
-                FaixaAte = v.Length >= 49 ? D(48) : 0.0
+                FaixaAte = v.Length >= 49 ? D(48) : 0.0,
+                FaixaPerpendicular = v.Length >= 50 && B(49)
             },
             Origin = new Point3d(D(10), D(11), 0),
             CorridorA = S(12),
