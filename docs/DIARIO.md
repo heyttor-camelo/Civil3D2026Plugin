@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 16/12/2026 - CAMELO (Claude, Remote Control) - 2.170.0 compilada e entregue (C3DELEVPERFIL Curve por tangentes com previa ao vivo)
+
+- Commit 41cfc5d (escrito na nuvem) compilou como veio: Release x64 net8 sem erro, 13 avisos antigos (nenhum em FeatureLines); ValidateProject OK. Nada corrigido.
+- Civil ABERTO (acad.exe): so numeradas, hash 67FF4D7F1DC41AD5...: `G:\Meu Drive\Civil3D2026Plugin\atual\Civil3D2026Plugin-2.170.0.dll`, `versoes\2.170.0`, `C:\Temp\hydro-build\Civil3D2026Plugin-2.170.0.dll`, dll da FDX. `atual\Civil3D2026Plugin.dll` NAO trocada; nada apagado.
+- A Curve da 2.169.0 (feita aqui, com L digitado) foi substituida pela da 2.170.0. Meu rascunho local de arrasto foi descartado sem commit (o codigo agora vem da nuvem; esta maquina so compila e entrega).
+- Sem teste sem tela: o banco `C:\Temp\hydro-build\teste-perfil` nao existe no CAMELO (fica no notebook).
+- Pendente: Heyvid fechar e reabrir o Civil, NETLOAD na 2.170.0 e testar a Curve; trocar `atual\Civil3D2026Plugin.dll` com o Civil fechado.
+
 ## 16/12/2026 - CAMELO (Claude, Remote Control) - 2.169.0 C3DELEVPERFIL opcao Curve (concordancia vertical)
 
 - Pedido do Heyvid: "fazer concordancias no perfil da feature". Opcao `Curve` em `FeatureLineProfileElevCommands.cs` (`VerticalCurve`): PIV = ponto interno do trecho com a maior mudanca de rampa (Enter) ou clicado; inicio/PIV/fim mantem Z, tangentes retas, parabola simetrica de comprimento L (ou K) centrada no PIV; cria pontos de elevacao no PCV, PTV e a cada espacamento (padrao 1 m), gravados na mesma transacao (`Apply` com pontos novos). Undo do comando passou a guardar a foto dos pontos (`Restore`), para desfazer tambem quando a edicao cria pontos.
