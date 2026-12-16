@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 16/12/2026 - CAMELO (Claude, Remote Control) - 2.169.0 C3DELEVPERFIL opcao Curve (concordancia vertical)
+
+- Pedido do Heyvid: "fazer concordancias no perfil da feature". Opcao `Curve` em `FeatureLineProfileElevCommands.cs` (`VerticalCurve`): PIV = ponto interno do trecho com a maior mudanca de rampa (Enter) ou clicado; inicio/PIV/fim mantem Z, tangentes retas, parabola simetrica de comprimento L (ou K) centrada no PIV; cria pontos de elevacao no PCV, PTV e a cada espacamento (padrao 1 m), gravados na mesma transacao (`Apply` com pontos novos). Undo do comando passou a guardar a foto dos pontos (`Restore`), para desfazer tambem quando a edicao cria pontos.
+- Build Release net8 sem erro, 13 avisos antigos (nenhum em FeatureLines); ValidateProject OK. Civil ABERTO: so numeradas, hash 5996B239480E69DD... em `atual\Civil3D2026Plugin-2.169.0.dll`, `versoes\2.169.0`, `C:\Temp\hydro-build`, dll da FDX.
+- ATENCAO (erro meu): um build de teste antes de subir a versao saiu com o numero 2.168.0 e sobrescreveu as copias da 2.168.0 (atual, versoes, hydro-build, FDX) com o Civil aberto. Recompilei o commit da 2.168.0 e regravei as quatro (hash novo 1F63E09D0658C4E0..., mesmo codigo). Licao: todo build Release entrega sozinho; suba a versao ANTES de compilar para testar.
+- NAO testado com tela; conta conferida a mao (i1 2%, i2 -2%, L 40: flecha 0,20 m no PIV). Banco de testes do perfil fica no notebook, nao no CAMELO.
+- Pendente: Heyvid fechar e reabrir o Civil, NETLOAD na 2.169.0 e testar `Curve`; trocar `atual\Civil3D2026Plugin.dll` com o Civil fechado.
+
 ## 16/12/2026 - CAMELO (Claude, Remote Control) - 2.168.0 compilada e entregue (C3DELEVPERFIL opcao Profile)
 
 - Build Release x64 net8 sem erro, 13 avisos antigos (nenhum em FeatureLines); ValidateProject OK. Nada corrigido: o commit 3da0ea6 compilou como veio.
