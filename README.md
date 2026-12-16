@@ -559,9 +559,9 @@ qualquer outro em que ela apareca).
 
 1. Clique no profile view (ou na feature line). A feature line que segue o alinhamento do profile view e achada sozinha; se
    houver mais de uma, o comando pede `Select a feature line`.
-2. `Specify the start point or [All/Undo]` e `Specify the end point`: clique no perfil (vale o ponto de estaca mais proxima) ou
+2. `Specify the start point or [All/Curve/Undo]` e `Specify the end point`: clique no perfil (vale o ponto de estaca mais proxima) ou
    em planta. Os pontos ficam marcados como no preview do weed (triangulo = PI, circulo = ponto de elevacao); em vermelho, o trecho.
-3. `Specify option [Grade/Elevation/Raise/Flatten/Surface/Profile/Curve/eXit]`:
+3. `Specify option [Grade/Elevation/Raise/Flatten/Surface/Profile/eXit]`:
    - `Grade`: igual ao Set Grade/Slope Between Points (elevacao do inicio; depois rampa em %, `Slope`, `Elevation` ou `Difference`
      do fim; os pontos do meio sao interpolados);
    - `Elevation`: todos os pontos do trecho na mesma elevacao;
@@ -572,11 +572,13 @@ qualquer outro em que ela apareca).
      perfil de layout, ele ja vem como padrao), informe a declividade em % da referencia ate a feature line e a distancia
      horizontal entre as duas (ex. -3% a 3,50 m = 0,105 m abaixo), ou `Difference` para digitar a diferenca de elevacao
      (Enter mantem a diferenca atual no ponto inicial). Cada ponto do trecho fica com a elevacao da referencia na mesma
-     estaca mais essa diferenca: o bordo fica paralelo ao greide, com declividade constante;
-   - `Curve`: concordancia vertical (parabola simetrica). Escolha o trecho de forma que fique um ponto no meio para ser o PIV
-     (Enter usa o ponto com a maior mudanca de rampa, ou clique outro). Inicio, PIV e fim mantem a elevacao; as rampas viram
-     tangentes retas e a curva de comprimento L (ou `K`) fica centrada no PIV. O comando cria pontos de elevacao no PCV, no PTV
-     e a cada espacamento informado (padrao 1,000 m).
+     estaca mais essa diferenca: o bordo fica paralelo ao greide, com declividade constante.
+4. `Curve` (no primeiro prompt) faz a concordancia vertical: clique os dois pontos da primeira tangente e os dois da segunda
+   (pontos da feature line, no perfil). O encontro das tangentes e o PIV. Informe o intervalo dos pontos de elevacao novos
+   na curva (padrao 1 m; 0 = nenhum) e puxe o cursor: a distancia ate o PIV e a metade do comprimento da curva (parabola
+   simetrica) e a previa em amarelo mostra ao vivo como a linha fica. Clique para aplicar, ou `Length` para digitar o
+   comprimento. Os pontos entre os extremos das tangentes vao para tangente + curva + tangente e a curva ganha os pontos
+   novos (inclusive no inicio e no fim dela). A curva nao passa dos extremos das tangentes.
 
 O comando volta para o ponto inicial para editar outro trecho; Enter encerra. `Undo` desfaz a ultima edicao dentro do comando
 e `U`, depois, desfaz tudo.

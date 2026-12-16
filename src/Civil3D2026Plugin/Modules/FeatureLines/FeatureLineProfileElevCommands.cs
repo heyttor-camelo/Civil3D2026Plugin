@@ -28,6 +28,8 @@ public sealed class FeatureLineProfileElevCommands
     private const string Mod = "C3DELEVPERFIL";
     private const short ColorFree = 3; // verde, como no nativo
     private const short ColorRange = 1; // vermelho
+    private const short ColorCurve = 2; // amarelo: previa da curva
+    private const short ColorPvi = 8; // cinza: tangentes ate o PIV
 
     private sealed class Node
     {
@@ -53,7 +55,15 @@ public sealed class FeatureLineProfileElevCommands
         public AcadDb.ObjectId ReferenceId; // ultimo perfil de referencia da opcao Profile
         public double RefGrade = -3.0; // declividade (%) da referencia ate a feature line
         public double RefWidth = 0.0; // distancia horizontal entre a referencia e a feature line
-        public double CurveLength; // ultimo comprimento de concordancia (opcao Curve); 0 = o maior que cabe
+        public bool MapOk; // (estaca, elevacao) -> posicao no profile view, linear
+        public double MapSt0, MapZ0, MapX0, MapY0, MapKx, MapKy;
+        public Action<Point3d>? Drag; // previa ao vivo da opcao Curve
+        public List<FeaturePointGlyphs.Mark> OverlayMarks = new();
+        public List<FeaturePointGlyphs.Link> OverlayLinks = new();
+
+        public Point3d ToView(double station, double z) => new(MapX0 + ((station - MapSt0) * MapKx), MapY0 + ((z - MapZ0) * MapKy), 0);
+
+        public double StationAt(double x) => MapSt0 + ((x - MapX0) / MapKx);
         public double CurveStep = 1.0; // espacamento dos pontos de elevacao criados na curva
         public Point3dCollection? Added; // pontos de elevacao novos da ultima opcao (Curve), com o Z final
     }
@@ -84,6 +94,14 @@ public sealed class FeatureLineProfileElevCommands
             {
                 try
                 {
+                    if (s.Drag is not null)
+                    {
+                        s.Drag(e.Context.ComputedPoint);
+                        Paint(s, g);
+                        g.Refresh();
+                        return;
+                    }
+
                     int i = Nearest(s, e.Context.ComputedPoint);
                     if (pickingEnd)
                     {
@@ -119,6 +137,7 @@ public sealed class FeatureLineProfileElevCommands
 
                 var po = new PromptPointOptions("\nSpecify the start point or") { AllowNone = true };
                 po.Keywords.Add("All");
+                po.Keywords.Add("Curve");
                 if (history.Count > 0)
                     po.Keywords.Add("Undo");
                 po.AppendKeywordsToMessage = true;
@@ -127,6 +146,22 @@ public sealed class FeatureLineProfileElevCommands
                 {
                     if (Restore(doc, s, history.Pop()))
                         ed.WriteMessage("\nLast elevation edit undone.");
+                    continue;
+                }
+
+                if (r1.Status == PromptStatus.Keyword && r1.StringResult == "Curve")
+                {
+                    try
+                    {
+                        CurveMode(doc, s, g, elev, history);
+                    }
+                    finally
+                    {
+                        s.Drag = null;
+                        s.OverlayMarks.Clear();
+                        s.OverlayLinks.Clear();
+                    }
+
                     continue;
                 }
 
@@ -210,7 +245,6 @@ public sealed class FeatureLineProfileElevCommands
         ko.Keywords.Add("Flatten");
         ko.Keywords.Add("Surface");
         ko.Keywords.Add("Profile");
-        ko.Keywords.Add("Curve");
         ko.Keywords.Add("eXit");
         ko.Keywords.Default = "Grade";
         ko.AppendKeywordsToMessage = true;
@@ -396,11 +430,6 @@ public sealed class FeatureLineProfileElevCommands
                     return null;
                 break;
 
-            case "Curve":
-                if (!VerticalCurve(doc, s, lo, hi, elev, res))
-                    return null;
-                break; // os pontos novos (s.Added) contam mesmo se nenhum ponto antigo mudar
-
             default:
                 return null;
         }
@@ -570,183 +599,232 @@ public sealed class FeatureLineProfileElevCommands
     }
 
     /// <summary>
-    /// Opcao Curve (16/12/2026, pedido do Heyvid: "fazer concordancias no perfil da feature"): concordancia vertical
-    /// parabolica simetrica no PIV escolhido dentro do trecho. O inicio e o fim do trecho e o PIV ficam com a elevacao
-    /// que tem; as rampas de entrada (inicio -> PIV) e de saida (PIV -> fim) viram tangentes retas, e numa extensao L
-    /// centrada no PIV os pontos seguem a parabola z = zPCV + i1.x + (i2 - i1).x^2 / (2L). Como a feature line so tem os
-    /// pontos que tem, a curva ganha pontos de elevacao novos (PCV, PTV e um a cada espacamento), gravados junto.
+    /// Opcao Curve (16/12/2026, pedido do Heyvid): concordancia vertical direto na feature line. Duas tangentes, cada
+    /// uma por dois pontos da linha; o encontro delas e o PIV. Puxando o cursor, a distancia em estaca ate o PIV e a
+    /// metade do comprimento da curva (parabola simetrica) e a previa mostra ao vivo como a linha fica. Ao clicar, os
+    /// pontos entre os extremos das tangentes vao para tangente + curva + tangente, e a curva ganha pontos de elevacao
+    /// novos no intervalo pedido (a feature line so tem retas entre pontos).
     /// </summary>
-    private static bool VerticalCurve(Document doc, Session s, int lo, int hi, Func<double, string> elev, Dictionary<int, double> res)
+    private static void CurveMode(Document doc, Session s, FeaturePointGlyphs g, Func<double, string> elev, Stack<List<(Point3d P, bool IsPi)>> history)
     {
         Editor ed = doc.Editor;
         var inv = CultureInfo.InvariantCulture;
-        if (hi - lo < 2)
+        if (!s.MapOk)
         {
-            ed.WriteMessage("\nThe range needs a point between the start and end points to use as PVI.");
-            return false;
+            ed.WriteMessage("\nThe curve option needs the feature line shown in the profile view.");
+            return;
         }
 
-        Node a = s.Nodes[lo], b = s.Nodes[hi];
-
-        // PIV automatico: o ponto interno com a maior mudanca de rampa entre as duas tangentes
-        int auto = -1;
-        double best = -1;
-        for (int i = lo + 1; i < hi; i++)
-        {
-            double d1 = s.Nodes[i].Dist - a.Dist, d2 = b.Dist - s.Nodes[i].Dist;
-            if (d1 < 1e-6 || d2 < 1e-6)
-                continue;
-            double dev = Math.Abs(((b.P.Z - s.Nodes[i].P.Z) / d2) - ((s.Nodes[i].P.Z - a.P.Z) / d1));
-            if (dev > best)
-            {
-                best = dev;
-                auto = i;
-            }
-        }
-
-        if (auto < 0)
-        {
-            ed.WriteMessage("\nNo solution found.");
-            return false;
-        }
-
-        int v = auto;
         Matrix3d ucs = ed.CurrentUserCoordinateSystem;
-        while (true)
+        string[] ask =
         {
-            var po = new PromptPointOptions("\nSpecify the PVI point <auto>: ") { AllowNone = true };
-            PromptPointResult pr = ed.GetPoint(po);
-            if (pr.Status == PromptStatus.None)
+            "\nSpecify the first tangent start point: ", "\nSpecify the first tangent end point: ",
+            "\nSpecify the second tangent start point: ", "\nSpecify the second tangent end point: ",
+        };
+        int[] t = new int[4];
+        for (int k = 0; k < 4; k++)
+        {
+            while (true)
+            {
+                PromptPointResult r = ed.GetPoint(new PromptPointOptions(ask[k]));
+                if (r.Status != PromptStatus.OK)
+                    return;
+                int i = Nearest(s, r.Value.TransformBy(ucs));
+                if (!s.Nodes[i].InView || !s.Nodes[i].HasStation)
+                    continue;
+                if (k % 2 == 1 && Math.Abs(s.Nodes[i].Station - s.Nodes[t[k - 1]].Station) < 1e-6)
+                {
+                    ed.WriteMessage("\nInvalid selection. The end point must be different then the start point.\n");
+                    continue;
+                }
+
+                t[k] = i;
                 break;
-            if (pr.Status != PromptStatus.OK)
-                return false;
-            int i = Nearest(s, pr.Value.TransformBy(ucs));
-            if (i <= lo || i >= hi || s.Nodes[i].Dist - a.Dist < 1e-6 || b.Dist - s.Nodes[i].Dist < 1e-6)
-            {
-                ed.WriteMessage("\nThe PVI must be between the start and end points.");
-                continue;
             }
 
-            v = i;
-            break;
+            s.OverlayMarks.Add(new FeaturePointGlyphs.Mark(s.Nodes[t[k]].V, s.Nodes[t[k]].IsPi, ColorRange));
+            if (k % 2 == 1)
+                s.OverlayLinks.Add(new FeaturePointGlyphs.Link(s.Nodes[t[k - 1]].V, s.Nodes[t[k]].V, ColorCurve));
+            s.Hover = -1;
+            Paint(s, g);
+            g.Refresh();
         }
 
-        Node pvi = s.Nodes[v];
-        double t1 = pvi.Dist - a.Dist, t2 = b.Dist - pvi.Dist;
-        double g1 = (pvi.P.Z - a.P.Z) / t1, g2 = (b.P.Z - pvi.P.Z) / t2;
-        double dg = (g2 - g1) * 100; // diferenca algebrica A (%)
-        double maxL = 2 * Math.Min(t1, t2);
-        ed.WriteMessage($"\nGrade in {(g1 * 100).ToString("0.00", inv)}%,  Grade out {(g2 * 100).ToString("0.00", inv)}%,  A {dg.ToString("0.00", inv)}%,  {(dg > 0 ? "Sag" : "Crest")},  Maximum length {elev(maxL)}");
-        if (Math.Abs(dg) < 1e-6)
+        // cada tangente como (estaca, elevacao) crescente; a primeira e a de estaca menor
+        (double S, double Z) P(int i) => (s.Nodes[i].Station, s.Nodes[i].P.Z);
+        var a1 = P(t[0]);
+        var a2 = P(t[1]);
+        var b1 = P(t[2]);
+        var b2 = P(t[3]);
+        if (a1.S > a2.S)
+            (a1, a2) = (a2, a1);
+        if (b1.S > b2.S)
+            (b1, b2) = (b2, b1);
+        if (a1.S + a2.S > b1.S + b2.S)
+            (a1, a2, b1, b2) = (b1, b2, a1, a2);
+        double g1 = (a2.Z - a1.Z) / (a2.S - a1.S), g2 = (b2.Z - b1.Z) / (b2.S - b1.S);
+        if (Math.Abs(g1 - g2) < 1e-9)
         {
-            ed.WriteMessage("\nThe grades are equal: no curve needed.");
-            return false;
+            ed.WriteMessage("\nNo solution found. The tangents are parallel.");
+            return;
         }
 
-        double len = s.CurveLength > 1e-6 && s.CurveLength <= maxL + 1e-9 ? s.CurveLength : maxL;
-        while (true)
+        double sp = (b1.Z - a1.Z + (g1 * a1.S) - (g2 * b1.S)) / (g1 - g2);
+        double zp = a1.Z + (g1 * (sp - a1.S));
+        double sFrom = a1.S, sTo = b2.S;
+        double hMax = Math.Min(sp - sFrom, sTo - sp);
+        if (hMax < 1e-6)
         {
-            var lp = new PromptDoubleOptions("\nSpecify curve length or") { AllowNone = true, AllowNegative = false, AllowZero = false, DefaultValue = Math.Round(len, 3), UseDefaultValue = true };
-            lp.Keywords.Add("K");
-            lp.AppendKeywordsToMessage = true;
-            PromptDoubleResult lr = ed.GetDouble(lp);
-            double want;
-            if (lr.Status == PromptStatus.Keyword)
-            {
-                double k0 = len / Math.Abs(dg);
-                double? k = AskDouble(ed, "\nSpecify K value", k0, k0.ToString("0.000", inv));
-                if (k is null)
-                    return false;
-                want = Math.Abs(k.Value) * Math.Abs(dg);
-            }
-            else if (lr.Status == PromptStatus.OK)
-            {
-                want = lr.Value;
-            }
-            else if (lr.Status == PromptStatus.None)
-            {
-                want = len;
-            }
-            else
-            {
-                return false;
-            }
-
-            if (want < 1e-6)
-                continue;
-            if (want > maxL + 1e-6)
-            {
-                ed.WriteMessage($"\nThe curve does not fit between the start and end points: maximum length {elev(maxL)}.");
-                continue;
-            }
-
-            len = Math.Min(want, maxL);
-            break;
+            ed.WriteMessage("\nNo solution found. The tangents do not meet between the selected points.");
+            return;
         }
 
-        double? step = AskDouble(ed, "\nSpecify point spacing on the curve", s.CurveStep, s.CurveStep.ToString("0.000", inv));
-        if (step is null)
-            return false;
-        if (step.Value < 0.01)
+        ed.WriteMessage($"\nPVI Elevation {elev(zp)},  Grade in {(g1 * 100).ToString("0.00", inv)},  Grade out {(g2 * 100).ToString("0.00", inv)},  Maximum curve length {elev(2 * hMax)}\n");
+
+        double? sp0 = AskDouble(ed, "\nSpecify spacing of new elevation points on the curve", s.CurveStep, s.CurveStep > 1e-9 ? s.CurveStep.ToString("0.000", inv) : "None");
+        if (sp0 is null)
+            return;
+        s.CurveStep = Math.Max(0, sp0.Value);
+
+        double h = hMax / 2;
+        double Design(double st)
         {
-            ed.WriteMessage("\nThe spacing must be at least 0.010.");
-            return false;
+            if (st <= sp - h || h < 1e-9)
+                return zp + ((st <= sp ? g1 : g2) * (st - sp));
+            if (st >= sp + h)
+                return zp + (g2 * (st - sp));
+            double x = st - (sp - h);
+            return zp + (g1 * (st - sp)) + ((g2 - g1) * x * x / (4 * h));
         }
 
-        s.CurveLength = len;
-        s.CurveStep = step.Value;
+        int lo = t.Min(), hi = t.Max();
+        bool InRange(int i) => i >= lo && i <= hi && s.Nodes[i].HasStation && s.Nodes[i].Station >= sFrom - 1e-6 && s.Nodes[i].Station <= sTo + 1e-6;
 
-        double dc = pvi.Dist - (len / 2), zc = pvi.P.Z - (g1 * len / 2), dt = pvi.Dist + (len / 2);
-        double Z(double d)
+        void Preview()
         {
-            if (d <= dc)
-                return a.P.Z + (g1 * (d - a.Dist));
-            if (d >= dt)
-                return pvi.P.Z + (g2 * (d - pvi.Dist));
-            double x = d - dc;
-            return zc + (g1 * x) + ((g2 - g1) * x * x / (2 * len));
+            s.OverlayMarks.Clear();
+            s.OverlayLinks.Clear();
+            const int Seg = 32;
+            Point3d prev = s.ToView(sFrom, Design(sFrom));
+            void To(double st)
+            {
+                Point3d p = s.ToView(st, Design(st));
+                s.OverlayLinks.Add(new FeaturePointGlyphs.Link(prev, p, ColorCurve));
+                prev = p;
+            }
+
+            To(sp - h);
+            for (int k = 1; k <= Seg; k++)
+                To(sp - h + (2 * h * k / Seg));
+            To(sTo);
+            // tangentes ate o PIV, para ver de onde a curva sai
+            Point3d pvi = s.ToView(sp, zp);
+            s.OverlayLinks.Add(new FeaturePointGlyphs.Link(s.ToView(sp - h, Design(sp - h)), pvi, ColorPvi));
+            s.OverlayLinks.Add(new FeaturePointGlyphs.Link(pvi, s.ToView(sp + h, Design(sp + h)), ColorPvi));
+            for (int i = lo; i <= hi; i++)
+            {
+                if (InRange(i))
+                    s.OverlayMarks.Add(new FeaturePointGlyphs.Mark(s.ToView(s.Nodes[i].Station, Design(s.Nodes[i].Station)), s.Nodes[i].IsPi, ColorRange));
+            }
         }
 
+        void SetHalf(double v) => h = Math.Max(0, Math.Min(hMax, v));
+
+        Preview();
+        s.Drag = wcs =>
+        {
+            SetHalf(Math.Abs(s.StationAt(wcs.X) - sp));
+            Preview();
+        };
+        Paint(s, g);
+        g.Refresh();
+
+        var po = new PromptPointOptions("\nSpecify curve end or") { AllowNone = false };
+        po.Keywords.Add("Length");
+        po.AppendKeywordsToMessage = true;
+        PromptPointResult pr = ed.GetPoint(po);
+        s.Drag = null;
+        if (pr.Status == PromptStatus.Keyword)
+        {
+            double? len = AskDouble(ed, "\nSpecify curve length", 2 * h, elev(2 * h));
+            if (len is null)
+                return;
+            SetHalf(Math.Abs(len.Value) / 2);
+        }
+        else if (pr.Status == PromptStatus.OK)
+        {
+            SetHalf(Math.Abs(s.StationAt(pr.Value.TransformBy(ucs).X) - sp));
+        }
+        else
+        {
+            return;
+        }
+
+        s.OverlayMarks.Clear();
+        s.OverlayLinks.Clear();
+        var change = new Dictionary<int, double>();
         for (int i = lo; i <= hi; i++)
-            res[i] = Z(s.Nodes[i].Dist);
-
-        // pontos novos: PCV, PTV e um a cada espacamento na curva, menos onde ja existe ponto (tolerancia 1 cm)
-        var dists = new List<double> { dc, dt };
-        int nSteps = (int)Math.Floor((len / step.Value) - 1e-9);
-        for (int k = 1; k <= nSteps; k++)
-            dists.Add(dc + (k * step.Value));
-        var added = new Point3dCollection();
-        using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
         {
+            if (!InRange(i))
+                continue;
+            double z = Design(s.Nodes[i].Station);
+            if (Math.Abs(z - s.Nodes[i].P.Z) > 1e-9)
+                change[i] = z;
+        }
+
+        // pontos de elevacao novos: inicio e fim da curva e um a cada intervalo, menos onde ja existe ponto (5 cm)
+        var added = new Point3dCollection();
+        if (s.CurveStep > 1e-9 && h > 1e-6)
+        {
+            var stations = new List<double>();
+            for (int k = 0; sp - h + (k * s.CurveStep) < sp + h - 0.05; k++)
+                stations.Add(sp - h + (k * s.CurveStep));
+            stations.Add(sp + h);
+            using AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction();
             var fl = (CivilDb.FeatureLine)tr.GetObject(s.FeatureLineId, AcadDb.OpenMode.ForRead);
             var curve = (AcadDb.Curve)(object)fl;
-            var taken = s.Nodes.Skip(lo).Take(hi - lo + 1).Select(n => n.Dist).ToList();
-            foreach (double d in dists.OrderBy(x => x))
+            for (int i = lo; i < hi; i++)
             {
-                if (taken.Any(t => Math.Abs(t - d) < 0.01))
+                Node n0 = s.Nodes[i], n1 = s.Nodes[i + 1];
+                if (!n0.HasStation || !n1.HasStation || n1.Dist - n0.Dist < 0.1 || Math.Abs(n1.Station - n0.Station) < 1e-9)
                     continue;
-                Point3d q;
-                try
+                foreach (double st in stations)
                 {
-                    q = curve.GetPointAtDist(d);
-                }
-                catch
-                {
-                    continue;
-                }
+                    // a estaca varia linearmente com a distancia entre dois pontos vizinhos
+                    double f = (st - n0.Station) / (n1.Station - n0.Station);
+                    double d = n0.Dist + (f * (n1.Dist - n0.Dist));
+                    if (f <= 0 || f >= 1 || d - n0.Dist < 0.05 || n1.Dist - d < 0.05)
+                        continue;
+                    Point3d q;
+                    try
+                    {
+                        q = curve.GetPointAtDist(d);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
 
-                added.Add(new Point3d(q.X, q.Y, Z(d)));
-                taken.Add(d);
+                    added.Add(new Point3d(q.X, q.Y, Design(st)));
+                }
             }
 
             tr.Commit();
         }
 
-        s.Added = added;
-        double zPvc = Z(dc), zPtv = Z(dt);
-        ed.WriteMessage($"\nCurve length {elev(len)},  K {(len / Math.Abs(dg)).ToString("0.000", inv)},  PVC elevation {elev(zPvc)},  PTV elevation {elev(zPtv)},  {added.Count} new points\n");
-        PluginLog.Info(Mod, $"opcao Curve: PIV no ponto {v}, i1 {g1 * 100:0.000}%, i2 {g2 * 100:0.000}%, L {len:0.000}, passo {step.Value:0.000}, {added.Count} ponto(s) novo(s).");
-        return true;
+        var before = s.Nodes.Select(n => (n.P, n.IsPi)).ToList();
+        int changed = change.Count, addedCount = added.Count;
+        if (changed == 0 && addedCount == 0)
+        {
+            ed.WriteMessage("\nNo change: the points are already on the curve.");
+            return;
+        }
+
+        if (!Apply(doc, s, change, added))
+            return;
+        history.Push(before);
+        ed.WriteMessage($"\nCurve length {elev(2 * h)},  PVI Elevation {elev(zp)},  {changed} points set,  {addedCount} elevation points added.\n");
+        PluginLog.Info(Mod, $"opcao Curve: PIV z {zp.ToString("0.000", inv)}, rampas {(g1 * 100).ToString("0.00", inv)}/{(g2 * 100).ToString("0.00", inv)} %, comprimento {(2 * h).ToString("0.000", inv)}, {changed} ponto(s), {addedCount} criado(s).");
     }
 
     /// <summary>
@@ -1099,6 +1177,29 @@ public sealed class FeatureLineProfileElevCommands
 
         int follows = Follows(al, s.Nodes, fl.Length2D);
         double st0 = pv.StationStart, st1 = pv.StationEnd;
+        s.MapOk = false;
+        try
+        {
+            double zb = pv.ElevationMin, xa = 0, ya = 0, xb = 0, yb = 0, xc = 0, yc = 0;
+            pv.FindXYAtStationAndElevation(st0, zb, ref xa, ref ya);
+            pv.FindXYAtStationAndElevation(st1, zb, ref xb, ref yb);
+            pv.FindXYAtStationAndElevation(st0, zb + 1, ref xc, ref yc);
+            if (Math.Abs(st1 - st0) > 1e-9 && Math.Abs(xb - xa) > 1e-9 && Math.Abs(yc - ya) > 1e-9)
+            {
+                s.MapSt0 = st0;
+                s.MapZ0 = zb;
+                s.MapX0 = xa;
+                s.MapY0 = ya;
+                s.MapKx = (xb - xa) / (st1 - st0);
+                s.MapKy = yc - ya;
+                s.MapOk = true;
+            }
+        }
+        catch
+        {
+            // sem o mapeamento a opcao Curve avisa e nao roda
+        }
+
         foreach (Node n in s.Nodes)
         {
             double station, offset = 0;
@@ -1345,6 +1446,8 @@ public sealed class FeatureLineProfileElevCommands
             prev = i;
         }
 
+        marks.AddRange(s.OverlayMarks);
+        links.AddRange(s.OverlayLinks);
         g.Set(marks, links);
     }
 

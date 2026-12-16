@@ -1,3 +1,9 @@
+## 2.170.0 - FEATURE LINES: C3DELEVPERFIL, concordancia vertical por tangentes com previa ao vivo
+
+- Pedido do Heyvid em 16/12/2026: "determinar as tangentes, clicar na tela e puxar o cursor, com um preview ao vivo de como vai ficar a feature".
+- A opcao `Curve` saiu de `Specify option` e foi para o primeiro prompt (`Specify the start point or [All/Curve/Undo]`), no lugar da versao da 2.169.0 (PIV dentro do trecho e comprimento digitado). Agora: duas tangentes, cada uma por dois pontos da linha clicados no perfil; o encontro e o PIV. Puxando o cursor, a distancia ate o PIV e a metade do comprimento da curva (parabola simetrica, limitada aos extremos das tangentes); a previa amarela acompanha o cursor e as marcas vermelhas mostram onde cada ponto vai parar. Clique aplica; `Length` digita o comprimento.
+- Ao aplicar, os pontos entre os extremos das tangentes vao para tangente + curva + tangente, e a curva ganha pontos de elevacao novos no intervalo pedido (padrao 1 m; 0 = nenhum), inclusive no inicio e no fim dela. O `Undo` do comando desfaz tudo.
+
 ## 2.169.0 - FEATURE LINES: C3DELEVPERFIL ganha a opcao Curve (concordancia vertical)
 
 - Pedido do Heyvid em 16/12/2026: fazer concordancias no perfil da feature line.
