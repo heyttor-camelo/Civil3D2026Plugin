@@ -1,3 +1,11 @@
+## 2.167.0 - REFERENCIAS v1.0.0: C3DREFERENCIAS troca a origem dos data shortcuts e remove duplicadas
+
+- Pedido do Heyvid em 16/12/2026: ao copiar o desenho para uma nova revisao (ex. RTA_CBMT_GEO_SEC_R00 -> R02), as referencias continuam apontando para o arquivo da revisao anterior (..._IMP_R00.dwg) e ficam quebradas; criar as referencias de novo faz o Civil gerar copias "RUA 01 (1)", "RUA 02 (1)"...
+- Novo comando `C3DREFERENCIAS` (janela): lista os desenhos de origem das referencias (encontrado ou nao, quantos objetos) e os objetos referenciados (situacao, origem, perfis).
+- **Trocar origem...** aponta todas as referencias de um desenho de origem para outro DWG de uma vez (RepairBrokenDRef do Civil). **Usar sugestao** faz isso com o arquivo da revisao do desenho atual (..._IMP_R00 vira ..._IMP_R02, na pasta do desenho, na da origem ou na pasta irma R02).
+- **Remover duplicadas**: acha as copias com "(n)" do mesmo objeto; fica a que tem algo ligado (corredor, sample lines, profile view...) e sai a outra, com os perfis dela; a que fica volta ao nome sem "(n)". Se as duas tem objetos ligados, nao mexe e diz o que esta ligado em cada uma. Confirmacao antes; U desfaz.
+- Tudo registrado no log (C3DLOG): origem, handle e situacao de cada referencia e o que esta ligado a cada copia.
+
 ## 2.166.0 - MFREBAIXO v1.39.0 / PassagemRampa v1.37.0: travessia perpendicular entre rebaixos desalinhados
 
 - Pedido do Heyvid em 15/12/2026: com os rebaixos desalinhados ao longo da pista, o `MFTRAVESSIA` so fazia a travessia obliqua (ou levava os rebaixos para o mesmo eixo pela opcao escondida `esConsa`). Agora, logo depois do clique no segundo rebaixo, o comando pergunta a forma: **Perpendicular** (plato retangular perpendicular a pista, cobrindo os dois rebaixos, faixa de pedestres reta; os rebaixos ficam onde estao), **Obliqua** (eixo de um rebaixo ao outro, como antes), **Mista** (rampas perpendiculares, so a faixa inclinada; a antiga "esconsa com rampas perpendiculares") ou **Alinhar** (os rebaixos vao para o mesmo eixo, o corredor muda). A ultima escolha fica como padrao. Rebaixos alinhados (ate 0,30 m) seguem sem a pergunta.

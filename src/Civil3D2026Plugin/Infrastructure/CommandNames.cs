@@ -199,6 +199,12 @@ public static class CommandNames
         public const string CopiarPerfil = "C3DCOPIARPERFIL";
     }
 
+    public static class Referencias
+    {
+        /// <summary>Referencias de data shortcut: trocar origem (revisao nova) e remover duplicadas.</summary>
+        public const string Painel = "C3DREFERENCIAS";
+    }
+
     /// <summary>Utilitarios convertidos das LISPs: mantem o nome antigo do comando.</summary>
     public static class Utilitarios
     {

@@ -525,6 +525,22 @@ Copia um perfil para outro alinhamento como **perfil de layout editavel**, com P
 
 O perfil e cortado no limite do destino; curvas cortadas viram PVI simples (avisado). `U` desfaz.
 
+## Referencias de data shortcuts (C3DREFERENCIAS, Referencias v1.0.0)
+
+Para quando o desenho e copiado para uma nova revisao e as referencias ficam quebradas ou duplicadas
+("RUA 01" com o aviso de origem nao encontrada e "RUA 01 (1)" criada de novo).
+
+1. Abra o desenho da revisao nova (ex. `..._SEC_R02.dwg`) e rode `C3DREFERENCIAS`.
+2. Em **Desenhos de origem**, a origem antiga aparece como "Nao encontrado" (ou com a revisao velha) e,
+   se existir, com a **Sugestao** do arquivo da revisao atual (`..._IMP_R00` -> `..._IMP_R02`).
+   **Usar sugestao** (ou **Trocar origem...** para escolher o DWG) aponta todas as referencias dela
+   para o arquivo novo. Os objetos ligados (corredores, sample lines, profile views, rotulos) continuam.
+3. **Remover duplicadas** apaga as copias "(n)" que nao tem nada ligado e devolve o nome original a que
+   ficou. Se as duas copias tem objetos ligados, nada e apagado e a janela diz o que esta em cada uma.
+
+Confirma antes de mudar; `U` depois de fechar a janela desfaz a remocao. Na proxima revisao, use
+**Usar sugestao** em vez de criar as referencias de novo.
+
 ## Weed de feature lines so nos pontos de elevacao (C3DWEEDFEATURES)
 
 Copia do `WEEDFEATURES` do Civil 3D: mesmos prompts (`Select a feature line, 3d polyline or polyline or [Multiple/Partial]`),

@@ -86,6 +86,18 @@ public static class CommandCatalog
                 }),
 
             new(
+                "Geral",
+                "Referencias (data shortcuts)",
+                C3DVersions.Referencias,
+                new[]
+                {
+                    new CommandDefinition(
+                        C3DCommands.Referencias.Painel,
+                        "Referencias",
+                        "Lista as referencias de data shortcut do desenho e o desenho de origem de cada uma. Troca a origem de uma vez (sugere o arquivo da revisao atual) e remove as copias duplicadas como \"RUA 01 (1)\" que nao tem nada ligado.")
+                }),
+
+            new(
                 "Hydro",
                 "Apoio a Pipe Network",
                 C3DVersions.Hydro,

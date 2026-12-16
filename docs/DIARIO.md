@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 16/12/2026 - nuvem (Claude, sem Civil) - 2.167.0 C3DREFERENCIAS (data shortcuts na revisao nova)
+
+- Pedido do Heyvid: ao copiar o arquivo para nova revisao "fica tudo bugado, duplicado" (prints: RUA 01/02/03 com "!" e RUA 01 (1)/02 (1)/03 (1) no Prospector do RTA_CBMT_GEO_SEC_R02, origem ...\R02\RTA_CBMT_GEO_IMP_R00.dwg).
+- Causa: a referencia guarda o caminho do DWG de origem; na copia a origem continua sendo o arquivo da revisao anterior e quebra; recriar a referencia faz o Civil criar "(1)".
+- `Modules/Utilitarios/Referencias/` (DataRefCore, DataRefWindow, DataRefCommands). API: `CivilDb.Entity.GetReferenceInfo()` (DataShortcutKey: SourceDrawing, HandleHigh/Low), `IsReferenceValid`/`IsReferencedSourceExisting`/`IsReferenceStale`; troca pela `DataShortcuts.RepairBrokenDRef(id, dwg, false)` por reflexao (AeccDataShortcutMgd nao e referencia do csproj). Objetos ligados: DwgOut de cada objeto Aecc* com um DwgFiler que so guarda ponteiros; conta o que uma copia tem a mais que as outras.
+- Compilado na nuvem contra os pacotes NuGet Civil3D.NET 13.8.1516 + AutoCAD.NET 25.1.0 (net8), sem erro e sem aviso novo. NAO testado no Civil; nao compilado/entregue no Drive.
+- Pendente: compilar no PC e entregar a DLL; Heyvid testar no RTA_CBMT_GEO_SEC_R02 (Usar sugestao, depois Remover duplicadas). Duvidas: se o RepairBrokenDRef aceita referencia que nao esta quebrada (o log diz) e se o Civil deixa renomear a referencia que fica.
+
 ## 15/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.166.0 compilada e entregue (MFREBAIXO 1.39.0: MFTRAVESSIA forma Perpendicular para rebaixos desalinhados; C3DPassagemRampa 1.37.0)
 
 - Build Release net8 (refs acad2026) sem erros e sem avisos novos; ValidateProject OK. Commit b8564bc.
