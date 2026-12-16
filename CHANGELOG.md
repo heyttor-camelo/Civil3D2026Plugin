@@ -1,3 +1,7 @@
+## 2.170.1 - FEATURE LINES: C3DELEVPERFIL Curve nao divide os segmentos por padrao
+
+- Pedido do Heyvid em 16/12/2026: opcao para nao dividir os segmentos, usando so os vertices que existem. A pergunta virou `Specify spacing of new elevation points or [None] <None>`: Enter aplica a curva so nos pontos que ja existem; digitar um intervalo cria os pontos novos como antes. A ultima escolha fica como padrao nos proximos comandos da sessao.
+
 ## 2.170.0 - FEATURE LINES: C3DELEVPERFIL, concordancia vertical por tangentes com previa ao vivo
 
 - Pedido do Heyvid em 16/12/2026: "determinar as tangentes, clicar na tela e puxar o cursor, com um preview ao vivo de como vai ficar a feature".

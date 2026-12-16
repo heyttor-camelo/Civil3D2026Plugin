@@ -574,8 +574,8 @@ qualquer outro em que ela apareca).
      (Enter mantem a diferenca atual no ponto inicial). Cada ponto do trecho fica com a elevacao da referencia na mesma
      estaca mais essa diferenca: o bordo fica paralelo ao greide, com declividade constante.
 4. `Curve` (no primeiro prompt) faz a concordancia vertical: clique os dois pontos da primeira tangente e os dois da segunda
-   (pontos da feature line, no perfil). O encontro das tangentes e o PIV. Informe o intervalo dos pontos de elevacao novos
-   na curva (padrao 1 m; 0 = nenhum) e puxe o cursor: a distancia ate o PIV e a metade do comprimento da curva (parabola
+   (pontos da feature line, no perfil). O encontro das tangentes e o PIV. Em `Specify spacing of new elevation points or [None]`, Enter (None, o
+   padrao) usa so os pontos que ja existem; um intervalo cria pontos de elevacao novos na curva. Puxe o cursor: a distancia ate o PIV e a metade do comprimento da curva (parabola
    simetrica) e a previa em amarelo mostra ao vivo como a linha fica. Clique para aplicar, ou `Length` para digitar o
    comprimento. Os pontos entre os extremos das tangentes vao para tangente + curva + tangente e a curva ganha os pontos
    novos (inclusive no inicio e no fim dela). A curva nao passa dos extremos das tangentes.

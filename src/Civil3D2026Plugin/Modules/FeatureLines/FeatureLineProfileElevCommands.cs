@@ -27,6 +27,7 @@ public sealed class FeatureLineProfileElevCommands
 {
     private const string Mod = "C3DELEVPERFIL";
     private const short ColorFree = 3; // verde, como no nativo
+    private static double LastCurveStep; // fica de um comando para o outro; padrao 0 = nao divide (pedido de 16/12/2026)
     private const short ColorRange = 1; // vermelho
     private const short ColorCurve = 2; // amarelo: previa da curva
     private const short ColorPvi = 8; // cinza: tangentes ate o PIV
@@ -64,7 +65,7 @@ public sealed class FeatureLineProfileElevCommands
         public Point3d ToView(double station, double z) => new(MapX0 + ((station - MapSt0) * MapKx), MapY0 + ((z - MapZ0) * MapKy), 0);
 
         public double StationAt(double x) => MapSt0 + ((x - MapX0) / MapKx);
-        public double CurveStep = 1.0; // espacamento dos pontos de elevacao criados na curva
+        public double CurveStep = LastCurveStep; // intervalo dos pontos de elevacao criados na curva (0 = so os pontos que existem)
         public Point3dCollection? Added; // pontos de elevacao novos da ultima opcao (Curve), com o Z final
     }
 
@@ -681,10 +682,17 @@ public sealed class FeatureLineProfileElevCommands
 
         ed.WriteMessage($"\nPVI Elevation {elev(zp)},  Grade in {(g1 * 100).ToString("0.00", inv)},  Grade out {(g2 * 100).ToString("0.00", inv)},  Maximum curve length {elev(2 * hMax)}\n");
 
-        double? sp0 = AskDouble(ed, "\nSpecify spacing of new elevation points on the curve", s.CurveStep, s.CurveStep > 1e-9 ? s.CurveStep.ToString("0.000", inv) : "None");
-        if (sp0 is null)
+        // padrao: so os pontos que ja existem (None); um intervalo cria pontos de elevacao novos na curva
+        var so = new PromptDoubleOptions($"\nSpecify spacing of new elevation points or [None] <{(s.CurveStep > 1e-9 ? s.CurveStep.ToString("0.000", inv) : "None")}>: ") { AllowNone = true, AllowNegative = false, AllowZero = true };
+        so.Keywords.Add("None");
+        PromptDoubleResult sr = ed.GetDouble(so);
+        if (sr.Status == PromptStatus.Keyword)
+            s.CurveStep = 0;
+        else if (sr.Status == PromptStatus.OK)
+            s.CurveStep = Math.Max(0, sr.Value);
+        else if (sr.Status != PromptStatus.None)
             return;
-        s.CurveStep = Math.Max(0, sp0.Value);
+        LastCurveStep = s.CurveStep;
 
         double h = hMax / 2;
         double Design(double st)
