@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 16/12/2026 - CAMELO (Claude, Remote Control) - 2.167.0 compilada e entregue (C3DREFERENCIAS)
+
+- Build Release x64 net8 sem erro, 13 avisos antigos (nenhum nos arquivos novos de Referencias); ValidateProject OK.
+- Civil 3D ABERTO (acad desde 08:51): gravadas so as numeradas, mesmo hash (ECD65350988EE29E...): `G:\Meu Drive\Civil3D2026Plugin\atual\Civil3D2026Plugin-2.167.0.dll`, `versoes\2.167.0\Civil3D2026Plugin.dll`, `C:\Temp\hydro-build\Civil3D2026Plugin-2.167.0.dll`, pasta dll da FDX (`Civil3D2026Plugin-2.167.0.dll` + `C3DPassagemRampa-1.37.0.dll`). `atual\Civil3D2026Plugin.dll` NAO trocada (fazer na proxima entrega com o Civil fechado).
+- Conferido por metadados nas DLLs instaladas (C3D 13.8.1516): existe `public static bool DataShortcuts.RepairBrokenDRef(ObjectId, string, bool)` (e sobrecarga sem o bool) em AeccDataShortcutMgd.dll, e `Entity.GetReferenceInfo()` retornando `DataShortcutKey` em AeccDbMgd.dll.
+- Pendente: Heyvid testar C3DREFERENCIAS no RTA_CBMT_GEO_SEC_R02.
+
 ## 16/12/2026 - nuvem (Claude, sem Civil) - 2.167.0 C3DREFERENCIAS (data shortcuts na revisao nova)
 
 - Pedido do Heyvid: ao copiar o arquivo para nova revisao "fica tudo bugado, duplicado" (prints: RUA 01/02/03 com "!" e RUA 01 (1)/02 (1)/03 (1) no Prospector do RTA_CBMT_GEO_SEC_R02, origem ...\R02\RTA_CBMT_GEO_IMP_R00.dwg).
