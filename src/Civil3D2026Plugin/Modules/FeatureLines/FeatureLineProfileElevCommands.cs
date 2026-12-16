@@ -36,6 +36,8 @@ public sealed class FeatureLineProfileElevCommands
         public double Dist; // distancia em planta desde o inicio
         public bool InView;
         public Point3d V; // posicao no profile view
+        public bool HasStation;
+        public double Station; // estaca no alinhamento do profile view
     }
 
     private sealed class Session
@@ -48,6 +50,9 @@ public sealed class FeatureLineProfileElevCommands
         public int Start = -1; // ponto inicial ja escolhido
         public int End = -1; // ponto final (ou o que esta sob o cursor)
         public int Hover = -1;
+        public AcadDb.ObjectId ReferenceId; // ultimo perfil de referencia da opcao Profile
+        public double RefGrade = -3.0; // declividade (%) da referencia ate a feature line
+        public double RefWidth = 0.0; // distancia horizontal entre a referencia e a feature line
     }
 
     [CommandMethod(C3DCommands.FeatureLines.ElevPerfil, CommandFlags.Modal)]
@@ -207,6 +212,7 @@ public sealed class FeatureLineProfileElevCommands
         ko.Keywords.Add("Raise");
         ko.Keywords.Add("Flatten");
         ko.Keywords.Add("Surface");
+        ko.Keywords.Add("Profile");
         ko.Keywords.Add("eXit");
         ko.Keywords.Default = "Grade";
         ko.AppendKeywordsToMessage = true;
@@ -387,6 +393,11 @@ public sealed class FeatureLineProfileElevCommands
                 break;
             }
 
+            case "Profile":
+                if (!FromReference(doc, s, lo, hi, elev, res))
+                    return null;
+                break;
+
             default:
                 return null;
         }
@@ -399,6 +410,160 @@ public sealed class FeatureLineProfileElevCommands
         }
 
         return res;
+    }
+
+    /// <summary>
+    /// Opcao Profile (16/12/2026, pedido do Heyvid): o greide de referencia desenhado no mesmo profile view comanda o
+    /// trecho. Cada ponto do trecho fica com a elevacao da referencia na mesma estaca + diferenca, e a diferenca vem da
+    /// declividade (%) vezes a distancia horizontal entre a referencia e a feature line (ex. eixo a 3,50 m do bordo com
+    /// -3%: 0,105 m abaixo), ou e digitada direto (Difference). Assim o trecho fica paralelo ao greide, com a
+    /// declividade constante.
+    /// </summary>
+    private static bool FromReference(Document doc, Session s, int lo, int hi, Func<double, string> elev, Dictionary<int, double> res)
+    {
+        Editor ed = doc.Editor;
+        AcadDb.ObjectId alignmentId;
+        var candidates = new List<(AcadDb.ObjectId Id, string Name)>();
+        using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+        {
+            var pv = (CivilDb.ProfileView)tr.GetObject(s.ViewId, AcadDb.OpenMode.ForRead);
+            alignmentId = pv.AlignmentId;
+            var al = (CivilDb.Alignment)tr.GetObject(alignmentId, AcadDb.OpenMode.ForRead);
+            foreach (AcadDb.ObjectId id in al.GetProfileIds())
+            {
+                if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is CivilDb.Profile pf && pf.ProfileType == CivilDb.ProfileType.FG)
+                    candidates.Add((id, pf.Name));
+            }
+
+            tr.Commit();
+        }
+
+        AcadDb.ObjectId refId = AcadDb.ObjectId.Null;
+        if (!s.ReferenceId.IsNull && !s.ReferenceId.IsErased && candidates.Any(c => c.Id == s.ReferenceId))
+            refId = s.ReferenceId;
+        else if (candidates.Count == 1)
+            refId = candidates[0].Id;
+
+        string? refName = candidates.FirstOrDefault(c => c.Id == refId).Name;
+        var po = new PromptEntityOptions(refId.IsNull ? "\nSelect the reference profile: " : $"\nSelect the reference profile <{refName}>: ") { AllowNone = !refId.IsNull };
+        po.SetRejectMessage("\n*Invalid selection*");
+        po.AddAllowedClass(typeof(CivilDb.Profile), false);
+        while (true)
+        {
+            PromptEntityResult pr = ed.GetEntity(po);
+            if (pr.Status == PromptStatus.None && !refId.IsNull)
+                break;
+            if (pr.Status != PromptStatus.OK)
+                return false;
+            using AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction();
+            var pf = (CivilDb.Profile)tr.GetObject(pr.ObjectId, AcadDb.OpenMode.ForRead);
+            AcadDb.ObjectId pfAlignment = pf.AlignmentId;
+            refName = pf.Name;
+            tr.Commit();
+            if (pfAlignment != alignmentId)
+            {
+                ed.WriteMessage("\nThe profile is not in this profile view.");
+                continue;
+            }
+
+            refId = pr.ObjectId;
+            break;
+        }
+
+        s.ReferenceId = refId;
+
+        // diferenca atual no ponto inicial do trecho (para mostrar e para o Enter da opcao Difference)
+        double? currentDiff = null;
+        using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+        {
+            var pf = (CivilDb.Profile)tr.GetObject(refId, AcadDb.OpenMode.ForRead);
+            Node a = s.Nodes[s.Start];
+            if (a.HasStation)
+            {
+                try
+                {
+                    currentDiff = a.P.Z - pf.ElevationAt(a.Station);
+                }
+                catch
+                {
+                    // ponto inicial fora do perfil de referencia
+                }
+            }
+
+            tr.Commit();
+        }
+
+        if (currentDiff is not null)
+            ed.WriteMessage($"\nReference profile {refName},  Current difference {elev(currentDiff.Value)}");
+
+        var inv = CultureInfo.InvariantCulture;
+        var go = new PromptDoubleOptions("\nSpecify grade from reference (%) or") { AllowNone = true, AllowNegative = true, AllowZero = true, DefaultValue = s.RefGrade, UseDefaultValue = true };
+        go.Keywords.Add("Difference");
+        go.AppendKeywordsToMessage = true;
+        PromptDoubleResult gr = ed.GetDouble(go);
+        double diff;
+        if (gr.Status == PromptStatus.Keyword)
+        {
+            double d0 = currentDiff ?? 0;
+            double? v = AskDouble(ed, "\nSpecify elevation difference", d0, d0.ToString("0.000", inv));
+            if (v is null)
+                return false;
+            diff = v.Value;
+        }
+        else if (gr.Status == PromptStatus.OK || gr.Status == PromptStatus.None)
+        {
+            double grade = gr.Status == PromptStatus.OK ? gr.Value : s.RefGrade;
+            double? w = AskDouble(ed, "\nSpecify horizontal distance to reference", s.RefWidth, s.RefWidth.ToString("0.000", inv));
+            if (w is null)
+                return false;
+            if (w.Value < 0)
+            {
+                ed.WriteMessage("\nThe distance must be positive.");
+                return false;
+            }
+
+            s.RefGrade = grade;
+            s.RefWidth = w.Value;
+            diff = grade / 100 * w.Value;
+        }
+        else
+        {
+            return false;
+        }
+
+        int outside = 0;
+        using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+        {
+            var pf = (CivilDb.Profile)tr.GetObject(refId, AcadDb.OpenMode.ForRead);
+            for (int i = lo; i <= hi; i++)
+            {
+                Node n = s.Nodes[i];
+                if (!n.HasStation)
+                {
+                    outside++;
+                    continue;
+                }
+
+                try
+                {
+                    res[i] = pf.ElevationAt(n.Station) + diff;
+                }
+                catch
+                {
+                    outside++;
+                }
+            }
+
+            tr.Commit();
+        }
+
+        if (outside == 1)
+            ed.WriteMessage("\n1 point is outside the reference profile.");
+        else if (outside > 1)
+            ed.WriteMessage($"\n{outside} points are outside the reference profile.");
+        ed.WriteMessage($"\n{res.Count} points set from {refName},  Difference {elev(diff)}\n");
+        PluginLog.Info(Mod, $"opcao Profile: referencia {refName}, diferenca {diff.ToString("0.000", inv)}, {res.Count} ponto(s), {outside} fora.");
+        return true;
     }
 
     /// <summary>Linha de situacao do SETFEATUREGRADE: "Distance 125.000m,  Grade 3.60,  Slope 27.78:1,  Elevation 104.500m".</summary>
@@ -701,6 +866,8 @@ public sealed class FeatureLineProfileElevCommands
                 }
             }
 
+            n.Station = station;
+            n.HasStation = true;
             if (station < Math.Min(st0, st1) - 1e-6 || station > Math.Max(st0, st1) + 1e-6)
                 continue;
             double x = 0, y = 0;

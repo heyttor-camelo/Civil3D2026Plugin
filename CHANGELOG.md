@@ -1,3 +1,8 @@
+## 2.168.0 - FEATURE LINES: C3DELEVPERFIL ganha a opcao Profile (trecho paralelo ao greide de referencia)
+
+- Pedido do Heyvid em 16/12/2026: no QUICKPROFILE de um bordo existente ele desenha o greide de projeto no mesmo profile view e quer que o trecho escolhido da feature line siga esse greide com declividade constante.
+- Nova opcao `Profile` em `Specify option`: escolhe o perfil de referencia (padrao: o unico perfil de layout do profile view, ou o ultimo usado), pede a declividade (%) da referencia ate a feature line e a distancia horizontal entre as duas, ou `Difference` para digitar a diferenca de elevacao direto. Cada ponto do trecho = elevacao da referencia na mesma estaca + diferenca. Mostra a diferenca atual no ponto inicial; pontos fora da referencia ficam como estao e sao avisados. Undo do comando vale.
+
 ## 2.167.0 - REFERENCIAS v1.0.0: C3DREFERENCIAS troca a origem dos data shortcuts e remove duplicadas
 
 - Pedido do Heyvid em 16/12/2026: ao copiar o desenho para uma nova revisao (ex. RTA_CBMT_GEO_SEC_R00 -> R02), as referencias continuam apontando para o arquivo da revisao anterior (..._IMP_R00.dwg) e ficam quebradas; criar as referencias de novo faz o Civil gerar copias "RUA 01 (1)", "RUA 02 (1)"...

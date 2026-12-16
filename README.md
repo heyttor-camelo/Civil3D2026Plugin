@@ -561,13 +561,18 @@ qualquer outro em que ela apareca).
    houver mais de uma, o comando pede `Select a feature line`.
 2. `Specify the start point or [All/Undo]` e `Specify the end point`: clique no perfil (vale o ponto de estaca mais proxima) ou
    em planta. Os pontos ficam marcados como no preview do weed (triangulo = PI, circulo = ponto de elevacao); em vermelho, o trecho.
-3. `Specify option [Grade/Elevation/Raise/Flatten/Surface/eXit]`:
+3. `Specify option [Grade/Elevation/Raise/Flatten/Surface/Profile/eXit]`:
    - `Grade`: igual ao Set Grade/Slope Between Points (elevacao do inicio; depois rampa em %, `Slope`, `Elevation` ou `Difference`
      do fim; os pontos do meio sao interpolados);
    - `Elevation`: todos os pontos do trecho na mesma elevacao;
    - `Raise`: sobe ou desce o trecho por uma diferenca;
    - `Flatten`: elevacao constante (a do ponto inicial) ou rampa constante entre as duas pontas;
-   - `Surface`: elevacoes tiradas da superficie.
+   - `Surface`: elevacoes tiradas da superficie;
+   - `Profile`: o greide de referencia desenhado no mesmo profile view comanda o trecho. Escolha o perfil (se houver so um
+     perfil de layout, ele ja vem como padrao), informe a declividade em % da referencia ate a feature line e a distancia
+     horizontal entre as duas (ex. -3% a 3,50 m = 0,105 m abaixo), ou `Difference` para digitar a diferenca de elevacao
+     (Enter mantem a diferenca atual no ponto inicial). Cada ponto do trecho fica com a elevacao da referencia na mesma
+     estaca mais essa diferenca: o bordo fica paralelo ao greide, com declividade constante.
 
 O comando volta para o ponto inicial para editar outro trecho; Enter encerra. `Undo` desfaz a ultima edicao dentro do comando
 e `U`, depois, desfaz tudo.
