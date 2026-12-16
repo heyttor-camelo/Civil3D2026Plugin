@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 16/12/2026 - CAMELO (Claude, Remote Control) - 2.168.0 compilada e entregue (C3DELEVPERFIL opcao Profile)
+
+- Build Release x64 net8 sem erro, 13 avisos antigos (nenhum em FeatureLines); ValidateProject OK. Nada corrigido: o commit 3da0ea6 compilou como veio.
+- Civil 3D ABERTO: gravadas so as numeradas, mesmo hash (8B804C82DF320AA4...): `G:\Meu Drive\Civil3D2026Plugin\atual\Civil3D2026Plugin-2.168.0.dll`, `versoes\2.168.0\Civil3D2026Plugin.dll`, `C:\Temp\hydro-build\Civil3D2026Plugin-2.168.0.dll`, pasta dll da FDX (`Civil3D2026Plugin-2.168.0.dll` + `C3DPassagemRampa-1.37.0.dll`). `atual\Civil3D2026Plugin.dll` NAO trocada; nada apagado.
+- Pendente: Heyvid testar `C3DELEVPERFIL` > `Profile` num QUICKPROFILE com o greide de projeto no mesmo profile view; trocar `atual\Civil3D2026Plugin.dll` com o Civil fechado.
+
 ## 16/12/2026 - CAMELO (Claude, Remote Control) - 2.167.0 compilada e entregue (C3DREFERENCIAS)
 
 - Build Release x64 net8 sem erro, 13 avisos antigos (nenhum nos arquivos novos de Referencias); ValidateProject OK.
