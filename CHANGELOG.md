@@ -1,3 +1,9 @@
+## 2.169.0 - FEATURE LINES: C3DELEVPERFIL ganha a opcao Curve (concordancia vertical)
+
+- Pedido do Heyvid em 16/12/2026: fazer concordancias no perfil da feature line.
+- Nova opcao `Curve` em `Specify option`: dentro do trecho escolhido, o PIV e o ponto com a maior mudanca de rampa (Enter) ou o clicado. Inicio, PIV e fim mantem a elevacao; as rampas de entrada e saida viram tangentes retas e, numa extensao L centrada no PIV, os pontos seguem a parabola simetrica. Pede o comprimento L (ou `K`; padrao = o ultimo usado ou o maior que cabe) e o espacamento dos pontos novos; cria pontos de elevacao no PCV, no PTV e a cada espacamento. Mostra rampas, A, concava/convexa, K e elevacoes do PCV/PTV.
+- O `Undo` dentro do comando agora desfaz tambem edicoes que criaram pontos.
+
 ## 2.168.0 - FEATURE LINES: C3DELEVPERFIL ganha a opcao Profile (trecho paralelo ao greide de referencia)
 
 - Pedido do Heyvid em 16/12/2026: no QUICKPROFILE de um bordo existente ele desenha o greide de projeto no mesmo profile view e quer que o trecho escolhido da feature line siga esse greide com declividade constante.
