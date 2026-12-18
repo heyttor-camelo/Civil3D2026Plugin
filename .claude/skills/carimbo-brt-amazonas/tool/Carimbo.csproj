@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Utilitario da skill carimbo-brt-amazonas: roda no accoreconsole, nunca no Civil com tela. -->
+  <PropertyGroup>
+    <PlatformTarget>x64</PlatformTarget>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Carimbo</AssemblyName>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AcadDir Condition="'$(AcadDir)' == ''">C:\Program Files\Autodesk\AutoCAD 2026</AcadDir>
+    <!-- O AutoCAD 2026 roda em .NET 8 ou .NET 10 conforme o update instalado: segue o que ele usa. -->
+    <CarNet10 Condition="Exists('$(AcadDir)\acdbmgd.runtimeconfig.json')">$([System.IO.File]::ReadAllText('$(AcadDir)\acdbmgd.runtimeconfig.json').Contains('net10'))</CarNet10>
+    <TargetFramework Condition="'$(CarNet10)' == 'True'">net10.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(CarNet10)' != 'True'">net8.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="AcCoreMgd"><HintPath>$(AcadDir)\AcCoreMgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="acdbmgd"><HintPath>$(AcadDir)\acdbmgd.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
