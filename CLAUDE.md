@@ -32,6 +32,11 @@ começar** — é o histórico do que foi feito em cada máquina.
    o que foi feito, pendências), commit "Diario: <data> <maquina>" e push.
 5. **Textos das janelas do plugin com cara profissional:** rótulos curtos, explicação no tooltip, nada de
    contagem entre colchetes ou frases soltas de "debug" na interface (pedido de 19/11/2026).
+   **Janelas de dialogo (escolhas, opcoes de um comando): Windows Forms com aparencia nativa do Windows**
+   (janela clara, compacta, do tamanho do conteudo), como a do `C3DWEEDFEATURES`
+   (`FeatureLineWeedDialog.cs`) e a de xrefs (`Utilitarios/LayerCopyWindow.cs`). Tema escuro so nos paineis.
+   Nada de paragrafo de explicacao dentro da janela: ajuda no `?` da barra de titulo e nas dicas ao pousar
+   o cursor (pedido de 18/12/2026).
 6. **Um passo de cada vez:** nada de vários agentes/subagentes em paralelo sem perguntar a ele antes
    (gastou o limite de uso dele em 23/11/2026).
 7. **QTO:** antes de mexer no módulo QTO leia `docs/QTO-CONTEXTO.md` (o que não pode regredir).

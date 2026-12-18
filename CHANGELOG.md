@@ -1,3 +1,10 @@
+## 2.174.0 - UTILITARIOS v1.13.0: janela de xrefs em Windows Forms, aparencia nativa do Windows
+
+- Pedido do Heyvid em 18/12/2026: "janela branca mesmo, modo escuro e pros menus"; "a janela do weed features funciona bem, quanto mais windows forms, melhor".
+- A janela de correspondencia de xrefs (C3DCOPIARLAYERS e Importar VP overrides do C3DLAYOUT) foi refeita em Windows Forms, com controles nativos do Windows, tamanho ajustado ao conteudo e sem texto de explicacao solto. A explicacao completa abre no `?` da barra de titulo (ou F1); cada coluna e cada controle tem dica ao pousar o cursor.
+- Colunas: `Ignorar` (caixa de marcar; marcada, a lista mostra `---` e as layers do xref ficam como estao), `Xref`, `Origem`, `Comuns`. Rodape: "Incluir layers sem xref" e os botoes Copiar/Aplicar e Cancelar.
+- Regra para janelas novas de dialogo: Windows Forms com aparencia nativa; o tema escuro fica para os paineis.
+
 ## 2.173.1 - UTILITARIOS v1.12.1: janela de xrefs sempre clara
 
 - Pedido do Heyvid em 18/12/2026: janela de dialogo branca; o tema escuro fica so para os paineis/menus. A janela do C3DCOPIARLAYERS e dos VP overrides usa sempre o tema claro.
