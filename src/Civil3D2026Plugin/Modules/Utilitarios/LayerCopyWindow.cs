@@ -11,6 +11,7 @@ namespace Civil3D2026Plugin.Modules.Utilitarios;
 /// <summary>
 /// Janela de correspondencia de xrefs (C3DCOPIARLAYERS e Importar VP overrides do C3DLAYOUT): um
 /// xref deste desenho por linha, a caixa Copiar, o xref da origem e quantas layers tem o mesmo nome.
+/// Redimensionavel: a coluna Origem estica com a janela (pedido de 18/12/2026, 2.174.2).
 /// Windows Forms com aparencia nativa do Windows (janela clara, compacta), de proposito: pedido do
 /// Heyvid em 18/12/2026 (como a do C3DWEEDFEATURES); a explicacao fica no "?" da barra de titulo e
 /// nas dicas ao pousar o cursor, nao em texto solto na janela.
@@ -43,6 +44,18 @@ internal static class LayerCopyWindow
     public static Resultado? Mostrar(string arquivoOrigem, List<Fonte> fontes, List<Linha> linhas,
         bool incluirProprias, int propriasEmComum, bool modoViewport = false)
     {
+        (WF.Form f, Func<Resultado?> resultado) = Criar(arquivoOrigem, fontes, linhas, incluirProprias, propriasEmComum, modoViewport);
+        using (f)
+            return AcApp.ShowModalDialog(f) == WF.DialogResult.OK ? resultado() : null;
+    }
+
+    /// <summary>
+    /// Monta a janela sem depender do AutoCAD, para poder ser aberta e fotografada fora do Civil
+    /// (conferencia do layout por script). O segundo item devolve as escolhas depois do OK.
+    /// </summary>
+    internal static (WF.Form Janela, Func<Resultado?> Resultado) Criar(string arquivoOrigem, List<Fonte> fontes, List<Linha> linhas,
+        bool incluirProprias, int propriasEmComum, bool modoViewport = false)
+    {
         string titulo = modoViewport ? "VP overrides de outro DWG" : "Propriedades de layer de outro DWG";
         string ajuda = (modoViewport
                            ? "Para cada xref deste desenho, escolha de qual xref da origem vem o VP Freeze e os VP overrides (Color, Linetype, Lineweight, Plot Style, Transparency)."
@@ -50,24 +63,23 @@ internal static class LayerCopyWindow
                        "\n\nXrefs de arquivos diferentes servem, desde que as layers tenham o mesmo nome: XREF_A|EIXO na origem vale para XREF_B|EIXO aqui." +
                        "\n\nCopiar: marque os xrefs que recebem a formatacao; desmarcado, as layers do xref ficam como estao." +
                        "\nComuns: layers do xref com o mesmo nome na origem." +
-                       (modoViewport ? "" : "\nIncluir layers sem xref: copia tambem as layers do proprio desenho, pelo nome.") +
+                       (modoViewport ? "" : "\nNon-XREF layers: copia tambem as layers do proprio desenho, pelo nome.") +
                        $"\n\nOrigem: {arquivoOrigem}";
 
-        using var f = new WF.Form
+        var f = new WF.Form
         {
             Text = titulo,
             Font = new SD.Font("Segoe UI", 9f),
             AutoScaleMode = WF.AutoScaleMode.Dpi,
             AutoScaleDimensions = new SD.SizeF(96f, 96f),
-            FormBorderStyle = WF.FormBorderStyle.FixedDialog,
+            FormBorderStyle = WF.FormBorderStyle.Sizable,
+            SizeGripStyle = WF.SizeGripStyle.Show,
             MaximizeBox = false,
             MinimizeBox = false,
             HelpButton = true,
             ShowIcon = false,
             ShowInTaskbar = false,
             StartPosition = WF.FormStartPosition.CenterParent,
-            AutoSize = true,
-            AutoSizeMode = WF.AutoSizeMode.GrowAndShrink,
             Padding = new WF.Padding(8)
         };
         var dicas = new WF.ToolTip { AutoPopDelay = 20000 };
@@ -78,10 +90,12 @@ internal static class LayerCopyWindow
             ColumnCount = 4,
             AutoSize = true,
             AutoSizeMode = WF.AutoSizeMode.GrowAndShrink,
+            Dock = WF.DockStyle.Top,
             Margin = new WF.Padding(0)
         };
+        // A coluna da origem estica com a janela; as outras ficam do tamanho do conteudo.
         for (int i = 0; i < 4; i++)
-            tabela.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.AutoSize));
+            tabela.ColumnStyles.Add(i == 2 ? new WF.ColumnStyle(WF.SizeType.Percent, 100f) : new WF.ColumnStyle(WF.SizeType.AutoSize));
 
         WF.Label Titulo(string texto, string dica)
         {
@@ -111,20 +125,13 @@ internal static class LayerCopyWindow
             dicas.SetToolTip(copiar, "Marcado: este xref recebe a formatacao da origem escolhida.");
 
             var nome = new WF.Label { Text = l.Xref.Nome, AutoSize = true, Anchor = WF.AnchorStyles.Left, Margin = new WF.Padding(3, 0, 8, 0) };
-            if (nome.PreferredWidth > 300)
-            {
-                nome.AutoSize = false;
-                nome.AutoEllipsis = true;
-                nome.Size = new SD.Size(300, nome.PreferredHeight);
-            }
             dicas.SetToolTip(nome, $"{l.Xref.Caminho}\n{l.Layers} layers");
 
             var combo = new WF.ComboBox
             {
                 DropDownStyle = WF.ComboBoxStyle.DropDownList,
-                Width = 300,
                 DropDownWidth = Math.Min(larguraLista, 700),
-                Anchor = WF.AnchorStyles.Left,
+                Anchor = WF.AnchorStyles.Left | WF.AnchorStyles.Right,
                 Margin = new WF.Padding(3, 2, 8, 2)
             };
             var comum = new WF.Label { AutoSize = true, Anchor = WF.AnchorStyles.Left, Margin = new WF.Padding(3, 0, 3, 0) };
@@ -179,17 +186,14 @@ internal static class LayerCopyWindow
             tabela.SetColumnSpan(vazio, 4);
         }
 
-        // Muitas linhas: a tabela rola dentro de um painel de altura limitada.
-        var painel = new WF.Panel { AutoScroll = true, Margin = new WF.Padding(0) };
+        // A tabela ocupa a janela (redimensionavel); so rola se houver xrefs demais para a tela.
+        var painel = new WF.Panel { AutoScroll = true, Dock = WF.DockStyle.Fill, Margin = new WF.Padding(0) };
         painel.Controls.Add(tabela);
-        SD.Size ideal = tabela.GetPreferredSize(SD.Size.Empty);
-        bool rola = ideal.Height > 380;
-        painel.Size = new SD.Size(ideal.Width + (rola ? WF.SystemInformation.VerticalScrollBarWidth + 4 : 0), Math.Min(ideal.Height, 380));
 
         // Rodape: layers sem xref a esquerda, botoes a direita.
         var cProprias = new WF.CheckBox
         {
-            Text = "Incluir layers sem xref",
+            Text = "Non-XREF layers",
             AutoSize = true,
             Checked = incluirProprias || linhas.Count == 0,
             Anchor = WF.AnchorStyles.Left,
@@ -210,11 +214,35 @@ internal static class LayerCopyWindow
         rodape.Controls.Add(ok, 1, 0);
         rodape.Controls.Add(cancelar, 2, 0);
 
-        var raiz = new WF.TableLayoutPanel { ColumnCount = 1, AutoSize = true, AutoSizeMode = WF.AutoSizeMode.GrowAndShrink, Location = new SD.Point(8, 8) };
-        raiz.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.AutoSize));
+        var raiz = new WF.TableLayoutPanel { ColumnCount = 1, RowCount = 2, Dock = WF.DockStyle.Fill, Margin = new WF.Padding(0) };
+        raiz.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));
+        raiz.RowStyles.Add(new WF.RowStyle(WF.SizeType.Percent, 100f));
+        raiz.RowStyles.Add(new WF.RowStyle(WF.SizeType.AutoSize));
         raiz.Controls.Add(painel, 0, 0);
         raiz.Controls.Add(rodape, 0, 1);
         f.Controls.Add(raiz);
+
+        // Tamanho inicial: tudo visivel sem rolagem (limitado a tela); depois o usuario redimensiona.
+        f.Load += (_, _) =>
+        {
+            float esc = f.DeviceDpi / 96f;
+            int[] largura = new int[4];
+            foreach (WF.Control c in tabela.Controls)
+            {
+                int col = tabela.GetColumn(c);
+                if (tabela.GetColumnSpan(c) == 1 && col != 2)
+                    largura[col] = Math.Max(largura[col], c.PreferredSize.Width + c.Margin.Horizontal);
+            }
+            largura[2] = (int)(360 * esc);
+            largura[3] = Math.Max(largura[3], (int)(80 * esc));
+            int w = largura.Sum() + f.Padding.Horizontal + (int)(12 * esc);
+            int h = tabela.GetPreferredSize(new SD.Size(w, 0)).Height + rodape.PreferredSize.Height + rodape.Margin.Vertical +
+                    f.Padding.Vertical + (int)(8 * esc);
+            SD.Rectangle tela = WF.Screen.FromControl(f).WorkingArea;
+            f.MinimumSize = new SD.Size((int)(480 * esc), (int)(170 * esc));
+            f.ClientSize = new SD.Size(Math.Min(w, (int)(tela.Width * 0.9)), Math.Min(h, (int)(tela.Height * 0.8)));
+            f.Location = new SD.Point(tela.Left + (tela.Width - f.Width) / 2, tela.Top + (tela.Height - f.Height) / 2);
+        };
         f.AcceptButton = ok;
         f.CancelButton = cancelar;
 
@@ -242,6 +270,6 @@ internal static class LayerCopyWindow
             f.Close();
         };
 
-        return AcApp.ShowModalDialog(f) == WF.DialogResult.OK ? resultado : null;
+        return (f, () => resultado);
     }
 }

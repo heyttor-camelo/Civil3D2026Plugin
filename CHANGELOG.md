@@ -1,3 +1,8 @@
+## 2.174.2 - UTILITARIOS v1.13.2: janela de xrefs redimensionavel
+
+- Pedido do Heyvid em 18/12/2026: a janela era fixa e pequena, com barras de rolagem e o cabecalho cortado. Agora abre do tamanho do conteudo (todos os xrefs e os nomes inteiros visiveis, ate o limite da tela) e pode ser redimensionada; a coluna `Origem` estica junto. A rolagem so aparece se houver xrefs demais para a tela.
+- A caixa do rodape passou a se chamar "Non-XREF layers".
+
 ## 2.174.1 - UTILITARIOS v1.13.1: janela de xrefs, caixa marcada = copiar
 
 - Correcao pedida pelo Heyvid em 18/12/2026: "marco so o que eu quero trazer". A coluna `Ignorar` virou `Copiar`: marcado, o xref recebe a formatacao da origem escolhida; desmarcado, a lista mostra `---` e as layers do xref ficam como estao. Xref sem sugestao de origem comeca desmarcado.
