@@ -230,7 +230,7 @@ internal sealed class ViarioPanel : SW.Window
         new("RAIO", "C3DVIARIORAIO ", "Raio", "Intersecoes",
             "Raio de esquina, de vertice do eixo, dos cantos de uma ilha ou de todas as esquinas de um eixo.",
             new[] { "Clique perto da esquina (ou dentro de uma ilha rosa).", "Arraste ou digite; [Padrao] volta ao da secao." }),
-        new("ALARGAR", "C3DVIARIOALARGAR ", "Alargamento / taper", "Intersecoes",
+        new("ALARGAR", "C3DVIARIOALARGAR ", "Alargamento e taper", "Intersecoes",
             "Faixa adicional na aproximacao com armazenamento e taper.", new[] { "Clique no ramo, perto da intersecao.", "Lado, largura, taper e formato.", "Arraste o armazenamento." }),
         new("GOTA", "C3DVIARIOGOTA ", "Gota", "Intersecoes",
             "Ilha em gota na aproximacao de via sem canteiro (Tipo II).", new[] { "Clique no ramo, perto da intersecao.", "Largura, recuo da ponta, taper.", "Arraste o comprimento." }),
@@ -257,10 +257,10 @@ internal sealed class ViarioPanel : SW.Window
             "Alinhamentos do Civil: eixos, bordos LD/LE e curb returns conectados.", new[] { "Gera ou atualiza; depois acompanham a rede." }),
         new("SINAL", "C3DVIARIOSINAL G ", "Sinalizacao horizontal", "Saidas",
             "Sinalizacao previa num bloco unico que acompanha a rede.", new[] { "O botao abre o menu: gerar/atualizar, ocultar, mostrar, remover.", "Opcoes na categoria Sinalizacao." }),
-        new("PLACAS", "C3DVIARIOPLACAS ", "Placas verticais (SinC)", "Saidas",
+        new("PLACAS", "C3DVIARIOPLACAS ", "Placas verticais SinC", "Saidas",
             "Importa as placas de um projeto e insere cada uma no padrao do SinC (bloco T-xxx_SV com atributos e linha de chamada), amarrada ao eixo mais proximo.",
             new[] { "Importar: catalogo JSON/CSV e pasta dos T-xxx_SV.dwg.", "ATualizar: recalcula eixo, estaca e lado depois de editar eixos.", "NOmear: da aos eixos o nome da rota/trecho das placas." }),
-        new("ATRATIVOS", "C3DVIARIOATRATIVOS ", "Atrativos turisticos (KMZ)", "Saidas",
+        new("ATRATIVOS", "C3DVIARIOATRATIVOS ", "Atrativos turisticos", "Saidas",
             "Importa os pontos de um KML/KMZ como circulos com hachura transparente (bloco com nome e categoria em atributos; a escala do bloco e o raio).",
             new[] { "Importar: escolha o KMZ e o raio.", "Raio: muda o raio de todos.", "Os atrativos aparecem na categoria Atrativos e perto de cada placa." }),
         new("HACHURA", "C3DVIARIOHACHURA G ", "Hachura do pavimento", "Saidas",
@@ -286,7 +286,7 @@ internal sealed class ViarioPanel : SW.Window
         ("ATRATIVOS", "ATRATIVOS", "Atrativos turisticos"),
         ("CIVIL", "CIVIL", "Objetos do Civil"),
         ("AVISOS", "AVISOS", "Recomendacoes DNIT"),
-        ("CONSULTA", "CONSULTA", "Consulta (tabelas dos manuais)"),
+        ("CONSULTA", "CONSULTA", "Consulta"),
         ("CONFIG", "CONFIG", "Configuracao")
     };
 
@@ -421,6 +421,21 @@ internal sealed class ViarioPanel : SW.Window
             findTimer.Stop();
             findTimer.Start();
         };
+        var ajuda = new WC.Button { Content = "?", Width = 24, Margin = new SW.Thickness(8, 0, 0, 0), FontWeight = SW.FontWeights.Bold, ToolTip = "Ajuda do painel (F1)" };
+        ajuda.Click += (_, _) => MostrarAjuda();
+        findPanel.Children.Add(ajuda);
+        if (!_f1Ligado)
+        {
+            _f1Ligado = true;
+            PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key == WI.Key.F1)
+                {
+                    e.Handled = true;
+                    MostrarAjuda();
+                }
+            };
+        }
         WC.DockPanel.SetDock(findPanel, WC.Dock.Right);
         commandRow.Children.Add(findPanel);
         commandRow.Children.Add(BuildCommandBar());
@@ -924,7 +939,7 @@ internal sealed class ViarioPanel : SW.Window
         menu.Items.Add(new WC.Separator());
 
         // Estilo de cota.
-        WC.MenuItem styles = new() { Header = "Estilo de cota: " + (_settings.CotaEstilo.Length > 0 ? _settings.CotaEstilo : "corrente do desenho") };
+        WC.MenuItem styles = new() { Header = "Dimension style: " + (_settings.CotaEstilo.Length > 0 ? _settings.CotaEstilo : "corrente do desenho") };
         List<string> names = new();
         try
         {
@@ -947,7 +962,7 @@ internal sealed class ViarioPanel : SW.Window
         menu.Items.Add(styles);
 
         // Escala (DIMSCALE).
-        WC.MenuItem scales = new() { Header = "Escala (DIMSCALE): " + (_settings.CotaEscala > 0 ? N(_settings.CotaEscala) : "do estilo") };
+        WC.MenuItem scales = new() { Header = "DIMSCALE: " + (_settings.CotaEscala > 0 ? N(_settings.CotaEscala) : "do estilo") };
         foreach (double sc in DimScales)
         {
             string text = sc <= 0 ? "do estilo / desenho" : N(sc);
@@ -1006,11 +1021,6 @@ internal sealed class ViarioPanel : SW.Window
         WC.MenuItem reconc = new() { Header = "Reconcordar trecho... (clique perto do vertice)" };
         reconc.Click += (_, _) => Send("C3DVIARIOEIXO CO V ", "Clique perto do vertice entre os dois trechos.");
         menu.Items.Add(reconc);
-        menu.Items.Add(new WC.MenuItem
-        {
-            Header = "Vinculado: arrastar o meio do arco muda o raio; tangentes acompanham",
-            IsEnabled = false
-        });
         menu.IsOpen = true;
     }
 
@@ -1063,7 +1073,7 @@ internal sealed class ViarioPanel : SW.Window
         WC.MenuItem name = new() { Header = "Nomear eixos pela rota/trecho das placas", IsEnabled = exists };
         name.Click += (_, _) => Send("C3DVIARIOPLACAS NO ", "Nomear eixos pelas placas: siga a linha de comando.");
         menu.Items.Add(name);
-        WC.MenuItem arrange = new() { Header = "Arrumar por clique (rotacionar, mover, esticar, alinhar, 180, lado)", IsEnabled = exists };
+        WC.MenuItem arrange = new() { Header = "Arrumar por clique...", ToolTip = "Rotacionar, mover, esticar, alinhar, 180 graus e lado.", IsEnabled = exists };
         arrange.Click += (_, _) => { ViarioPlacaSync.PendingIds = null; Send("C3DVIARIOPLACAS AR ", "Arrumar: clique perto de uma placa."); };
         menu.Items.Add(arrange);
         WC.MenuItem recompute = new() { Header = "Recalcular coordenadas pelo suporte/chamada", IsEnabled = exists };
@@ -2223,6 +2233,25 @@ internal sealed class ViarioPanel : SW.Window
         BuildTabs();
     }
 
+    private bool _f1Ligado;
+
+    /// <summary>Ajuda do painel (botao ? e F1): uso da vista, da lista, das abas e da atualizacao da rede.</summary>
+    private void MostrarAjuda()
+    {
+        string titulo = Categories.FirstOrDefault(c => c.Id == _category).Title ?? "Rede viaria";
+        string texto =
+            "Barra de comandos: pouse o cursor em cada botao para ver o que faz e os passos.\n\n" +
+            "Vista: roda = zoom, arrastar = mover, duplo clique = enquadrar. Menu Textos liga e desliga os textos da vista.\n" +
+            "Lista: clique mostra o item na vista; duplo clique da zoom no desenho; caixas de marcar escolhem os itens para acoes em lote " +
+            "(Shift/Ctrl, Espaco); cabecalho filtra e ordena; botao direito abre as acoes do item.\n" +
+            "Recomendacoes: clique mostra o local na vista, duplo clique da zoom no desenho, clique na fonte abre a tabela de consulta. " +
+            "Valores de referencia; nao substituem o projeto.\n\n" +
+            "Concordancia vinculada: arrastar o meio do arco muda o raio e as tangentes acompanham.\n" +
+            "Atualizacao automatica: a rede e refeita ao fim de cada comando que mexe nos eixos; em redes grandes, desligue e use Atualizar rede.\n\n" +
+            "Ctrl+Shift+L mostra o log.";
+        SW.MessageBox.Show(this, texto, "Ajuda - " + titulo, SW.MessageBoxButton.OK, SW.MessageBoxImage.Information);
+    }
+
     private void BuildTabs()
     {
         List<(string Key, string Name, Func<SW.UIElement> Build)> tabs = new() { ("Propriedades", "Propriedades", BuildProperties) };
@@ -2316,14 +2345,6 @@ internal sealed class ViarioPanel : SW.Window
     private SW.UIElement BuildHints()
     {
         WC.DockPanel dock = new();
-        WC.TextBlock help = new()
-        {
-            Text = "Clique: mostra o local na vista. Duplo clique: zoom no desenho. Clique na fonte: abre a tabela de consulta. " +
-                   "Valores de referencia; nao substituem o projeto.",
-            Foreground = T.Muted, TextWrapping = SW.TextWrapping.Wrap, Margin = new SW.Thickness(6, 4, 6, 4), FontSize = 11
-        };
-        WC.DockPanel.SetDock(help, WC.Dock.Bottom);
-        dock.Children.Add(help);
 
         List<Hint> hints = _current is null ? new List<Hint>() : HintsFor(_current).OrderByDescending(h => h.Level).ToList();
         if (hints.Count == 0)
@@ -4980,7 +5001,7 @@ internal sealed class ViarioPanel : SW.Window
         // 1 px = 25.4/96 mm no monitor.
         double den = 1000.0 / (scale * (25.4 / 96.0));
         string denText = den >= 100 ? Math.Round(den / 10.0) * 10 + "" : Math.Round(den) + "";
-        _graphicInfo.Text = $"Grade {N(step)} m   Estacas {N(stStep)} m   Esc. 1:{denText}      roda: zoom   arrastar: mover   duplo clique: enquadrar";
+        _graphicInfo.Text = $"Grade {N(step)} m   Estacas {N(stStep)} m   Esc. 1:{denText}";
     }
 
     private void DrawRulers(double step, double dw, double dh, double x0, double x1, double y0, double y1)
@@ -5416,7 +5437,7 @@ internal sealed class ViarioPanel : SW.Window
             Txt("LD", X(aR + (margin * 0.6)), road - 7, 9, soft);
         }
 
-        _graphicInfo.Text = "Corte transversal, offsets em m (esquerda negativa); sem escala vertical   |   roda: zoom   arrastar: mover   duplo clique: enquadrar";
+        _graphicInfo.Text = "Corte transversal, offsets em m (esquerda negativa); sem escala vertical";
         _sectionView = true;
     }
 

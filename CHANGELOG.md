@@ -1,3 +1,9 @@
+## 2.181.0 - VIARIO v0.18.0: painel com nomes tecnicos e ajuda no "?"
+
+- Pedido de 18/12/2026 (lote 5): ajuda num botao e nomes curtos. Nenhum comando nem comportamento mudou.
+- Botao "?" ao lado de Localizar (e F1): uso da vista, da lista, das recomendacoes, da concordancia vinculada e da atualizacao automatica. Sairam do painel o texto fixo da aba Recomendacoes, o "roda: zoom / arrastar / duplo clique" da barra da vista e o item informativo do menu de concordancia.
+- Nomes: Consulta; Placas verticais SinC; Atrativos turisticos; Alargamento e taper; Dimension style; DIMSCALE; "Arrumar por clique..." (opcoes na dica).
+
 ## 2.180.0 - LAYOUTS v1.43.0: janelas do mapa-chave claras, nomes tecnicos e ajuda no "?"
 
 - Decisao do Heyvid em 18/12/2026 ("So tema claro e textos"): as janelas do mapa-chave continuam em WPF com a previa interativa intacta (arrastar, roda, rotacao); so mudam cores, textos e ajuda.
