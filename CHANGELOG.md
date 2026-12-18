@@ -1,3 +1,12 @@
+## 2.175.0 - UTILITARIOS v1.14.0 / LAYOUTS v1.40.0: janelas no padrao Windows (lote 1)
+
+- Pedido do Heyvid em 18/12/2026: janelas de dialogo no padrao do `docs/DEVELOPMENT.md` §8.1 (Windows Forms nativa, clara, redimensionavel, do tamanho do conteudo, ajuda no `?` da barra de titulo, dica em cada controle), exceto Hydro, QTO e PEDs.
+- Base comum nova: `UI/Common/DialogoNativo.cs` (monta a janela sem AutoCAD, para ser fotografada fora do Civil antes de entregar).
+- `C3DBYBLOCK`: grupos Propriedades (Color, MTEXT color, Linetype, Lineweight, Transparency, Plot Style), Layer e Abrangencia; o resumo do que muda foi para o rodape (detalhe na dica); avisos de validacao em caixa de mensagem.
+- `C3DMODULOS`: janela clara em duas colunas por categoria; contagem de comandos saiu do rotulo e foi para a dica (com a lista dos comandos); botoes Todos/Nenhum no rodape. Aplicar continua gravando e reconstruindo a Ribbon; agora ha Cancelar.
+- C3DLAYOUT: lista de escolha (viewport de origem, layer state etc.), confirmacao de acao em lote ("O que vai acontecer", Executar/Cancelar, "Nao perguntar de novo"; Enter continua = Cancelar) e Desfazer (pontos de restauracao) viraram janelas nativas (`Modules/Layouts/LayoutDialogos.cs`). A explicacao do ponto de restauracao foi para o `?`.
+- Comportamento dos comandos nao mudou.
+
 ## 2.174.3 - UTILITARIOS v1.13.3: coluna Origem da janela de xrefs na largura do nome mais comprido
 
 - Conferencia da janela fora do Civil (2 e 12 xrefs): sem barras de rolagem, cabecalho, Comuns e botoes inteiros; so o nome longo da origem (ex. `Xref VR742-AP-SL22-...-R00_DLM (....dwg)`) aparecia cortado na lista. A coluna Origem agora abre com a largura do nome mais comprido (ate metade da tela).

@@ -698,36 +698,9 @@ internal sealed partial class LayoutPanel
 
     private string? EscolherDaLista(string titulo, string texto, IReadOnlyList<string> itens)
     {
-        var lista = new WC.ListBox { Background = T.Pane, Foreground = T.Text, BorderBrush = T.Line, Height = 240 };
-        foreach (string i in itens)
-            lista.Items.Add(i);
-        lista.SelectedIndex = 0;
-        var w = new SW.Window
-        {
-            Title = titulo,
-            Width = 380,
-            SizeToContent = SW.SizeToContent.Height,
-            Owner = this,
-            WindowStartupLocation = SW.WindowStartupLocation.CenterOwner,
-            ResizeMode = SW.ResizeMode.NoResize,
-            ShowInTaskbar = false,
-            Background = T.Back,
-            Foreground = T.Text
-        };
-        w.Resources.MergedDictionaries.Add(Resources);
-        var sp = new WC.StackPanel { Margin = new SW.Thickness(12) };
-        sp.Children.Add(new WC.TextBlock { Text = texto, Foreground = T.Text, Margin = new SW.Thickness(0, 0, 0, 6) });
-        sp.Children.Add(lista);
-        var botoes = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, HorizontalAlignment = SW.HorizontalAlignment.Right };
-        var ok = new WC.Button { Content = "OK", MinWidth = 80, Margin = new SW.Thickness(0, 10, 6, 0), IsDefault = true };
-        var cancelar = new WC.Button { Content = "Cancelar", MinWidth = 80, Margin = new SW.Thickness(0, 10, 0, 0) };
-        ok.Click += (_, _) => w.DialogResult = true;
-        lista.MouseDoubleClick += (_, _) => w.DialogResult = true;
-        botoes.Children.Add(ok);
-        botoes.Children.Add(cancelar);
-        sp.Children.Add(botoes);
-        w.Content = sp;
-        return w.ShowDialog() == true ? lista.SelectedItem as string : null;
+        (System.Windows.Forms.Form f, Func<string?> resultado) = LayoutDialogos.CriarLista(titulo, texto, itens);
+        using (f)
+            return Autodesk.AutoCAD.ApplicationServices.Application.ShowModalDialog(f) == System.Windows.Forms.DialogResult.OK ? resultado() : null;
     }
 
     private void ReaplicarLayoutBase()

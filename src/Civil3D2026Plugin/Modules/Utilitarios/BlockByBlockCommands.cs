@@ -12,8 +12,8 @@ using Civil3D2026Plugin.UI.Common;
 
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 using AcColor = Autodesk.AutoCAD.Colors.Color;
-using SW = System.Windows;
-using WC = System.Windows.Controls;
+using SD = System.Drawing;
+using WF = System.Windows.Forms;
 
 namespace Civil3D2026Plugin.Modules.Utilitarios;
 
@@ -534,161 +534,133 @@ public sealed class BlockByBlockCommands
 
     private static Opcoes? Janela(List<string> nomes, Resumo r1, Resumo r2, List<string> layers, bool ctb, Opcoes op)
     {
-        ToolTheme t = ToolTheme.Current;
-        var w = new SW.Window
-        {
-            Title = "Conteudo do bloco em ByBlock",
-            Width = 470,
-            SizeToContent = SW.SizeToContent.Height,
-            ResizeMode = SW.ResizeMode.NoResize,
-            ShowInTaskbar = false,
-            Background = t.Back,
-            Foreground = t.Text,
-            WindowStartupLocation = SW.WindowStartupLocation.CenterScreen
-        };
-        ToolStyles.Aplicar(w.Resources, t);
+        (WF.Form f, Func<Opcoes?> resultado) = Criar(nomes, r1, r2, layers, ctb, op);
+        using (f)
+            return AcApp.ShowModalDialog(f) == WF.DialogResult.OK ? resultado() : null;
+    }
 
-        var raiz = new WC.StackPanel { Margin = new SW.Thickness(12) };
-        string lista = nomes.Count <= 3 ? string.Join(", ", nomes) : $"{string.Join(", ", nomes.Take(3))} e mais {nomes.Count - 3}";
-        raiz.Children.Add(new WC.TextBlock { Text = $"Bloco: {lista}", TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Text, FontWeight = SW.FontWeights.SemiBold, Margin = new SW.Thickness(0, 0, 0, 8) });
+    /// <summary>Janela de opcoes (padrao §8.1, sem AutoCAD: pode ser fotografada fora do Civil).</summary>
+    internal static (WF.Form Janela, Func<Opcoes?> Resultado) Criar(List<string> nomes, Resumo r1, Resumo r2, List<string> layers, bool ctb, Opcoes op)
+    {
+        string lista = nomes.Count <= 1 ? string.Join(", ", nomes) : $"{nomes[0]} e mais {nomes.Count - 1}";
+        var d = new DialogoNativo("Conteudo do bloco em ByBlock",
+            "Passa o conteudo da definicao do bloco para ByBlock: os objetos de dentro assumem as propriedades da insercao.\n\n" +
+            "Propriedades: cada propriedade marcada vira ByBlock. MTEXT color: tira tambem as cores escritas dentro do texto (editor de MTEXT), que nao obedecem ao ByBlock.\n" +
+            "Layer: mantem a layer de cada objeto, passa tudo para a layer 0 (segue a layer da insercao) ou para uma layer unica (nome novo cria a layer).\n" +
+            "Blocos aninhados: converte tambem os blocos de dentro, em todos os niveis; Explodir aninhados desfaz esses blocos dentro da definicao (dinamicos nao sao explodidos).\n" +
+            "Atributos das insercoes: aplica o mesmo aos atributos das insercoes que ja estao no desenho.\n\n" +
+            "Muda a definicao: todas as insercoes do bloco mudam juntas. Ctrl+Z desfaz.\n\nBloco: " + string.Join(", ", nomes),
+            "Converter", "Converte o conteudo dos blocos. Ctrl+Z desfaz.");
 
-        WC.TextBlock Titulo(string s) => new() { Text = s, Foreground = t.Muted, FontWeight = SW.FontWeights.SemiBold, Margin = new SW.Thickness(0, 8, 0, 4) };
-        WC.CheckBox Caixa(string s, bool v, string dica, double esq = 0) =>
-            new() { Content = s, IsChecked = v, Foreground = t.Text, ToolTip = dica, Margin = new SW.Thickness(esq, 2, 0, 2) };
+        var bloco = d.Rotulo(lista, string.Join("\n", nomes));
+        bloco.Font = new SD.Font(d.Form.Font, SD.FontStyle.Bold);
+        bloco.AutoSize = false;
+        bloco.AutoEllipsis = true;
+        bloco.Height = bloco.Font.Height + 6;
+        d.Adicionar(bloco);
 
         // Propriedades
-        var cabProp = new WC.DockPanel { LastChildFill = true };
-        var bTodas = new WC.Button { Content = "Todas", Padding = new SW.Thickness(8, 1, 8, 1), Margin = new SW.Thickness(4, 6, 0, 2), ToolTip = "Marca todas as propriedades." };
-        var bNenhuma = new WC.Button { Content = "Nenhuma", Padding = new SW.Thickness(8, 1, 8, 1), Margin = new SW.Thickness(4, 6, 0, 2), ToolTip = "Desmarca todas as propriedades (so a layer muda)." };
-        WC.DockPanel.SetDock(bNenhuma, WC.Dock.Right);
-        WC.DockPanel.SetDock(bTodas, WC.Dock.Right);
-        cabProp.Children.Add(bNenhuma);
-        cabProp.Children.Add(bTodas);
-        cabProp.Children.Add(Titulo("Propriedades em ByBlock"));
-        raiz.Children.Add(cabProp);
-
-        var cCor = Caixa("Cor", op.Cor, "Os objetos passam a ter a cor da insercao do bloco.");
-        var cCorTexto = Caixa("Tirar cor escrita no MTEXT", op.CorMText, "Remove as cores aplicadas dentro do texto (editor de MTEXT), que nao obedecem ao ByBlock.", 20);
-        var cTipo = Caixa("Tipo de linha", op.TipoLinha, "Os objetos passam a ter o tipo de linha da insercao do bloco.");
-        var cEsp = Caixa("Espessura de linha", op.Espessura, "Os objetos passam a ter a espessura (lineweight) da insercao do bloco.");
-        var cTransp = Caixa("Transparencia", op.Transparencia, "Os objetos passam a ter a transparencia da insercao do bloco.");
-        var cPlot = Caixa("Estilo de plotagem", op.EstiloPlotagem && !ctb,
+        var cCor = d.Caixa("Color", op.Cor, "Os objetos passam a ter a cor da insercao do bloco.");
+        var cCorTexto = d.Caixa("MTEXT color", op.CorMText, "Remove as cores aplicadas dentro do texto (editor de MTEXT), que nao obedecem ao ByBlock.");
+        cCorTexto.Margin = new WF.Padding(20, 2, 3, 2);
+        var cTipo = d.Caixa("Linetype", op.TipoLinha, "Os objetos passam a ter o tipo de linha da insercao do bloco.");
+        var cEsp = d.Caixa("Lineweight", op.Espessura, "Os objetos passam a ter a espessura da insercao do bloco.");
+        var cTransp = d.Caixa("Transparency", op.Transparencia, "Os objetos passam a ter a transparencia da insercao do bloco.");
+        var cPlot = d.Caixa("Plot Style", op.EstiloPlotagem && !ctb,
             ctb ? "Este desenho usa estilos de plotagem por cor (CTB): o estilo segue a cor." : "Os objetos passam a ter o estilo de plotagem (STB) da insercao do bloco.");
-        if (ctb)
-        {
-            cPlot.IsEnabled = false;
-            cPlot.Content = "Estilo de plotagem (desenho CTB)";
-        }
+        cPlot.Enabled = !ctb;
         var props = new[] { cCor, cTipo, cEsp, cTransp, cPlot };
-        foreach (WC.CheckBox cb in new[] { cCor, cCorTexto, cTipo, cEsp, cTransp, cPlot })
-            raiz.Children.Add(cb);
-        cCor.Checked += (_, _) => cCorTexto.IsEnabled = true;
-        cCor.Unchecked += (_, _) => cCorTexto.IsEnabled = false;
-        cCorTexto.IsEnabled = cCor.IsChecked == true;
-        bTodas.Click += (_, _) => { foreach (WC.CheckBox cb in props) if (cb.IsEnabled) cb.IsChecked = true; };
-        bNenhuma.Click += (_, _) => { foreach (WC.CheckBox cb in props) cb.IsChecked = false; };
+        var bTodas = d.Botao("Todas", "Marca todas as propriedades.");
+        var bNenhuma = d.Botao("Nenhuma", "Desmarca todas as propriedades (so a layer muda).");
+        bTodas.Click += (_, _) => { foreach (WF.CheckBox cb in props) if (cb.Enabled) cb.Checked = true; };
+        bNenhuma.Click += (_, _) => { foreach (WF.CheckBox cb in props) cb.Checked = false; };
+        cCor.CheckedChanged += (_, _) => cCorTexto.Enabled = cCor.Checked;
+        cCorTexto.Enabled = cCor.Checked;
+        d.Adicionar(d.Grupo("Propriedades", cCor, cCorTexto, cTipo, cEsp, cTransp, cPlot,
+            DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight, bTodas, bNenhuma)));
 
         // Layer
-        raiz.Children.Add(Titulo("Layer dos objetos"));
-        var rManter = new WC.RadioButton { Content = "Manter a layer de cada objeto", GroupName = "layer", IsChecked = op.Layer == LayerModo.Manter, Foreground = t.Text, Margin = new SW.Thickness(0, 2, 0, 2) };
-        var rZero = new WC.RadioButton { Content = "Layer 0", GroupName = "layer", IsChecked = op.Layer == LayerModo.Zero, Foreground = t.Text, Margin = new SW.Thickness(0, 2, 0, 2),
-            ToolTip = "Dentro de bloco, a layer 0 segue a layer da insercao (inclusive ligar/desligar e congelar)." };
-        var linhaOutra = new WC.DockPanel { LastChildFill = true, Margin = new SW.Thickness(0, 2, 0, 2) };
-        var rOutra = new WC.RadioButton { Content = "Outra:", GroupName = "layer", IsChecked = op.Layer == LayerModo.Outra, Foreground = t.Text, VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(0, 0, 8, 0),
-            ToolTip = "Todos os objetos vao para esta layer. Digite um nome novo para criar a layer." };
-        var combo = new WC.ComboBox { IsEditable = true, MaxDropDownHeight = 320, ItemsSource = layers, Text = op.LayerNome };
-        combo.GotFocus += (_, _) => rOutra.IsChecked = true;
-        WC.DockPanel.SetDock(rOutra, WC.Dock.Left);
-        linhaOutra.Children.Add(rOutra);
-        linhaOutra.Children.Add(combo);
-        raiz.Children.Add(rManter);
-        raiz.Children.Add(rZero);
-        raiz.Children.Add(linhaOutra);
+        var rManter = d.Opcao("Manter", op.Layer == LayerModo.Manter, "Cada objeto continua na layer em que esta.");
+        var rZero = d.Opcao("Layer 0", op.Layer == LayerModo.Zero, "Dentro de bloco, a layer 0 segue a layer da insercao (inclusive ligar/desligar e congelar).");
+        var rOutra = d.Opcao("Outra", op.Layer == LayerModo.Outra, "Todos os objetos vao para esta layer. Digite um nome novo para criar a layer.");
+        var combo = d.Dica(new WF.ComboBox { DropDownStyle = WF.ComboBoxStyle.DropDown, Width = 220, MaxDropDownItems = 20, Margin = new WF.Padding(3, 0, 3, 2) },
+            "Layer de destino; um nome novo cria a layer.");
+        combo.Items.AddRange(layers.Cast<object>().ToArray());
+        combo.Text = op.LayerNome;
+        combo.Enter += (_, _) => rOutra.Checked = true;
+        d.Adicionar(d.Grupo("Layer", rManter, rZero, DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight, rOutra, combo)));
 
         // Abrangencia
-        raiz.Children.Add(Titulo("Abrangencia"));
-        var cAninh = Caixa("Incluir blocos aninhados (todos os niveis)", op.Aninhados, "Converte tambem os blocos que estao dentro do bloco, e os que estao dentro deles.");
-        var cExpl = Caixa("Explodir blocos aninhados", op.Explodir,
+        var cAninh = d.Caixa("Blocos aninhados", op.Aninhados, "Converte tambem os blocos que estao dentro do bloco, e os que estao dentro deles.");
+        var cExpl = d.Caixa("Explodir aninhados", op.Explodir,
             "Desfaz os blocos de dentro, deixando so objetos simples na definicao. Atributos visiveis viram texto. Blocos dinamicos nao sao explodidos.");
-        var cAtrib = Caixa("Atributos das insercoes existentes", op.AtributosInsercoes, "Aplica as mesmas propriedades aos atributos das insercoes que ja estao no desenho.");
-        raiz.Children.Add(cAninh);
-        raiz.Children.Add(cExpl);
-        raiz.Children.Add(cAtrib);
+        var cAtrib = d.Caixa("Atributos das insercoes", op.AtributosInsercoes, "Aplica as mesmas propriedades aos atributos das insercoes que ja estao no desenho.");
+        d.Adicionar(d.Grupo("Abrangencia", cAninh, cExpl, cAtrib));
 
-        // Resumo do que muda
-        var resumo = new WC.TextBlock { TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Muted, Margin = new SW.Thickness(0, 10, 0, 0) };
-        raiz.Children.Add(resumo);
+        // Resumo curto do que muda, no rodape (detalhe na dica).
+        var resumo = d.NoRodape(d.Rotulo(""));
         void AtualizarResumo()
         {
-            Resumo r = cAninh.IsChecked == true ? r2 : r1;
+            Resumo r = cAninh.Checked ? r2 : r1;
+            resumo.Text = $"{r.Definicoes} definicao(oes), {r.Objetos} objeto(s), {r.Insercoes} insercao(oes)";
             string s = $"Muda a definicao: {r.Definicoes} bloco(s), {r.Objetos} objeto(s). Todas as {r.Insercoes} insercao(oes) no desenho mudam juntas.";
-            if (cAninh.IsChecked == true && r.Compartilhados > 0)
-                s += $" {r.Compartilhados} bloco(s) de dentro tambem estao inseridos fora deste e mudam la tambem.";
-            if (cExpl.IsChecked == true && r2.Aninhados > 0)
-                s += " Os blocos de dentro deixam de existir nesta definicao.";
-            s += " Ctrl+Z desfaz.";
-            resumo.Text = s;
+            if (cAninh.Checked && r.Compartilhados > 0)
+                s += $"\n{r.Compartilhados} bloco(s) de dentro tambem estao inseridos fora deste e mudam la tambem.";
+            if (cExpl.Checked && r2.Aninhados > 0)
+                s += "\nOs blocos de dentro deixam de existir nesta definicao.";
+            d.Dicas.SetToolTip(resumo, s + "\nCtrl+Z desfaz.");
         }
-        cAninh.Checked += (_, _) => AtualizarResumo();
-        cAninh.Unchecked += (_, _) => AtualizarResumo();
-        cExpl.Checked += (_, _) => AtualizarResumo();
-        cExpl.Unchecked += (_, _) => AtualizarResumo();
+        cAninh.CheckedChanged += (_, _) => AtualizarResumo();
+        cExpl.CheckedChanged += (_, _) => AtualizarResumo();
         AtualizarResumo();
 
-        var erro = new WC.TextBlock { Foreground = t.Accent, TextWrapping = SW.TextWrapping.Wrap, Margin = new SW.Thickness(0, 6, 0, 0) };
-        raiz.Children.Add(erro);
-        var botoes = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, HorizontalAlignment = SW.HorizontalAlignment.Right, Margin = new SW.Thickness(0, 8, 0, 0) };
-        var ok = new WC.Button { Content = "Converter", Padding = new SW.Thickness(14, 4, 14, 4), Margin = new SW.Thickness(0, 0, 6, 0), IsDefault = true };
-        var cancelar = new WC.Button { Content = "Cancelar", Padding = new SW.Thickness(14, 4, 14, 4), IsCancel = true };
-        botoes.Children.Add(ok);
-        botoes.Children.Add(cancelar);
-        raiz.Children.Add(botoes);
-        w.Content = raiz;
-
         Opcoes? resultado = null;
-        ok.Click += (_, _) =>
+        d.Validar = () =>
         {
             var o = new Opcoes
             {
-                Cor = cCor.IsChecked == true,
-                CorMText = cCorTexto.IsChecked == true,
-                TipoLinha = cTipo.IsChecked == true,
-                Espessura = cEsp.IsChecked == true,
-                Transparencia = cTransp.IsChecked == true,
-                EstiloPlotagem = cPlot.IsChecked == true,
-                Layer = rZero.IsChecked == true ? LayerModo.Zero : rOutra.IsChecked == true ? LayerModo.Outra : LayerModo.Manter,
+                Cor = cCor.Checked,
+                CorMText = cCorTexto.Checked,
+                TipoLinha = cTipo.Checked,
+                Espessura = cEsp.Checked,
+                Transparencia = cTransp.Checked,
+                EstiloPlotagem = cPlot.Checked,
+                Layer = rZero.Checked ? LayerModo.Zero : rOutra.Checked ? LayerModo.Outra : LayerModo.Manter,
                 LayerNome = (combo.Text ?? string.Empty).Trim(),
-                Aninhados = cAninh.IsChecked == true,
-                Explodir = cExpl.IsChecked == true,
-                AtributosInsercoes = cAtrib.IsChecked == true
+                Aninhados = cAninh.Checked,
+                Explodir = cExpl.Checked,
+                AtributosInsercoes = cAtrib.Checked
             };
-            if (o.Layer == LayerModo.Outra)
-            {
-                if (o.LayerNome.Length == 0)
-                {
-                    erro.Text = "Informe a layer.";
-                    return;
-                }
-                try
-                {
-                    SymbolUtilityServices.ValidateSymbolName(o.LayerNome, false);
-                }
-                catch
-                {
-                    erro.Text = "Nome de layer invalido.";
-                    return;
-                }
-            }
+            if (o.Layer == LayerModo.Outra && !NomeLayerValido(o.LayerNome, d))
+                return false;
             bool algumaProp = o.Cor || o.TipoLinha || o.Espessura || o.Transparencia || o.EstiloPlotagem;
             if (!algumaProp && o.Layer == LayerModo.Manter && !o.Explodir)
             {
-                erro.Text = "Nada a fazer: marque uma propriedade, troque a layer ou explodir.";
-                return;
+                d.Aviso("Nada a fazer: marque uma propriedade, troque a layer ou explodir.");
+                return false;
             }
             resultado = o;
-            w.DialogResult = true;
+            return true;
         };
+        return (d.Form, () => resultado);
+    }
 
-        return AcApp.ShowModalWindow(w) == true ? resultado : null;
+    private static bool NomeLayerValido(string nome, DialogoNativo d)
+    {
+        if (nome.Length == 0)
+        {
+            d.Aviso("Informe a layer.");
+            return false;
+        }
+        try
+        {
+            SymbolUtilityServices.ValidateSymbolName(nome, false);
+            return true;
+        }
+        catch
+        {
+            d.Aviso("Nome de layer invalido.");
+            return false;
+        }
     }
 }

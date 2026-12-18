@@ -1,0 +1,245 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+using SD = System.Drawing;
+using WF = System.Windows.Forms;
+
+namespace Civil3D2026Plugin.UI.Common;
+
+/// <summary>
+/// Base das janelas de dialogo do plugin no padrao do docs/DEVELOPMENT.md §8.1 (pedido do Heyvid em
+/// 18/12/2026): Windows Forms com aparencia nativa (clara, Segoe UI 9, FlatStyle.System), redimensionavel,
+/// abre do tamanho do conteudo, ajuda no "?" da barra de titulo (e F1), dica em cada controle, botao da
+/// acao + Cancelar no rodape a direita e opcoes gerais no rodape a esquerda.
+/// Nao toca em nada do AutoCAD: a janela pode ser montada e fotografada fora do Civil.
+/// Uso: new DialogoNativo(...), Adicionar(...) no corpo, Validar (opcional), depois Mostrar(...) do
+/// proprio comando (AcApp.ShowModalDialog(d.Form)).
+/// </summary>
+internal sealed class DialogoNativo
+{
+    public WF.Form Form { get; }
+    public WF.ToolTip Dicas { get; }
+    public WF.Button Acao { get; }
+    public WF.Button Cancelar { get; }
+
+    /// <summary>Corpo: uma coluna que estica com a janela; cada Adicionar vira uma linha.</summary>
+    public WF.TableLayoutPanel Corpo { get; }
+
+    /// <summary>Rodape a esquerda: opcoes gerais (caixas de marcar) ou um resumo curto.</summary>
+    public WF.FlowLayoutPanel RodapeEsquerda { get; }
+
+    /// <summary>Chamado no clique da acao; false (ou excecao com mensagem) mantem a janela aberta.</summary>
+    public Func<bool>? Validar { get; set; }
+
+    /// <summary>Largura minima do corpo (px a 96 dpi), para listas e caixas de texto.</summary>
+    public int LarguraMinima { get; set; } = 300;
+
+    private readonly WF.Panel _rolagem;
+    private readonly WF.TableLayoutPanel _rodape;
+
+    public DialogoNativo(string titulo, string ajuda, string acao, string dicaAcao, string cancelar = "Cancelar")
+    {
+        Form = new WF.Form
+        {
+            Text = titulo,
+            Font = new SD.Font("Segoe UI", 9f),
+            AutoScaleMode = WF.AutoScaleMode.Dpi,
+            AutoScaleDimensions = new SD.SizeF(96f, 96f),
+            FormBorderStyle = WF.FormBorderStyle.Sizable,
+            SizeGripStyle = WF.SizeGripStyle.Show,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            HelpButton = true,
+            ShowIcon = false,
+            ShowInTaskbar = false,
+            StartPosition = WF.FormStartPosition.CenterParent,
+            Padding = new WF.Padding(8)
+        };
+        Dicas = new WF.ToolTip { AutoPopDelay = 20000 };
+
+        Corpo = new WF.TableLayoutPanel
+        {
+            ColumnCount = 1,
+            AutoSize = true,
+            AutoSizeMode = WF.AutoSizeMode.GrowAndShrink,
+            Dock = WF.DockStyle.Top,
+            Margin = new WF.Padding(0)
+        };
+        Corpo.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));
+        _rolagem = new WF.Panel { AutoScroll = true, Dock = WF.DockStyle.Fill, Margin = new WF.Padding(0) };
+        _rolagem.Controls.Add(Corpo);
+
+        RodapeEsquerda = new WF.FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = WF.AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            Anchor = WF.AnchorStyles.Left,
+            Margin = new WF.Padding(0)
+        };
+        Acao = new WF.Button { Text = acao, AutoSize = true, MinimumSize = new SD.Size(80, 0), FlatStyle = WF.FlatStyle.System, Anchor = WF.AnchorStyles.Right };
+        Cancelar = new WF.Button { Text = cancelar, AutoSize = true, MinimumSize = new SD.Size(80, 0), FlatStyle = WF.FlatStyle.System, Anchor = WF.AnchorStyles.Right, DialogResult = WF.DialogResult.Cancel };
+        Dicas.SetToolTip(Acao, dicaAcao);
+
+        _rodape = new WF.TableLayoutPanel { ColumnCount = 3, AutoSize = true, AutoSizeMode = WF.AutoSizeMode.GrowAndShrink, Dock = WF.DockStyle.Fill, Margin = new WF.Padding(0, 10, 0, 0) };
+        _rodape.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));
+        _rodape.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.AutoSize));
+        _rodape.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.AutoSize));
+        _rodape.Controls.Add(RodapeEsquerda, 0, 0);
+        _rodape.Controls.Add(Acao, 1, 0);
+        _rodape.Controls.Add(Cancelar, 2, 0);
+
+        var raiz = new WF.TableLayoutPanel { ColumnCount = 1, RowCount = 2, Dock = WF.DockStyle.Fill, Margin = new WF.Padding(0) };
+        raiz.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));
+        raiz.RowStyles.Add(new WF.RowStyle(WF.SizeType.Percent, 100f));
+        raiz.RowStyles.Add(new WF.RowStyle(WF.SizeType.AutoSize));
+        raiz.Controls.Add(_rolagem, 0, 0);
+        raiz.Controls.Add(_rodape, 0, 1);
+        Form.Controls.Add(raiz);
+        Form.AcceptButton = Acao;
+        Form.CancelButton = Cancelar;
+
+        Form.Load += (_, _) => AjustarTamanho();
+
+        void Ajuda() => WF.MessageBox.Show(Form, ajuda, titulo, WF.MessageBoxButtons.OK, WF.MessageBoxIcon.Information);
+        Form.HelpButtonClicked += (_, e) =>
+        {
+            e.Cancel = true;
+            Ajuda();
+        };
+        Form.HelpRequested += (_, e) =>
+        {
+            e.Handled = true;
+            Ajuda();
+        };
+
+        Acao.Click += (_, _) =>
+        {
+            try
+            {
+                if (Validar is not null && !Validar())
+                    return;
+            }
+            catch (Exception ex)
+            {
+                Aviso(ex.Message);
+                return;
+            }
+            Form.DialogResult = WF.DialogResult.OK;
+            Form.Close();
+        };
+    }
+
+    /// <summary>Mensagem de aviso sobre a janela (validacao).</summary>
+    public void Aviso(string texto) =>
+        WF.MessageBox.Show(Form, texto, Form.Text, WF.MessageBoxButtons.OK, WF.MessageBoxIcon.Warning);
+
+    /// <summary>Poe a dica no controle e devolve o proprio controle.</summary>
+    public T Dica<T>(T c, string? dica) where T : WF.Control
+    {
+        if (!string.IsNullOrEmpty(dica))
+            Dicas.SetToolTip(c, dica);
+        return c;
+    }
+
+    /// <summary>Nova linha do corpo (estica na largura).</summary>
+    public T Adicionar<T>(T c) where T : WF.Control
+    {
+        c.Dock = WF.DockStyle.Fill;
+        Corpo.RowStyles.Add(new WF.RowStyle(WF.SizeType.AutoSize));
+        Corpo.Controls.Add(c, 0, Corpo.Controls.Count);
+        return c;
+    }
+
+    /// <summary>Opcao geral no rodape, a esquerda.</summary>
+    public T NoRodape<T>(T c) where T : WF.Control
+    {
+        c.Anchor = WF.AnchorStyles.Left;
+        RodapeEsquerda.Controls.Add(c);
+        return c;
+    }
+
+    // ---------------------------------------------------------------- fabricas de controles
+
+    public WF.CheckBox Caixa(string texto, bool marcada, string? dica) =>
+        Dica(new WF.CheckBox { Text = texto, Checked = marcada, AutoSize = true, FlatStyle = WF.FlatStyle.System, Margin = new WF.Padding(3, 2, 3, 2) }, dica);
+
+    public WF.RadioButton Opcao(string texto, bool marcada, string? dica) =>
+        Dica(new WF.RadioButton { Text = texto, Checked = marcada, AutoSize = true, FlatStyle = WF.FlatStyle.System, Margin = new WF.Padding(3, 2, 3, 2) }, dica);
+
+    public WF.Label Rotulo(string texto, string? dica = null) =>
+        Dica(new WF.Label { Text = texto, AutoSize = true, Anchor = WF.AnchorStyles.Left, Margin = new WF.Padding(3, 4, 6, 4) }, dica);
+
+    public WF.Button Botao(string texto, string? dica) =>
+        Dica(new WF.Button { Text = texto, AutoSize = true, FlatStyle = WF.FlatStyle.System, Margin = new WF.Padding(3, 2, 3, 2) }, dica);
+
+    /// <summary>Grupo com titulo; os controles entram um embaixo do outro (FlowLayoutPanel interno).</summary>
+    public WF.GroupBox Grupo(string titulo, params WF.Control[] controles)
+    {
+        var g = new WF.GroupBox { Text = titulo, AutoSize = true, AutoSizeMode = WF.AutoSizeMode.GrowAndShrink, Padding = new WF.Padding(6, 4, 6, 4), Margin = new WF.Padding(0, 0, 0, 8) };
+        var fluxo = Fluxo(WF.FlowDirection.TopDown);
+        fluxo.Dock = WF.DockStyle.Fill;
+        fluxo.Controls.AddRange(controles);
+        g.Controls.Add(fluxo);
+        return g;
+    }
+
+    /// <summary>Linha ou coluna de controles, do tamanho do conteudo.</summary>
+    public static WF.FlowLayoutPanel Fluxo(WF.FlowDirection direcao, params WF.Control[] controles)
+    {
+        var f = new WF.FlowLayoutPanel { FlowDirection = direcao, AutoSize = true, AutoSizeMode = WF.AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new WF.Padding(0) };
+        f.Controls.AddRange(controles);
+        return f;
+    }
+
+    /// <summary>
+    /// Tabela de duas colunas (rotulo | controle que estica), para formularios de campos.
+    /// Cada par vira uma linha.
+    /// </summary>
+    public static WF.TableLayoutPanel Campos(params (WF.Control Rotulo, WF.Control Campo)[] pares)
+    {
+        var t = new WF.TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = WF.AutoSizeMode.GrowAndShrink, Margin = new WF.Padding(0) };
+        t.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.AutoSize));
+        t.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));
+        foreach ((WF.Control r, WF.Control c) in pares)
+        {
+            t.RowStyles.Add(new WF.RowStyle(WF.SizeType.AutoSize));
+            r.Anchor = WF.AnchorStyles.Left;
+            if (c is not WF.CheckBox && c is not WF.RadioButton && c is not WF.Label)
+                c.Anchor = WF.AnchorStyles.Left | WF.AnchorStyles.Right;
+            t.Controls.Add(r);
+            t.Controls.Add(c);
+        }
+        return t;
+    }
+
+    /// <summary>Tamanho inicial: tudo visivel sem rolagem (limitado a 90% x 80% da tela).</summary>
+    private void AjustarTamanho()
+    {
+        float esc = Form.DeviceDpi / 96f;
+        SD.Size corpo = Corpo.GetPreferredSize(SD.Size.Empty);
+        SD.Size rodape = _rodape.GetPreferredSize(SD.Size.Empty);
+        int w = Math.Max(Math.Max(corpo.Width, rodape.Width), (int)(LarguraMinima * esc)) + Form.Padding.Horizontal + (int)(4 * esc);
+        int h = Corpo.GetPreferredSize(new SD.Size(w, 0)).Height + rodape.Height + _rodape.Margin.Vertical + Form.Padding.Vertical + (int)(4 * esc);
+        SD.Rectangle tela = WF.Screen.FromControl(Form).WorkingArea;
+        int cw = Math.Min(w, (int)(tela.Width * 0.9));
+        int ch = Math.Min(h, (int)(tela.Height * 0.8));
+        Form.ClientSize = new SD.Size(cw, ch);
+        Form.MinimumSize = new SD.Size(Math.Min(Form.Width, (int)(320 * esc)), Math.Min(Form.Height, (int)(160 * esc)));
+        Form.Location = new SD.Point(tela.Left + (tela.Width - Form.Width) / 2, tela.Top + (tela.Height - Form.Height) / 2);
+    }
+
+    /// <summary>Textos de todos os controles (para conferencia/log).</summary>
+    public IEnumerable<WF.Control> Todos() => Todos(Form);
+
+    private static IEnumerable<WF.Control> Todos(WF.Control c)
+    {
+        foreach (WF.Control x in c.Controls)
+        {
+            yield return x;
+            foreach (WF.Control y in Todos(x))
+                yield return y;
+        }
+    }
+}

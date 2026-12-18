@@ -2,159 +2,39 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Civil3D2026Plugin.Infrastructure;
+using Civil3D2026Plugin.UI.Common;
 using Civil3D2026Plugin.UI.Ribbon;
 
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
-using SW = System.Windows;
-using WC = System.Windows.Controls;
-using WM = System.Windows.Media;
+using WF = System.Windows.Forms;
 
 namespace Civil3D2026Plugin.UI;
 
 /// <summary>
-/// C3DMODULOS: janela para marcar quais modulos aparecem na Ribbon (e iniciam
-/// seus servicos na proxima carga). Aplicar grava e reconstroi a Ribbon.
+/// C3DMODULOS: janela para marcar quais modulos aparecem na Ribbon (e iniciam seus servicos na
+/// proxima carga). Aplicar grava e reconstroi a Ribbon. Janela no padrao §8.1 (Windows Forms nativa).
 /// </summary>
-public sealed class ModulesWindow : SW.Window
+public static class ModulesWindow
 {
-    private readonly List<(WC.CheckBox Box, CommandCatalog.ModuleDefinition Module)> _boxes = new();
-
     public static void Open()
     {
-        ModulesWindow window = new();
-        AcApp.ShowModalWindow(window);
-    }
+        (WF.Form f, Func<Dictionary<CommandCatalog.ModuleDefinition, bool>?> resultado) =
+            Criar(CommandCatalog.Modules, ModuleSettings.IsEnabled, ModuleSettings.Path);
+        Dictionary<CommandCatalog.ModuleDefinition, bool>? escolha;
+        using (f)
+            escolha = AcApp.ShowModalDialog(f) == WF.DialogResult.OK ? resultado() : null;
+        if (escolha is null)
+            return;
 
-    private ModulesWindow()
-    {
-        Civil3D2026Plugin.UI.Common.LogView.Atalho(this, "Plugin");
-        Title = "Modulos do plugin - C3D Tools";
-        Width = 520;
-        Height = 620;
-        MinWidth = 420;
-        MinHeight = 360;
-        WindowStartupLocation = SW.WindowStartupLocation.CenterOwner;
-        FontFamily = new WM.FontFamily("Tahoma");
-        FontSize = 12;
-        Background = new WM.SolidColorBrush(WM.Color.FromRgb(45, 47, 51));
-        Foreground = WM.Brushes.Gainsboro;
-
-        WC.DockPanel root = new() { Margin = new SW.Thickness(10) };
-
-        WC.TextBlock head = new()
-        {
-            Text = "Marque os modulos que devem aparecer na Ribbon e na lista de comandos. " +
-                   "Os desmarcados nao iniciam seus servicos na proxima vez que a DLL carregar; " +
-                   "digitar o comando continua funcionando.",
-            TextWrapping = SW.TextWrapping.Wrap,
-            Margin = new SW.Thickness(0, 0, 0, 8),
-            Foreground = WM.Brushes.Silver
-        };
-        WC.DockPanel.SetDock(head, WC.Dock.Top);
-        root.Children.Add(head);
-
-        WC.DockPanel footer = new() { Margin = new SW.Thickness(0, 8, 0, 0) };
-        WC.StackPanel left = new() { Orientation = WC.Orientation.Horizontal };
-        left.Children.Add(Button("Todos", () => SetAll(true)));
-        left.Children.Add(Button("Nenhum", () => SetAll(false)));
-        WC.DockPanel.SetDock(left, WC.Dock.Left);
-        footer.Children.Add(left);
-        WC.StackPanel right = new() { Orientation = WC.Orientation.Horizontal, HorizontalAlignment = SW.HorizontalAlignment.Right };
-        right.Children.Add(Button("Aplicar", Apply, primary: true));
-        right.Children.Add(Button("Fechar", Close));
-        footer.Children.Add(right);
-        WC.DockPanel.SetDock(footer, WC.Dock.Bottom);
-        root.Children.Add(footer);
-
-        WC.TextBlock note = new()
-        {
-            Text = "Arquivo: " + ModuleSettings.Path,
-            FontSize = 10,
-            Foreground = WM.Brushes.Gray,
-            Margin = new SW.Thickness(0, 6, 0, 0),
-            TextWrapping = SW.TextWrapping.Wrap
-        };
-        WC.DockPanel.SetDock(note, WC.Dock.Bottom);
-        root.Children.Add(note);
-
-        WC.StackPanel list = new();
-        foreach (IGrouping<string, CommandCatalog.ModuleDefinition> category in CommandCatalog.Modules.GroupBy(m => m.Category))
-        {
-            list.Children.Add(new WC.TextBlock
-            {
-                Text = category.Key.ToUpperInvariant(),
-                FontWeight = SW.FontWeights.Bold,
-                Foreground = new WM.SolidColorBrush(WM.Color.FromRgb(120, 200, 235)),
-                Margin = new SW.Thickness(0, 8, 0, 2)
-            });
-
-            foreach (CommandCatalog.ModuleDefinition module in category)
-            {
-                bool fixedOn = string.Equals(module.Category, "Geral", StringComparison.OrdinalIgnoreCase);
-                string version = string.IsNullOrWhiteSpace(module.Version) ? "" : "  v" + module.Version;
-                int commands = module.Commands.Count;
-                WC.CheckBox box = new()
-                {
-                    Content = $"{module.Name}{version}   ({commands} comando{(commands == 1 ? "" : "s")}{(module.ShowInRibbon ? "" : ", so linha de comando")})",
-                    IsChecked = ModuleSettings.IsEnabled(module),
-                    IsEnabled = !fixedOn,
-                    Margin = new SW.Thickness(12, 2, 0, 2),
-                    Foreground = WM.Brushes.Gainsboro,
-                    ToolTip = string.Join("\n", module.Commands.Select(c => c.Name + " - " + c.Title))
-                };
-                _boxes.Add((box, module));
-                list.Children.Add(box);
-            }
-        }
-
-        WC.ScrollViewer scroll = new()
-        {
-            Content = list,
-            VerticalScrollBarVisibility = WC.ScrollBarVisibility.Auto,
-            BorderBrush = WM.Brushes.DimGray,
-            BorderThickness = new SW.Thickness(1),
-            Padding = new SW.Thickness(6)
-        };
-        root.Children.Add(scroll);
-        Content = root;
-    }
-
-    private static WC.Button Button(string text, Action action, bool primary = false)
-    {
-        WC.Button b = new()
-        {
-            Content = text,
-            MinWidth = 90,
-            Margin = new SW.Thickness(0, 0, 6, 0),
-            Padding = new SW.Thickness(10, 4, 10, 4),
-            Background = primary ? new WM.SolidColorBrush(WM.Color.FromRgb(38, 79, 120)) : new WM.SolidColorBrush(WM.Color.FromRgb(66, 68, 73)),
-            Foreground = WM.Brushes.Gainsboro,
-            BorderBrush = WM.Brushes.DimGray
-        };
-        b.Click += (_, _) => action();
-        return b;
-    }
-
-    private void SetAll(bool on)
-    {
-        foreach ((WC.CheckBox box, CommandCatalog.ModuleDefinition module) in _boxes)
-        {
-            if (box.IsEnabled)
-                box.IsChecked = on;
-        }
-    }
-
-    private void Apply()
-    {
-        foreach ((WC.CheckBox box, CommandCatalog.ModuleDefinition module) in _boxes)
-            ModuleSettings.SetEnabled(module, box.IsChecked == true);
+        foreach (KeyValuePair<CommandCatalog.ModuleDefinition, bool> kv in escolha)
+            ModuleSettings.SetEnabled(kv.Key, kv.Value);
         ModuleSettings.Save();
 
         bool rebuilt = RibbonUiManager.RebuildRibbon(activate: true);
         try
         {
             AcApp.DocumentManager.MdiActiveDocument?.Editor.WriteMessage(
-                $"\n[C3DMODULOS] {_boxes.Count - ModuleSettings.DisabledCount} de {_boxes.Count} modulo(s) ativos; " +
+                $"\n[C3DMODULOS] {escolha.Count - ModuleSettings.DisabledCount} de {escolha.Count} modulo(s) ativos; " +
                 (rebuilt ? "Ribbon reconstruida." : "a Ribbon sera refeita quando estiver disponivel.") +
                 (ModuleSettings.DisabledCount > 0 ? " Servicos dos modulos desativados param na proxima carga da DLL." : ""));
         }
@@ -162,7 +42,73 @@ public sealed class ModulesWindow : SW.Window
         {
             // Sem documento ativo.
         }
+    }
 
-        Close();
+    /// <summary>Monta a janela sem AutoCAD (pode ser fotografada fora do Civil).</summary>
+    internal static (WF.Form Janela, Func<Dictionary<CommandCatalog.ModuleDefinition, bool>?> Resultado) Criar(
+        IReadOnlyList<CommandCatalog.ModuleDefinition> modulos, Func<CommandCatalog.ModuleDefinition, bool> ativo, string arquivo)
+    {
+        var d = new DialogoNativo("Modulos do plugin",
+            "Marque os modulos que aparecem na Ribbon e na lista de comandos.\n\n" +
+            "Os desmarcados nao iniciam seus servicos na proxima vez que a DLL carregar; digitar o comando continua funcionando. " +
+            "Os modulos de Geral ficam sempre ativos.\n\nPasse o cursor sobre um modulo para ver os comandos dele.\n\nArquivo: " + arquivo,
+            "Aplicar", "Grava a escolha e reconstroi a Ribbon.");
+
+        var caixas = new List<(WF.CheckBox Caixa, CommandCatalog.ModuleDefinition Modulo)>();
+        var grupos = new List<(WF.GroupBox Grupo, int Itens)>();
+        foreach (IGrouping<string, CommandCatalog.ModuleDefinition> categoria in modulos.GroupBy(m => m.Category))
+        {
+            var itens = new List<WF.Control>();
+            foreach (CommandCatalog.ModuleDefinition m in categoria)
+            {
+                bool fixo = string.Equals(m.Category, "Geral", StringComparison.OrdinalIgnoreCase);
+                string versao = string.IsNullOrWhiteSpace(m.Version) ? "" : "  v" + m.Version;
+                string dica = string.Join("\n", m.Commands.Select(c => c.Name + " - " + c.Title)) +
+                              (m.ShowInRibbon ? "" : "\nSo linha de comando (fora da Ribbon).");
+                var cb = d.Caixa(m.Name + versao, ativo(m), dica);
+                cb.Enabled = !fixo;
+                caixas.Add((cb, m));
+                itens.Add(cb);
+            }
+            WF.GroupBox g = d.Grupo(categoria.Key, itens.ToArray());
+            g.Dock = WF.DockStyle.Fill;
+            grupos.Add((g, itens.Count + 2));
+        }
+
+        // Duas colunas equilibradas pela quantidade de itens (a janela fica larga, nao alta).
+        var colunas = new WF.TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = WF.AutoSizeMode.GrowAndShrink, Margin = new WF.Padding(0) };
+        colunas.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 50f));
+        colunas.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 50f));
+        var pilhas = new[] { Pilha(), Pilha() };
+        int[] altura = new int[2];
+        int total = grupos.Sum(g => g.Itens);
+        foreach ((WF.GroupBox g, int n) in grupos)
+        {
+            int col = altura[0] + n <= (total + 1) / 2 || altura[0] <= altura[1] ? 0 : 1;
+            pilhas[col].Controls.Add(g);
+            altura[col] += n;
+        }
+        static WF.TableLayoutPanel Pilha()
+        {
+            var p = new WF.TableLayoutPanel { ColumnCount = 1, AutoSize = true, AutoSizeMode = WF.AutoSizeMode.GrowAndShrink, Dock = WF.DockStyle.Fill, Margin = new WF.Padding(0, 0, 8, 0) };
+            p.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));
+            return p;
+        }
+        colunas.Controls.Add(pilhas[0], 0, 0);
+        colunas.Controls.Add(pilhas[1], 1, 0);
+        d.Adicionar(colunas);
+
+        var bTodos = d.NoRodape(d.Botao("Todos", "Marca todos os modulos."));
+        var bNenhum = d.NoRodape(d.Botao("Nenhum", "Desmarca todos os modulos (os de Geral ficam)."));
+        bTodos.Click += (_, _) => { foreach ((WF.CheckBox c, _) in caixas) if (c.Enabled) c.Checked = true; };
+        bNenhum.Click += (_, _) => { foreach ((WF.CheckBox c, _) in caixas) if (c.Enabled) c.Checked = false; };
+
+        Dictionary<CommandCatalog.ModuleDefinition, bool>? resultado = null;
+        d.Validar = () =>
+        {
+            resultado = caixas.ToDictionary(x => x.Modulo, x => x.Caixa.Checked);
+            return true;
+        };
+        return (d.Form, () => resultado);
     }
 }
