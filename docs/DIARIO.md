@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.174.0 compilada e entregue (janela de xrefs em WinForms)
+
+- Commit e24cbb1 compilou como veio: Release x64 net8, sem erro; ValidateProject OK.
+- Civil ABERTO: so numeradas (hash C1D51E6B3BADEB7E...) em atual, versoes\2.174.0, C:\Temp\hydro-build, dll da FDX. Nada apagado.
+- Meu rascunho local da mesma janela ficou no git stash, sem uso (codigo agora so na nuvem; aqui so compila e entrega).
+- Pendente: Heyvid testar a janela WinForms no C3DCOPIARLAYERS e nos VP overrides.
+
 ## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.173.1 janela de xrefs sempre clara
 
 - Pedido do Heyvid: dialogos em tema claro, escuro so nos paineis. LayerCopyWindow usa ToolTheme.Light.
