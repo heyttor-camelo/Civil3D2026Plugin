@@ -1,3 +1,10 @@
+## 2.172.0 - LAYOUTS v1.39.0 / UTILITARIOS v1.11.0: Importar VP overrides com correspondencia de xrefs; nomes tecnicos para os dois comandos
+
+- Pedido do Heyvid em 18/12/2026: a mesma lista de escolha de xref do C3DCOPIARLAYERS no "Importar layer state de outro DWG" do C3DLAYOUT, e nomes que deixem clara a diferenca entre os dois, em termos tecnicos.
+- "Importar layer state de outro DWG" passa a se chamar **Importar VP overrides de outro DWG** (VP Freeze e VP overrides de uma viewport, aplicados nas viewports marcadas). Depois de escolher o arquivo e a viewport de origem, se este desenho tiver xrefs abre a janela de correspondencia: cada xref daqui escolhe de qual xref da origem vem o VP Freeze e os VP overrides (ou "Nao copiar"). O layer state do AutoCAD so casa layers de nome igual (`XREF|LAYER`); para xrefs de nomes diferentes o plugin grava o VP Freeze e os overrides (Color, Linetype, Lineweight, Plot Style, Transparency) layer a layer, depois do layer state. Xrefs marcados "Nao copiar" voltam ao que eram antes.
+- "Estado das layers de outro DWG" passa a se chamar **Importar propriedades de layer de outro DWG** (C3DCOPIARLAYERS: propriedades globais do Layer Properties Manager; VP overrides nao mudam). Dicas e janela com os mesmos termos.
+- A logica da correspondencia saiu do comando para `Utilitarios/XrefMapeamento.cs` (usada pelos dois); a escolha de cada xref e lembrada pelos dois comandos enquanto o Civil esta aberto.
+
 ## 2.171.0 - UTILITARIOS v1.10.0: C3DCOPIARLAYERS copia a formatacao entre xrefs diferentes, com lista
 
 - Pedido do Heyvid em 18/12/2026: um DWG usa um xref e outro DWG usa outro xref, com as mesmas layers; antes o comando so casava xrefs que apontassem para o mesmo arquivo.

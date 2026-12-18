@@ -79,10 +79,10 @@ public static class UtilCatalog
             new[] { "Escolha o DWG/DWT de origem (pode estar aberto).", "Modo [Layers/Objetos] e espacos [Model/Layouts/Todos] (Enter repete).", "Um UNDO desfaz tudo." },
             "nativo"),
 
-        new UtilTool("Copiar estado das layers de outro desenho", "camadas",
-            "Copia on/off, freeze, lock, plot, cor, linetype, lineweight e transparencia das layers de outro DWG ou DWT. As layers de xref casam pelo arquivo do xref, nao pelo nome: BASE|EIXO na origem vale para BASE_v2|EIXO aqui se os dois apontam para o mesmo arquivo. Xrefs so copia as layers dos xrefs; Todas copia tambem as do proprio desenho, pelo nome. Liga o VISRETAIN para o estado nao se perder ao recarregar.",
+        new UtilTool("Importar propriedades de layer de outro desenho", "camadas",
+            "Copia as propriedades globais das layers (On, Freeze, Lock, Plot, Color, Linetype, Lineweight, Transparency) de outro DWG ou DWT, as do Layer Properties Manager; os VP overrides das viewports nao mudam. Na janela de correspondencia, cada xref deste desenho escolhe de qual xref da origem vem a formatacao: o mesmo arquivo e sugerido primeiro, e xrefs de arquivos diferentes servem quando as layers tem o mesmo nome (BASE|EIXO na origem vale para OUTRO|EIXO aqui). A opcao Layers deste desenho copia tambem as layers sem xref, pelo nome. Liga o VISRETAIN para as propriedades nao se perderem ao recarregar.",
             new[] { C3DCommands.Utilitarios.CopiarLayers },
-            new[] { "Escolha o DWG/DWT de origem (pode estar aberto).", "Modo [Xrefs/Todas] (Enter repete).", "Um UNDO desfaz tudo." },
+            new[] { "Escolha o DWG/DWT de origem (pode estar aberto).", "Confira a correspondencia dos xrefs.", "Um UNDO desfaz tudo." },
             "nativo"),
 
         new UtilTool("Unir hachuras picadas (contorno original)", "hachura",

@@ -40,12 +40,12 @@ internal static class LayerCopyWindow
     }
 
     public static Resultado? Mostrar(string arquivoOrigem, List<Fonte> fontes, List<Linha> linhas,
-        bool incluirProprias, int propriasEmComum)
+        bool incluirProprias, int propriasEmComum, bool modoViewport = false)
     {
         ToolTheme t = ToolTheme.Current;
         var w = new SW.Window
         {
-            Title = "Copiar estado das layers",
+            Title = modoViewport ? "VP overrides de outro DWG: correspondencia de xrefs" : "Propriedades de layer de outro DWG",
             Width = 860,
             Height = Math.Min(640, 250 + 30 * Math.Max(1, linhas.Count)),
             MinWidth = 640,
@@ -63,8 +63,11 @@ internal static class LayerCopyWindow
 
         var dica = new WC.TextBlock
         {
-            Text = $"Origem: {arquivoOrigem}. Escolha, para cada xref deste desenho, de qual xref da origem vem a formatacao. " +
-                   "Xrefs de arquivos diferentes servem, desde que as layers tenham o mesmo nome.",
+            Text = modoViewport
+                ? $"Origem: {arquivoOrigem}. Para cada xref deste desenho, escolha de qual xref da origem vem o VP Freeze e os VP overrides. " +
+                  "Xrefs de arquivos diferentes servem, desde que as layers tenham o mesmo nome."
+                : $"Origem: {arquivoOrigem}. Para cada xref deste desenho, escolha de qual xref da origem vem a formatacao das layers. " +
+                  "Xrefs de arquivos diferentes servem, desde que as layers tenham o mesmo nome.",
             TextWrapping = SW.TextWrapping.Wrap,
             Foreground = t.Muted,
             Margin = new SW.Thickness(0, 0, 0, 8)
@@ -83,14 +86,17 @@ internal static class LayerCopyWindow
                       $"Mesmo nome nos dois: {propriasEmComum}."
         };
         var botoes = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
-        var ok = new WC.Button { Content = "Copiar layers", Padding = new SW.Thickness(14, 4, 14, 4), Margin = new SW.Thickness(0, 0, 6, 0), IsDefault = true,
-            ToolTip = "Aplica on/off, freeze, lock, cor, linetype, lineweight, transparencia e plot. U desfaz." };
+        var ok = new WC.Button { Content = modoViewport ? "Aplicar" : "Copiar layers", Padding = new SW.Thickness(14, 4, 14, 4), Margin = new SW.Thickness(0, 0, 6, 0), IsDefault = true,
+            ToolTip = modoViewport
+                ? "Aplica nas viewports marcadas o VP Freeze e os VP overrides (cor, linetype, lineweight, plot style, transparencia) da viewport de origem."
+                : "Aplica On, Freeze, Lock, Color, Linetype, Lineweight, Transparency e Plot. U desfaz." };
         var cancelar = new WC.Button { Content = "Cancelar", Padding = new SW.Thickness(14, 4, 14, 4), IsCancel = true };
         botoes.Children.Add(ok);
         botoes.Children.Add(cancelar);
         WC.DockPanel.SetDock(botoes, WC.Dock.Right);
         rodape.Children.Add(botoes);
-        rodape.Children.Add(cProprias);
+        if (!modoViewport)
+            rodape.Children.Add(cProprias);
         WC.DockPanel.SetDock(rodape, WC.Dock.Bottom);
         raiz.Children.Add(rodape);
 
@@ -131,7 +137,7 @@ internal static class LayerCopyWindow
                 if (item?.Fonte is null)
                 {
                     comum.Text = "";
-                    combo.ToolTip = "A formatacao das layers deste xref nao muda.";
+                    combo.ToolTip = modoViewport ? "VP Freeze e VP overrides das layers deste xref ficam como estao." : "As propriedades das layers deste xref nao mudam.";
                     return;
                 }
                 int n = l.Comuns.TryGetValue(item.Fonte.Chave, out int c) ? c : 0;

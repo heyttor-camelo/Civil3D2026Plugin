@@ -255,12 +255,12 @@ internal sealed partial class LayoutPanel : SW.Window
         new("LAYERSTATE", "camadas", "Aplicar layer state", "Layer state",
             "Restaura o layer state escolhido como override nas viewports marcadas.",
             new[] { "Escolha o layer state na lista.", "Marque as viewports nas miniaturas.", "Aplicar." }, p => p.AplicarLayerState()),
-        new("LSIMPORTAR", "abrir", "Importar layer state de outro DWG", "Layer state",
-            "Traz o VP freeze e os overrides de layer de uma viewport de outro DWG/DWT e aplica nas viewports marcadas.",
-            new[] { "Marque as viewports que recebem.", "Escolha o arquivo e a viewport de origem." }, p => p.ImportarCamadas(p.VpsMarcadas())),
-        new("COPIARLAYERS", "camadas", "Estado das layers de outro DWG", "Layer state",
-            "Copia on/off, freeze, lock, cor, linetype, lineweight e transparencia das layers de outro DWG/DWT; cada xref escolhe numa lista de qual xref da origem vem a formatacao (comando C3DCOPIARLAYERS).",
-            new[] { "Escolha o arquivo.", "Na janela, escolha a origem de cada xref." }, p => p.Enviar(C3DCommands.Utilitarios.CopiarLayers)),
+        new("LSIMPORTAR", "abrir", "Importar VP overrides de outro DWG", "Layer state",
+            "Aplica nas viewports marcadas o VP Freeze e os VP overrides (Color, Linetype, Lineweight, Plot Style, Transparency) de uma viewport de outro DWG/DWT. As propriedades globais das layers nao mudam. Xrefs de nomes diferentes sao casados na janela de correspondencia.",
+            new[] { "Marque as viewports que recebem.", "Escolha o arquivo e a viewport de origem.", "Confira a correspondencia dos xrefs." }, p => p.ImportarCamadas(p.VpsMarcadas())),
+        new("COPIARLAYERS", "camadas", "Importar propriedades de layer de outro DWG", "Layer state",
+            "Copia as propriedades globais das layers (On, Freeze, Lock, Color, Linetype, Lineweight, Transparency, Plot) de outro DWG/DWT, as do Layer Properties Manager. Os VP overrides das viewports nao mudam. Xrefs de nomes diferentes sao casados na janela de correspondencia (comando C3DCOPIARLAYERS).",
+            new[] { "Escolha o arquivo.", "Confira a correspondencia dos xrefs." }, p => p.Enviar(C3DCommands.Utilitarios.CopiarLayers)),
         new("ORDEMDES", "ordenar", "Ordem de desenho de outro DWG", "Geral",
             "Copia a ordem de desenho (draw order) de outro DWG/DWT para este desenho, por layer ou por objeto (comando C3DORDEMDESENHO).",
             new[] { "Escolha o arquivo.", "Modo [Layers/Objetos] e espacos [Model/Layouts/Todos] na linha de comando." }, p => p.Enviar(C3DCommands.Utilitarios.OrdemDesenho)),
@@ -1833,9 +1833,9 @@ internal sealed partial class LayoutPanel : SW.Window
         }
 
         List<ObjectId> clicadas = alvo.Select(v => v.Id).ToList();
-        Novo(alvo.Count == 1 ? "Importar layer state de viewport de outro DWG..." : $"Importar layer state de outro DWG nas {alvo.Count} viewport(s)...", "abrir",
+        Novo("Importar VP overrides de outro DWG...", "abrir",
             () => ImportarCamadas(clicadas))
-            .ToolTip = "Escolha o DWG/DWT e a viewport dele: o VP freeze e os overrides de layer dela sao aplicados aqui.";
+            .ToolTip = "Escolha o DWG/DWT e a viewport dele: o VP Freeze e os VP overrides dela sao aplicados aqui. Xrefs de nomes diferentes sao casados numa janela.";
 
         if (_camadasCopiadas is null)
             return itens;
@@ -3533,7 +3533,7 @@ internal sealed partial class LayoutPanel : SW.Window
         }
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Layer state de uma viewport de outro desenho",
+            Title = "VP overrides de uma viewport de outro desenho",
             Filter = "Desenhos e templates (*.dwg;*.dwt)|*.dwg;*.dwt|Todos os arquivos (*.*)|*.*",
             InitialDirectory = PastaDoDesenho()
         };
@@ -3566,9 +3566,21 @@ internal sealed partial class LayoutPanel : SW.Window
             return;
 
         string arquivo = dlg.FileName;
+        Dictionary<string, string?>? mapa;
+        try
+        {
+            mapa = LayoutCamadasExternas.EscolherXrefs(doc, arquivo);
+        }
+        catch (System.Exception ex)
+        {
+            Say("Nao foi possivel ler os xrefs: " + ex.Message);
+            return;
+        }
+        if (mapa is null)
+            return;
         List<ObjectId> alvo = destinos.ToList();
-        Executar(() => LayoutCamadasExternas.Importar(doc, arquivo, origem, alvo),
-            alvo.Count > 1 ? ConfVps($"Aplicar o layer state da viewport {origem.Rotulo.Split("   ")[0]} de {System.IO.Path.GetFileName(arquivo)} em {alvo.Count} viewport(s): VP freeze e overrides delas sao substituidos. A vista nao muda.", 2, alvo) : null);
+        Executar(() => LayoutCamadasExternas.Importar(doc, arquivo, origem, alvo, mapa),
+            alvo.Count > 1 ? ConfVps($"Aplicar o VP Freeze e os VP overrides da viewport {origem.Rotulo.Split("   ")[0]} de {System.IO.Path.GetFileName(arquivo)} em {alvo.Count} viewport(s): os VP overrides atuais delas sao substituidos. A vista e as propriedades globais das layers nao mudam.", 2, alvo) : null);
         if (_category == "VIEWPORTS")
             FillList();
     }
