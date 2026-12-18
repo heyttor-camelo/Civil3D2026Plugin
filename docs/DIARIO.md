@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.176.0 a 2.184.0 janelas no padrao Windows (lotes 2 a 5)
+
+- Lote 2 (2.176.0): Replicar, Malha/norte/escala, filtro de coluna, modelos do Viario, CORRSPLIT, DRENNUM em WinForms nativo (DialogoNativo). Lote 3 (2.177.0): Referencias, Classes IFC, dialogos do Viario; Log e Progresso claros. Lote 4 (2.178.0): janela do C3DIFC em WinForms (arvore com caixas de 3 estados).
+- Lote 5 (pedido: nomes tecnicos em ingles e ajuda num botao), um painel por versao, tema escuro e leiaute mantidos: C3DLAYOUT 2.179.0, mapa-chave (KeyMapJanela/KeyMapCorredor em tema claro, previa intacta, decisao do Heyvid) 2.180.0, C3DVIARIO 2.181.0, C3DSECAO 2.182.0, painel do MFREBAIXO 2.183.0, C3DLISP 2.184.0. Padrao: botao "?" ao lado de Localizar + F1 com MostrarAjuda(); paragrafos das abas viram Nota(...) (escondida, vai para a ajuda); detalhes dos nomes nas dicas. Regra registrada no CLAUDE.md e no DEVELOPMENT 8/8.1.
+- Paineis e janelas do lote 4/5 nao abrem fora do Civil: conferidos so por build e leitura do codigo.
+- Civil FECHADO nas entregas 2.178 a 2.184: cada uma virou a oficial em atual\Civil3D2026Plugin.dll (ultima 2.184.0, hash 28DC3ADB9E34C3A6...), mais numeradas em atual, versoes, C:\Temp\hydro-build e dll da FDX. Nada apagado.
+- Pendente: Heyvid testar os paineis (nomes, "?"/F1) e as janelas convertidas. Hydro, QTO e PEDs ficaram de fora por pedido dele.
 ## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.175.0 janelas no padrao Windows, lote 1
 
 - Conversao das janelas de dialogo para o §8.1 (pedido do Heyvid; exceto Hydro/QTO/PEDs), feita nesta maquina por lotes. Base comum UI/Common/DialogoNativo.cs. Lote 1: C3DBYBLOCK, C3DMODULOS, lista/confirmacao/Desfazer do C3DLAYOUT (LayoutDialogos.cs).
