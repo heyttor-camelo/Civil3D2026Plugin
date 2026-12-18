@@ -1,3 +1,10 @@
+## 2.180.0 - LAYOUTS v1.43.0: janelas do mapa-chave claras, nomes tecnicos e ajuda no "?"
+
+- Decisao do Heyvid em 18/12/2026 ("So tema claro e textos"): as janelas do mapa-chave continuam em WPF com a previa interativa intacta (arrastar, roda, rotacao); so mudam cores, textos e ajuda.
+- Janela do mapa-chave (Preview) e "Corredor no mapa-chave": tema claro fixo e Segoe UI; a previa mantem o fundo de desenho.
+- Nomes: Lineweight, Transparency, North arrow, Posicao no papel, Viewport, Links, Shapes; sem parenteses de estado nos botoes ("Mascara (definida)", "Lugar no papel (falta)").
+- Explicacoes da lateral foram para o botao "?" (e F1) e para as dicas; os avisos ficaram curtos, com o detalhe na dica.
+
 ## 2.179.0 - LAYOUTS v1.42.0: Explorador de layouts com nomes tecnicos e ajuda no "?"
 
 - Pedido de 18/12/2026: termos do AutoCAD/Civil em ingles, nomes curtos sem parenteses explicativos, explicacao num botao de ajuda. Nenhum comando nem comportamento mudou.

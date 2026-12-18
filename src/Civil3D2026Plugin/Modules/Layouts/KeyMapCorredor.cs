@@ -723,10 +723,13 @@ internal static class KeyMapCorredor
             tr.Commit();
         }
 
-        ToolTheme t = ToolTheme.Current;
+        // Janela de opcoes: sempre clara (pedido de 18/12/2026).
+        ToolTheme t = ToolTheme.Light;
         var w = new SW.Window
         {
             Title = "Corredor no mapa-chave",
+            FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
+            FontSize = 12,
             Width = 720,
             Height = 560,
             MinWidth = 520,
@@ -754,6 +757,12 @@ internal static class KeyMapCorredor
         var botoes = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, HorizontalAlignment = SW.HorizontalAlignment.Right };
         var ok = new WC.Button { Content = "Usar no mapa", Padding = new SW.Thickness(14, 4, 14, 4), Margin = new SW.Thickness(0, 0, 6, 0), IsDefault = true, ToolTip = "Guarda a escolha e desenha o corredor na base do mapa-chave." };
         var cancelar = new WC.Button { Content = "Cancelar", Padding = new SW.Thickness(14, 4, 14, 4), IsCancel = true };
+        var ajuda = new WC.Button { Content = "?", Width = 26, Margin = new SW.Thickness(0, 0, 12, 0), FontWeight = SW.FontWeights.Bold, ToolTip = "Ajuda" };
+        ajuda.Click += (_, _) => SW.MessageBox.Show(w,
+            "Escolha os codes do corredor que entram no mapa-chave: feature lines pelos codes de ponto, hachura em planta pelos codes de link e de shape. " +
+            "A escolha vale para todos os corredores da base. Cada code vai para uma layer propria (MAPA_CHAVE_FL_, MAPA_CHAVE_LINK_, MAPA_CHAVE_SHAPE_): cor e transparencia se ajustam pela layer.",
+            "Corredor no mapa-chave", SW.MessageBoxButton.OK, SW.MessageBoxImage.Information);
+        botoes.Children.Add(ajuda);
         botoes.Children.Add(ok);
         botoes.Children.Add(cancelar);
         rodape.Children.Add(botoes);
@@ -766,8 +775,8 @@ internal static class KeyMapCorredor
 
         bool primeiraVez = !cfg.CorEscolhido;
         List<WC.CheckBox> cPontos = Coluna(grade, 0, t, "Feature lines", "Linhas pelos codes de ponto (bordos, eixo, meio-fio...).", codes.Pontos, cfg.CorPontos);
-        List<WC.CheckBox> cLinks = Coluna(grade, 1, t, "Hachura por link", "Hachura em planta da largura de cada link do code (pista, calcada...).", codes.Links, cfg.CorLinks);
-        List<WC.CheckBox> cShapes = Coluna(grade, 2, t, "Hachura por shape", "Hachura em planta da largura de cada shape do code.", codes.Shapes, cfg.CorShapes);
+        List<WC.CheckBox> cLinks = Coluna(grade, 1, t, "Links", "Hachura em planta da largura de cada link do code (pista, calcada...).", codes.Links, cfg.CorLinks);
+        List<WC.CheckBox> cShapes = Coluna(grade, 2, t, "Shapes", "Hachura em planta da largura de cada shape do code.", codes.Shapes, cfg.CorShapes);
         raiz.Children.Add(grade);
         w.Content = raiz;
 

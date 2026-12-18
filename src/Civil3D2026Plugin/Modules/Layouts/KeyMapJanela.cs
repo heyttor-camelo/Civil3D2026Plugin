@@ -162,10 +162,13 @@ internal static class KeyMapJanela
         _pendente = null;
         _pendenteDoc = null;
 
-        ToolTheme t = ToolTheme.Current;
+        // Janela de opcoes: sempre clara (pedido de 18/12/2026); a previa continua com o fundo de desenho.
+        ToolTheme t = ToolTheme.Light;
         var w = new SW.Window
         {
             Title = "Mapa-chave",
+            FontFamily = new WM.FontFamily("Segoe UI"),
+            FontSize = 12,
             Width = 1040,
             Height = 720,
             MinWidth = 760,
@@ -200,9 +203,9 @@ internal static class KeyMapJanela
         var grade = new WC.Primitives.UniformGrid { Columns = 2 };
         WC.Button bBase = Botao("Base...", "Escolhe no Model os objetos que formam o mapa. A janela fecha para a selecao e volta em seguida.");
         WC.Button bCor = Botao("Corredor...", "Escolhe quais feature lines e hachuras do corredor entram no mapa.");
-        WC.Button bMasc = Botao(cfg.TemMascara ? "Mascara (definida)..." : "Mascara...", "Area delimitadora: so o que esta dentro do contorno aparece e o mapa se encaixa nele. Selecionar polilinha, desenhar ou limpar.");
-        WC.Button bEsp = Botao("Espessura...", "Espessura das linhas da base e do contorno das folhas.");
-        WC.Button bLugar = Botao(cfg.TemCaixa ? "Lugar no papel..." : "Lugar no papel (falta)...", "Dois cantos no papel: a regiao da prancha onde o mapa fica, igual em todas as pranchas.");
+        WC.Button bMasc = Botao("Mascara...", (cfg.TemMascara ? "Mascara definida. " : "") + "Area delimitadora: so o que esta dentro do contorno aparece e o mapa se encaixa nele. Selecionar polilinha, desenhar ou limpar.");
+        WC.Button bEsp = Botao("Lineweight...", "Espessura das linhas da base e do contorno das folhas.");
+        WC.Button bLugar = Botao("Posicao no papel...", "Dois cantos no papel: a regiao da prancha onde o mapa fica, igual em todas as pranchas.");
         WC.Button bVista = Botao(string.IsNullOrEmpty(cfg.VistaVp) ? "Vista: Model..." : "Vista: viewport...", "Vista que a base copia: Model ou uma viewport (clique na borda dela). Layers desligadas/congeladas (e congeladas so na viewport) ficam fora do mapa e as cores trocadas na viewport valem. Depois ajuste as cores aqui.");
         foreach (WC.Button b in new[] { bBase, bCor, bMasc, bEsp, bLugar, bVista })
             grade.Children.Add(b);
@@ -238,7 +241,7 @@ internal static class KeyMapJanela
         var xBase = Limpar("Volta as cores dos objetos.");
         lado.Children.Add(Linha(qBase, "Base toda", xBase));
         // Lista de layers: Shift/Ctrl seleciona varias; os botoes valem para as selecionadas.
-        lado.Children.Add(new WC.TextBlock { Text = "Por layer (vale sobre a base toda). Shift/Ctrl seleciona varias:", TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Muted, Margin = new SW.Thickness(0, 4, 0, 2) });
+        lado.Children.Add(new WC.TextBlock { Text = "Por layer", Foreground = t.Muted, Margin = new SW.Thickness(0, 4, 0, 2), ToolTip = "Vale sobre a base toda. Shift/Ctrl seleciona varias." });
         var barraSel = new WC.WrapPanel { Margin = new SW.Thickness(0, 0, 0, 2) };
         var bTodas = new WC.Button { Content = "Selecionar todas", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Seleciona todas as layers da lista (Ctrl+A na lista tambem)." };
         var cPorBase = new WC.Primitives.ToggleButton { Content = "Separar por base", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Mostra as layers separadas por objeto da base (xref, bloco, corredor). A cor/transparencia continua valendo para a layer inteira." };
@@ -248,13 +251,13 @@ internal static class KeyMapJanela
         var barraLote = new WC.WrapPanel { Margin = new SW.Thickness(0, 0, 0, 4) };
         var bCorLote = new WC.Button { Content = "Cor...", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Escolhe uma cor (RGB) e aplica em todas as layers selecionadas." };
         var tTransp = new WC.TextBox { Width = 40, Text = "50", Margin = new SW.Thickness(0, 0, 2, 2), VerticalContentAlignment = SW.VerticalAlignment.Center, ToolTip = "Transparencia em % (0 a 90)." };
-        var bTranspLote = new WC.Button { Content = "% transparencia", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Aplica a transparencia digitada (0 a 90 %) nas layers selecionadas. 0 tira a transparencia." };
+        var bTranspLote = new WC.Button { Content = "Transparency", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Aplica a transparencia digitada (0 a 90 %) nas layers selecionadas. 0 tira a transparencia." };
         var bOrigLote = new WC.Button { Content = "Originais", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Volta a cor, a transparencia e a espessura originais das layers selecionadas." };
         var cEsp = new WC.ComboBox { Width = 64, Margin = new SW.Thickness(0, 0, 2, 2), ToolTip = "Espessura de linha em mm." };
         foreach (LineWeight lwv in Enum.GetValues(typeof(LineWeight)).Cast<LineWeight>().Where(v => (int)v >= 0).Distinct().OrderBy(v => (int)v))
             cEsp.Items.Add(new WC.ComboBoxItem { Content = ((int)lwv / 100.0).ToString("0.00", System.Globalization.CultureInfo.CurrentCulture), Tag = (int)lwv });
         cEsp.SelectedIndex = Math.Max(0, cEsp.Items.Cast<WC.ComboBoxItem>().ToList().FindIndex(i => (int)i.Tag == 35));
-        var bEspLote = new WC.Button { Content = "Espessura", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Aplica a espessura escolhida (mm) nas layers selecionadas. Vale sobre a espessura da base toda." };
+        var bEspLote = new WC.Button { Content = "Lineweight", Padding = new SW.Thickness(6, 1, 6, 1), Margin = new SW.Thickness(0, 0, 4, 2), ToolTip = "Aplica a espessura escolhida (mm) nas layers selecionadas. Vale sobre a espessura da base toda." };
         barraLote.Children.Add(bCorLote);
         barraLote.Children.Add(tTransp);
         barraLote.Children.Add(bTranspLote);
@@ -274,16 +277,16 @@ internal static class KeyMapJanela
         WC.ScrollViewer.SetHorizontalScrollBarVisibility(listaLayers, WC.ScrollBarVisibility.Disabled);
         lado.Children.Add(listaLayers);
         if (d.CorredoresSemEscolha > 0)
-            lado.Children.Add(new WC.TextBlock { Text = "O corredor da base so aparece depois de escolher as feature lines e hachuras em \"Corredor...\".", TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 4, 0, 0) });
+            lado.Children.Add(new WC.TextBlock { Text = "Corredor sem feature lines escolhidas.", ToolTip = "O corredor da base so aparece depois de escolher as feature lines e hachuras em Corredor...", TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 4, 0, 0) });
         if (!cfg.TemCaixa)
-            lado.Children.Add(new WC.TextBlock { Text = "Falta escolher o lugar no papel. A previa usa uma caixa de 120 x 90.", TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 4, 0, 0) });
+            lado.Children.Add(new WC.TextBlock { Text = "Posicao no papel nao definida.", ToolTip = "A previa usa uma caixa de 120 x 90 ate escolher a posicao no papel.", TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Accent, Margin = new SW.Thickness(0, 4, 0, 0) });
 
         lado.Children.Add(Titulo("Rotacao"));
         var sRot = new WC.Slider { Minimum = -180, Maximum = 180, Value = aj.Rot, SmallChange = 0.5, LargeChange = 15, TickFrequency = 45, TickPlacement = WC.Primitives.TickPlacement.BottomRight, ToolTip = "Gira o mapa no papel (graus, anti-horario). Setas do teclado: 0,5 grau." };
         var tRot = new WC.TextBox { Width = 70, Margin = new SW.Thickness(0, 0, 6, 0), ToolTip = "Angulo em graus; Enter aplica na previa." };
         var linhaRot = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, Margin = new SW.Thickness(0, 4, 0, 0) };
         var bZero = new WC.Button { Content = "0", Padding = new SW.Thickness(8, 1, 8, 1), Margin = new SW.Thickness(0, 0, 6, 0), ToolTip = "Norte do Model para cima." };
-        var bVp = new WC.Button { Content = "Igual a viewport", Padding = new SW.Thickness(8, 1, 8, 1), IsEnabled = d.GiroViewport.HasValue, ToolTip = d.GiroViewport.HasValue ? $"Gira o mapa como a maior viewport do layout atual ({d.GiroViewport.Value:0.##} graus)." : "Abra um layout com viewport de planta para usar o giro dela." };
+        var bVp = new WC.Button { Content = "Viewport", Padding = new SW.Thickness(8, 1, 8, 1), IsEnabled = d.GiroViewport.HasValue, ToolTip = d.GiroViewport.HasValue ? $"Gira o mapa como a maior viewport do layout atual ({d.GiroViewport.Value:0.##} graus)." : "Abra um layout com viewport de planta para usar o giro dela." };
         linhaRot.Children.Add(tRot);
         linhaRot.Children.Add(new WC.TextBlock { Text = "graus", Foreground = t.Muted, VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(0, 0, 10, 0) });
         linhaRot.Children.Add(bZero);
@@ -301,14 +304,14 @@ internal static class KeyMapJanela
         linhaZoom.Children.Add(tZoom);
         lado.Children.Add(sZoom);
         lado.Children.Add(linhaZoom);
-        lado.Children.Add(Dica("Na previa: arraste o mapa para posicionar; a roda do mouse aproxima."));
 
-        lado.Children.Add(Titulo("Titulo e norte"));
-        var cNorte = new WC.CheckBox { Content = "Seta do norte", IsChecked = aj.Norte, Foreground = t.Text, ToolTip = "Seta do norte no mapa, girada junto com ele." };
+
+        lado.Children.Add(Titulo("Titulo e north arrow"));
+        var cNorte = new WC.CheckBox { Content = "North arrow", IsChecked = aj.Norte, Foreground = t.Text, ToolTip = "Seta do norte no mapa, girada junto com ele." };
         var bPadrao = new WC.Button { Content = "Posicoes padrao", Padding = new SW.Thickness(8, 1, 8, 1), Margin = new SW.Thickness(0, 6, 0, 0), HorizontalAlignment = SW.HorizontalAlignment.Left, ToolTip = "Titulo no topo, seta no canto superior direito do lugar e numeros das folhas na posicao automatica." };
         lado.Children.Add(cNorte);
         lado.Children.Add(bPadrao);
-        lado.Children.Add(Dica(d.Titulo ? "Na previa: arraste o texto MAPA CHAVE, a seta do norte e os numeros das folhas." : "Na previa: arraste a seta do norte e os numeros das folhas. Esta prancha esta sem titulo no estilo."));
+
 
         // ---- Numeracao das folhas
         lado.Children.Add(Titulo("Numeracao das folhas"));
@@ -365,6 +368,16 @@ internal static class KeyMapJanela
         var bAplicar = new WC.Button { Content = "Aplicar nas pranchas", Padding = new SW.Thickness(12, 4, 12, 4), Margin = new SW.Thickness(0, 6, 0, 0), IsEnabled = cfg.TemCaixa, ToolTip = "Grava os ajustes e redesenha o mapa-chave em todas as pranchas que o recebem. U desfaz." };
         var bApagar = new WC.Button { Content = "Apagar mapa-chave", Padding = new SW.Thickness(12, 4, 12, 4), Margin = new SW.Thickness(0, 6, 0, 0), ToolTip = "Apaga o mapa-chave de todas as pranchas. A configuracao (base, corredor, mascara) fica guardada para gerar de novo. U desfaz." };
         var bFechar = new WC.Button { Content = "Fechar", Padding = new SW.Thickness(12, 4, 12, 4), Margin = new SW.Thickness(0, 6, 0, 0), IsCancel = true, ToolTip = "Fecha sem aplicar os ajustes que ainda nao foram aplicados." };
+        var bAjuda = new WC.Button { Content = "?", Width = 26, Padding = new SW.Thickness(0, 2, 0, 2), Margin = new SW.Thickness(0, 6, 0, 0), HorizontalAlignment = SW.HorizontalAlignment.Left, FontWeight = SW.FontWeights.Bold, ToolTip = "Ajuda (F1)" };
+        void Ajuda() => SW.MessageBox.Show(w,
+            "Conteudo: Base, Corredor, Mascara, Posicao no papel e Vista pedem clique no desenho; a janela fecha, pergunta e volta.\n" +
+            "Cores: clique no quadrado para escolher a cor; x volta a original. Por layer: vale sobre a base toda; Shift/Ctrl seleciona varias.\n" +
+            "Previa: arraste o mapa para posicionar e use a roda do mouse para aproximar. " +
+            (d.Titulo ? "Arraste tambem o texto MAPA CHAVE, a north arrow e os numeros das folhas.\n" : "Arraste tambem a north arrow e os numeros das folhas (esta prancha esta sem titulo no estilo).\n") +
+            "Aplicar nas pranchas grava e redesenha o mapa em todas as pranchas que o recebem; Apagar mapa-chave apaga o desenho e guarda a configuracao. U desfaz.",
+            "Mapa-chave", SW.MessageBoxButton.OK, SW.MessageBoxImage.Information);
+        bAjuda.Click += (_, _) => Ajuda();
+        rodape.Children.Add(bAjuda);
         rodape.Children.Add(bAplicar);
         rodape.Children.Add(bApagar);
         rodape.Children.Add(bFechar);
@@ -374,6 +387,7 @@ internal static class KeyMapJanela
         w.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; w.Close(); }
+            if (e.Key == System.Windows.Input.Key.F1) { e.Handled = true; Ajuda(); }
         };
 
         // ---- Previa
