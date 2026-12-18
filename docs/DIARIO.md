@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.171.0 compilada e entregue (C3DCOPIARLAYERS entre xrefs diferentes)
+
+- Commit 21a0d72 compilou como veio: Release x64 net8 (com `-p:AcadDir=...DeviceModeler\refs\acad2026`), sem erro, 11 avisos antigos; ValidateProject OK. Nada corrigido.
+- Civil ABERTO (acad.exe): so numeradas, hash SHA256 AF3A047AB2B7E47B...: `G:\Meu Drive\Civil3D2026Plugin\atual\Civil3D2026Plugin-2.171.0.dll`, `versoes\2.171.0`, `C:\Temp\hydro-build\Civil3D2026Plugin-2.171.0.dll`, dll da FDX. `atual\Civil3D2026Plugin.dll` NAO trocada; nada apagado.
+- Pendente: Heyvid testar C3DCOPIARLAYERS com dois DWGs de xrefs diferentes e mesmas layers (escolha do xref na lista); trocar `atual\Civil3D2026Plugin.dll` com o Civil fechado.
+
 ## 16/12/2026 - CAMELO (Claude, Remote Control) - 2.170.0 compilada e entregue (C3DELEVPERFIL Curve por tangentes com previa ao vivo)
 
 - Commit 41cfc5d (escrito na nuvem) compilou como veio: Release x64 net8 sem erro, 13 avisos antigos (nenhum em FeatureLines); ValidateProject OK. Nada corrigido.
