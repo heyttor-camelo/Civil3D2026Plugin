@@ -1,3 +1,10 @@
+## 2.173.0 - UTILITARIOS v1.12.0: janela de xrefs mais enxuta, com caixa de marcar por xref
+
+- Pedido do Heyvid em 18/12/2026: a janela do C3DCOPIARLAYERS e dos VP overrides do C3DLAYOUT estava grande demais para o que faz.
+- Saiu o paragrafo de explicacao do topo: a explicacao fica no botao `?` (clique ou cursor em cima) e nos tooltips dos cabecalhos. A janela se ajusta a quantidade de xrefs (altura pelo conteudo, ate 560).
+- "Nao copiar" saiu da lista: cada xref tem uma caixa de marcar; desmarcado, a lista mostra `---` e o xref fica como esta. Marcado, volta a ultima origem escolhida.
+- Cabecalhos: "Xref neste desenho", "Origem", "Em comum". A caixa das layers proprias virou "Incluir layers nao-xref".
+
 ## 2.172.0 - LAYOUTS v1.39.0 / UTILITARIOS v1.11.0: Importar VP overrides com correspondencia de xrefs; nomes tecnicos para os dois comandos
 
 - Pedido do Heyvid em 18/12/2026: a mesma lista de escolha de xref do C3DCOPIARLAYERS no "Importar layer state de outro DWG" do C3DLAYOUT, e nomes que deixem clara a diferenca entre os dois, em termos tecnicos.

@@ -11,8 +11,9 @@ using WC = System.Windows.Controls;
 namespace Civil3D2026Plugin.Modules.Utilitarios;
 
 /// <summary>
-/// Janela do C3DCOPIARLAYERS: um xref deste desenho por linha e, ao lado, de qual xref do
-/// arquivo de origem vem a formatacao das layers. Mostra quantas layers tem o mesmo nome.
+/// Janela do C3DCOPIARLAYERS e dos VP overrides: um xref deste desenho por linha, com caixa de
+/// marcar (desmarcado = nao recebe, lista mostra ---), de qual xref da origem vem a formatacao e
+/// quantas layers tem o mesmo nome. Explicacoes no botao ? e nos tooltips (pedido de 18/12/2026).
 /// </summary>
 internal static class LayerCopyWindow
 {
@@ -43,13 +44,22 @@ internal static class LayerCopyWindow
         bool incluirProprias, int propriasEmComum, bool modoViewport = false)
     {
         ToolTheme t = ToolTheme.Current;
+        string ajuda = modoViewport
+            ? $"Origem: {arquivoOrigem}\n\nMarque os xrefs deste desenho que recebem o VP Freeze e os VP overrides e escolha, na lista, " +
+              "de qual xref da origem eles vem. Xrefs de arquivos diferentes servem, desde que as layers tenham o mesmo nome " +
+              "(BASE|EIXO na origem vale para OUTRO|EIXO aqui).\n\nEm comum: layers de mesmo nome entre o xref daqui e o escolhido."
+            : $"Origem: {arquivoOrigem}\n\nMarque os xrefs deste desenho que recebem as propriedades de layer e escolha, na lista, " +
+              "de qual xref da origem elas vem. Xrefs de arquivos diferentes servem, desde que as layers tenham o mesmo nome " +
+              "(BASE|EIXO na origem vale para OUTRO|EIXO aqui).\n\nEm comum: layers de mesmo nome entre o xref daqui e o escolhido.\n" +
+              "Incluir layers nao-xref: copia tambem as layers proprias deste desenho, pelo nome.";
         var w = new SW.Window
         {
-            Title = modoViewport ? "VP overrides de outro DWG: correspondencia de xrefs" : "Propriedades de layer de outro DWG",
-            Width = 860,
-            Height = Math.Min(640, 250 + 30 * Math.Max(1, linhas.Count)),
-            MinWidth = 640,
-            MinHeight = 260,
+            Title = modoViewport ? "VP overrides de outro DWG" : "Propriedades de layer de outro DWG",
+            Width = 720,
+            SizeToContent = SW.SizeToContent.Height,
+            MaxHeight = 560,
+            MinWidth = 520,
+            ResizeMode = SW.ResizeMode.CanResizeWithGrip,
             ShowInTaskbar = false,
             WindowStartupLocation = SW.WindowStartupLocation.CenterScreen,
             FontFamily = new System.Windows.Media.FontFamily("Arial"),
@@ -59,97 +69,122 @@ internal static class LayerCopyWindow
         };
         ToolStyles.Aplicar(w.Resources, t);
 
-        var raiz = new WC.DockPanel { Margin = new SW.Thickness(12) };
+        var raiz = new WC.DockPanel { Margin = new SW.Thickness(10) };
 
-        var dica = new WC.TextBlock
-        {
-            Text = modoViewport
-                ? $"Origem: {arquivoOrigem}. Para cada xref deste desenho, escolha de qual xref da origem vem o VP Freeze e os VP overrides. " +
-                  "Xrefs de arquivos diferentes servem, desde que as layers tenham o mesmo nome."
-                : $"Origem: {arquivoOrigem}. Para cada xref deste desenho, escolha de qual xref da origem vem a formatacao das layers. " +
-                  "Xrefs de arquivos diferentes servem, desde que as layers tenham o mesmo nome.",
-            TextWrapping = SW.TextWrapping.Wrap,
-            Foreground = t.Muted,
-            Margin = new SW.Thickness(0, 0, 0, 8)
-        };
-        WC.DockPanel.SetDock(dica, WC.Dock.Top);
-        raiz.Children.Add(dica);
-
-        // Rodape: layers proprias + botoes.
-        var rodape = new WC.DockPanel { Margin = new SW.Thickness(0, 10, 0, 0) };
+        // Rodape: ajuda, layers nao-xref e botoes.
+        var rodape = new WC.DockPanel { Margin = new SW.Thickness(0, 8, 0, 0) };
+        var bAjuda = new WC.Button { Content = "?", Width = 24, Margin = new SW.Thickness(0, 0, 10, 0), ToolTip = ajuda };
+        bAjuda.Click += (_, _) => SW.MessageBox.Show(w, ajuda, w.Title, SW.MessageBoxButton.OK, SW.MessageBoxImage.Information);
         var cProprias = new WC.CheckBox
         {
-            Content = "Layers deste desenho (pelo nome)",
+            Content = "Incluir layers nao-xref",
             IsChecked = incluirProprias,
             VerticalAlignment = SW.VerticalAlignment.Center,
-            ToolTip = $"Copia tambem as layers que nao sao de xref, casando pelo nome com as layers proprias de {arquivoOrigem}. " +
+            ToolTip = $"Copia tambem as layers que nao sao de xref, pelo nome, das layers proprias de {arquivoOrigem}. " +
                       $"Mesmo nome nos dois: {propriasEmComum}."
         };
         var botoes = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
-        var ok = new WC.Button { Content = modoViewport ? "Aplicar" : "Copiar layers", Padding = new SW.Thickness(14, 4, 14, 4), Margin = new SW.Thickness(0, 0, 6, 0), IsDefault = true,
+        var ok = new WC.Button { Content = modoViewport ? "Aplicar" : "Copiar layers", Padding = new SW.Thickness(14, 3, 14, 3), Margin = new SW.Thickness(0, 0, 6, 0), IsDefault = true,
             ToolTip = modoViewport
                 ? "Aplica nas viewports marcadas o VP Freeze e os VP overrides (cor, linetype, lineweight, plot style, transparencia) da viewport de origem."
                 : "Aplica On, Freeze, Lock, Color, Linetype, Lineweight, Transparency e Plot. U desfaz." };
-        var cancelar = new WC.Button { Content = "Cancelar", Padding = new SW.Thickness(14, 4, 14, 4), IsCancel = true };
+        var cancelar = new WC.Button { Content = "Cancelar", Padding = new SW.Thickness(14, 3, 14, 3), IsCancel = true };
         botoes.Children.Add(ok);
         botoes.Children.Add(cancelar);
         WC.DockPanel.SetDock(botoes, WC.Dock.Right);
         rodape.Children.Add(botoes);
+        WC.DockPanel.SetDock(bAjuda, WC.Dock.Left);
+        rodape.Children.Add(bAjuda);
         if (!modoViewport)
             rodape.Children.Add(cProprias);
+        else
+            rodape.Children.Add(new WC.Border());
         WC.DockPanel.SetDock(rodape, WC.Dock.Bottom);
         raiz.Children.Add(rodape);
 
-        // Tabela: xref daqui | copiar de | layers em comum.
+        // Tabela: [x] xref daqui | origem | em comum.
         var grid = new WC.Grid();
         grid.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(1, SW.GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(1.4, SW.GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(120) });
+        grid.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(1.3, SW.GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = SW.GridLength.Auto });
         grid.RowDefinitions.Add(new WC.RowDefinition { Height = SW.GridLength.Auto });
-        Celula(grid, Cabecalho("Xref neste desenho", t), 0, 0);
-        Celula(grid, Cabecalho("Copiar formatacao de", t), 0, 1);
-        Celula(grid, Cabecalho("Layers em comum", t), 0, 2);
+        Celula(grid, Cabecalho("Xref neste desenho", t, "Marcado: recebe a formatacao. Desmarcado: fica como esta."), 0, 0);
+        Celula(grid, Cabecalho("Origem", t, $"Xref de {arquivoOrigem} de onde vem a formatacao."), 0, 1);
+        Celula(grid, Cabecalho("Em comum", t, "Layers de mesmo nome entre o xref daqui e o escolhido."), 0, 2);
 
-        var combos = new List<(Linha Linha, WC.ComboBox Combo)>();
+        var traco = new Item(null, "---");
+        var itens = fontes.Select(f => new Item(f, f.Texto)).ToList();
+        var combos = new List<(Linha Linha, WC.CheckBox Marca, WC.ComboBox Combo)>();
         int r = 1;
         foreach (Linha l in linhas)
         {
             grid.RowDefinitions.Add(new WC.RowDefinition { Height = SW.GridLength.Auto });
-            var nome = new WC.TextBlock
+            var marca = new WC.CheckBox
             {
-                Text = l.Xref.Nome,
+                Content = new WC.TextBlock { Text = l.Xref.Nome, TextTrimming = SW.TextTrimming.CharacterEllipsis },
+                IsChecked = l.Sugestao is not null,
                 VerticalAlignment = SW.VerticalAlignment.Center,
-                TextTrimming = SW.TextTrimming.CharacterEllipsis,
+                Margin = new SW.Thickness(0, 0, 8, 0),
                 ToolTip = $"{l.Xref.Caminho}\n{l.Layers} layers"
             };
-            Celula(grid, nome, r, 0);
+            Celula(grid, marca, r, 0);
 
-            var itens = new List<Item> { new(null, "Nao copiar") };
-            itens.AddRange(fontes.Select(f => new Item(f, f.Texto)));
-            var combo = new WC.ComboBox { ItemsSource = itens, Margin = new SW.Thickness(0, 2, 8, 2) };
-            combo.SelectedItem = itens.FirstOrDefault(i => i.Fonte?.Chave == l.Sugestao) ?? itens[0];
+            // Sugestao; sem sugestao, a fonte com mais layers em comum.
+            Item escolhido = itens.FirstOrDefault(i => i.Fonte!.Chave == l.Sugestao)
+                             ?? itens.OrderByDescending(i => l.Comuns.TryGetValue(i.Fonte!.Chave, out int n) ? n : 0).First();
+            var combo = new WC.ComboBox { Margin = new SW.Thickness(0, 1, 8, 1) };
             Celula(grid, combo, r, 1);
 
-            var comum = new WC.TextBlock { VerticalAlignment = SW.VerticalAlignment.Center };
+            var comum = new WC.TextBlock { VerticalAlignment = SW.VerticalAlignment.Center, MinWidth = 70 };
+            bool ocupado = false;
             void Atualizar()
             {
-                var item = combo.SelectedItem as Item;
-                if (item?.Fonte is null)
+                if (ocupado)
+                    return;
+                ocupado = true;
+                try
                 {
+                    Preencher();
+                }
+                finally
+                {
+                    ocupado = false;
+                }
+            }
+            void Preencher()
+            {
+                if (marca.IsChecked != true)
+                {
+                    if (combo.SelectedItem is Item { Fonte: not null } atual)
+                        escolhido = atual;
+                    combo.ItemsSource = new[] { traco };
+                    combo.SelectedItem = traco;
+                    combo.IsEnabled = false;
+                    combo.ToolTip = null;
                     comum.Text = "";
-                    combo.ToolTip = modoViewport ? "VP Freeze e VP overrides das layers deste xref ficam como estao." : "As propriedades das layers deste xref nao mudam.";
                     return;
                 }
+                if (!combo.IsEnabled || combo.ItemsSource is not List<Item>)
+                {
+                    combo.ItemsSource = itens;
+                    combo.SelectedItem = escolhido;
+                    combo.IsEnabled = true;
+                }
+                var item = combo.SelectedItem as Item;
+                if (item?.Fonte is null)
+                    return;
                 int n = l.Comuns.TryGetValue(item.Fonte.Chave, out int c) ? c : 0;
                 comum.Text = $"{n} de {l.Layers}";
                 comum.Foreground = n == 0 ? t.Muted : t.Text;
                 combo.ToolTip = item.Fonte.Dica;
             }
+            marca.Checked += (_, _) => Atualizar();
+            marca.Unchecked += (_, _) => Atualizar();
             combo.SelectionChanged += (_, _) => Atualizar();
             Atualizar();
             Celula(grid, comum, r, 2);
 
-            combos.Add((l, combo));
+            combos.Add((l, marca, combo));
             r++;
         }
 
@@ -176,8 +211,8 @@ internal static class LayerCopyWindow
         ok.Click += (_, _) =>
         {
             var escolhas = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-            foreach ((Linha l, WC.ComboBox c) in combos)
-                escolhas[l.Xref.Nome] = (c.SelectedItem as Item)?.Fonte?.Chave;
+            foreach ((Linha l, WC.CheckBox m, WC.ComboBox c) in combos)
+                escolhas[l.Xref.Nome] = m.IsChecked == true ? (c.SelectedItem as Item)?.Fonte?.Chave : null;
             resultado = new Resultado(escolhas, cProprias.IsChecked == true);
             w.DialogResult = true;
         };
@@ -185,14 +220,14 @@ internal static class LayerCopyWindow
         return AcApp.ShowModalWindow(w) == true ? resultado : null;
     }
 
-    private static WC.TextBlock Cabecalho(string texto, ToolTheme t) => new()
+    private static WC.TextBlock Cabecalho(string texto, ToolTheme t, string dica) => new()
     {
         Text = texto,
         FontWeight = SW.FontWeights.Bold,
         Foreground = t.Text,
-        Margin = new SW.Thickness(0, 0, 8, 4)
+        Margin = new SW.Thickness(0, 0, 8, 4),
+        ToolTip = dica
     };
-
     private static void Celula(WC.Grid g, SW.UIElement e, int linha, int coluna)
     {
         WC.Grid.SetRow(e, linha);
