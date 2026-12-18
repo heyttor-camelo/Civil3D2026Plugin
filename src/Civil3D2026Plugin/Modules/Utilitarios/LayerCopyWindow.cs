@@ -43,7 +43,7 @@ internal static class LayerCopyWindow
     public static Resultado? Mostrar(string arquivoOrigem, List<Fonte> fontes, List<Linha> linhas,
         bool incluirProprias, int propriasEmComum, bool modoViewport = false)
     {
-        ToolTheme t = ToolTheme.Current;
+        ToolTheme t = ToolTheme.Light; // janela de dialogo sempre clara; tema escuro so nos paineis (pedido de 18/12/2026)
         string ajuda = modoViewport
             ? $"Origem: {arquivoOrigem}\n\nMarque os xrefs deste desenho que recebem o VP Freeze e os VP overrides e escolha, na lista, " +
               "de qual xref da origem eles vem. Xrefs de arquivos diferentes servem, desde que as layers tenham o mesmo nome " +

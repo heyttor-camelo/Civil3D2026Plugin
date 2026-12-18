@@ -1,3 +1,7 @@
+## 2.173.1 - UTILITARIOS v1.12.1: janela de xrefs sempre clara
+
+- Pedido do Heyvid em 18/12/2026: janela de dialogo branca; o tema escuro fica so para os paineis/menus. A janela do C3DCOPIARLAYERS e dos VP overrides usa sempre o tema claro.
+
 ## 2.173.0 - UTILITARIOS v1.12.0: janela de xrefs mais enxuta, com caixa de marcar por xref
 
 - Pedido do Heyvid em 18/12/2026: a janela do C3DCOPIARLAYERS e dos VP overrides do C3DLAYOUT estava grande demais para o que faz.
