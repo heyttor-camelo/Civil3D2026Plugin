@@ -1,3 +1,11 @@
+## 2.179.0 - LAYOUTS v1.42.0: Explorador de layouts com nomes tecnicos e ajuda no "?"
+
+- Pedido de 18/12/2026: termos do AutoCAD/Civil em ingles, nomes curtos sem parenteses explicativos, explicacao num botao de ajuda. Nenhum comando nem comportamento mudou.
+- Botao "?" ao lado de Localizar (e F1): mostra os comandos da categoria e as notas da aba aberta. Os paragrafos de explicacao sairam das abas e foram para essa ajuda ou para as dicas dos campos.
+- Categorias: "Pranchas do eixo" -> "Plan Production"; "Carimbo" -> "Title block". Abas: "Named page setup", "Plot settings", "Norte e escala", "Prancha", "Busca", "Title block".
+- Nomes: North arrow, Annotation scale, Plot style table, Paper size, Display locked, VP Freeze, VP overrides, Importar layer properties, Importar/Copiar draw order, Lineweight, Preview; rodape "Atualizar" -> "Reler"; botoes sem contagem ("Inserir nas marcadas"); legenda da vista: Unlocked, Display locked, Off, Vista 3D, Marcada.
+- Regra registrada no CLAUDE.md e em `docs/DEVELOPMENT.md` §8 e §8.1.
+
 ## 2.178.0 - IFC v1.7.0: janela do C3DIFC no padrao Windows (lote 4)
 
 - Continuacao do pedido de 18/12/2026 (padrao `docs/DEVELOPMENT.md` §8.1). Exportacao, regras de marcacao e o JSON do projeto nao mudaram.

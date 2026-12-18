@@ -533,9 +533,8 @@ internal sealed partial class LayoutPanel
         p.Children.Add(acoes);
         if (temSerie)
         {
-            var nota = Label("Tamanho do frame, overlap e trecho valem ao gerar. Para mudar: Remover serie e gerar de novo.");
-            nota.ToolTip = "Para ajustar uma sheet: mova ou estique o frame no Model, ou mude as estacas na aba Sheet.";
-            p.Children.Add(nota);
+            p.Children.Add(Nota("Tamanho do frame, overlap e trecho valem ao gerar. Para mudar: Remover serie e gerar de novo. " +
+                                "Para ajustar uma sheet: mova ou estique o frame no Model, ou mude as estacas na aba Sheet."));
         }
         return p;
     }

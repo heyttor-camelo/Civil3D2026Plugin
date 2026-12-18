@@ -160,19 +160,11 @@ internal sealed partial class LayoutPanel : SW.Window
             item.Children.Add(new WC.TextBlock { Text = texto, Foreground = ToolTheme.GraphicText, FontSize = 11, Margin = new SW.Thickness(5, 0, 0, 0), VerticalAlignment = SW.VerticalAlignment.Center });
             sp.Children.Add(item);
         }
-        Item("Livre", WM.Brushes.Transparent, _vpTraco, false, "Ligada e destravada: zoom/pan dentro dela muda a vista.");
-        Item("Travada", _vpTravada, _vpTraco, false, "Exibicao travada (Display Locked): zoom/pan nao mudam a vista.");
-        Item("Desligada", _vpDesligada, _vpTraco, true, "Viewport desligada (nao mostra o Model e nao plota).");
-        Item("Vista 3D / inclinada", _vp3d, _vp3dTraco, false, "Olha o Model de um angulo que nao e a planta (vista de cima).");
+        Item("Unlocked", WM.Brushes.Transparent, _vpTraco, false, "Ligada e destravada: zoom/pan dentro dela muda a vista.");
+        Item("Display locked", _vpTravada, _vpTraco, false, "Exibicao travada (Display Locked): zoom/pan nao mudam a vista.");
+        Item("Off", _vpDesligada, _vpTraco, true, "Viewport desligada (nao mostra o Model e nao plota).");
+        Item("Vista 3D", _vp3d, _vp3dTraco, false, "Vista 3D ou inclinada: olha o Model de um angulo que nao e a planta.");
         Item("Marcada", _vpSel, _vpSelTraco, false, "Marcada para os comandos da barra (clique, Ctrl ou Shift+clique).");
-        sp.Children.Add(new WC.TextBlock
-        {
-            Text = "Clique: marca   Shift+clique: intervalo   Botao direito: acoes",
-            Foreground = ToolTheme.GraphicLine,
-            FontSize = 11,
-            Margin = new SW.Thickness(10, 3, 4, 3),
-            VerticalAlignment = SW.VerticalAlignment.Center
-        });
         return sp;
     }
 
@@ -187,12 +179,12 @@ internal sealed partial class LayoutPanel : SW.Window
     private static readonly (string Id, string Icon, string Title)[] Categories =
     {
         ("LAYOUTS", "layouts", "Layouts"),
-        ("PRANCHAS", "pranchas", "Pranchas do eixo"),
+        ("PRANCHAS", "pranchas", "Plan Production"),
         ("VIEWPORTS", "ligar", "Viewports"),
         ("PAGESETUP", "imprimir", "Page setup"),
         ("NUMERACAO", "numero", "Numeracao"),
         ("LAYERSTATE", "camadas", "Layer state"),
-        ("CARIMBO", "bloco", "Carimbo"),
+        ("CARIMBO", "bloco", "Title block"),
         ("MAPACHAVE", "mapa", "Mapa-chave")
     };
 
@@ -228,19 +220,19 @@ internal sealed partial class LayoutPanel : SW.Window
             "Liga as viewports marcadas.", new[] { "Marque as viewports." }, p => p.Executar(() => LayoutOps.Ligar(p.Doc!, p.VpsMarcadas(), true), p.ConfVps("Ligar as viewports marcadas (voltam a mostrar o Model).", 2))),
         new("DESLIGAR", "desligar", "Desligar viewports", "Viewports",
             "Desliga as viewports marcadas.", new[] { "Marque as viewports." }, p => p.Executar(() => LayoutOps.Ligar(p.Doc!, p.VpsMarcadas(), false), p.ConfVps("Desligar as viewports marcadas (ficam em branco e nao plotam ate religar). A vista nao muda.", 2))),
-        new("VPLEVE", "desligar", "Modo leve (desligar/religar viewports)", "Viewports",
+        new("VPLEVE", "desligar", "Modo leve", "Viewports",
             "Desliga as viewports de todos os layouts (marcando-as) para trocar de layout sem regenerar, e religa so essas depois.",
-            new[] { "Aba Modo leve: desligar todas, montar as pranchas, religar." }, p => p.SelectCategory("VIEWPORTS", "Leve")),
+            new[] { "Aba Modo leve: Desligar todas, montar as pranchas, Religar todas." }, p => p.SelectCategory("VIEWPORTS", "Leve")),
         new("ESCALA", "escala", "Escala das viewports", "Viewports",
             "Aplica a escala 1:N nas viewports marcadas (e a escala de anotacao, se existir no desenho).",
             new[] { "Marque as viewports.", "Escolha a escala na aba Escala." }, p => p.SelectCategory("VIEWPORTS", "Escala")),
-        new("NORTE", "norte", "Seta do norte", "Viewports",
+        new("NORTE", "norte", "North arrow", "Viewports",
             "Insere a seta do norte (Arrow10 do Civil) nas viewports marcadas ou no ponto clicado, girada pela viewport; Girar acerta todos os nortes (as sheets do Plan & Profile acertam sozinhas ao atualizar).",
-            new[] { "Marque as viewports de planta.", "Aba Norte e escala grafica: tamanho e canto." }, p => p.SelectCategory("VIEWPORTS", "Norte")),
+            new[] { "Marque as viewports de planta.", "Aba Norte e escala: tamanho e canto." }, p => p.SelectCategory("VIEWPORTS", "Norte")),
         new("ESCALAGRAF", "escalagrafica", "Escala grafica", "Viewports",
             "Escala grafica pela escala da viewport (ex-ESCALAGRAF_V2.LSP): nas viewports marcadas ou clicando o ponto (comando ESCALAGRAF).",
-            new[] { "Marque as viewports.", "Aba Norte e escala grafica: ate quantos metros e altura do texto." }, p => p.SelectCategory("VIEWPORTS", "Norte")),
-        new("MNE", "malha", "Malha, norte e escala (padrao)", "Viewports",
+            new[] { "Marque as viewports.", "Aba Norte e escala: comprimento e altura do texto." }, p => p.SelectCategory("VIEWPORTS", "Norte")),
+        new("MNE", "malha", "Inserir malha, norte e escala", "Viewports",
             "Insere de uma vez a malha de coordenadas, o norte e a escala grafica nas viewports marcadas, pelo padrao salvo (troca os que ja existiam nelas). Para criar o padrao: lance os tres numa viewport, ajuste a mao e use \"Salvar padrao\" com so ela marcada (ou C3DMNE > Padrao).",
             new[] { "Marque as viewports.", "Clique: insere pelo padrao.", "Botao direito na viewport: salvar padrao / remover." }, p => p.Executar(() => LayoutConjunto.Inserir(p.Doc!, p.VpsMarcadas(), PadraoConjunto.Ler()), p.ConfVps("Inserir malha de coordenadas, norte e escala grafica nas viewports marcadas, pelo padrao salvo. Malha/norte/escala inseridos antes pelo plugin nessas viewports sao apagados e refeitos. A vista das viewports nao muda.", 1))),
         new("MNECFG", "config", "Configurar malha, norte e escala", "Viewports",
@@ -255,24 +247,24 @@ internal sealed partial class LayoutPanel : SW.Window
         new("LAYERSTATE", "camadas", "Aplicar layer state", "Layer state",
             "Restaura o layer state escolhido como override nas viewports marcadas.",
             new[] { "Escolha o layer state na lista.", "Marque as viewports nas miniaturas.", "Aplicar." }, p => p.AplicarLayerState()),
-        new("LSIMPORTAR", "abrir", "Importar VP overrides de outro DWG", "Layer state",
+        new("LSIMPORTAR", "abrir", "Importar VP overrides", "Layer state",
             "Aplica nas viewports marcadas o VP Freeze e os VP overrides (Color, Linetype, Lineweight, Plot Style, Transparency) de uma viewport de outro DWG/DWT. As propriedades globais das layers nao mudam. Xrefs de nomes diferentes sao casados na janela de correspondencia.",
             new[] { "Marque as viewports que recebem.", "Escolha o arquivo e a viewport de origem.", "Confira a correspondencia dos xrefs." }, p => p.ImportarCamadas(p.VpsMarcadas())),
-        new("COPIARLAYERS", "camadas", "Importar propriedades de layer de outro DWG", "Layer state",
+        new("COPIARLAYERS", "camadas", "Importar layer properties", "Layer state",
             "Copia as propriedades globais das layers (On, Freeze, Lock, Color, Linetype, Lineweight, Transparency, Plot) de outro DWG/DWT, as do Layer Properties Manager. Os VP overrides das viewports nao mudam. Xrefs de nomes diferentes sao casados na janela de correspondencia (comando C3DCOPIARLAYERS).",
             new[] { "Escolha o arquivo.", "Confira a correspondencia dos xrefs." }, p => p.Enviar(C3DCommands.Utilitarios.CopiarLayers)),
-        new("ORDEMDES", "ordenar", "Ordem de desenho de outro DWG", "Geral",
+        new("ORDEMDES", "ordenar", "Importar draw order", "Geral",
             "Copia a ordem de desenho (draw order) de outro DWG/DWT para este desenho, por layer ou por objeto (comando C3DORDEMDESENHO).",
             new[] { "Escolha o arquivo.", "Modo [Layers/Objetos] e espacos [Model/Layouts/Todos] na linha de comando." }, p => p.Enviar(C3DCommands.Utilitarios.OrdemDesenho)),
-        new("ORDEMINT", "ordenar", "Ordem de desenho do Model ou de outro layout", "Geral",
+        new("ORDEMINT", "ordenar", "Copiar draw order entre layouts", "Geral",
             "Leva a ordem de desenho (por layer) do Model ou de um layout deste desenho para os layouts marcados. Objetos em layers que nao aparecem na origem ficam onde estao.",
             new[] { "Marque os layouts que recebem.", "Escolha a origem (Model ou um layout)." }, p => p.OrdemDoProprioDesenho()),
-        new("CARIMBO", "bloco", "Aplicar carimbo", "Carimbo",
+        new("CARIMBO", "bloco", "Preencher title block", "Carimbo",
             "Escreve os valores preenchidos nas tags do bloco de carimbo, nos layouts marcados.",
-            new[] { "Escolha o bloco na lista.", "Preencha as tags na aba Carimbo.", "Marque os layouts e aplique." }, p => p.AplicarCarimbo()),
+            new[] { "Escolha o bloco na lista.", "Preencha as tags na aba Title block.", "Marque os layouts e aplique." }, p => p.AplicarCarimbo()),
         new("PSAPLICAR", "imprimir", "Aplicar page setup", "Page setup",
-            "Aplica o page setup escolhido (aba Nomeado) nos layouts marcados.",
-            new[] { "Escolha o page setup na aba Nomeado.", "Marque os layouts e aplique." }, p => p.SelectCategory("PAGESETUP", "Nomeado")),
+            "Aplica o page setup escolhido (aba Named page setup) nos layouts marcados.",
+            new[] { "Escolha o page setup na aba Named page setup.", "Marque os layouts e aplique." }, p => p.SelectCategory("PAGESETUP", "Nomeado")),
         new("PSIMPORTAR", "abrir", "Importar page setups", "Page setup",
             "Importa os page setups de papel de outro DWG ou DWT (os de mesmo nome sao substituidos).",
             new[] { "Escolha o arquivo." }, p => p.ImportarPageSetups()),
@@ -285,16 +277,16 @@ internal sealed partial class LayoutPanel : SW.Window
         new("MCGERAR", "atualizar", "Gerar mapa-chave", "Mapa-chave",
             "Refaz o mapa-chave em todos os layouts: base, contorno e numero de cada folha e hachura da folha atual (pede confirmacao).",
             new[] { "Confirme na janela." }, p => p.ExecutarLongo("Mapa-chave", () => LayoutKeyMap.Gerar(p.Doc!, true),
-                confirmar: "Refazer o mapa-chave em TODOS os layouts que tem a area do mapa-chave: o desenho do mapa-chave em cada um e apagado e gerado de novo. As viewports das pranchas nao mudam.")),
-        new("PPGERAR", "prancha", "Pranchas do eixo", "Pranchas do eixo",
+                confirmar: "Refazer o mapa-chave em TODOS os layouts que tem a posicao do mapa-chave: o desenho do mapa-chave em cada um e apagado e gerado de novo. As viewports das pranchas nao mudam.")),
+        new("PPGERAR", "prancha", "Gerar sheets", "Pranchas do eixo",
             "Gera frames ao longo de um eixo no tamanho da viewport de planta do layout modelo, uma prancha por frame e um perfil por folha no tamanho da viewport de perfil.",
             new[] { "1. Escolha o layout modelo e as viewports de planta e perfil.", "2. Escolha o eixo.", "3. Estilo do perfil.", "4. Nome das pranchas e Gerar." }, p => p.SelectCategory("PRANCHAS", "Gerar")),
-        new("PPATUALIZAR", "viewframe", "Realinhar as pranchas do eixo pelos frames", "Pranchas do eixo",
+        new("PPATUALIZAR", "viewframe", "Realinhar sheets pelos view frames", "Pranchas do eixo",
             "ATENCAO: MUDA A VISTA das viewports. Em todas as series de pranchas do eixo, recentraliza e gira a viewport de planta de cada sheet no seu frame do Model, e refaz estacas, perfil e linhas de corte. Ajustes de vista feitos a mao nessas viewports se perdem. Pede confirmacao e guarda um ponto de restauracao.",
             new[] { "Mova, gire ou estique os frames no Model e clique aqui.", "Para voltar: Desfazer (seta para tras na barra)." }, p => p.AtualizarTodasSeries()),
-        new("PPZOOM", "viewframe", "Zoom no frame da folha", "Pranchas do eixo",
-            "Mostra no Model o frame da folha selecionada.", new[] { "Selecione a folha na categoria Pranchas do eixo." }, p => p.ZoomFrame(null)),
-        new("DESFAZER", "desfazer", "Desfazer / pontos de restauracao", "Geral",
+        new("PPZOOM", "viewframe", "Zoom no view frame", "Pranchas do eixo",
+            "Mostra no Model o frame da folha selecionada.", new[] { "Selecione a sheet na categoria Plan Production." }, p => p.ZoomFrame(null)),
+        new("DESFAZER", "desfazer", "Pontos de restauracao", "Geral",
             "Volta a vista das viewports, a ordem e o nome das abas para como estavam antes de uma acao do painel (cada acao guarda um ponto antes de mexer). Mostra o que muda antes de restaurar; layouts criados depois podem ser excluidos. Nao mexe no resto do desenho.",
             new[] { "Escolha o ponto (o mais recente e o de antes da ultima acao).", "Confira o resumo e Restaurar." }, p => p.Restaurar()),
         new("ATUALIZAR", "atualizar", "Reler o painel", "Geral",
@@ -417,6 +409,12 @@ internal sealed partial class LayoutPanel : SW.Window
         PreviewKeyDown += (_, e) =>
         {
             // Esc nao fecha a janela (decisao do David: nenhum plugin fecha com Esc).
+            if (e.Key == WI.Key.F1)
+            {
+                MostrarAjuda();
+                e.Handled = true;
+                return;
+            }
             if (e.Key == WI.Key.L && WI.Keyboard.Modifiers == (WI.ModifierKeys.Control | WI.ModifierKeys.Shift))
             {
                 // Aba escondida com o log (para copiar e mandar).
@@ -478,6 +476,16 @@ internal sealed partial class LayoutPanel : SW.Window
             if (_todos)
                 RenderGraphic();
         };
+        var ajuda = new WC.Button
+        {
+            Content = "?",
+            Width = 24,
+            Margin = new SW.Thickness(8, 0, 0, 0),
+            FontWeight = SW.FontWeights.Bold,
+            ToolTip = "Ajuda da categoria e da aba abertas (F1)"
+        };
+        ajuda.Click += (_, _) => MostrarAjuda();
+        findPanel.Children.Add(ajuda);
         WC.DockPanel.SetDock(findPanel, WC.Dock.Right);
         commandRow.Children.Add(findPanel);
         _commandBar = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
@@ -600,7 +608,7 @@ internal sealed partial class LayoutPanel : SW.Window
             OnRowSelected();
         };
         _list.SelectionMode = WC.SelectionMode.Extended;
-        _list.ToolTip = "Clique: mostra a linha (nao marca).\nCtrl+clique e Shift+clique: selecionam e MARCAM varias linhas (Ctrl+clique de novo desmarca).\nCaixinha ou barra de espaco: marca/desmarca as selecionadas.\nBotao direito: acoes nas linhas selecionadas.";
+        _list.ToolTip = "Ctrl/Shift+clique: marca varias. Espaco: marca/desmarca. Botao direito: acoes.";
         WC.ToolTipService.SetInitialShowDelay(_list, 1200);
         _list.PreviewKeyDown += (_, e) =>
         {
@@ -635,7 +643,7 @@ internal sealed partial class LayoutPanel : SW.Window
         WC.StackPanel leftButtons = new() { Orientation = WC.Orientation.Horizontal };
         leftButtons.Children.Add(FooterButton("Marcar todos", () => MarcarLayouts(true)));
         leftButtons.Children.Add(FooterButton("Desmarcar", () => MarcarLayouts(false)));
-        leftButtons.Children.Add(FooterButton("Atualizar", Refresh));
+        leftButtons.Children.Add(FooterButton("Reler", Refresh));
         WC.DockPanel.SetDock(leftButtons, WC.Dock.Left);
         footer.Children.Add(leftButtons);
         footer.Children.Add(_status);
@@ -1773,21 +1781,21 @@ internal sealed partial class LayoutPanel : SW.Window
         foreach (WC.MenuItem mi in ItensCamadas(new[] { vp }, $"{folha.Nome} #{vp.Indice}"))
             menu.Items.Add(mi);
         menu.Items.Add(new WC.Separator());
-        Item("Malha, norte e escala pelo padrao", () => Executar(() => LayoutConjunto.Inserir(Doc!, so, PadraoConjunto.Ler())), "malha");
-        Item("Salvar o padrao de malha, norte e escala desta viewport", () => Executar(() => LayoutConjunto.LerPadrao(Doc!, vp.Id, out _)));
+        Item("Inserir malha, norte e escala", () => Executar(() => LayoutConjunto.Inserir(Doc!, so, PadraoConjunto.Ler())), "malha");
+        Item("Salvar como padrao de malha, norte e escala", () => Executar(() => LayoutConjunto.LerPadrao(Doc!, vp.Id, out _)));
         Item("Configurar malha, norte e escala...", ConfigurarConjunto);
-        Item("Remover malha, norte e escala desta viewport", () => Executar(() => LayoutConjunto.Remover(Doc!, so)));
+        Item("Remover malha, norte e escala", () => Executar(() => LayoutConjunto.Remover(Doc!, so)));
         menu.Items.Add(new WC.Separator());
         foreach (WC.MenuItem mi in ItensMapaChave(folha))
             menu.Items.Add(mi);
         menu.Items.Add(new WC.Separator());
         if (vp.Planta)
         {
-            Item("Plan & Profile: viewport de PLANTA do layout base", () => DefinirModelo(folha, vp, planta: true), "prancha");
-            Item("Plan & Profile: viewport de PERFIL do layout base", () => DefinirModelo(folha, vp, planta: false), "prancha");
+            Item("Plan & Profile: plan viewport", () => DefinirModelo(folha, vp, planta: true), "prancha");
+            Item("Plan & Profile: profile viewport", () => DefinirModelo(folha, vp, planta: false), "prancha");
             menu.Items.Add(new WC.Separator());
         }
-        Item("Abrir layout e dar zoom nesta viewport", () => ZoomViewport(folha, vp), "abrir");
+        Item("Zoom na viewport", () => ZoomViewport(folha, vp), "abrir");
         Item("Selecionar no desenho", () => SelecionarViewport(folha, vp));
         Item("Propriedades", () =>
         {
@@ -1833,7 +1841,7 @@ internal sealed partial class LayoutPanel : SW.Window
         }
 
         List<ObjectId> clicadas = alvo.Select(v => v.Id).ToList();
-        Novo("Importar VP overrides de outro DWG...", "abrir",
+        Novo("Importar VP overrides...", "abrir",
             () => ImportarCamadas(clicadas))
             .ToolTip = "Escolha o DWG/DWT e a viewport dele: o VP Freeze e os VP overrides dela sao aplicados aqui. Xrefs de nomes diferentes sao casados numa janela.";
 
@@ -1893,12 +1901,12 @@ internal sealed partial class LayoutPanel : SW.Window
                     menu.Items.Add(mi);
                 }
                 string quem = nomes.Count == 1 ? $"\"{nomes[0]}\"" : $"{nomes.Count} layouts selecionados";
-                Item($"Mapa-chave: por em {quem}", () => Executar(() => LayoutKeyMap.Aplicar(Doc!, nomes, null)));
-                Item($"Mapa-chave: tirar de {quem}", () => Executar(() => LayoutKeyMap.RemoverDe(Doc!, nomes)));
+                Item($"Mapa-chave: inserir em {quem}", () => Executar(() => LayoutKeyMap.Aplicar(Doc!, nomes, null)));
+                Item($"Mapa-chave: remover de {quem}", () => Executar(() => LayoutKeyMap.RemoverDe(Doc!, nomes)));
                 if (nomes.Count == 1)
-                    Item($"Mapa-chave: lugar proprio em {quem} (clicar a caixa)...", () => { Abrir(nomes[0]); Enviar(C3DCommands.Layouts.MapaChave + " Inserir"); });
+                    Item($"Mapa-chave: posicao propria em {quem}...", () => { Abrir(nomes[0]); Enviar(C3DCommands.Layouts.MapaChave + " Inserir"); });
                 if (nomes.Any(_kmCfg.Caixas.ContainsKey))
-                    Item($"Mapa-chave: voltar {quem} ao lugar geral", () => Executar(() => LayoutKeyMap.PosicaoPadrao(Doc!, nomes)));
+                    Item($"Mapa-chave: posicao geral em {quem}", () => Executar(() => LayoutKeyMap.PosicaoPadrao(Doc!, nomes)));
             }
         }
 
@@ -1972,20 +1980,21 @@ internal sealed partial class LayoutPanel : SW.Window
     private void BuildTabs()
     {
         _comboBlocoNorte = null;
+        _notas.Clear();
         var tabs = new List<(string Key, string Name, Func<SW.UIElement> Build)> { ("Propriedades", "Propriedades", BuildProperties) };
         switch (_category)
         {
             case "LAYOUTS":
                 tabs.Add(("Renomear", "Renomear", BuildRename));
-                tabs.Add(("Prancha", "Inserir prancha", BuildSheetBlock));
+                tabs.Add(("Prancha", "Prancha", BuildSheetBlock));
                 break;
             case "VIEWPORTS":
                 tabs.Add(("Escala", "Escala", BuildScale));
-                tabs.Add(("Norte", "Norte e escala grafica", BuildNorteEscala));
+                tabs.Add(("Norte", "Norte e escala", BuildNorteEscala));
                 tabs.Add(("Leve", "Modo leve", BuildViewportPower));
                 break;
             case "NUMERACAO":
-                tabs.Insert(0, ("Busca", "Buscar textos", BuildTextSearch));
+                tabs.Insert(0, ("Busca", "Busca", BuildTextSearch));
                 tabs.Insert(1, ("Numeracao", "Numerar", BuildNumbering));
                 tabs.Add(("Editar", "Editar texto", BuildTextEdit));
                 break;
@@ -1993,12 +2002,12 @@ internal sealed partial class LayoutPanel : SW.Window
                 tabs.Insert(0, ("Aplicar", "Aplicar", BuildLayerState));
                 break;
             case "CARIMBO":
-                tabs.Insert(0, ("Carimbo", "Carimbo", BuildStamp));
+                tabs.Insert(0, ("Carimbo", "Title block", BuildStamp));
                 tabs.Add(("Editar", "Editar texto", BuildTextEdit));
                 break;
             case "PAGESETUP":
-                tabs.Insert(0, ("Nomeado", "Page setup nomeado", BuildPageSetupNamed));
-                tabs.Insert(1, ("Direto", "Configuracao direta", BuildPageSetupDirect));
+                tabs.Insert(0, ("Nomeado", "Named page setup", BuildPageSetupNamed));
+                tabs.Insert(1, ("Direto", "Plot settings", BuildPageSetupDirect));
                 break;
             case "MAPACHAVE":
                 tabs.Insert(0, ("MapaChave", "Mapa-chave", BuildKeyMap));
@@ -2044,6 +2053,46 @@ internal sealed partial class LayoutPanel : SW.Window
     }
 
     private WC.StackPanel Form() => new() { Margin = new SW.Thickness(12, 10, 12, 10) };
+
+    /// <summary>Explicacoes da aba aberta: nao aparecem na aba, vao para a ajuda (botao ? e F1).</summary>
+    private readonly List<string> _notas = new();
+
+    /// <summary>Guarda a explicacao para a ajuda e devolve um elemento vazio (a aba fica so com rotulos e campos).</summary>
+    private WC.TextBlock Nota(string t)
+    {
+        _notas.Add(t);
+        return new WC.TextBlock { Visibility = SW.Visibility.Collapsed };
+    }
+
+    private static readonly Dictionary<string, string> GrupoDaCategoria = new()
+    {
+        ["LAYOUTS"] = "Layouts", ["PRANCHAS"] = "Pranchas do eixo", ["VIEWPORTS"] = "Viewports", ["PAGESETUP"] = "Page setup",
+        ["NUMERACAO"] = "Numeracao", ["LAYERSTATE"] = "Layer state", ["CARIMBO"] = "Carimbo", ["MAPACHAVE"] = "Mapa-chave"
+    };
+
+    /// <summary>Ajuda da categoria e da aba abertas: comandos da barra, notas da aba e uso da lista.</summary>
+    private void MostrarAjuda()
+    {
+        string titulo = Categories.FirstOrDefault(c => c.Id == _category).Title ?? "Layouts";
+        var sb = new System.Text.StringBuilder();
+        if (GrupoDaCategoria.TryGetValue(_category, out string? grupo))
+        {
+            foreach (Cmd c in Commands.Where(c => c.Group == grupo || (_category == "LAYOUTS" && c.Group == "Geral")))
+                sb.Append(c.Title).Append(": ").AppendLine(c.Description);
+        }
+        if (_notas.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Aba " + _tab + ":");
+            foreach (string n in _notas)
+                sb.Append("- ").AppendLine(n);
+        }
+        sb.AppendLine();
+        sb.AppendLine("Lista: clique mostra a linha; Ctrl/Shift+clique marcam varias; Espaco marca/desmarca; botao direito abre as acoes.");
+        sb.AppendLine("Vista: clique marca a viewport; botao direito na viewport abre o menu dela; Ctrl+roda muda o tamanho das miniaturas.");
+        sb.Append("Ctrl+Shift+L mostra o log.");
+        SW.MessageBox.Show(this, sb.ToString(), "Ajuda - " + titulo, SW.MessageBoxButton.OK, SW.MessageBoxImage.Information);
+    }
 
     /// <summary>Texto da aba; o negrito vira a faixa de titulo de secao (como na grade de propriedades).</summary>
     private WC.TextBlock Label(string t, bool bold = false) => new()
@@ -2097,47 +2146,47 @@ internal sealed partial class LayoutPanel : SW.Window
                 p.Children.Add(Label(f.Nome, true));
                 p.Children.Add(Prop("Ordem da aba", f.Ordem.ToString()));
                 p.Children.Add(Prop("Papel", f.Papel.Length > 0 ? $"{f.Papel} ({Papel(f)})" : Papel(f)));
-                p.Children.Add(Prop("Dispositivo", f.Dispositivo.Length > 0 ? f.Dispositivo : "(nenhum)"));
-                p.Children.Add(Prop("Estilo de plotagem", f.EstiloPlot.Length > 0 ? f.EstiloPlot : "(nenhum)"));
+                p.Children.Add(Prop("Plotter", f.Dispositivo.Length > 0 ? f.Dispositivo : "(nenhum)"));
+                p.Children.Add(Prop("Plot style table", f.EstiloPlot.Length > 0 ? f.EstiloPlot : "(nenhum)"));
                 p.Children.Add(Prop("Viewports", f.Viewports.Count.ToString()));
                 p.Children.Add(Prop("Atual", f.Atual ? "sim" : "nao"));
                 if (f.Diagnostico.Length > 0)
                     p.Children.Add(Prop("Miniatura", f.Diagnostico));
                 p.Children.Add(ActionButton("Abrir layout", () => Abrir(f.Nome)));
-                var diag = ActionButton("Diagnosticar os blocos da miniatura", () => DiagnosticarMiniatura(f));
+                var diag = ActionButton("Diagnosticar miniatura", () => DiagnosticarMiniatura(f));
                 diag.ToolTip = "Escreve no log o que a miniatura le de cada bloco deste layout (tipo, definicao, pontos). Depois: Ctrl+Shift+L > Copiar e mande.";
                 p.Children.Add(diag);
                 break;
             case SheetViewport v:
                 SheetData? dono = _folhas.FirstOrDefault(f => f.Viewports.Contains(v));
                 p.Children.Add(Label($"Viewport de {dono?.Nome}", true));
-                p.Children.Add(Prop("Escala de anotacao", v.Escala.Length > 0 ? v.Escala : "(nenhuma)"));
+                p.Children.Add(Prop("Annotation scale", v.Escala.Length > 0 ? v.Escala : "(nenhuma)"));
                 p.Children.Add(Prop("Custom scale", EscalaTexto(v.EscalaCustom)));
                 p.Children.Add(Prop("Vista", v.Planta ? "planta" : "3D / inclinada"));
                 p.Children.Add(Prop("Tamanho no papel", $"{v.Largura:0.##} x {v.Altura:0.##}"));
                 p.Children.Add(Prop("Centro", $"{v.Centro.X:0.##}, {v.Centro.Y:0.##}"));
-                p.Children.Add(Prop("Travada", v.Travada ? "sim" : "nao"));
-                p.Children.Add(Prop("Ligada", v.Ligada ? "sim" : "nao"));
+                p.Children.Add(Prop("Display locked", v.Travada ? "sim" : "nao"));
+                p.Children.Add(Prop("On", v.Ligada ? "sim" : "nao"));
                 p.Children.Add(Prop("Layer state aplicado", v.Aplicado ?? "(nenhum registrado)"));
                 if (Doc is Document docVp)
                 {
                     try
                     {
                         (int congeladas, int overrides) = LayoutOps.ResumoCamadas(docVp.Database, v.Id);
-                        p.Children.Add(Prop("Layers congeladas nesta viewport", congeladas.ToString()));
-                        p.Children.Add(Prop("Layers com override nesta viewport", overrides.ToString()));
+                        p.Children.Add(Prop("VP Freeze", congeladas.ToString()));
+                        p.Children.Add(Prop("VP overrides", overrides.ToString()));
                     }
                     catch (System.Exception ex)
                     {
                         PluginLog.Diag("Layouts", "Resumo das camadas da viewport: " + ex.Message);
                     }
                 }
-                p.Children.Add(Label("O layer state fica registrado na viewport quando e aplicado pelo plugin (aplicar, colar, importar ou layout base). Se depois as layers forem mudadas a mao, o registro continua com o ultimo aplicado; as contagens acima sao as atuais."));
+                p.Children.Add(Nota("O layer state fica registrado na viewport quando e aplicado pelo plugin (aplicar, colar, importar ou layout base). Se depois as layers forem mudadas a mao, o registro continua com o ultimo aplicado; as contagens acima sao as atuais."));
                 break;
             case LayerStateItem s:
                 p.Children.Add(Label(s.Nome, true));
                 p.Children.Add(Prop("Descricao", s.Descricao.Length > 0 ? s.Descricao : "(sem descricao)"));
-                p.Children.Add(Label("Para incluir VP Freeze e cores de viewport, o layer state precisa ter sido salvo de dentro de uma viewport (MSPACE)."));
+                p.Children.Add(Nota("Para incluir VP Freeze e cores de viewport, o layer state precisa ter sido salvo de dentro de uma viewport (MSPACE)."));
                 break;
             case SheetText2 tx:
                 p.Children.Add(Label(tx.Tipo == "Atributo" ? $"Atributo {tx.Tag} do bloco {tx.Bloco}" : tx.Tipo, true));
@@ -2163,7 +2212,7 @@ internal sealed partial class LayoutPanel : SW.Window
                 break;
             default:
                 p.Children.Add(Label($"{_folhas.Count} layout(s), {_folhas.Sum(f => f.Viewports.Count)} viewport(s), {_states.Count} layer state(s), {_blocos.Count} bloco(s) com atributos.", true));
-                p.Children.Add(Label("Selecione um item na lista. A caixa de marcacao escolhe os layouts/viewports para os comandos da barra."));
+                p.Children.Add(Nota("Selecione um item na lista. A caixa de marcacao escolhe os layouts/viewports para os comandos da barra."));
                 break;
         }
         return p;
@@ -2185,7 +2234,8 @@ internal sealed partial class LayoutPanel : SW.Window
 
         p.Children.Add(Label("Prefixo"));
         p.Children.Add(prefixo);
-        p.Children.Add(Label("Base (vazio: numerando, o nome vira so prefixo + numero + sufixo; sem numerar, mantem o nome atual)"));
+        p.Children.Add(Label("Base"));
+        baseNome.ToolTip = "Vazio: numerando, o nome vira prefixo + numero + sufixo; sem numerar, mantem o nome atual.";
         p.Children.Add(baseNome);
         p.Children.Add(numerar);
         var linha = new WC.WrapPanel();
@@ -2250,7 +2300,7 @@ internal sealed partial class LayoutPanel : SW.Window
     {
         WC.StackPanel p = Form();
         p.Children.Add(Label($"Escala para {_vpsMarcadas.Count} viewport(s) marcada(s)", true));
-        p.Children.Add(Label("No formato da propriedade \"Custom scale\" do AutoCAD (unidades de papel por unidade de desenho). Tambem aceita 1:N, 1/N ou N:1, convertido pelo fator de unidade abaixo."));
+        p.Children.Add(Nota("No formato da propriedade \"Custom scale\" do AutoCAD (unidades de papel por unidade de desenho). Tambem aceita 1:N, 1/N ou N:1, convertido pelo fator de unidade abaixo."));
 
         var fator = new WC.TextBox { Width = 90, HorizontalAlignment = SW.HorizontalAlignment.Left, Text = Fator.ToString("0.###", CultureInfo.InvariantCulture) };
         double FatorAtual() => double.TryParse(fator.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double f) && f > 0 ? f : Fator;
@@ -2280,12 +2330,14 @@ internal sealed partial class LayoutPanel : SW.Window
         combo.SelectionChanged += (_, _) => Dispatcher.BeginInvoke(new Action(Previa), SW.Threading.DispatcherPriority.Background);
         fator.TextChanged += (_, _) => Previa();
 
-        p.Children.Add(Label("Escala (escolha ou digite: 2, 0.5, 1:500, 4:1)"));
+        p.Children.Add(Label("Custom scale"));
+        combo.ToolTip = "Escolha ou digite: 2, 0.5, 1:500, 4:1.";
         p.Children.Add(combo);
         p.Children.Add(previa);
-        p.Children.Add(Label("Fator de unidade: mm de papel por unidade de desenho (1000 = desenho em metros; 1 = em milimetros). Lido do INSUNITS."));
+        p.Children.Add(Label("Fator de unidade"));
+        fator.ToolTip = "mm de papel por unidade de desenho (1000 = desenho em metros; 1 = em milimetros). Lido do INSUNITS.";
         p.Children.Add(fator);
-        p.Children.Add(Label("As viewports travadas sao destravadas, escaladas e travadas de novo. A escala de anotacao 1:N equivalente so muda se existir no desenho."));
+        p.Children.Add(Nota("As viewports travadas sao destravadas, escaladas e travadas de novo. A escala de anotacao 1:N equivalente so muda se existir no desenho."));
         p.Children.Add(ActionButton("Aplicar escala", () =>
         {
             if (_vpsMarcadas.Count == 0) { Say("Marque as viewports."); return; }
@@ -2335,8 +2387,8 @@ internal sealed partial class LayoutPanel : SW.Window
         }
 
         // ---- Norte ----
-        p.Children.Add(Label("Seta do norte", true));
-        p.Children.Add(Label("Rosa dos ventos Arrow10 do Civil 3D ou um bloco seu, escolhido na lista ou clicado no desenho. Fica girada pela viewport em que esta: o norte do Model (+Y) como aparece no papel."));
+        p.Children.Add(Label("North arrow", true));
+        p.Children.Add(Nota("Rosa dos ventos Arrow10 do Civil 3D ou um bloco seu, escolhido na lista ou clicado no desenho. Fica girada pela viewport em que esta: o norte do Model (+Y) como aparece no papel."));
         var bloco = new WC.ComboBox { Width = 190, ToolTip = "Bloco usado como seta do norte. Escolha na lista ou clique no botao ao lado para selecionar o bloco direto no desenho; desenhe a seta apontando para cima (+Y). A escolha fica lembrada." };
         _comboBlocoNorte = bloco;
         PreencherComboBlocoNorte(bloco);
@@ -2374,21 +2426,21 @@ internal sealed partial class LayoutPanel : SW.Window
         l1.Children.Add(Campo("Afastamento (mm)", afast));
         p.Children.Add(l1);
         var b1 = new WC.WrapPanel();
-        b1.Children.Add(ActionButton($"Inserir nas viewports marcadas ({n})", () =>
+        b1.Children.Add(ActionButton("Inserir nas marcadas", () =>
         {
             LerNorte();
             Executar(() => LayoutNorte.InserirNasViewports(Doc!, VpsMarcadas(), D(tam, 20), canto.SelectedItem as string ?? "superior direito", D(afast, 8)),
                 ConfVps("Inserir uma seta do norte em cada viewport marcada. A vista nao muda.", 2));
         }));
         b1.Children.Add(ActionButton("Clicar o ponto...", () => { LerNorte(); Enviar(C3DCommands.Layouts.Norte); }));
-        b1.Children.Add(ActionButton("Girar todos pelas viewports", () => Executar(() => LayoutNorte.Girar(Doc!),
+        b1.Children.Add(ActionButton("Girar todos", () => Executar(() => LayoutNorte.Girar(Doc!),
             "Girar TODAS as setas do norte do plugin, em todos os layouts, pelo giro da viewport embaixo de cada uma. As viewports nao mudam.")));
         p.Children.Add(b1);
-        p.Children.Add(Label("Nas sheets do Plan & Profile: ponha a seta no layout base, dentro da viewport de planta. Cada sheet copia a seta e o Atualizar gira pela viewport dela."));
+        p.Children.Add(Nota("Nas sheets do Plan & Profile: ponha a seta no layout base, dentro da viewport de planta. Cada sheet copia a seta e o Atualizar gira pela viewport dela."));
 
         // ---- Escala grafica ----
         p.Children.Add(Label("Escala grafica", true));
-        p.Children.Add(Label("Mesmo desenho da ESCALAGRAF (barra em duas faixas, metragem a cada 10 m, \"ESCALA GRAFICA\" e 1:N), pela escala da viewport. Sai como bloco."));
+        p.Children.Add(Nota("Mesmo desenho da ESCALAGRAF (barra em duas faixas, metragem a cada 10 m, \"ESCALA GRAFICA\" e 1:N), pela escala da viewport. Sai como bloco."));
         var max = new WC.TextBox { Width = 60, Text = LayoutEscalaGrafica.UltimoMaximo.ToString("0.##", CultureInfo.InvariantCulture), ToolTip = "Ate quantos metros vai a barra." };
         var txt = new WC.TextBox { Width = 60, Text = LayoutEscalaGrafica.UltimaAltura.ToString("0.##", CultureInfo.InvariantCulture), ToolTip = "Altura do texto no papel, em mm (a altura da barra acompanha)." };
         var afastE = new WC.TextBox { Width = 60, Text = LayoutSettings.GetDouble("eg_afast", 8).ToString("0.##", CultureInfo.InvariantCulture), ToolTip = "Distancia ate as bordas da viewport (canto inferior esquerdo), em mm." };
@@ -2404,13 +2456,13 @@ internal sealed partial class LayoutPanel : SW.Window
             LayoutSettings.Set("eg_afast", D(afastE, 8));
         }
         var b2 = new WC.WrapPanel();
-        b2.Children.Add(ActionButton($"Inserir nas viewports marcadas ({n})", () =>
+        b2.Children.Add(ActionButton("Inserir nas marcadas", () =>
         {
             LerEscala();
             Executar(() => LayoutEscalaGrafica.InserirNasViewports(Doc!, VpsMarcadas(), D(max, 25), D(txt, 4), D(afastE, 8)),
                 ConfVps("Inserir uma escala grafica em cada viewport marcada. A vista nao muda.", 2));
         }));
-        b2.Children.Add(ActionButton("Clicar o ponto... (ESCALAGRAF)", () => { LerEscala(); Enviar(C3DCommands.Layouts.EscalaGrafica); }));
+        b2.Children.Add(ActionButton("Clicar o ponto...", () => { LerEscala(); Enviar(C3DCommands.Layouts.EscalaGrafica); }));
         p.Children.Add(b2);
         return p;
     }
@@ -2473,7 +2525,7 @@ internal sealed partial class LayoutPanel : SW.Window
             Text = (_regra.Total ?? sugerido).ToString(CultureInfo.InvariantCulture),
             ToolTip = "Sugerido: quantidade de layouts que vao ser numerados. Edite se o conjunto tiver mais folhas (ex.: outras disciplinas)."
         };
-        var soMarcados = new WC.CheckBox { Content = "Numerar so os layouts marcados (os outros nao mudam)", IsChecked = _regra.SoLayoutsMarcados, Margin = new SW.Thickness(0, 8, 0, 0) };
+        var soMarcados = new WC.CheckBox { Content = "So os layouts marcados", ToolTip = "Os layouts nao marcados nao mudam.", IsChecked = _regra.SoLayoutsMarcados, Margin = new SW.Thickness(0, 8, 0, 0) };
         var previa = new WC.TextBlock { Foreground = T.Text, Margin = new SW.Thickness(0, 8, 0, 0), TextWrapping = SW.TextWrapping.Wrap };
         var aviso = new WC.TextBlock { Foreground = T.Muted, TextWrapping = SW.TextWrapping.Wrap };
 
@@ -2519,21 +2571,21 @@ internal sealed partial class LayoutPanel : SW.Window
         Campo("Total de folhas", total);
         Campo("Texto do total separado", modeloTotal);
         p.Children.Add(g);
-        p.Children.Add(Label("{000} = numero com 3 algarismos, {T000} = total com 3 algarismos ({0} e {T}: sem zeros a esquerda)."));
+        p.Children.Add(Nota("{000} = numero com 3 algarismos, {T000} = total com 3 algarismos ({0} e {T}: sem zeros a esquerda)."));
         p.Children.Add(soMarcados);
         p.Children.Add(previa);
         p.Children.Add(aviso);
         Ler();
         p.Children.Add(ActionButton("Numerar agora", Numerar));
-        p.Children.Add(Label("Os textos escolhidos ficam gravados como NUMERO, com este formato: o NP e a numeracao automatica das sheets (Plan & Profile) usam os mesmos."));
+        p.Children.Add(Nota("Os textos escolhidos ficam gravados como NUMERO, com este formato: o NP e a numeracao automatica das sheets (Plan & Profile) usam os mesmos."));
         return p;
     }
 
     private SW.UIElement BuildTextSearch()
     {
         WC.StackPanel p = Form();
-        p.Children.Add(Label("Buscar textos nos layouts (TEXT, MTEXT e atributos de bloco, inclusive dentro do carimbo)", true));
-        p.Children.Add(Label("Filtre ate aparecer o texto que numera a prancha em cada layout. Na lista, selecione os que valem (Shift e Ctrl para varios) e marque a caixinha de um deles: vale para todos os selecionados (barra de espaco tambem). A aba Numerar usa os textos marcados, na ordem das abas, e ja sabe o total."));
+        p.Children.Add(Label("TEXT, MTEXT e atributos nos layouts", true));
+        p.Children.Add(Nota("Filtre ate aparecer o texto que numera a prancha em cada layout. Na lista, selecione os que valem (Shift e Ctrl para varios) e marque a caixinha de um deles: vale para todos os selecionados (barra de espaco tambem). A aba Numerar usa os textos marcados, na ordem das abas, e ja sabe o total."));
 
         var layer = new WC.TextBox { Width = 160, Text = _filtro.Layer, ToolTip = "Curinga: PR-*,CARIMBO" };
         var contem = new WC.TextBox { Width = 160, Text = _filtro.Contem };
@@ -2542,7 +2594,7 @@ internal sealed partial class LayoutPanel : SW.Window
         var altMax = new WC.TextBox { Width = 60, Text = _filtro.AlturaMax?.ToString(CultureInfo.InvariantCulture) ?? "" };
         var carMin = new WC.TextBox { Width = 50, Text = _filtro.CaracteresMin?.ToString() ?? "" };
         var carMax = new WC.TextBox { Width = 50, Text = _filtro.CaracteresMax?.ToString() ?? "" };
-        var numericos = new WC.CheckBox { Content = "So textos com cara de numero (01, 12/30, 3 de 10)", IsChecked = _filtro.SoNumericos, Margin = new SW.Thickness(0, 6, 0, 0) };
+        var numericos = new WC.CheckBox { Content = "So numericos", ToolTip = "So textos com cara de numero: 01, 12/30, 3 de 10.", IsChecked = _filtro.SoNumericos, Margin = new SW.Thickness(0, 6, 0, 0) };
         var tipos = new WC.WrapPanel { Margin = new SW.Thickness(0, 6, 0, 0) };
         var cbT = new WC.CheckBox { Content = "TEXT", IsChecked = _filtro.Textos, Margin = new SW.Thickness(0, 0, 12, 0) };
         var cbM = new WC.CheckBox { Content = "MTEXT", IsChecked = _filtro.MTextos, Margin = new SW.Thickness(0, 0, 12, 0) };
@@ -2620,13 +2672,14 @@ internal sealed partial class LayoutPanel : SW.Window
         p.Children.Add(escolha);
         p.Children.Add(ActionButton("Ir para Numerar", () => SelectCategory("NUMERACAO", "Numeracao")));
 
-        p.Children.Add(Label("Gravar o papel no desenho (opcional: Numerar ja grava os escolhidos como NUMERO; use TOTAL so se o total fica num texto separado):", true));
-        var moverLayer = new WC.CheckBox { Content = $"Tambem mover para a layer {LayoutOps.LayerNumero} / {LayoutOps.LayerTotal} (compativel com o NP antigo)", IsChecked = false };
+        p.Children.Add(Label("Papel no desenho", true));
+        p.Children.Add(Nota("Papel no desenho (opcional): Numerar ja grava os escolhidos como NUMERO; use TOTAL so se o total fica num texto separado."));
+        var moverLayer = new WC.CheckBox { Content = $"Mover para a layer {LayoutOps.LayerNumero} / {LayoutOps.LayerTotal}", ToolTip = "Compativel com o NP antigo.", IsChecked = false };
         p.Children.Add(moverLayer);
         var acoes = new WC.WrapPanel();
         acoes.Children.Add(ActionButton("Gravar como NUMERO", () => MarcarTextos("Numero", _textosMarcados.ToList(), moverLayer.IsChecked == true)));
         acoes.Children.Add(ActionButton("Gravar como TOTAL", () => MarcarTextos("Total", _textosMarcados.ToList(), moverLayer.IsChecked == true)));
-        acoes.Children.Add(ActionButton("Tirar o papel", () => MarcarTextos("", _textosMarcados.ToList())));
+        acoes.Children.Add(ActionButton("Limpar papel", () => MarcarTextos("", _textosMarcados.ToList())));
         p.Children.Add(acoes);
         return p;
     }
@@ -2637,7 +2690,8 @@ internal sealed partial class LayoutPanel : SW.Window
         SheetText2? tx = (_list.SelectedItem as WC.ListViewItem)?.Tag is Row { Data: SheetText2 t } ? t : null;
         if (tx is null)
         {
-            p.Children.Add(Label("Selecione um texto na lista (categoria Numeracao > Buscar textos) para editar.", true));
+            p.Children.Add(Label("Selecione um texto na lista", true));
+            p.Children.Add(Nota("Os textos aparecem na lista pela categoria Numeracao, aba Busca."));
             return p;
         }
         p.Children.Add(Label(tx.Tipo == "Atributo" ? $"Atributo {tx.Tag} do bloco {tx.Bloco} em {tx.Layout}" : $"{tx.Tipo} em {tx.Layout}", true));
@@ -2660,7 +2714,7 @@ internal sealed partial class LayoutPanel : SW.Window
             });
         }));
         p.Children.Add(botoes);
-        p.Children.Add(Label("\"Aplicar nos layouts marcados\" altera os textos iguais a este (mesma layer, tipo e conteudo) nos layouts marcados: serve para trocar um campo do carimbo em varias pranchas."));
+        p.Children.Add(Nota("\"Aplicar nos layouts marcados\" altera os textos iguais a este (mesma layer, tipo e conteudo) nos layouts marcados: serve para trocar um campo do carimbo em varias pranchas."));
         return p;
     }
 
@@ -2669,7 +2723,7 @@ internal sealed partial class LayoutPanel : SW.Window
         WC.StackPanel p = Form();
         SheetBlockOptions o = _prancha;
         p.Children.Add(Label("Inserir bloco de prancha", true));
-        p.Children.Add(Label("Contorno do papel, quadro com margens (esquerda maior para encadernacao) e marcas de dobra a cada 210 mm. O bloco e criado/atualizado com o nome PRANCHA_<formato>_E<n>. A quantidade e o modulo de estendimento ficam guardados por formato."));
+        p.Children.Add(Nota("Contorno do papel, quadro com margens (esquerda maior para encadernacao) e marcas de dobra a cada 210 mm. O bloco e criado/atualizado com o nome PRANCHA_<formato>_E<n>. A quantidade e o modulo de estendimento ficam guardados por formato."));
 
         var formato = new WC.ComboBox { Width = 160, HorizontalAlignment = SW.HorizontalAlignment.Left };
         foreach (SheetFormat f in SheetFormat.Padrao) formato.Items.Add($"{f.Nome}  ({f.Largura:0} x {f.Altura:0})");
@@ -2683,7 +2737,7 @@ internal sealed partial class LayoutPanel : SW.Window
         var mEsq = new WC.TextBox { Width = 60, Text = o.MargemEsquerda.ToString("0.##", CultureInfo.InvariantCulture) };
         var mOut = new WC.TextBox { Width = 60, Text = o.MargemOutras.ToString("0.##", CultureInfo.InvariantCulture) };
         var layer = new WC.TextBox { Width = 140, Text = o.Layer };
-        var dobras = new WC.CheckBox { Content = "Marcas de dobra (modulos de 210 mm)", IsChecked = o.MarcasDeDobra, Margin = new SW.Thickness(0, 8, 0, 0) };
+        var dobras = new WC.CheckBox { Content = "Marcas de dobra", ToolTip = "Modulos de 210 mm.", IsChecked = o.MarcasDeDobra, Margin = new SW.Thickness(0, 8, 0, 0) };
         var retrato = new WC.CheckBox { Content = "Retrato", IsChecked = o.Retrato, Margin = new SW.Thickness(0, 4, 0, 0) };
         var previa = new WC.TextBlock { Foreground = T.Muted, Margin = new SW.Thickness(0, 8, 0, 0), TextWrapping = SW.TextWrapping.Wrap };
         var resumo = new WC.TextBlock { Foreground = T.Muted, Margin = new SW.Thickness(0, 2, 0, 0), TextWrapping = SW.TextWrapping.Wrap };
@@ -2732,7 +2786,7 @@ internal sealed partial class LayoutPanel : SW.Window
         }
         var l1 = new WC.WrapPanel();
         Campo(l1, "Formato", formato); Campo(l1, "Largura", larg); Campo(l1, "Altura", alt);
-        Campo(l1, "Estendimentos (qtd.)", nEst); Campo(l1, "Modulo do estendimento (mm)", tamEst);
+        Campo(l1, "Estendimentos", nEst); Campo(l1, "Modulo (mm)", tamEst);
         p.Children.Add(l1);
         var l2 = new WC.WrapPanel();
         Campo(l2, "Margem esquerda", mEsq); Campo(l2, "Demais margens", mOut); Campo(l2, "Layer", layer);
@@ -2745,8 +2799,8 @@ internal sealed partial class LayoutPanel : SW.Window
 
         // Onde inserir: sem precisar abrir os layouts.
         p.Children.Add(Label("Onde inserir", true));
-        var emMarcados = new WC.RadioButton { Content = "Nos layouts marcados (sem abrir cada um)", IsChecked = LayoutSettings.GetBool("prancha_em_marcados", true), Margin = new SW.Thickness(0, 2, 0, 0) };
-        var emAtual = new WC.RadioButton { Content = "No layout aberto (espaco atual)", IsChecked = !(emMarcados.IsChecked == true), Margin = new SW.Thickness(0, 2, 0, 0) };
+        var emMarcados = new WC.RadioButton { Content = "Layouts marcados", ToolTip = "Insere sem abrir cada layout.", IsChecked = LayoutSettings.GetBool("prancha_em_marcados", true), Margin = new SW.Thickness(0, 2, 0, 0) };
+        var emAtual = new WC.RadioButton { Content = "Layout atual", ToolTip = "Espaco atual do layout aberto.", IsChecked = !(emMarcados.IsChecked == true), Margin = new SW.Thickness(0, 2, 0, 0) };
         emMarcados.Checked += (_, _) => LayoutSettings.Set("prancha_em_marcados", true);
         emAtual.Checked += (_, _) => LayoutSettings.Set("prancha_em_marcados", false);
         p.Children.Add(emMarcados);
@@ -2786,7 +2840,7 @@ internal sealed partial class LayoutPanel : SW.Window
         var botoes = new WC.WrapPanel { Margin = new SW.Thickness(0, 6, 0, 0) };
         botoes.Children.Add(ActionButton("Inserir na origem", () => Inserir(Autodesk.AutoCAD.Geometry.Point3d.Origin)));
         botoes.Children.Add(ActionButton("Inserir em X,Y", () => Inserir(Ponto())));
-        botoes.Children.Add(ActionButton("Clicar o ponto no layout aberto...", () => Enviar(C3DCommands.Layouts.Prancha)));
+        botoes.Children.Add(ActionButton("Clicar o ponto...", () => Enviar(C3DCommands.Layouts.Prancha)));
         p.Children.Add(botoes);
         return p;
     }
@@ -2856,8 +2910,8 @@ internal sealed partial class LayoutPanel : SW.Window
         catch (System.Exception)
         {
         }
-        var titulo = Label("Modo leve: viewports desligadas enquanto se monta a prancha", true);
-        titulo.ToolTip = "Trocar de layout com viewports ligadas obriga o AutoCAD a regenerar o Model em cada uma (corredores, superficies). " +
+        var titulo = Label("Modo leve", true);
+        titulo.ToolTip = "Viewports desligadas enquanto se monta a prancha. Trocar de layout com viewports ligadas obriga o AutoCAD a regenerar o Model em cada uma (corredores, superficies). " +
                          "As viewports sao desligadas e marcadas (XData C3D_VPOFF); Religar liga de volta exatamente essas, sem mexer nas que voce mesmo desligou. " +
                          "Quase tudo deste painel funciona com as viewports desligadas (numeracao, prancha, page setup, escala, pranchas do eixo).";
         p.Children.Add(titulo);
@@ -2872,21 +2926,21 @@ internal sealed partial class LayoutPanel : SW.Window
             botoes.Children.Add(b);
             return b;
         }
-        Botao("Desligar todas (menos o layout aberto)", "Desliga as viewports de todos os layouts menos o aberto; com as opcoes abaixo, tambem congela as layers e oculta as labels do Civil.",
+        Botao("Desligar todas", "Desliga as viewports de todos os layouts menos o aberto; com as opcoes abaixo, tambem congela as layers e oculta as labels do Civil.",
             () => LayoutViewportPower.Desligar(Doc!, null, poupaAtual: true));
-        Botao("Desligar nos layouts marcados", "Desliga as viewports so dos layouts marcados (e aplica as opcoes abaixo).",
+        Botao("Desligar nos marcados", "Desliga as viewports so dos layouts marcados (e aplica as opcoes abaixo).",
             () => LayoutViewportPower.Desligar(Doc!, Marcados(), poupaAtual: false));
         Botao("Religar todas", "Religa as viewports que o plugin desligou e desfaz as opcoes abaixo (descongela as layers e mostra as labels que o plugin escondeu).",
             () => LayoutViewportPower.Religar(Doc!, null));
-        Botao("Religar nos layouts marcados", "Religa as viewports dos layouts marcados; layers e labels voltam quando nao sobrar viewport desligada pelo plugin.",
+        Botao("Religar nos marcados", "Religa as viewports dos layouts marcados; layers e labels voltam quando nao sobrar viewport desligada pelo plugin.",
             () => LayoutViewportPower.Religar(Doc!, Marcados()));
         p.Children.Add(botoes);
 
         // Model mais leve (junto com o desligar).
-        var lbModel = Label("Ao desligar, deixar o Model mais leve", true);
-        lbModel.ToolTip = "Vale para os botoes Desligar; Religar todas desfaz. O plugin marca o que mudou (XData C3D_LEVE) e so desfaz isso: o que voce congelou ou ocultou continua como estava.";
+        var lbModel = Label("Model mais leve", true);
+        lbModel.ToolTip = "Ao desligar, deixa o Model mais leve. Vale para os botoes Desligar; Religar todas desfaz. O plugin marca o que mudou (XData C3D_LEVE) e so desfaz isso: o que voce congelou ou ocultou continua como estava.";
         p.Children.Add(lbModel);
-        var chLayers = new WC.CheckBox { Content = "Congelar as layers:", IsChecked = LayoutViewportPower.CongelarLayers, VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(0, 0, 8, 0) };
+        var chLayers = new WC.CheckBox { Content = "Freeze:", IsChecked = LayoutViewportPower.CongelarLayers, VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(0, 0, 8, 0) };
         chLayers.ToolTip = "Freeze das layers da lista (a layer atual nao pode ser congelada). Ex.: F-VT-NOTAVEL.";
         var tbLayers = new WC.TextBox { Width = 240, Text = LayoutViewportPower.Layers, VerticalContentAlignment = SW.VerticalAlignment.Center };
         tbLayers.ToolTip = "Nomes separados por virgula; aceita * e ? (ex.: F-VT-NOTAVEL, C-TOPO-*).";
@@ -2896,26 +2950,26 @@ internal sealed partial class LayoutPanel : SW.Window
         linhaLayers.Children.Add(chLayers);
         linhaLayers.Children.Add(tbLayers);
         p.Children.Add(linhaLayers);
-        var chLabels = new WC.CheckBox { Content = "Ocultar as labels do Civil 3D (todas, no Model)", IsChecked = LayoutViewportPower.OcultarLabels, Margin = new SW.Thickness(0, 6, 0, 0) };
-        chLabels.ToolTip = "Labels de alignment, profile, superficie, pipe, parcel, etc. (objetos AECC_*LABEL*) ficam invisiveis. Labels dentro do estilo dos pontos (COGO points) nao sao objetos separados e ficam.";
+        var chLabels = new WC.CheckBox { Content = "Ocultar labels do Civil 3D", IsChecked = LayoutViewportPower.OcultarLabels, Margin = new SW.Thickness(0, 6, 0, 0) };
+        chLabels.ToolTip = "Todas, no Model. Labels de alignment, profile, superficie, pipe, parcel, etc. (objetos AECC_*LABEL*) ficam invisiveis. Labels dentro do estilo dos pontos (COGO points) nao sao objetos separados e ficam.";
         chLabels.Click += (_, _) => LayoutViewportPower.OcultarLabels = chLabels.IsChecked == true;
         p.Children.Add(chLabels);
 
         var auto = new WC.CheckBox
         {
-            Content = "Automatico: ao sair de um layout desliga as viewports dele; ao entrar, religa as dele",
+            Content = "Automatico",
             IsChecked = LayoutViewportPower.Automatico,
             Margin = new SW.Thickness(0, 12, 0, 0),
-            ToolTip = "A regeneracao das viewports acontece ao entrar no layout (no religar): a troca fica rapida mas o custo nao some. " +
+            ToolTip = "Ao sair de um layout desliga as viewports dele; ao entrar, religa as dele. A regeneracao das viewports acontece ao entrar no layout (no religar): a troca fica rapida mas o custo nao some. " +
                       "O ganho real vem de manter as viewports desligadas durante a montagem e religar no fim. O automatico nao mexe nas layers nem nas labels."
         };
         auto.Click += (_, _) => { LayoutViewportPower.Automatico = auto.IsChecked == true; Say(auto.IsChecked == true ? "Modo leve automatico ligado." : "Modo leve automatico desligado."); };
         p.Children.Add(auto);
-        var lbRegen = Label("Alternativa do proprio AutoCAD: LAYOUTREGENCTL = 2 guarda a lista de exibicao de todos os layouts (mais memoria, troca sem regenerar).");
+        var lbRegen = Nota("Alternativa do proprio AutoCAD: LAYOUTREGENCTL = 2 guarda a lista de exibicao de todos os layouts (mais memoria, troca sem regenerar).");
         p.Children.Add(lbRegen);
         var regen = new WC.WrapPanel { Margin = new SW.Thickness(0, 4, 0, 0) };
-        regen.Children.Add(ActionButton("LAYOUTREGENCTL = 2 (guardar todos)", () => Sysvar("LAYOUTREGENCTL", 2)));
-        regen.Children.Add(ActionButton("LAYOUTREGENCTL = 1 (padrao)", () => Sysvar("LAYOUTREGENCTL", 1)));
+        regen.Children.Add(ActionButton("LAYOUTREGENCTL = 2", () => Sysvar("LAYOUTREGENCTL", 2)));
+        regen.Children.Add(ActionButton("LAYOUTREGENCTL = 1", () => Sysvar("LAYOUTREGENCTL", 1)));
         p.Children.Add(regen);
         return p;
     }
@@ -2952,10 +3006,10 @@ internal sealed partial class LayoutPanel : SW.Window
     private SW.UIElement BuildLayerState()
     {
         WC.StackPanel p = Form();
-        p.Children.Add(Label("Aplicar layer state como override de viewport", true));
+        p.Children.Add(Label("Layer state como VP override", true));
         p.Children.Add(Prop("Layer state", _layerState ?? "(escolha na lista)"));
         p.Children.Add(Prop("Viewports marcadas", $"{_vpsMarcadas.Count} em {_folhas.Count(f => f.Viewports.Any(v => _vpsMarcadas.Contains(v.Id)))} layout(s)"));
-        p.Children.Add(Label("Marque as viewports clicando nelas na miniatura (ou na categoria Viewports). \"repetir nos demais\" marca as viewports na mesma posicao nos outros layouts. Depois de aplicar, a janela continua aberta para aplicar outro layer state em outras viewports."));
+        p.Children.Add(Nota("Marque as viewports clicando nelas na miniatura (ou na categoria Viewports). \"repetir nos demais\" marca as viewports na mesma posicao nos outros layouts. Depois de aplicar, a janela continua aberta para aplicar outro layer state em outras viewports."));
         p.Children.Add(ActionButton("Aplicar", AplicarLayerState));
         return p;
     }
@@ -2966,16 +3020,16 @@ internal sealed partial class LayoutPanel : SW.Window
         StampBlock? bloco = _blocos.FirstOrDefault(b => b.Nome.Equals(_bloco, StringComparison.OrdinalIgnoreCase));
         if (bloco is null)
         {
-            p.Children.Add(Label("Escolha o bloco de carimbo na lista.", true));
-            p.Children.Add(Label("Sao listados os blocos com atributos encontrados nos layouts, com a quantidade de layouts em que aparecem. Se a lista esta vazia, o carimbo deste desenho nao usa atributos (e desenho e textos soltos, ou um bloco so com textos dentro)."));
-            p.Children.Add(Label("Nesse caso, edite os textos pela categoria Numeracao > Buscar textos: filtre pela layer ou pelo conteudo, selecione o texto e use a aba Editar texto, que tambem aplica a mesma alteracao nos layouts marcados."));
-            p.Children.Add(ActionButton("Ir para Buscar textos", () => SelectCategory("NUMERACAO", "Busca")));
+            p.Children.Add(Label("Escolha o title block na lista", true));
+            p.Children.Add(Nota("Sao listados os blocos com atributos encontrados nos layouts, com a quantidade de layouts em que aparecem. Se a lista esta vazia, o carimbo deste desenho nao usa atributos (e desenho e textos soltos, ou um bloco so com textos dentro)."));
+            p.Children.Add(Nota("Nesse caso, edite os textos pela categoria Numeracao > Buscar textos: filtre pela layer ou pelo conteudo, selecione o texto e use a aba Editar texto, que tambem aplica a mesma alteracao nos layouts marcados."));
+            p.Children.Add(ActionButton("Ir para Busca", () => SelectCategory("NUMERACAO", "Busca")));
             return p;
         }
 
         List<string> marcados = Marcados();
         p.Children.Add(Label($"{bloco.Nome}: tags em {marcados.Count} layout(s) marcado(s)", true));
-        p.Children.Add(Label("Preencha so as tags que devem mudar; as vazias ficam como estao. O valor atual mostrado e o do primeiro layout marcado."));
+        p.Children.Add(Nota("Preencha so as tags que devem mudar; as vazias ficam como estao. O valor atual mostrado e o do primeiro layout marcado."));
 
         Dictionary<string, string> atuais = new(StringComparer.OrdinalIgnoreCase);
         if (marcados.Count > 0 && Doc is Document doc)
@@ -3394,12 +3448,12 @@ internal sealed partial class LayoutPanel : SW.Window
                 ConfLayouts($"Aplicar o page setup \"{_pageSetup}\" (impressora, papel, area e escala de plotagem) em cada layout marcado."));
         }));
 
-        p.Children.Add(Label("Trazer de outro arquivo", true));
-        p.Children.Add(Label("Importa todos os page setups de papel de um DWG ou DWT (o template da empresa, por exemplo)."));
+        p.Children.Add(Label("Importar", true));
+        p.Children.Add(Nota("Importa todos os page setups de papel de um DWG ou DWT (o template da empresa, por exemplo)."));
         p.Children.Add(ActionButton("Importar de DWG/DWT...", ImportarPageSetups));
 
-        p.Children.Add(Label("Guardar a configuracao de um layout", true));
-        p.Children.Add(Label($"Salva a configuracao de plotagem de \"{_folhaAtual?.Nome}\" (layout mostrado na vista) como page setup nomeado."));
+        p.Children.Add(Label("Salvar do layout", true));
+        p.Children.Add(Nota($"Salva a configuracao de plotagem de \"{_folhaAtual?.Nome}\" (layout mostrado na vista) como page setup nomeado."));
         var nome = new WC.TextBox { Width = 240, HorizontalAlignment = SW.HorizontalAlignment.Left, Text = _folhaAtual is null ? "" : "PS " + _folhaAtual.Nome };
         p.Children.Add(nome);
         p.Children.Add(ActionButton("Salvar page setup", () =>
@@ -3414,8 +3468,8 @@ internal sealed partial class LayoutPanel : SW.Window
     private SW.UIElement BuildPageSetupDirect()
     {
         WC.StackPanel p = Form();
-        p.Children.Add(Label($"Configuracao direta em {Marcados().Count} layout(s) marcado(s)", true));
-        p.Children.Add(Label("Os campos em \"(manter)\" ficam como estao em cada layout."));
+        p.Children.Add(Label($"Plot settings em {Marcados().Count} layout(s) marcado(s)", true));
+        p.Children.Add(Nota("Os campos em \"(manter)\" ficam como estao em cada layout."));
 
         _dispositivos ??= LayoutPageSetup.Dispositivos();
         _estilos ??= LayoutPageSetup.Estilos();
@@ -3445,13 +3499,13 @@ internal sealed partial class LayoutPanel : SW.Window
         foreach (string e in _estilos) estilo.Items.Add(e);
         estilo.SelectedIndex = 0;
 
-        var layout11 = new WC.CheckBox { Content = "Area de plotagem Layout, escala 1:1, origem 0,0", Margin = new SW.Thickness(0, 10, 0, 0) };
+        var layout11 = new WC.CheckBox { Content = "Plot area Layout, 1:1, origem 0,0", Margin = new SW.Thickness(0, 10, 0, 0) };
 
         p.Children.Add(Label("Plotter / PC3"));
         p.Children.Add(dev);
-        p.Children.Add(Label("Papel (do plotter escolhido)"));
+        p.Children.Add(Label("Paper size"));
         p.Children.Add(papel);
-        p.Children.Add(Label("Estilo de plotagem (CTB/STB)"));
+        p.Children.Add(Label("Plot style table"));
         p.Children.Add(estilo);
         p.Children.Add(layout11);
         p.Children.Add(ActionButton("Aplicar nos marcados", () =>
@@ -3620,15 +3674,15 @@ internal sealed partial class LayoutPanel : SW.Window
             itens.Add(mi);
         }
         var neste = new[] { folha.Nome };
-        Item("Mapa-chave: por neste layout", () => Executar(() => LayoutKeyMap.Aplicar(Doc!, neste, null)), "mapa");
-        Item("Mapa-chave: tirar deste layout", () => Executar(() => LayoutKeyMap.RemoverDe(Doc!, neste)));
-        Item("Mapa-chave: lugar proprio neste layout (clicar a caixa)...", () =>
+        Item("Mapa-chave: inserir", () => Executar(() => LayoutKeyMap.Aplicar(Doc!, neste, null)), "mapa");
+        Item("Mapa-chave: remover", () => Executar(() => LayoutKeyMap.RemoverDe(Doc!, neste)));
+        Item("Mapa-chave: posicao propria...", () =>
         {
             Abrir(folha.Nome);
             Enviar(C3DCommands.Layouts.MapaChave + " Inserir");
         }, "mover");
         if (_kmCfg.Caixas.ContainsKey(folha.Nome))
-            Item("Mapa-chave: voltar este layout ao lugar geral", () => Executar(() => LayoutKeyMap.PosicaoPadrao(Doc!, neste)));
+            Item("Mapa-chave: posicao geral", () => Executar(() => LayoutKeyMap.PosicaoPadrao(Doc!, neste)));
         return itens;
     }
 
@@ -3649,14 +3703,14 @@ internal sealed partial class LayoutPanel : SW.Window
         int comMapa = _kmResumo.Count(r => r.TemMapa);
 
         // ---- 1. Base e lugar
-        p.Children.Add(Label("1. Base e lugar", true));
+        p.Children.Add(Label("1. Base e posicao", true));
         p.Children.Add(Prop("Base", _kmCfg.Base.Count > 0 ? $"{_kmCfg.Base.Count} objeto(s) do Model" : "nao escolhida"));
-        p.Children.Add(Prop("Lugar", _kmCfg.TemCaixa
+        p.Children.Add(Prop("Posicao", _kmCfg.TemCaixa
             ? $"caixa de {_kmCfg.CaixaMax!.Value.X - _kmCfg.CaixaMin!.Value.X:0.#} x {_kmCfg.CaixaMax!.Value.Y - _kmCfg.CaixaMin!.Value.Y:0.#} no papel" +
-              (_kmCfg.Caixas.Count > 0 ? $"; {_kmCfg.Caixas.Count} prancha(s) com lugar proprio" : "")
+              (_kmCfg.Caixas.Count > 0 ? $"; {_kmCfg.Caixas.Count} prancha(s) com posicao propria" : "")
             : "nao escolhido"));
         var passos = new WC.WrapPanel();
-        var bJanela = ActionButton("Previa e ajuste...", () => Enviar(C3DCommands.Layouts.MapaChave + " Janela"));
+        var bJanela = ActionButton("Preview...", () => Enviar(C3DCommands.Layouts.MapaChave + " Janela"));
         bJanela.ToolTip = "Previa do mapa com rotacao e tamanho ao vivo, seta do norte, aplicar nas pranchas e apagar o mapa-chave.";
         passos.Children.Add(bJanela);
         passos.Children.Add(ActionButton("Escolher base no Model", () => Enviar(C3DCommands.Layouts.MapaChave + " Base")));
@@ -3666,11 +3720,11 @@ internal sealed partial class LayoutPanel : SW.Window
         var bMascara = ActionButton("Mascara...", () => Enviar(C3DCommands.Layouts.MapaChave + " MAscara"));
         bMascara.ToolTip = "Contorno no Model (polilinha fechada ou pontos clicados) que recorta a base: o mapa mostra e enquadra so o que esta dentro. Limpar tira a mascara.";
         passos.Children.Add(bMascara);
-        var bEsp = ActionButton("Espessura das linhas...", () => Enviar(C3DCommands.Layouts.MapaChave + " Espessura"));
+        var bEsp = ActionButton("Lineweight...", () => Enviar(C3DCommands.Layouts.MapaChave + " Espessura"));
         bEsp.ToolTip = "Espessura (mm) das linhas da base e do contorno das folhas em todas as pranchas. Layer = usa a espessura de cada layer, como antes.";
         passos.Children.Add(bEsp);
-        passos.Children.Add(ActionButton("Lugar do mapa em todas as pranchas...", () => Enviar(C3DCommands.Layouts.MapaChave + " Area")));
-        passos.Children.Add(ActionButton("Lugar so nesta prancha...", () => Enviar(C3DCommands.Layouts.MapaChave + " Inserir")));
+        passos.Children.Add(ActionButton("Posicao geral...", () => Enviar(C3DCommands.Layouts.MapaChave + " Area")));
+        passos.Children.Add(ActionButton("Posicao nesta prancha...", () => Enviar(C3DCommands.Layouts.MapaChave + " Inserir")));
         p.Children.Add(passos);
 
         // ---- 2. Aparencia (do primeiro layout marcado, ou a geral)
@@ -3683,14 +3737,14 @@ internal sealed partial class LayoutPanel : SW.Window
         p.Children.Add(linhaEstilos);
         var usarMolde = new WC.CheckBox
         {
-            Content = "Usar o mapa copiado como esta (textos, contornos e titulo do jeito que voce editou ou apagou)",
+            Content = "Usar o mapa copiado",
             Margin = new SW.Thickness(0, 4, 0, 0),
-            ToolTip = "Ligado: o mapa sai igual ao que foi copiado; so a hachura do destaque e o numero das folhas sao refeitos. Desligado: o plugin gera textos, contornos e titulo pelos campos abaixo."
+            ToolTip = "Textos, contornos e titulo do jeito que foram editados ou apagados. Ligado: o mapa sai igual ao que foi copiado; so a hachura do destaque e o numero das folhas sao refeitos. Desligado: o plugin gera textos, contornos e titulo pelos campos abaixo."
         };
         p.Children.Add(usarMolde);
         var usarLugar = new WC.CheckBox
         {
-            Content = "Aplicar tambem o lugar do mapa deste estilo",
+            Content = "Aplicar a posicao do estilo",
             Margin = new SW.Thickness(0, 4, 0, 0),
             ToolTip = "Ligado: os layouts marcados recebem o mapa no lugar gravado no estilo. Desligado: cada layout mantem o lugar que ja tem."
         };
@@ -3706,7 +3760,7 @@ internal sealed partial class LayoutPanel : SW.Window
         p.Children.Add(rotulo);
         var titulo = new WC.CheckBox { Content = "Titulo MAPA CHAVE na caixa", IsChecked = est.Titulo, Margin = new SW.Thickness(0, 6, 0, 0) };
         p.Children.Add(titulo);
-        var destaque = new WC.CheckBox { Content = "Destacar com hachura a folha da propria prancha", IsChecked = est.Destaque, Margin = new SW.Thickness(0, 4, 0, 0) };
+        var destaque = new WC.CheckBox { Content = "Hatch na folha da prancha", ToolTip = "Destaca com hachura a folha da propria prancha.", IsChecked = est.Destaque, Margin = new SW.Thickness(0, 4, 0, 0) };
         p.Children.Add(destaque);
 
         var cores = new (short Aci, string Nome)[] { (1, "Vermelho"), (2, "Amarelo"), (3, "Verde"), (4, "Ciano"), (5, "Azul"), (6, "Magenta"), (8, "Cinza"), (30, "Laranja") };
@@ -3905,12 +3959,13 @@ internal sealed partial class LayoutPanel : SW.Window
 
         // ---- Opcoes do desenho inteiro
         p.Children.Add(Label("Para todas as pranchas", true));
-        var auto = new WC.CheckBox { Content = "Refazer sozinho quando viewports ou layouts mudarem", IsChecked = _kmCfg.Automatico, Margin = new SW.Thickness(0, 4, 0, 0) };
+        var auto = new WC.CheckBox { Content = "Atualizacao automatica", ToolTip = "Refaz o mapa quando viewports ou layouts mudam.", IsChecked = _kmCfg.Automatico, Margin = new SW.Thickness(0, 4, 0, 0) };
         var totalMan = new WC.TextBox { Width = 60, HorizontalAlignment = SW.HorizontalAlignment.Left, Text = _kmCfg.TotalManual > 0 ? _kmCfg.TotalManual.ToString() : "" };
-        var agrupar = new WC.CheckBox { Content = "Agrupar o mapa de cada prancha (seleciona e move tudo junto)", IsChecked = _kmCfg.Agrupar, Margin = new SW.Thickness(0, 4, 0, 0) };
+        var agrupar = new WC.CheckBox { Content = "Agrupar por prancha", ToolTip = "Group: seleciona e move o mapa de cada prancha junto.", IsChecked = _kmCfg.Agrupar, Margin = new SW.Thickness(0, 4, 0, 0) };
         p.Children.Add(auto);
         p.Children.Add(agrupar);
-        p.Children.Add(Label("Total de folhas (vazio = contar sozinho)"));
+        p.Children.Add(Label("Total de folhas"));
+        totalMan.ToolTip = "Vazio: conta sozinho.";
         p.Children.Add(totalMan);
 
         // ---- 3. Aplicar / tirar
@@ -3938,7 +3993,7 @@ internal sealed partial class LayoutPanel : SW.Window
                 ConfLayouts("Aplicar esta aparencia do mapa-chave SO nos layouts marcados e refazer o mapa. Os outros layouts continuam com a aparencia que ja tem. Com \"Aplicar tambem o lugar\" ligado, o mapa vai para o lugar gravado no estilo. As viewports nao mudam.")
                 ?? "Nenhum layout marcado: aplicar esta aparencia em TODAS as pranchas e refazer o mapa. Aparencias proprias de prancha, se houver, sao substituidas por esta. As viewports nao mudam.");
         }));
-        botoes.Children.Add(ActionButton("Tirar o mapa dos marcados", () =>
+        botoes.Children.Add(ActionButton("Remover dos marcados", () =>
         {
             if (Marcados().Count > 0)
                 Executar(() => LayoutKeyMap.RemoverDe(Doc!, Marcados()), ConfLayouts("Apagar o mapa-chave dos layouts marcados. Eles ficam sem mapa ate voce aplicar neles de novo."));
@@ -3946,13 +4001,13 @@ internal sealed partial class LayoutPanel : SW.Window
                 Executar(() => LayoutKeyMap.Remover(Doc!), "Nenhum layout marcado: apagar o mapa-chave de TODOS os layouts.");
         }));
         if (_kmCfg.Caixas.Count > 0)
-            passos.Children.Add(ActionButton("Voltar marcados ao lugar geral", () => Executar(() => LayoutKeyMap.PosicaoPadrao(Doc!, Marcados()),
+            passos.Children.Add(ActionButton("Posicao geral nos marcados", () => Executar(() => LayoutKeyMap.PosicaoPadrao(Doc!, Marcados()),
                 ConfLayouts("Os layouts marcados voltam a usar o lugar geral do mapa-chave (o mapa deles e refeito la)."))));
         botoes.Children.Add(ActionButton("Reler a base do Model", () => Executar(() => LayoutKeyMap.Gerar(Doc!, true),
             "Copiar de novo os objetos da base do Model (use quando eles mudaram) e refazer o mapa-chave em todos os layouts que tem mapa. As viewports nao mudam.")));
         p.Children.Add(botoes);
-        p.Children.Add(Label($"Mapa em {comMapa} layout(s). Marque os layouts na lista ao lado, ajuste a aparencia e clique Aplicar. Prancha sem viewport (capa) tambem recebe o mapa se estiver marcada. " +
-                             "Para mudar o lugar em uma prancha so, use \"Lugar so nesta prancha\" ou mova o mapa com MOVE/SCALE. Editou o mapa a mao? \"Copiar do layout atual\" guarda como ficou."));
+        p.Children.Add(Nota($"Mapa em {comMapa} layout(s). Marque os layouts na lista ao lado, ajuste a aparencia e clique Aplicar. Prancha sem viewport (capa) tambem recebe o mapa se estiver marcada. " +
+                             "Para mudar o lugar em uma prancha so, use \"Posicao nesta prancha\" ou mova o mapa com MOVE/SCALE. Editou o mapa a mao? \"Copiar do layout atual\" guarda como ficou."));
         return p;
     }
 

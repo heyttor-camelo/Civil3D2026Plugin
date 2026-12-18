@@ -11,6 +11,10 @@ começar** — é o histórico do que foi feito em cada máquina.
 - **Converse sempre em português.** Textos do plugin (comandos, janelas, avisos) também em português.
 - Terminologia: "cota" é a dimensão que mede distância; altura de um ponto é **"elevação"** (use
   "elevação" nas interfaces).
+- Textos em português, mas **termos técnicos do AutoCAD/Civil em inglês**, como ele usa no programa
+  (Layer state, VP overrides, Page setup, Viewport, Linetype, Title block, North arrow, Plot style...).
+  Nomes curtos e técnicos, sem parênteses explicativos; explicação vai no `?` (painéis e diálogos) e nas
+  dicas. Pedido de 18/12/2026.
 - Ele não quer fazer testes passo a passo. Diagnostique sozinho (log do plugin, scripts, leitura do
   código) e só peça teste no fim, uma vez, com a versão pronta.
 - Toda ação em lote que mexa em várias pranchas/viewports/peças precisa de confirmação explicando o

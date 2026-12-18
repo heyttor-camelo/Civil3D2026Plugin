@@ -199,7 +199,8 @@ Decisao do David (out/2026): **o painel da rede viaria (`C3DVIARIO`, `Modules/Vi
 
 ### Menus e estilos
 - Tema claro/escuro (`ToolTheme`), com estilos proprios para ContextMenu, MenuItem (submenu e marca) e Separator, para ficarem legiveis nos dois temas (ver `AddStyles` do ViarioPanel e `UI/Common/ToolStyles.cs`).
-- Textos curtos nos botoes, explicacao no tooltip; termos do Civil em ingles quando o usuario usa assim (alignment, profile view, band set...); "elevacao" para altura de ponto, "cota" so para dimensao.
+- Textos curtos nos botoes, explicacao no tooltip; termos do AutoCAD/Civil em ingles quando o usuario usa assim (alignment, profile view, band set, Layer state, VP overrides, Page setup, Title block, North arrow, Plot style...); "elevacao" para altura de ponto, "cota" so para dimensao.
+- **Sem paragrafo de explicacao nas abas** (pedido de 18/12/2026): rotulos e campos so; a explicacao vai para o botao **"?"** do painel (ao lado de "Localizar", e F1), que mostra os comandos da categoria e as notas da aba aberta (no Explorador de layouts: `Nota(...)` em vez de `Label(...)`). Nomes sem parenteses explicativos e sem contagem no texto do botao.
 - **Esc nunca fecha janela** (painel ou dialogo): sem `PreviewKeyDown` fechando no Escape, sem `IsCancel = true` em WPF e sem `CancelButton` em WinForms. Fecha so pelo X ou por um botao.
 - Operacoes longas com a janela de progresso comum (`Progresso`/`ProgressoJanela`) e tudo registrado no log comum (`PluginLog`, Ctrl+Shift+L).
 
@@ -220,8 +221,9 @@ que seguem o §8). Pedido do Heyvid em 18/12/2026. Modelos: `Modules/Utilitarios
    (`HelpButton = true`, `MaximizeBox`/`MinimizeBox = false`, eventos `HelpButtonClicked` e `HelpRequested`
    para o F1). Cada rotulo, coluna e controle tem dica curta ao pousar o cursor (`ToolTip`).
 5. **Rotulos curtos e tecnicos.** Uma ou duas palavras, nos termos do AutoCAD/Civil quando existem
-   ("VP overrides", "Non-XREF layers", "Linetype"). Sem parenteses explicativos, sem contagens entre
-   colchetes, sem frases de "debug".
+   ("VP overrides", "Non-XREF layers", "Linetype", "Title block", "Plot style table"). Texto em portugues,
+   termo tecnico do AutoCAD/Civil em ingles (pedido de 18/12/2026). Sem parenteses explicativos, sem
+   contagens entre colchetes, sem frases de "debug".
 6. **Escolher o que entra = caixa de marcar por linha.** Marcada = o item entra na acao. Desmarcada = a lista
    da linha fica desabilitada mostrando `---`. Nunca uma opcao "Nao copiar"/"Nenhum" dentro da lista.
 7. **O plugin sugere, o usuario confere.** Cada linha ja vem preenchida com a melhor sugestao (e a ultima
