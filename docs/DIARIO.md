@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.175.0 janelas no padrao Windows, lote 1
+
+- Conversao das janelas de dialogo para o §8.1 (pedido do Heyvid; exceto Hydro/QTO/PEDs), feita nesta maquina por lotes. Base comum UI/Common/DialogoNativo.cs. Lote 1: C3DBYBLOCK, C3DMODULOS, lista/confirmacao/Desfazer do C3DLAYOUT (LayoutDialogos.cs).
+- Conferencia fora do Civil: exe descartavel no scratchpad carrega a DLL e chama os Criar(...) por reflexao (tipos aninhados por nome completo, Tipo+Aninhado, para nao puxar o acdbmgd); fotos em C:\Temp\hydro-build\janelas. So 96 dpi.
+- Civil ABERTO: so numeradas (hash 683ECF772D404EEA...). Nada apagado.
+- Proximo: lotes 2 a 4 (janelas) e lote 5 (nomes tecnicos e ? nos paineis).
+
 ## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.174.3 janela de xrefs conferida fora do Civil
 
 - 2.174.2 (081b894) compilou. Janela aberta fora do Civil por um exe descartavel (scratchpad, LayerCopyWindow.Criar por reflexao), PNG em C:\Temp\hydro-build\janela-xrefs.png e janela-xrefs-12.png: sem barras de rolagem, cabecalho/Comuns/botoes inteiros; so o nome longo da origem cortado no combo. Corrigido na 2.174.3 (coluna Origem na largura do nome mais comprido, ate metade da tela). Teste a 96 dpi apenas.
