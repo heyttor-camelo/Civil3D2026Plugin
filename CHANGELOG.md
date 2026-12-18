@@ -1,3 +1,10 @@
+## 2.171.0 - UTILITARIOS v1.10.0: C3DCOPIARLAYERS copia a formatacao entre xrefs diferentes, com lista
+
+- Pedido do Heyvid em 18/12/2026: um DWG usa um xref e outro DWG usa outro xref, com as mesmas layers; antes o comando so casava xrefs que apontassem para o mesmo arquivo.
+- Depois de escolher o arquivo de origem abre uma janela: cada xref deste desenho numa linha, com uma lista "Copiar formatacao de" (os xrefs da origem, as layers proprias do arquivo de origem ou "Nao copiar") e quantas layers tem o mesmo nome. Sugestao: a escolha anterior; senao o xref do mesmo arquivo; senao o xref da origem com mais layers de mesmo nome (30% ou mais). `BASE|EIXO` na origem vale para `OUTRO|EIXO` aqui; linetypes de xref seguem a mesma troca.
+- "Layers proprias do arquivo de origem" serve para pegar a formatacao direto do DWG do xref (layer `EIXO` de la vale para `XREF|EIXO` aqui).
+- A pergunta `[Xrefs/Todas]` da linha de comando virou a caixa "Layers deste desenho (pelo nome)" na janela.
+
 ## Build 18/12/2026 - C3DPassagemRampa.dll deixa de ser gerada
 
 - Pedido do Heyvid em 18/12/2026: parar de gerar a DLL avulsa do rebaixo a cada entrega.
