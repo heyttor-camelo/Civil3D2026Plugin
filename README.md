@@ -457,7 +457,7 @@ Atrativos turisticos (`C3DVIARIOATRATIVOS`): pontos de um KML/KMZ viram blocos `
 
 O motor geometrico (`ViarioGeometry`, `ViarioEngine`, `ViarioElements`, `ViarioTemplates`, `ViarioSignage`) e C# puro, testavel fora do Civil 3D.
 
-## Visualizador de secao (C3DSECAO v0.3.1)
+## Visualizador de secao (C3DSECAO v0.4.0)
 
 Janela propria (nao ocupa a viewport) com a secao de uma **caixa de corte**: linha em
 planta (um ou mais trechos) + profundidade a frente/atras + faixa de elevacao + exagero.

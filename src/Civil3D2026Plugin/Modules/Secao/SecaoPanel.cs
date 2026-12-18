@@ -164,7 +164,7 @@ internal sealed class SecaoPanel : SW.Window
         new("DESENHAR", "polilinha", "Desenhar secao no model", "Saidas",
             "Leva a secao mostrada para o desenho como polilinhas 2D (moldura, elevacoes, distancias), no ponto clicado.",
             new[] { "Clique o canto inferior esquerdo.", "Confirme o exagero." }, p => p.Send("C3DSECAODESENHAR ", "Clique onde a secao deve ser desenhada.")),
-        new("ATUALIZAR", "atualizar", "Atualizar", "Geral", "Le o desenho de novo (cortes, corredores e conteudo).", new[] { "Sem perguntas." }, p => p.FullRefresh())
+        new("ATUALIZAR", "atualizar", "Reler", "Geral", "Le o desenho de novo (cortes, corredores e conteudo).", new[] { "Sem perguntas." }, p => p.FullRefresh())
     };
 
     // ------------------------------------------------------------------
@@ -287,6 +287,7 @@ internal sealed class SecaoPanel : SW.Window
             // Esc nao fecha a janela (decisao do David: nenhum plugin fecha com Esc).
             if (e.Key == WI.Key.Left && _stationMode) { StepStation(-1); e.Handled = true; }
             else if (e.Key == WI.Key.Right && _stationMode) { StepStation(+1); e.Handled = true; }
+            else if (e.Key == WI.Key.F1) { MostrarAjuda(); e.Handled = true; }
         };
     }
 
@@ -329,6 +330,9 @@ internal sealed class SecaoPanel : SW.Window
         findPanel.Children.Add(new WC.TextBlock { Text = "Localizar:", Foreground = T.Text, VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(8, 0, 4, 0) });
         findPanel.Children.Add(_find);
         _find.TextChanged += (_, _) => FillList();
+        var ajuda = new WC.Button { Content = "?", Width = 24, Margin = new SW.Thickness(8, 0, 0, 0), FontWeight = SW.FontWeights.Bold, ToolTip = "Ajuda da categoria aberta (F1)" };
+        ajuda.Click += (_, _) => MostrarAjuda();
+        findPanel.Children.Add(ajuda);
         WC.DockPanel.SetDock(findPanel, WC.Dock.Right);
         commandRow.Children.Add(findPanel);
         _commandBar = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
@@ -1142,7 +1146,7 @@ internal sealed class SecaoPanel : SW.Window
                 WC.MenuItem vis = new() { Header = hidden ? "Mostrar" : "Ocultar" };
                 vis.Click += (_, _) => Toggle3D(o.Key);
                 menu.Items.Add(vis);
-                WC.MenuItem only = new() { Header = "Mostrar so este (isolar)" };
+                WC.MenuItem only = new() { Header = "Isolar" };
                 only.Click += (_, _) =>
                 {
                     if (_view3d.Scene is Scene3D sc)
@@ -1368,6 +1372,7 @@ internal sealed class SecaoPanel : SW.Window
 
     private void BuildTabs()
     {
+        _notas.Clear();
         List<(string Key, string Name, Func<SW.UIElement> Build)> tabs = new()
         {
             ("Propriedades", "Propriedades", BuildProperties),
@@ -1404,6 +1409,33 @@ internal sealed class SecaoPanel : SW.Window
     }
 
     private WC.StackPanel Form() => new() { Margin = new SW.Thickness(12, 10, 12, 10) };
+
+    /// <summary>Explicacoes da aba aberta: nao aparecem na aba, vao para a ajuda (botao ? e F1).</summary>
+    private readonly List<string> _notas = new();
+
+    private WC.TextBlock Nota(string t)
+    {
+        _notas.Add(t);
+        return new WC.TextBlock { Visibility = SW.Visibility.Collapsed };
+    }
+
+    private void MostrarAjuda()
+    {
+        string titulo = Categories.FirstOrDefault(c => c.Id == _category).Title ?? "Secao";
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Barra de comandos: pouse o cursor em cada botao para ver o que faz e os passos.");
+        sb.AppendLine("Vista: roda = zoom, arrastar = mover, duplo clique = enquadrar. Ctrl + arrastar move um rotulo; botao direito sobre ele volta a posicao automatica.");
+        sb.AppendLine("Lista: botao direito abre as acoes do item (isolar, cor, remover...).");
+        if (_notas.Count > 0)
+        {
+            sb.AppendLine();
+            foreach (string n in _notas)
+                sb.Append("- ").AppendLine(n);
+        }
+        sb.AppendLine();
+        sb.Append("Ctrl+Shift+L mostra o log.");
+        SW.MessageBox.Show(this, sb.ToString(), "Ajuda - " + titulo, SW.MessageBoxButton.OK, SW.MessageBoxImage.Information);
+    }
 
     private WC.TextBlock Label(string t, bool bold = false) => new()
     {
@@ -1493,7 +1525,7 @@ internal sealed class SecaoPanel : SW.Window
             }
 
             form.Children.Add(g);
-            form.Children.Add(Label("Profundidade para as estacas vizinhas (fantasmas)"));
+            form.Children.Add(Label("Profundidade dos fantasmas"));
             WC.Grid g2 = PropGrid();
             WC.TextBox fr = new() { Text = N(_prefs.FrentePadrao), Width = 90, HorizontalAlignment = SW.HorizontalAlignment.Left };
             WC.TextBox at = new() { Text = N(_prefs.AtrasPadrao), Width = 90, HorizontalAlignment = SW.HorizontalAlignment.Left };
@@ -1509,7 +1541,7 @@ internal sealed class SecaoPanel : SW.Window
                 Recompute();
             };
             form.Children.Add(apply);
-            form.Children.Add(Label("Setas esquerda/direita trocam de estaca. A linha de corte e a perpendicular ao eixo na estaca; o lado esquerdo do eixo fica a esquerda da tela."));
+            form.Children.Add(Nota("Setas esquerda/direita trocam de estaca. A linha de corte e a perpendicular ao eixo na estaca; o lado esquerdo do eixo fica a esquerda da tela."));
             return form;
         }
 
@@ -1517,7 +1549,7 @@ internal sealed class SecaoPanel : SW.Window
         if (cut.Box is null)
         {
             form.Children.Add(Label("Nenhum corte selecionado.", true));
-            form.Children.Add(Label("Use Nova caixa de corte (ou o comando C3DSECAOCORTE): clique os pontos da linha em planta e informe as profundidades. A polilinha fica na layer SECAO-CORTE; mova os grips e a secao acompanha."));
+            form.Children.Add(Nota("Use Nova caixa de corte (ou o comando C3DSECAOCORTE): clique os pontos da linha em planta e informe as profundidades. A polilinha fica na layer SECAO-CORTE; mova os grips e a secao acompanha."));
             return form;
         }
 
@@ -1527,7 +1559,7 @@ internal sealed class SecaoPanel : SW.Window
         WC.TextBox name = new() { Text = box.Name };
         WC.TextBox frente = new() { Text = N(box.Frente), Width = 90, HorizontalAlignment = SW.HorizontalAlignment.Left };
         WC.TextBox atras = new() { Text = N(box.Atras), Width = 90, HorizontalAlignment = SW.HorizontalAlignment.Left };
-        WC.CheckBox autoZ = new() { Content = "automatica (pelos dados)", IsChecked = box.ZMin is null && box.ZMax is null, Foreground = T.Text, Margin = new SW.Thickness(0, 4, 0, 2) };
+        WC.CheckBox autoZ = new() { Content = "Automatica", IsChecked = box.ZMin is null && box.ZMax is null, Foreground = T.Text, Margin = new SW.Thickness(0, 4, 0, 2) };
         (double dmin, double dmax) = _data?.ViewZ() ?? (0, 10);
         WC.TextBox zmin = new() { Text = N(box.ZMin ?? dmin, "0.00"), Width = 90, HorizontalAlignment = SW.HorizontalAlignment.Left, IsEnabled = autoZ.IsChecked != true };
         WC.TextBox zmax = new() { Text = N(box.ZMax ?? dmax, "0.00"), Width = 90, HorizontalAlignment = SW.HorizontalAlignment.Left, IsEnabled = autoZ.IsChecked != true };
@@ -1577,14 +1609,14 @@ internal sealed class SecaoPanel : SW.Window
         };
         buttons.Children.Add(fromView);
         form.Children.Add(buttons);
-        form.Children.Add(Label("Frente = lado esquerdo da linha (alem do plano, visto pelo observador); atras = lado direito. O inicio da linha fica a esquerda da tela. Inverter sentido troca os dois."));
+        form.Children.Add(Nota("Frente = lado esquerdo da linha (alem do plano, visto pelo observador); atras = lado direito. O inicio da linha fica a esquerda da tela. Inverter sentido troca os dois."));
         return form;
     }
 
     private SW.UIElement BuildCompareProperties(WC.StackPanel form)
     {
         form.Children.Add(Label("Comparacao de secoes", true));
-        form.Children.Add(Label("Fixe secoes com o botao Fixar na comparacao (em Cortes ou Corredor por estaca). Clique duplo na linha mostra/oculta; botao direito: cor, remover."));
+        form.Children.Add(Nota("Fixe secoes com o botao Fixar na comparacao (em Cortes ou Corredor por estaca). Clique duplo na linha mostra/oculta; botao direito: cor, remover."));
 
         WC.StackPanel align = new() { Orientation = WC.Orientation.Horizontal, Margin = new SW.Thickness(0, 4, 0, 4) };
         align.Children.Add(new WC.TextBlock { Text = "Alinhar pelo:", Foreground = T.Muted, VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(0, 0, 8, 0) });
@@ -1598,10 +1630,10 @@ internal sealed class SecaoPanel : SW.Window
         }
 
         form.Children.Add(align);
-        WC.CheckBox ghosts = new() { Content = "Incluir o que esta na profundidade (fantasmas)", IsChecked = _prefs.CompararFantasmas, Foreground = T.Text, Margin = new SW.Thickness(0, 3, 0, 3) };
+        WC.CheckBox ghosts = new() { Content = "Incluir fantasmas", ToolTip = "Inclui o que esta na profundidade da caixa (fantasmas).", IsChecked = _prefs.CompararFantasmas, Foreground = T.Text, Margin = new SW.Thickness(0, 3, 0, 3) };
         ghosts.Click += (_, _) => { _prefs.CompararFantasmas = ghosts.IsChecked == true; SecaoStore.SavePrefs(_prefs); RenderGraphic(); };
         form.Children.Add(ghosts);
-        form.Children.Add(Label($"Exagero vertical: {_compareEx:0.##}x (botao Exagero)"));
+        form.Children.Add(Label($"Exagero vertical: {_compareEx:0.##}x"));
 
         if (_compareSel is CompareEntry sel)
         {
@@ -1667,8 +1699,8 @@ internal sealed class SecaoPanel : SW.Window
     private SW.UIElement Build3DProperties(WC.StackPanel form)
     {
         form.Children.Add(Label("Vista 3D da caixa", true));
-        form.Children.Add(Label("O conteudo da caixa corrente (corte ou estaca) recortado exatamente nela, como a section box do Model Viewer: superficies, corredor, solidos, corpos, malhas e blocos, tubos, estruturas, linhas e pontos. Com a faixa de elevacao fixada, recorta tambem em cima e embaixo."));
-        form.Children.Add(Label("Arrastar: orbitar. Botao direito ou do meio: mover. Roda: zoom. Duplo clique: isometrica. Barra no canto: vistas prontas, estilo, perspectiva e imagem. Na lista: clique duplo mostra/oculta; botao direito isola."));
+        form.Children.Add(Nota("O conteudo da caixa corrente (corte ou estaca) recortado exatamente nela, como a section box do Model Viewer: superficies, corredor, solidos, corpos, malhas e blocos, tubos, estruturas, linhas e pontos. Com a faixa de elevacao fixada, recorta tambem em cima e embaixo."));
+        form.Children.Add(Nota("Arrastar: orbitar. Botao direito ou do meio: mover. Roda: zoom. Duplo clique: isometrica. Barra no canto: vistas prontas, estilo, perspectiva e imagem. Na lista: clique duplo mostra/oculta; botao direito isola."));
 
         form.Children.Add(Label("Estilo", true));
         WC.WrapPanel styles = new() { Margin = new SW.Thickness(0, 2, 0, 4) };
@@ -1682,7 +1714,7 @@ internal sealed class SecaoPanel : SW.Window
         }
 
         form.Children.Add(styles);
-        WC.CheckBox persp = new() { Content = "Perspectiva (desligado: ortogonal)", IsChecked = _view3d.Perspective, Foreground = T.Text, Margin = new SW.Thickness(0, 3, 0, 3) };
+        WC.CheckBox persp = new() { Content = "Perspectiva", ToolTip = "Desligado: ortogonal.", IsChecked = _view3d.Perspective, Foreground = T.Text, Margin = new SW.Thickness(0, 3, 0, 3) };
         persp.Click += (_, _) => _view3d.SetPerspective(persp.IsChecked == true);
         form.Children.Add(persp);
 
@@ -1702,7 +1734,7 @@ internal sealed class SecaoPanel : SW.Window
         {
             form.Children.Add(Label(sc.Summary(), true));
             if (_view3d.Hidden.Count > 0)
-                form.Children.Add(Label($"{_view3d.Hidden.Count} objeto(s) oculto(s) (lista: botao direito > Mostrar todos)."));
+                form.Children.Add(Label($"Ocultos: {_view3d.Hidden.Count}"));
             foreach (string w in sc.Warnings.Take(10))
                 form.Children.Add(Label("- " + w));
         }
@@ -1782,7 +1814,7 @@ internal sealed class SecaoPanel : SW.Window
 
         // Faixa de vista por classe: so o corte / faixa da caixa / tudo.
         form.Children.Add(Label("Faixa de vista por elemento", true));
-        form.Children.Add(Label("Corte: so o que cruza o plano. Faixa: o corte e o que esta na profundidade da caixa (projetado, apagado). Tudo: ignora a profundidade e projeta o que cai na largura da linha."));
+        form.Children.Add(Nota("Corte: so o que cruza o plano. Faixa: o corte e o que esta na profundidade da caixa (projetado, apagado). Tudo: ignora a profundidade e projeta o que cai na largura da linha."));
         WC.Grid fg = new() { Margin = new SW.Thickness(0, 2, 0, 4) };
         fg.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(200) });
         for (int c = 0; c < 3; c++)
@@ -1816,14 +1848,14 @@ internal sealed class SecaoPanel : SW.Window
         }
 
         form.Children.Add(fg);
-        form.Children.Add(Label("A vista 3D fica sempre limitada a caixa."));
+        form.Children.Add(Nota("A vista 3D fica sempre limitada a caixa."));
 
         form.Children.Add(Label("Vista", true));
         WC.CheckBox grade = new() { Content = "Grade", IsChecked = _prefs.Grade, Foreground = T.Text, Margin = new SW.Thickness(0, 3, 0, 3) };
         grade.Click += (_, _) => { _prefs.Grade = grade.IsChecked == true; SecaoStore.SavePrefs(_prefs); RenderGraphic(); };
         form.Children.Add(grade);
-        form.Children.Add(Label("Textos: botao Textos, na barra abaixo da vista. Ctrl + arrastar move um rotulo; botao direito sobre ele volta a posicao automatica."));
-        form.Children.Add(Label("Superficies individuais: categoria Configuracao (clique na linha para mostrar/ocultar)."));
+        form.Children.Add(Nota("Textos: botao Textos, na barra abaixo da vista. Ctrl + arrastar move um rotulo; botao direito sobre ele volta a posicao automatica."));
+        form.Children.Add(Nota("Superficies individuais: categoria Configuracao (clique na linha para mostrar/ocultar)."));
 
         form.Children.Add(Label("Corredor", true));
         WC.StackPanel modes = new() { Margin = new SW.Thickness(0, 2, 0, 2) };
@@ -1854,7 +1886,7 @@ internal sealed class SecaoPanel : SW.Window
                 Recompute();
         };
         form.Children.Add(modes);
-        form.Children.Add(Label("O contorno e sempre calculado: com ele o corredor pode ser hachurado (botao direito no corredor > Hachurar), mesmo mostrando os links."));
+        form.Children.Add(Nota("O contorno e sempre calculado: com ele o corredor pode ser hachurado (botao direito no corredor > Hachurar), mesmo mostrando os links."));
 
         form.Children.Add(Label("Desenhar no model", true));
         WC.Grid g = PropGrid();
@@ -1872,7 +1904,7 @@ internal sealed class SecaoPanel : SW.Window
 
         scale.LostFocus += (_, _) => SaveExport();
         mm.LostFocus += (_, _) => SaveExport();
-        form.Children.Add(Label($"Altura do texto no desenho = mm x escala / 1000 (hoje {_prefs.TextoMm * _prefs.EscalaDesenho / 1000:0.###} m). O passo das elevacoes e das distancias se ajusta para os textos nao se sobreporem."));
+        form.Children.Add(Nota($"Altura do texto no desenho = mm x escala / 1000 (hoje {_prefs.TextoMm * _prefs.EscalaDesenho / 1000:0.###} m). O passo das elevacoes e das distancias se ajusta para os textos nao se sobreporem."));
         return form;
     }
 
@@ -2568,8 +2600,6 @@ internal sealed class SecaoPanel : SW.Window
         WC.MenuItem reset = new() { Header = moved > 0 ? $"Voltar os rotulos movidos desta secao ({moved})" : "Voltar os rotulos movidos desta secao", IsEnabled = moved > 0 };
         reset.Click += (_, _) => ResetLabels(section);
         menu.Items.Add(reset);
-        WC.MenuItem hint = new() { Header = "Ctrl + arrastar move um rotulo", IsEnabled = false };
-        menu.Items.Add(hint);
         menu.IsOpen = true;
     }
 

@@ -1,3 +1,9 @@
+## 2.182.0 - SECAO v0.4.0: visualizador de secao com ajuda no "?" e nomes curtos
+
+- Pedido de 18/12/2026 (lote 5). Nenhum comando nem comportamento mudou.
+- Botao "?" ao lado de Localizar (e F1): uso da vista e da lista e as explicacoes da categoria aberta. Os paragrafos de explicacao das abas (cortes, comparacao, vista 3D, configuracao) foram para essa ajuda; o item informativo "Ctrl + arrastar" saiu do menu de rotulos.
+- Nomes: Reler (era "Atualizar"), Profundidade dos fantasmas, Incluir fantasmas, Perspectiva, Automatica, Isolar, "Ocultos: n"; sem parenteses explicativos.
+
 ## 2.181.0 - VIARIO v0.18.0: painel com nomes tecnicos e ajuda no "?"
 
 - Pedido de 18/12/2026 (lote 5): ajuda num botao e nomes curtos. Nenhum comando nem comportamento mudou.
