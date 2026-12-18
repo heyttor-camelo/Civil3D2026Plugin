@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.173.1 janela de xrefs sempre clara
+
+- Pedido do Heyvid: dialogos em tema claro, escuro so nos paineis. LayerCopyWindow usa ToolTheme.Light.
+- Build net8 sem erro, ValidateProject OK. Civil ABERTO: so numeradas (hash DA0F81935124A8C9...) em atual, versoes\2.173.1, C:\Temp\hydro-build, dll da FDX. Nada apagado.
+- Pendente: Heyvid testar; perguntar se as outras janelas de dialogo do plugin tambem devem ficar sempre claras.
+
 ## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.173.0 janela de xrefs enxuta
 
 - Pedido do Heyvid: janela do C3DCOPIARLAYERS/VP overrides grande demais. Explicacao foi para o botao `?` e tooltips; altura pelo conteudo; "Nao copiar" virou caixa de marcar por xref (desmarcado = `---`); "Incluir layers nao-xref".
