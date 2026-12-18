@@ -131,7 +131,7 @@ internal sealed partial class MFRebaixoPanel : SW.Window
             "O meio-fio deixa de seguir o alvo de elevacao do topo (Topo do meio-fio, TOPO_ELEV) e fica com a altura da subassembly, nas regioes da inicial ate a final. So o alvo do topo sai; flowline e calcada continuam. O mapeamento antigo fica guardado no desenho: Restaurar devolve. Lista e confirmacao; U desfaz.",
             new[] { "Selecione o corredor (ou Restaurar).", "Clique dentro da regiao inicial e da final, do lado do meio-fio.", "Confirme o lado, confira a lista e confirme." },
             p => p.Send(C3DCommands.Corridor.MfRebaixoSemAlvo + " ", "Ignorar alvo do topo: siga a linha de comando.")),
-        new("PLANTA", "planta", "Ligar/desligar a representacao em planta", "Rebaixo",
+        new("PLANTA", "planta", "Hachuras em planta: ligar/desligar", "Rebaixo",
             "Mostra ou esconde no desenho as hachuras vermelhas dos rebaixos (liga/desliga a layer das hachuras). Nada e apagado: clique de novo para voltar.",
             new[] { "Sem perguntas." }, p => p.TogglePlanHatches()),
         new("ZOOM", "zoom", "Zoom no desenho", "Rebaixo",
@@ -144,7 +144,7 @@ internal sealed partial class MFRebaixoPanel : SW.Window
             new[] { "Selecione um rebaixo ou corredor." }, p => p.SelectCorridor()),
         new("REBUILD", "reconstruir", "Rebuild do corredor", "Corredor",
             "Reconstroi o corredor do item escolhido e le tudo de novo.", new[] { "Selecione um rebaixo ou corredor." }, p => p.RebuildCurrent()),
-        new("MODOREBUILD", "atualizar", "Rebuild automatico / manual (trocar)", "Rebaixo",
+        new("MODOREBUILD", "atualizar", "Rebuild automatico/manual", "Rebaixo",
             "Troca o modo de Rebuild dos rebaixos. Automatico (padrao): cada rebaixo faz o Rebuild e fica pronto. Manual: o rebaixo grava so as transicoes e as secoes e fica pendente; quando quiser, Reconstruir pendentes faz um Rebuild por corredor e finaliza todos. O modo atual aparece no titulo do painel.",
             new[] { "Sem selecao: vale para os proximos rebaixos.", "No manual, se o corredor estiver com o Rebuild automatico do Civil ligado, o comando oferece desligar." },
             p => p.Send(C3DCommands.Corridor.MfRebaixoModoRebuild + " ", "Trocando o modo de Rebuild: veja a linha de comando.")),
@@ -196,9 +196,9 @@ internal sealed partial class MFRebaixoPanel : SW.Window
             new[] { "Selecione a travessia na lista." }, p => p.DeleteTrav()),
         new("ZOOMTRAVESSIA", "zoom", "Zoom na travessia", "Travessia",
             "Aproxima o desenho na travessia selecionada (duplo clique na lista faz o mesmo).", new[] { "Selecione a travessia." }, p => p.ZoomTrav()),
-        new("ATUALIZAR", "atualizar", "Atualizar", "Geral",
+        new("ATUALIZAR", "atualizar", "Reler", "Geral",
             "Le os rebaixos do desenho de novo.", new[] { "Sem perguntas." }, p => p.Refresh()),
-        new("AJUDA", "ajuda", "Ajuda do MFREBAIXO", "Geral",
+        new("AJUDA", "ajuda", "Ajuda do calculo (linha de comando)", "Geral",
             "Mostra na linha de comando como o rebaixo e calculado.", new[] { "Sem perguntas." },
             p => p.Send(C3DCommands.Corridor.MfRebaixoHelp + " ", "Ajuda na linha de comando."))
     };
@@ -348,6 +348,21 @@ internal sealed partial class MFRebaixoPanel : SW.Window
         findPanel.Children.Add(new WC.TextBlock { Text = "Localizar:", Foreground = T.Text, VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(8, 0, 4, 0) });
         findPanel.Children.Add(_find);
         _find.TextChanged += (_, _) => FillList();
+        var ajuda = new WC.Button { Content = "?", Width = 24, Margin = new SW.Thickness(8, 0, 0, 0), FontWeight = SW.FontWeights.Bold, ToolTip = "Ajuda do painel (F1)" };
+        ajuda.Click += (_, _) => MostrarAjuda();
+        findPanel.Children.Add(ajuda);
+        if (!_f1Ligado)
+        {
+            _f1Ligado = true;
+            PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key == System.Windows.Input.Key.F1)
+                {
+                    e.Handled = true;
+                    MostrarAjuda();
+                }
+            };
+        }
         WC.DockPanel.SetDock(findPanel, WC.Dock.Right);
         commandRow.Children.Add(findPanel);
         _commandBar = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
@@ -2143,6 +2158,7 @@ internal sealed partial class MFRebaixoPanel : SW.Window
 
     private void BuildTabs()
     {
+        _notas.Clear();
         var tabs = new List<(string Key, Func<SW.UIElement> Build)> { ("Propriedades", BuildProperties) };
         if (_category is "REBAIXOS" or "AVISOS")
         {
@@ -2180,6 +2196,35 @@ internal sealed partial class MFRebaixoPanel : SW.Window
     }
 
     private WC.StackPanel Form() => new() { Margin = new SW.Thickness(12, 10, 12, 10) };
+
+    /// <summary>Explicacoes da aba aberta: nao aparecem na aba, vao para a ajuda (botao ? e F1).</summary>
+    private readonly List<string> _notas = new();
+
+    private WC.TextBlock Nota(string t)
+    {
+        _notas.Add(t);
+        return new WC.TextBlock { Text = t, Visibility = SW.Visibility.Collapsed };
+    }
+
+    private bool _f1Ligado;
+
+    private void MostrarAjuda()
+    {
+        string titulo = Categories.FirstOrDefault(c => c.Id == _category).Title ?? "Rebaixos";
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Barra de comandos: pouse o cursor em cada botao para ver o que faz e os passos.");
+        sb.AppendLine("Lista: duplo clique na celula (ou F2) edita; varias linhas selecionadas mudam juntas, com confirmacao. Botao direito abre as acoes.");
+        sb.AppendLine("Vista: roda = zoom, arrastar = mover; Ctrl/Shift + clique soma a selecao.");
+        if (_notas.Count > 0)
+        {
+            sb.AppendLine();
+            foreach (string n in _notas)
+                sb.Append("- ").AppendLine(n);
+        }
+        sb.AppendLine();
+        sb.Append("Como o rebaixo e calculado: botao Ajuda do calculo (linha de comando). Ctrl+Shift+L mostra o log.");
+        SW.MessageBox.Show(this, sb.ToString(), "Ajuda - " + titulo, SW.MessageBoxButton.OK, SW.MessageBoxImage.Information);
+    }
 
     private WC.TextBlock Label(string t, bool bold = false) => new()
     {
@@ -2384,9 +2429,9 @@ internal sealed partial class MFRebaixoPanel : SW.Window
         p.Children.Add(EditRow("decl_out", "Declividade da rampa de saida", SideText(r, false), "%"));
         p.Children.Add(PlumbRow("prumo_out", "A prumo na saida (sem rampa, degrau vertical)", r.PlumbOut, "decl_out"));
         p.Children.Add(Label("Valor do rebaixo", true));
-        p.Children.Add(EditRow("red", "Rebaixo (quanto desce; negativo sobe)", r.NormalHeight is double nh0 && r.TargetFinal is double fh0 ? N(nh0 - fh0, "0.000") : "", "m"));
+        p.Children.Add(EditRow("red", "Rebaixo", r.NormalHeight is double nh0 && r.TargetFinal is double fh0 ? N(nh0 - fh0, "0.000") : "", "m"));
         p.Children.Add(EditRow("h", "Altura livre final", N(r.TargetFinal ?? r.FinalHeight ?? 0, "0.000"), "m"));
-        p.Children.Add(Label("Mudou o comprimento: o inicio fica e o fim muda (para mudar de lugar use Reposicionar no desenho). Declividade: uma para cada rampa (no campo da entrada, 8.33/6 ainda vale para as duas). A prumo: aquele lado fica sem rampa (degrau vertical, nao acessivel). Acima de 8,33 % o plugin so avisa (NBR 9050). O comprimento das rampas sai do desnivel dividido pela declividade. Rebaixo e altura livre final andam juntos (altura normal " + Cm(r.NormalHeight) + "). O rebaixo antigo e removido e o novo e aplicado; se der erro, o antigo volta. Tambem da para editar direto na lista (duplo clique na celula ou F2)."));
+        p.Children.Add(Nota("Rebaixo: quanto o meio-fio desce (negativo sobe). Mudou o comprimento: o inicio fica e o fim muda (para mudar de lugar use Reposicionar no desenho). Declividade: uma para cada rampa (no campo da entrada, 8.33/6 ainda vale para as duas). A prumo: aquele lado fica sem rampa (degrau vertical, nao acessivel). Acima de 8,33 % o plugin so avisa (NBR 9050). O comprimento das rampas sai do desnivel dividido pela declividade. Rebaixo e altura livre final andam juntos (altura normal " + Cm(r.NormalHeight) + "). O rebaixo antigo e removido e o novo e aplicado; se der erro, o antigo volta. Tambem da para editar direto na lista (duplo clique na celula ou F2)."));
 
         // Campos ligados: so reage ao campo que esta sendo digitado.
         bool linking = false;
@@ -2451,17 +2496,17 @@ internal sealed partial class MFRebaixoPanel : SW.Window
         p.Children.Add(Label("Valores padrao do MFREBAIXO", true));
         p.Children.Add(EditRow("altura", "Altura livre final", N(_settings.UltimaAlturaFinal, "0.000"), "m"));
         p.Children.Add(EditRow("reducao", "Reducao", N(_settings.UltimaReducao, "0.000"), "m"));
-        p.Children.Add(Label("Hachura em planta (desenhada pelo plugin)", true));
+        p.Children.Add(Label("Hachura em planta", true));
         var hatchOn = new WC.CheckBox { Content = "Desenhar a hachura ao lancar o rebaixo", IsChecked = _settings.HachuraAtiva, Foreground = T.Text, Margin = new SW.Thickness(6, 2, 6, 2) };
         p.Children.Add(hatchOn);
-        var toSidewalk = new WC.CheckBox { Content = "Ate a borda externa da calcada (senao, ate o fundo do meio-fio)", IsChecked = _settings.HachuraAteCalcada, Foreground = T.Text, Margin = new SW.Thickness(6, 2, 6, 2) };
+        var toSidewalk = new WC.CheckBox { Content = "Ate a borda da calcada", ToolTip = "Ate a borda externa da calcada; desmarcado, ate o fundo do meio-fio.", IsChecked = _settings.HachuraAteCalcada, Foreground = T.Text, Margin = new SW.Thickness(6, 2, 6, 2) };
         p.Children.Add(toSidewalk);
-        var locked = new WC.CheckBox { Content = "Layer da hachura trancada (a hachura nao e movida nem apagada sem querer)", IsChecked = _settings.HachuraTrancada, Foreground = T.Text, Margin = new SW.Thickness(6, 2, 6, 2) };
+        var locked = new WC.CheckBox { Content = "Lock na layer da hachura", ToolTip = "A hachura nao e movida nem apagada sem querer.", IsChecked = _settings.HachuraTrancada, Foreground = T.Text, Margin = new SW.Thickness(6, 2, 6, 2) };
         p.Children.Add(locked);
-        var warnOn = new WC.CheckBox { Content = "Mostrar avisos (NBR 9050, hachura faltando, sets removidos)", IsChecked = _settings.AvisosAtivos, Foreground = T.Text, Margin = new SW.Thickness(6, 2, 6, 2) };
+        var warnOn = new WC.CheckBox { Content = "Mostrar avisos", ToolTip = "NBR 9050, hachura faltando, sets removidos.", IsChecked = _settings.AvisosAtivos, Foreground = T.Text, Margin = new SW.Thickness(6, 2, 6, 2) };
         p.Children.Add(warnOn);
         // Lombofaixas (2.123.0): nivel com o meio-fio rebaixado e grelha nos cantos da uniao.
-        var cornerLids = new WC.CheckBox { Content = "Uniao de lombofaixas: grelha tambem nos cantos sem rebaixo", IsChecked = _settings.TravessiaGrelhaCantos, Foreground = T.Text, Margin = new SW.Thickness(6, 2, 6, 2) };
+        var cornerLids = new WC.CheckBox { Content = "Grelha nos cantos sem rebaixo", ToolTip = "Uniao de lombofaixas: grelha tambem nos cantos sem rebaixo.", IsChecked = _settings.TravessiaGrelhaCantos, Foreground = T.Text, Margin = new SW.Thickness(6, 2, 6, 2) };
         p.Children.Add(cornerLids);
         p.Children.Add(EditRow("tolmf", "Lombofaixa x meio-fio rebaixado: tolerancia", N(_settings.TravessiaToleranciaMeioFio * 100, "0.#"), "cm"));
         p.Children.Add(EditRow("ajmf", "Uniao: ajuste maximo da borda ate o meio-fio", N(_settings.TravessiaAjusteMaxMeioFio * 100, "0.#"), "cm"));
@@ -2472,7 +2517,7 @@ internal sealed partial class MFRebaixoPanel : SW.Window
         p.Children.Add(EditRow("hreb", "Padrao do trecho rebaixado", _settings.HachuraPadraoRebaixo, ""));
         p.Children.Add(EditRow("hescala", "Escala do padrao", N(_settings.HachuraEscala, "0.###"), ""));
         p.Children.Add(EditRow("htransp", "Transparencia", _settings.HachuraTransparencia.ToString(CultureInfo.InvariantCulture), "%"));
-        p.Children.Add(Label("Mudou aqui: use Redesenhar hachuras para aplicar aos rebaixos que ja existem."));
+        p.Children.Add(Nota("Mudou aqui: use Redesenhar hachuras para aplicar aos rebaixos que ja existem."));
         p.Children.Add(ActionButton("Salvar", () =>
         {
             _settings.HachuraAtiva = hatchOn.IsChecked == true;
@@ -2512,7 +2557,7 @@ internal sealed partial class MFRebaixoPanel : SW.Window
             RenderGraphic();
             Say("Configuracao salva.");
         }, true));
-        p.Children.Add(Label("O tema (claro/escuro) segue as Preferencias do painel viario (C3DVIARIOPAINEL)."));
+        p.Children.Add(Nota("O tema (claro/escuro) segue as Preferencias do painel viario (C3DVIARIOPAINEL)."));
         return p;
     }
 
@@ -2572,7 +2617,8 @@ internal sealed partial class MFRebaixoPanel : SW.Window
         WC.StackPanel p = new();
         p.Children.Add(new WC.TextBlock
         {
-            Text = $"{sections.Count} secao(oes) do corredor de {N(r.S0 - 1)} a {N(r.S3 + 1)}. Clique numa linha para ver essa secao na vista Secao (duplo clique abre a vista). DESTAQUE em [1,4) da o code REBAIXO; REB e a profundidade do rebaixo.",
+            Text = $"{sections.Count} secao(oes) de {N(r.S0 - 1)} a {N(r.S3 + 1)}",
+            ToolTip = Nota("Secoes: clique numa linha para ver essa secao na vista Secao (duplo clique abre a vista). DESTAQUE em [1,4) da o code REBAIXO; REB e a profundidade do rebaixo.").Text,
             Foreground = T.Muted,
             TextWrapping = SW.TextWrapping.Wrap,
             Margin = new SW.Thickness(8, 6, 8, 2)
@@ -2594,7 +2640,7 @@ internal sealed partial class MFRebaixoPanel : SW.Window
         if (!_settings.AvisosAtivos)
         {
             p.Children.Add(Label("Avisos desligados.", true));
-            p.Children.Add(Label("Para ligar: Configuracao > Mostrar avisos."));
+            p.Children.Add(Nota("Para ligar: Configuracao > Mostrar avisos."));
             return p;
         }
         List<RebaixoWarning> mine = _warnings.Where(w => ReferenceEquals(w.Item, r)).ToList();
@@ -2609,7 +2655,7 @@ internal sealed partial class MFRebaixoPanel : SW.Window
             p.Children.Add(tb);
         }
 
-        p.Children.Add(Label("Os avisos da NBR 9050 sao recomendacoes para rebaixo de travessia de pedestres; confira na norma vigente. Rebaixo de garagem nao precisa zerar a altura."));
+        p.Children.Add(Nota("Os avisos da NBR 9050 sao recomendacoes para rebaixo de travessia de pedestres; confira na norma vigente. Rebaixo de garagem nao precisa zerar a altura."));
         return p;
     }
 

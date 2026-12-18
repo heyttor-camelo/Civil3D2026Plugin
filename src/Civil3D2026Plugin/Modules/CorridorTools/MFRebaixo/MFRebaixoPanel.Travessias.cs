@@ -225,7 +225,7 @@ internal sealed partial class MFRebaixoPanel
         if (d.UnionId.Length > 0)
             p.Children.Add(Prop("Uniao do cruzamento", $"{d.UnionId} (so a rampa de fora fica nesta travessia)"));
 
-        p.Children.Add(Label("Medidas (Aplicar redesenha a travessia)", true));
+        p.Children.Add(Label("Medidas", true));
         var tipo = new WC.ComboBox { Width = 140, HorizontalAlignment = SW.HorizontalAlignment.Left, Margin = new SW.Thickness(0, 3, 0, 3) };
         tipo.Items.Add("semi-elevada");
         tipo.Items.Add("elevada");
@@ -268,7 +268,7 @@ internal sealed partial class MFRebaixoPanel
         WC.Grid formaRow = new() { Margin = new SW.Thickness(0, 3, 0, 3) };
         formaRow.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(190) });
         formaRow.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = SW.GridLength.Auto });
-        formaRow.Children.Add(new WC.TextBlock { Text = "Forma (rebaixos desalinhados)", Foreground = T.Muted, VerticalAlignment = SW.VerticalAlignment.Center });
+        formaRow.Children.Add(new WC.TextBlock { Text = "Forma", ToolTip = "Rebaixos desalinhados.", Foreground = T.Muted, VerticalAlignment = SW.VerticalAlignment.Center });
         WC.Grid.SetColumn(forma, 1);
         formaRow.Children.Add(forma);
         p.Children.Add(formaRow);
@@ -277,11 +277,11 @@ internal sealed partial class MFRebaixoPanel
         p.Children.Add(EditRow("t_vl", "Largura da viga", N(d.Params.VigaLargura, "0.000"), "m"));
         p.Children.Add(EditRow("t_va", "Altura da viga", N(d.Params.VigaAltura, "0.000"), "m"));
         p.Children.Add(EditRow("t_ve", "Parte enterrada da viga", N(d.Params.VigaAltura * d.Params.VigaEnterrada, "0.000"), "m"));
-        var naPlat = new WC.CheckBox { Content = "Viga no comeco da plataforma (acompanha a rampa)", IsChecked = d.Params.VigaNaPlataforma, Foreground = T.Text, Margin = new SW.Thickness(0, 4, 0, 3) };
+        var naPlat = new WC.CheckBox { Content = "Viga no comeco da plataforma", ToolTip = "Acompanha a rampa.", IsChecked = d.Params.VigaNaPlataforma, Foreground = T.Text, Margin = new SW.Thickness(0, 4, 0, 3) };
         p.Children.Add(naPlat);
         p.Children.Add(EditRow("t_vr", "Ou recuo a partir do pe da rampa", N(Math.Max(0, d.Params.VigaRecuo), "0.000"), "m"));
-        p.Children.Add(Label("A parte de cima da viga vai ate onde a lombofaixa deixa (nunca passa do topo); a altura real fica nas quantidades acima. Aplicar edita as pecas existentes (mesmos objetos no desenho)."));
-        p.Children.Add(Label("A lombofaixa chega no topo do meio-fio (fundo da sarjeta + altura livre final de cada rebaixo). A altura livre aqui so vale onde o rebaixo nao for lido; para mudar a altura dos rebaixos, edite o rebaixo ou lance de novo com Nova travessia."));
+        p.Children.Add(Nota("A parte de cima da viga vai ate onde a lombofaixa deixa (nunca passa do topo); a altura real fica nas quantidades acima. Aplicar edita as pecas existentes (mesmos objetos no desenho)."));
+        p.Children.Add(Nota("A lombofaixa chega no topo do meio-fio (fundo da sarjeta + altura livre final de cada rebaixo). A altura livre aqui so vale onde o rebaixo nao for lido; para mudar a altura dos rebaixos, edite o rebaixo ou lance de novo com Nova travessia."));
 
         if (_travCheck is { } chk && chk.Id == t.Id)
         {

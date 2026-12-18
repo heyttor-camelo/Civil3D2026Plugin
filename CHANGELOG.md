@@ -1,3 +1,9 @@
+## 2.183.0 - MFREBAIXO v1.40.0: painel de rebaixos com ajuda no "?" e nomes curtos
+
+- Pedido de 18/12/2026 (lote 5). Nenhum comando nem comportamento mudou.
+- Botao "?" ao lado de Localizar (e F1): uso da lista, da vista e as explicacoes da aba aberta (edicao do rebaixo, configuracao, avisos, travessias). Os paragrafos de explicacao sairam das abas.
+- Nomes: Reler (era "Atualizar"), Rebuild automatico/manual, Hachuras em planta: ligar/desligar, Ajuda do calculo (linha de comando), Ate a borda da calcada, Lock na layer da hachura, Mostrar avisos, Grelha nos cantos sem rebaixo, Medidas, Forma, Viga no comeco da plataforma; detalhes nas dicas.
+
 ## 2.182.0 - SECAO v0.4.0: visualizador de secao com ajuda no "?" e nomes curtos
 
 - Pedido de 18/12/2026 (lote 5). Nenhum comando nem comportamento mudou.
