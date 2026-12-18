@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.173.0 janela de xrefs enxuta
+
+- Pedido do Heyvid: janela do C3DCOPIARLAYERS/VP overrides grande demais. Explicacao foi para o botao `?` e tooltips; altura pelo conteudo; "Nao copiar" virou caixa de marcar por xref (desmarcado = `---`); "Incluir layers nao-xref".
+- Build Release net8 sem erro, ValidateProject OK. Civil ABERTO: so numeradas (hash B5A06A9F627AED11...) em `atual`, `versoes\2.173.0`, `C:\Temp\hydro-build`, dll da FDX. Nada apagado.
+- Pendente: Heyvid testar a janela nova nos dois comandos.
+
 ## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.172.0 compilada e entregue (Importar VP overrides com xrefs de nomes diferentes)
 
 - Commit c92497c compilou como veio: Release x64 net8, sem erro, 11 avisos antigos; ValidateProject OK.
