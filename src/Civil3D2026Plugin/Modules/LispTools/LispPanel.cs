@@ -61,6 +61,11 @@ internal sealed class LispPanel : SW.Window
                 Executar(sel.Comandos[0]);
                 e.Handled = true;
             }
+            else if (e.Key == WI.Key.F1)
+            {
+                MostrarAjuda();
+                e.Handled = true;
+            }
             else if (e.Key == WI.Key.Down && _find.IsKeyboardFocused && _list.Items.Count > 0)
             {
                 _list.SelectedIndex = Math.Max(0, _list.SelectedIndex);
@@ -118,16 +123,10 @@ internal sealed class LispPanel : SW.Window
 
         // Localizar.
         var top = new WC.DockPanel { Margin = new SW.Thickness(8, 8, 8, 6) };
-        var count = new WC.TextBlock
-        {
-            Text = $"{_entries.Count} ferramentas",
-            Foreground = T.Muted,
-            FontSize = 11,
-            VerticalAlignment = SW.VerticalAlignment.Center,
-            Margin = new SW.Thickness(8, 0, 0, 0)
-        };
-        WC.DockPanel.SetDock(count, WC.Dock.Right);
-        top.Children.Add(count);
+        var ajuda = new WC.Button { Content = "?", Width = 24, Height = 22, Margin = new SW.Thickness(6, 0, 0, 0), FontWeight = SW.FontWeights.Bold, ToolTip = "Ajuda (F1)" };
+        ajuda.Click += (_, _) => MostrarAjuda();
+        WC.DockPanel.SetDock(ajuda, WC.Dock.Right);
+        top.Children.Add(ajuda);
         _find.Height = 22;
         _find.Background = T.Input;
         _find.Foreground = T.Text;
@@ -155,6 +154,18 @@ internal sealed class LispPanel : SW.Window
         };
         root.Children.Add(_list);
         return root;
+    }
+
+    private void MostrarAjuda()
+    {
+        string texto =
+            "Localizar: por nome, comando ou descricao; seta para baixo vai para a lista." + System.Environment.NewLine +
+            "Enter ou duplo clique: roda o primeiro comando da ferramenta." + System.Environment.NewLine +
+            "Botao direito: escolhe entre os comandos da ferramenta, quando ha mais de um." + System.Environment.NewLine +
+            "Dica (pousar o cursor): descricao, passos de uso e origem." + System.Environment.NewLine +
+            "Marca LISP: ainda em LISP, carregada no primeiro uso; as demais ja foram convertidas para C# com o mesmo nome." + System.Environment.NewLine +
+            System.Environment.NewLine + $"Ferramentas: {_entries.Count}. Ctrl+Shift+L mostra o log.";
+        SW.MessageBox.Show(this, texto, "Ajuda - " + Title, SW.MessageBoxButton.OK, SW.MessageBoxImage.Information);
     }
 
     private void Preencher()
@@ -252,7 +263,7 @@ internal sealed class LispPanel : SW.Window
         if (e.Comandos.Count > 1)
             painel.Children.Add(new WC.TextBlock
             {
-                Text = "Comandos: " + string.Join(", ", e.Comandos) + " (botao direito para escolher)",
+                Text = "Comandos: " + string.Join(", ", e.Comandos),
                 TextWrapping = SW.TextWrapping.Wrap,
                 Margin = new SW.Thickness(0, 6, 0, 0)
             });

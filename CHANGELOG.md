@@ -1,3 +1,8 @@
+## 2.184.0 - LISPTOOLS v1.3.0: painel C3DLISP com ajuda no "?"
+
+- Pedido de 18/12/2026 (lote 5). Nenhum comando nem comportamento mudou.
+- Botao "?" ao lado de Localizar (e F1): como localizar, rodar (Enter/duplo clique), escolher entre comandos (botao direito) e o que e a marca LISP. Saiu do topo a contagem "n ferramentas" (vai na ajuda) e da dica o "(botao direito para escolher)".
+
 ## 2.183.0 - MFREBAIXO v1.40.0: painel de rebaixos com ajuda no "?" e nomes curtos
 
 - Pedido de 18/12/2026 (lote 5). Nenhum comando nem comportamento mudou.
