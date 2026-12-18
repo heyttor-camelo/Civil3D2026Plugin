@@ -144,8 +144,9 @@ o do **Viário** (categorias, barra de comandos com ícones, vista gráfica/moni
 - **CorridorTools** — `CORRSPLIT` (dividir corredor), passagem semi-elevada (`PASSAGEM*`), arrays e
   estais (`C3DSOLIDLIGAR*`), `C3DOCULTARPLANTA` (sólidos só no 3D), MF rebaixo.
 - **DLL avulsa `C3DPassagemRampa.dll`** (`src/C3DPassagemRampa`, versao `PluginVersions.PassagemRampa`):
-  so `PASSAGEM*` + `MFREBAIXO*`, compilando os mesmos arquivos (links no csproj). Mexeu em RaisedCrossing,
-  MFRebaixo, PluginLog ou UI/Common: suba tambem `PassagemRampa`. O build da solucao ja gera e entrega as duas.
+  **desativada desde 18/12/2026** (pedido do Heyvid): o projeto saiu da solucao, entao o build normal NAO gera
+  nem entrega mais essa DLL; so a `Civil3D2026Plugin.dll`. Nao suba mais `PassagemRampa`. O projeto continua em
+  `src/C3DPassagemRampa` e so compila se ele pedir (`dotnet build src\C3DPassagemRampa\C3DPassagemRampa.csproj -c Release -p:Platform=x64`).
 - **Drenagem** (DrenExcel, DrenNum), **QTO**, **Quadros** (`C3DQUADRORUAS`, xlsx), **PEDs**,
   **FeatureLines**, **Geometry**, **Surfaces**, **Utilitarios**, **LispTools** (`C3DLISP`: LISPs embutidas
   na DLL; as leves vão sendo convertidas para C# com o mesmo nome; QHPE e JPLUS ficam em LISP).

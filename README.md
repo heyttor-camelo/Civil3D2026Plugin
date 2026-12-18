@@ -144,10 +144,14 @@ C3DPlugin/
 Consulte `docs/DEVELOPMENT.md` antes de adicionar um novo modulo.
 
 
-## DLL avulsa do rebaixo de meio-fio (C3DPassagemRampa v1.28.0)
+## DLL avulsa do rebaixo de meio-fio (C3DPassagemRampa) - desativada
+
+> **Desde 18/12/2026 o build da solucao nao gera nem copia mais esta DLL** (so a `Civil3D2026Plugin.dll`, que ja
+> tem todos esses comandos). O projeto continua no repositorio; para gerar de novo, compile
+> `src\C3DPassagemRampa\C3DPassagemRampa.csproj` a parte. As copias antigas no Drive nao foram apagadas.
 
 Para quem precisa so do fluxo do rebaixo de meio-fio, sem o resto do plugin (Ribbon, Viario, Hydro,
-Layouts...). Projeto `src/C3DPassagemRampa`, compilado junto com a solucao; saida `NETLOAD\C3DPassagemRampa.dll`
+Layouts...). Projeto `src/C3DPassagemRampa` (fora da solucao desde 18/12/2026); saida `NETLOAD\C3DPassagemRampa.dll`
 e copia no Drive (`G:\Meu Drive\Civil3D2026Plugin\atual\C3DPassagemRampa-<versao>.dll` e na pasta `dll` da FDX).
 Carregue esta DLL OU o plugin completo, nunca as duas (os comandos sao os mesmos).
 

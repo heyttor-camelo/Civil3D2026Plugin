@@ -1,3 +1,9 @@
+## Build 18/12/2026 - C3DPassagemRampa.dll deixa de ser gerada
+
+- Pedido do Heyvid em 18/12/2026: parar de gerar a DLL avulsa do rebaixo a cada entrega.
+- O projeto `src/C3DPassagemRampa` saiu do `Civil3D2026Plugin.sln`: `dotnet build Civil3D2026Plugin.sln` (e `tools\Build.ps1`) agora compila e entrega so a `Civil3D2026Plugin.dll`. Nada muda dentro do plugin (versao continua 2.170.0).
+- O projeto continua no repositorio (pode ser compilado a parte) e as copias antigas no Drive e na pasta `dll` da FDX nao foram apagadas.
+
 ## 2.170.0 - FEATURE LINES: C3DELEVPERFIL, concordancia vertical por tangentes com previa ao vivo
 
 - Pedido do Heyvid em 16/12/2026: "determinar as tangentes, clicar na tela e puxar o cursor, com um preview ao vivo de como vai ficar a feature".
