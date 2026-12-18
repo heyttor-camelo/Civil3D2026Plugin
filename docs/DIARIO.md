@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.174.3 janela de xrefs conferida fora do Civil
+
+- 2.174.2 (081b894) compilou. Janela aberta fora do Civil por um exe descartavel (scratchpad, LayerCopyWindow.Criar por reflexao), PNG em C:\Temp\hydro-build\janela-xrefs.png e janela-xrefs-12.png: sem barras de rolagem, cabecalho/Comuns/botoes inteiros; so o nome longo da origem cortado no combo. Corrigido na 2.174.3 (coluna Origem na largura do nome mais comprido, ate metade da tela). Teste a 96 dpi apenas.
+- Civil ABERTO: so numeradas (hash C49049868E5E6D37...) em atual, versoes\2.174.3, C:\Temp\hydro-build, dll da FDX. A 2.174.2 tambem ficou nessas pastas (o build entrega sozinho). Nada apagado.
+- Pendente: Heyvid testar a janela (redimensionar, Non-XREF layers).
+
 ## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.174.1 compilada e entregue (caixa marcada = copiar)
 
 - Commit 4c8b714 compilou como veio: Release x64 net8, sem erro; ValidateProject OK.
