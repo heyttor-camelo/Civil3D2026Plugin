@@ -196,7 +196,9 @@ internal static class LogView
         }
         _janela = new SW.Window
         {
-            Title = "Log do plugin (Civil3D2026Plugin)",
+            Title = "Log do plugin",
+            FontFamily = new WM.FontFamily("Segoe UI"),
+            FontSize = 12,
             Width = 980,
             Height = 520,
             Background = t.Back,

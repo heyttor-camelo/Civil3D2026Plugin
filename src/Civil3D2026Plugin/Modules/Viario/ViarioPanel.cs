@@ -1919,8 +1919,7 @@ internal sealed class ViarioPanel : SW.Window
         WC.MenuItem filter = new() { Header = "Filtrar esta coluna...", FontWeight = SW.FontWeights.Bold };
         filter.Click += (_, _) =>
         {
-            string? value = AskText("Filtrar coluna", $"Mostrar so as linhas em que \"{header.Content?.ToString()?.TrimEnd(' ', '▲', '▼', '⌕')}\" contem:",
-                _colFilter.TryGetValue(key, out string? cur) ? cur : "");
+            string? value = AskText(header.Content?.ToString()?.TrimEnd(' ', '▲', '▼', '⌕') ?? "", _colFilter.TryGetValue(key, out string? cur) ? cur : "");
             if (value is null)
                 return;
             if (value.Length == 0)
@@ -1953,36 +1952,12 @@ internal sealed class ViarioPanel : SW.Window
     }
 
     /// <summary>Janela pequena com uma caixa de texto (OK/Limpar/Cancelar; Esc nao fecha). Null = cancelou; "" = limpar.</summary>
-    private string? AskText(string title, string label, string initial)
+    private static string? AskText(string coluna, string initial)
     {
-        SW.Window win = new()
-        {
-            Title = title, Owner = this, Width = 420, SizeToContent = SW.SizeToContent.Height,
-            WindowStartupLocation = SW.WindowStartupLocation.CenterOwner, Background = T.Back, Foreground = T.Text, ResizeMode = SW.ResizeMode.NoResize
-        };
-        WC.StackPanel root = new() { Margin = new SW.Thickness(10) };
-        root.Children.Add(new WC.TextBlock { Text = label, Foreground = T.Text, Margin = new SW.Thickness(0, 0, 0, 6), TextWrapping = SW.TextWrapping.Wrap });
-        WC.TextBox box = new() { Text = initial, Background = T.Input, Foreground = T.Text, BorderBrush = T.Line, CaretBrush = T.Text, Padding = new SW.Thickness(4, 2, 4, 2) };
-        root.Children.Add(box);
-        WC.StackPanel buttons = new() { Orientation = WC.Orientation.Horizontal, HorizontalAlignment = SW.HorizontalAlignment.Right, Margin = new SW.Thickness(0, 10, 0, 0) };
-        string? result = null;
-        WC.Button ok = new() { Content = "OK", Width = 80, Margin = new SW.Thickness(4, 0, 0, 0), IsDefault = true };
-        ok.Click += (_, _) => { result = box.Text.Trim(); win.Close(); };
-        WC.Button clear = new() { Content = "Limpar", Width = 80, Margin = new SW.Thickness(4, 0, 0, 0) };
-        clear.Click += (_, _) => { result = ""; win.Close(); };
-        WC.Button cancel = new() { Content = "Cancelar", Width = 80, Margin = new SW.Thickness(4, 0, 0, 0) };
-        cancel.Click += (_, _) => win.Close();
-        buttons.Children.Add(ok);
-        buttons.Children.Add(clear);
-        buttons.Children.Add(cancel);
-        root.Children.Add(buttons);
-        win.Content = root;
-        box.Focus();
-        box.SelectAll();
-        win.ShowDialog();
-        return result;
+        (System.Windows.Forms.Form f, Func<string?> r) = ViarioDialogos.CriarFiltroTexto(coluna, initial);
+        using (f)
+            return AcApp.ShowModalDialog(f) == System.Windows.Forms.DialogResult.OK ? r() : null;
     }
-
     /// <summary>GridView com coluna de aviso, icone + primeira coluna e as demais por indice; numeros a direita.</summary>
     private static WC.GridView ListViewFor(string[] columns, double[] widths, List<Row>? rows = null,
         Action? checkChanged = null, Action<bool>? checkAll = null, bool allChecked = false,
@@ -3358,182 +3333,54 @@ internal sealed class ViarioPanel : SW.Window
             : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string savedDist = prefs.TryGetValue("nomes.dist", out string? sd) ? sd : "15";
 
-        SW.Window win = new()
+        List<(string, int)> layers = texts.GroupBy(t => t.Layer, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count()).Select(g => (g.Key, g.Count())).ToList();
+
+        (List<ViarioDialogos.LinhaNome>, string) Procurar(ViarioDialogos.OpcoesNomes o)
         {
-            Title = "Nomear eixos pelos textos proximos - C3DVIARIO",
-            Width = 860,
-            Height = 620,
-            MinWidth = 640,
-            MinHeight = 420,
-            Owner = this,
-            WindowStartupLocation = SW.WindowStartupLocation.CenterOwner,
-            ShowInTaskbar = false,
-            Background = T.Back,
-            Foreground = T.Text,
-            FontFamily = UiFont,
-            FontSize = 12
-        };
-        foreach (object key in Resources.Keys)
-            win.Resources[key] = Resources[key];
-        try
-        {
-            win.Resources.MergedDictionaries.Add(MenuStyles());
-        }
-        catch
-        {
-            // menus no modelo padrao
-        }
-
-        WC.Grid root = new() { Margin = new SW.Thickness(10) };
-        root.RowDefinitions.Add(new WC.RowDefinition { Height = SW.GridLength.Auto });
-        root.RowDefinitions.Add(new WC.RowDefinition { Height = new SW.GridLength(1, SW.GridUnitType.Star) });
-        root.RowDefinitions.Add(new WC.RowDefinition { Height = SW.GridLength.Auto });
-
-        // ---- Opcoes ----
-        WC.Grid top = new();
-        top.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(260) });
-        top.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(1, SW.GridUnitType.Star) });
-
-        WC.StackPanel layerPane = new() { Margin = new SW.Thickness(0, 0, 10, 0) };
-        layerPane.Children.Add(new WC.TextBlock { Text = "Layers dos textos", FontWeight = SW.FontWeights.Bold, Foreground = T.Text, Margin = new SW.Thickness(0, 0, 0, 3) });
-        WC.StackPanel layerList = new();
-        List<WC.CheckBox> layerBoxes = new();
-        foreach (IGrouping<string, TextCandidate> g in texts.GroupBy(t => t.Layer, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()))
-        {
-            WC.CheckBox cb = new()
-            {
-                Content = $"{g.Key} ({g.Count()})",
-                Tag = g.Key,
-                IsChecked = savedLayers.Count == 0 || savedLayers.Contains(g.Key),
-                Foreground = T.Text,
-                Margin = new SW.Thickness(0, 1, 0, 1)
-            };
-            layerBoxes.Add(cb);
-            layerList.Children.Add(cb);
-        }
-
-        layerPane.Children.Add(new WC.Border
-        {
-            BorderBrush = T.Line,
-            BorderThickness = new SW.Thickness(1),
-            Background = T.Pane,
-            Height = 150,
-            Child = new WC.ScrollViewer { Content = layerList, Padding = new SW.Thickness(4), VerticalScrollBarVisibility = WC.ScrollBarVisibility.Auto }
-        });
-        WC.StackPanel layerButtons = new() { Orientation = WC.Orientation.Horizontal, Margin = new SW.Thickness(0, 4, 0, 0) };
-        WC.Button allLayers = new() { Content = "Todas", Padding = new SW.Thickness(8, 1, 8, 1), Margin = new SW.Thickness(0, 0, 4, 0) };
-        allLayers.Click += (_, _) => layerBoxes.ForEach(b => b.IsChecked = true);
-        WC.Button noLayers = new() { Content = "Nenhuma", Padding = new SW.Thickness(8, 1, 8, 1) };
-        noLayers.Click += (_, _) => layerBoxes.ForEach(b => b.IsChecked = false);
-        layerButtons.Children.Add(allLayers);
-        layerButtons.Children.Add(noLayers);
-        layerPane.Children.Add(layerButtons);
-        top.Children.Add(layerPane);
-
-        WC.StackPanel opts = new();
-        WC.Grid.SetColumn(opts, 1);
-        WC.StackPanel distRow = new() { Orientation = WC.Orientation.Horizontal, Margin = new SW.Thickness(0, 0, 0, 4) };
-        distRow.Children.Add(new WC.TextBlock { Text = "Distancia maxima do texto ao eixo (m):", Foreground = T.Text, VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(0, 0, 6, 0) });
-        WC.TextBox dist = new() { Text = savedDist, Width = 70, Background = T.Input, Foreground = T.Text, CaretBrush = T.Text, BorderBrush = T.Line };
-        distRow.Children.Add(dist);
-        opts.Children.Add(distRow);
-        WC.CheckBox useAngle = new() { Content = "Preferir textos alinhados com o eixo (rotulos de rua; resolve os cruzamentos)", IsChecked = true, Foreground = T.Text, Margin = new SW.Thickness(0, 2, 0, 2) };
-        WC.CheckBox noNumbers = new() { Content = "Ignorar textos so com numeros (cotas, lotes, estacas)", IsChecked = true, Foreground = T.Text, Margin = new SW.Thickness(0, 2, 0, 2) };
-        WC.CheckBox onlyUnnamed = new() { Content = "So eixos sem nome", IsChecked = true, Foreground = T.Text, Margin = new SW.Thickness(0, 2, 0, 2) };
-        WC.RadioButton scopeTargets = new() { Content = $"Eixos marcados/selecionados ({initialTargets.Count})", GroupName = "escopo", IsChecked = initialTargets.Count > 0, IsEnabled = initialTargets.Count > 0, Foreground = T.Text, Margin = new SW.Thickness(0, 6, 0, 2) };
-        WC.RadioButton scopeAll = new() { Content = $"Todos os eixos ({_axes.Count})", GroupName = "escopo", IsChecked = initialTargets.Count == 0, Foreground = T.Text, Margin = new SW.Thickness(0, 2, 0, 2) };
-        WC.CheckBox civil = new() { Content = "Levar o nome aos alinhamentos do Civil ja gerados (os que tem nome automatico)", IsChecked = true, Foreground = T.Text, Margin = new SW.Thickness(0, 6, 0, 2) };
-        foreach (SW.UIElement el in new SW.UIElement[] { useAngle, noNumbers, onlyUnnamed, scopeTargets, scopeAll, civil })
-            opts.Children.Add(el);
-        WC.Button search = new() { Content = "Procurar", Padding = new SW.Thickness(14, 3, 14, 3), Margin = new SW.Thickness(0, 8, 0, 0), HorizontalAlignment = SW.HorizontalAlignment.Left, FontWeight = SW.FontWeights.Bold };
-        opts.Children.Add(search);
-        top.Children.Add(opts);
-        root.Children.Add(top);
-
-        // ---- Previa ----
-        WC.ListView preview = new() { Margin = new SW.Thickness(0, 10, 0, 6), Background = T.Pane, Foreground = T.Text, BorderBrush = T.Line, SelectionMode = WC.SelectionMode.Extended };
-        WC.Grid.SetRow(preview, 1);
-        root.Children.Add(preview);
-        List<Row> rows = new();
-
-        WC.DockPanel bottom = new();
-        WC.Grid.SetRow(bottom, 2);
-        WC.TextBlock info = new() { Foreground = T.Muted, VerticalAlignment = SW.VerticalAlignment.Center, TextWrapping = SW.TextWrapping.Wrap };
-        WC.StackPanel buttons = new() { Orientation = WC.Orientation.Horizontal };
-        WC.Button apply = new() { Content = "Aplicar marcados", Padding = new SW.Thickness(14, 3, 14, 3), Margin = new SW.Thickness(0, 0, 6, 0), FontWeight = SW.FontWeights.Bold, IsEnabled = false };
-        WC.Button close = new() { Content = "Fechar", Padding = new SW.Thickness(14, 3, 14, 3) };
-        close.Click += (_, _) => win.Close();
-        buttons.Children.Add(apply);
-        buttons.Children.Add(close);
-        WC.DockPanel.SetDock(buttons, WC.Dock.Right);
-        bottom.Children.Add(buttons);
-        bottom.Children.Add(info);
-        root.Children.Add(bottom);
-        info.Text = $"{texts.Count} texto(s) no desenho. Escolha as layers e a distancia e clique em Procurar. Duplo clique numa linha da previa: zoom no eixo.";
-
-        void Count() => apply.Content = $"Aplicar marcados ({rows.Count(r => r.Checked)})";
-
-        search.Click += (_, _) =>
-        {
-            if (!double.TryParse(dist.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double maxDist) || maxDist <= 0)
-            {
-                info.Text = "Distancia invalida.";
-                return;
-            }
-
-            HashSet<string> layers = new(layerBoxes.Where(b => b.IsChecked == true).Select(b => (string)b.Tag), StringComparer.OrdinalIgnoreCase);
-            WritePreference("nomes.dist", maxDist.ToString(CultureInfo.InvariantCulture));
-            WritePreference("nomes.layers", layers.Count == layerBoxes.Count ? "" : string.Join("|", layers));
-            List<AxisInput> scope = scopeTargets.IsChecked == true ? initialTargets : _axes;
-            if (onlyUnnamed.IsChecked == true)
+            WritePreference("nomes.dist", o.Distancia.ToString(CultureInfo.InvariantCulture));
+            WritePreference("nomes.layers", o.Layers.Count == layers.Count ? "" : string.Join("|", o.Layers));
+            List<AxisInput> scope = o.SoMarcados ? initialTargets : _axes;
+            if (o.SoSemNome)
                 scope = scope.Where(a => !_ownNames.ContainsKey(a.Key)).ToList();
-            List<TextCandidate> chosen = texts.Where(t => layers.Contains(t.Layer)).ToList();
+            List<TextCandidate> chosen = texts.Where(t => o.Layers.Contains(t.Layer)).ToList();
             System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
             // Todos os eixos disputam os textos (um rotulo de cruzamento fica com a via certa);
             // so os do escopo entram na previa.
             HashSet<string> inScope = new(scope.Select(a => a.Key), StringComparer.Ordinal);
-            List<NameProposal> found = ViarioNames.Propose(_axes, chosen, maxDist, useAngle.IsChecked == true, noNumbers.IsChecked == true)
+            List<NameProposal> found = ViarioNames.Propose(_axes, chosen, o.Distancia, o.Alinhados, o.IgnorarNumeros)
                 .Where(p => inScope.Contains(p.AxisKey)).ToList();
-            rows = found.Select(p =>
+            List<ViarioDialogos.LinhaNome> linhas = found.Select(p =>
             {
                 int i = _axes.FindIndex(a => a.Key == p.AxisKey);
                 AxisInput a = _axes[i];
                 string current = _ownNames.TryGetValue(a.Key, out string? own) ? own : "";
-                return new Row
+                return new ViarioDialogos.LinhaNome
                 {
-                    Id = "NOME:" + a.Key,
-                    Icon = a.Path.Closed ? "ROTATORIA" : "EIXO",
-                    Data = (a, p),
-                    Checked = !string.Equals(current, p.Name, StringComparison.Ordinal),
-                    Cells = new[]
+                    Dado = (a, p),
+                    Marcada = !string.Equals(current, p.Name, StringComparison.Ordinal),
+                    Celulas = new[]
                     {
                         AxisName(a, i), p.Name, p.Hits.ToString(CultureInfo.InvariantCulture), N(p.Distance, 1),
                         current.Length == 0 ? "-" : current, p.Others.Count == 0 ? "-" : string.Join("; ", p.Others)
                     }
                 };
-            }).OrderBy(r => r.Cells[0], StringComparer.CurrentCultureIgnoreCase).ToList();
-            preview.View = ListViewFor(new[] { "Eixo", "Nome proposto", "Vezes", "Dist. [m]", "Nome atual", "Outros textos perto" },
-                new double[] { 150, 200, 50, 65, 120, 220 }, rows, Count, all => { rows.ForEach(r => r.Checked = all); Count(); }, rows.Count > 0 && rows.All(r => r.Checked));
-            preview.ItemsSource = rows;
-            int without = scope.Count - found.Count;
-            info.Text = $"{found.Count} eixo(s) com nome encontrado, {without} sem texto perto ({chosen.Count} texto(s) nas layers escolhidas, {sw.ElapsedMilliseconds} ms). " +
-                        "Desmarque o que nao quiser e clique em Aplicar.";
-            apply.IsEnabled = rows.Count > 0;
-            Count();
-        };
+            }).OrderBy(r => r.Celulas[0], StringComparer.CurrentCultureIgnoreCase).ToList();
+            Civil3D2026Plugin.Infrastructure.PluginLog.Info("Viario", $"Nomes pelos textos: {found.Count} eixo(s) com nome, {scope.Count - found.Count} sem texto perto, {chosen.Count} texto(s), {sw.ElapsedMilliseconds} ms.");
+            return (linhas, $"{found.Count} com nome, {scope.Count - found.Count} sem texto perto");
+        }
 
-        preview.MouseDoubleClick += (_, _) =>
+        void Zoom(ViarioDialogos.LinhaNome l)
         {
-            if (preview.SelectedItem is Row { Data: ValueTuple<AxisInput, NameProposal> pair })
+            if (l.Dado is ValueTuple<AxisInput, NameProposal> pair)
                 ZoomTo(pair.Item1.Path.Bounds().Inflate(pair.Item1.Section.TotalWidth + 10));
-        };
+        }
 
-        apply.Click += (_, _) =>
+        void Aplicar(List<ViarioDialogos.LinhaNome> escolhidas, bool toCivil)
         {
-            List<(AxisInput Axis, NameProposal P)> chosen = rows.Where(r => r.Checked).Select(r => (ValueTuple<AxisInput, NameProposal>)r.Data!).ToList();
+            List<(AxisInput Axis, NameProposal P)> chosen = escolhidas.Select(r => (ValueTuple<AxisInput, NameProposal>)r.Dado!).ToList();
             if (chosen.Count == 0)
                 return;
-            bool toCivil = civil.IsChecked == true;
             Edit($"{chosen.Count} eixo(s) nomeado(s) pelos textos.", db =>
             {
                 using AcadDb.Transaction tr = db.TransactionManager.StartTransaction();
@@ -3551,11 +3398,11 @@ internal sealed class ViarioPanel : SW.Window
                 if (civilCount > 0)
                     AcApp.DocumentManager.MdiActiveDocument?.Editor.WriteMessage($"\n  [C3DVIARIO] {civilCount} alinhamento(s) do Civil renomeado(s).");
             }, regenerate: false);
-            win.Close();
-        };
+        }
 
-        win.Content = root;
-        win.ShowDialog();
+        using System.Windows.Forms.Form win = ViarioDialogos.CriarNomes(layers, savedLayers, savedDist, texts.Count, initialTargets.Count, _axes.Count,
+            Procurar, Zoom, Aplicar);
+        AcApp.ShowModalDialog(win);
     }
 
     private static V2 EventPoint(AxisInput a, AxisEvent ev) =>

@@ -47,7 +47,7 @@ internal sealed class ProgressoJanela : IProgressoVisor
             // Sem posicao da janela: centraliza na tela.
         }
         var j = new ProgressoJanela();
-        j.Iniciar(titulo, area, ToolTheme.Current, cancelavel);
+        j.Iniciar(titulo, area, ToolTheme.Light, cancelavel);
         return Progresso.Iniciar(j);
     }
 
@@ -135,8 +135,7 @@ internal sealed class ProgressoJanela : IProgressoVisor
         var tTitulo = new WC.TextBlock
         {
             Text = titulo,
-            FontWeight = SW.FontWeights.Bold,
-            FontSize = 13,
+            FontWeight = SW.FontWeights.SemiBold,
             Foreground = t.Text,
             TextTrimming = SW.TextTrimming.CharacterEllipsis
         };
@@ -193,7 +192,9 @@ internal sealed class ProgressoJanela : IProgressoVisor
             Width = largura,
             SizeToContent = SW.SizeToContent.Height,
             Background = t.Back,
-            Content = new WC.Border { BorderBrush = t.Accent, BorderThickness = new SW.Thickness(1), Child = conteudo }
+            FontFamily = new WM.FontFamily("Segoe UI"),
+            FontSize = 12,
+            Content = new WC.Border { BorderBrush = SW.SystemColors.ActiveBorderBrush, BorderThickness = new SW.Thickness(1), Child = conteudo }
         };
         _janela = janela;
         ToolStyles.Aplicar(janela.Resources, t);

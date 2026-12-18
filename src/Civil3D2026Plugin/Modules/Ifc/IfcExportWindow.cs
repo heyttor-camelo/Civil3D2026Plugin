@@ -713,9 +713,21 @@ internal sealed class IfcExportWindow : SW.Window
     private void EditMapping()
     {
         SaveMarks();
-        var w = new IfcMappingWindow(_doc.Database, _c.Mapeamento) { Owner = this };
-        if (w.ShowDialog() != true)
-            return;
+        var w = IfcMappingWindow.Criar(_doc.Database, _c.Mapeamento);
+        using (w.Form)
+        {
+            var dono = new System.Windows.Forms.NativeWindow();
+            dono.AssignHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+            try
+            {
+                if (w.Form.ShowDialog(dono) != System.Windows.Forms.DialogResult.OK)
+                    return;
+            }
+            finally
+            {
+                dono.ReleaseHandle();
+            }
+        }
         _c.Mapeamento = w.Result;
         SaveMarks();
         if (w.SaveAsDefault)

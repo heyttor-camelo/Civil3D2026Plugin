@@ -5,9 +5,8 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using Autodesk.AutoCAD.DatabaseServices;
-using SW = System.Windows;
-using SWD = System.Windows.Data;
-using WC = System.Windows.Controls;
+using SD = System.Drawing;
+using WF = System.Windows.Forms;
 using Civil3D2026Plugin.UI.Common;
 
 namespace Civil3D2026Plugin.Modules.Ifc;
@@ -17,7 +16,7 @@ namespace Civil3D2026Plugin.Modules.Ifc;
 /// via documento de texto algum"). Tipo e nome vem de listas do proprio desenho; a classe de uma lista com
 /// a explicacao em portugues (pode digitar outra). Guarda no JSON do projeto (e, se pedir, no padrao).
 /// </summary>
-internal sealed class IfcMappingWindow : SW.Window
+internal sealed class IfcMappingWindow
 {
     internal static readonly (string Key, string Label)[] Kinds =
     {
@@ -63,220 +62,203 @@ internal sealed class IfcMappingWindow : SW.Window
 
     internal static string KeyOf(string label) => Kinds.FirstOrDefault(k => k.Label == label).Key ?? label;
 
-    private sealed class RowVm : INotifyPropertyChanged
-    {
-        private readonly Dictionary<string, List<string>> _names;
-        private string _tipo = "Layer";
-        private string _classe = "";
-
-        public RowVm(Dictionary<string, List<string>> names) => _names = names;
-
-        public event PropertyChangedEventHandler? PropertyChanged;
-
-        public string Tipo
-        {
-            get => _tipo;
-            set
-            {
-                _tipo = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Tipo)));
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(NomeOpcoes)));
-            }
-        }
-
-        public string Nome { get; set; } = "";
-
-        public bool Exportar { get; set; } = true;
-
-        public string Classe
-        {
-            get => _classe;
-            set
-            {
-                _classe = (value ?? "").Trim();
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Classe)));
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(OQueE)));
-            }
-        }
-
-        public string Observacao { get; set; } = "";
-
-        public List<string> NomeOpcoes => _names.TryGetValue(KeyOf(Tipo), out List<string>? l) ? l : new List<string>();
-
-        public string OQueE => string.IsNullOrWhiteSpace(Classe)
-            ? "Automática"
-            : Classes.FirstOrDefault(c => c.Cls.Equals(Classe, StringComparison.OrdinalIgnoreCase))?.Desc ?? "";
-    }
-
     public List<IfcMapRow> Result { get; private set; } = new();
 
     /// <summary>Marcado: grava tambem no padrao (projetos novos comecam com estas classes).</summary>
     public bool SaveAsDefault { get; private set; }
 
-    private readonly ObservableCollection<RowVm> _rows = new();
     private readonly Dictionary<string, List<string>> _names;
-    private readonly WC.DataGrid _grid = new();
-    private readonly WC.CheckBox _asDefault = new();
-    private readonly ToolTheme T = ToolTheme.Current;
+    private readonly DialogoNativo _d;
+    private readonly WF.DataGridView _grid = new();
+    private readonly WF.CheckBox _asDefault;
 
-    public IfcMappingWindow(Database db, IEnumerable<IfcMapRow> rows)
+    public WF.Form Form => _d.Form;
+
+    public static IfcMappingWindow Criar(Database db, IEnumerable<IfcMapRow> rows) => new(DrawingNames(db), rows);
+
+    /// <summary>Janela no padrao §8.1 (sem AutoCAD: as listas de nomes vem prontas).</summary>
+    internal IfcMappingWindow(Dictionary<string, List<string>> names, IEnumerable<IfcMapRow> rows)
     {
-        _names = DrawingNames(db);
+        _names = names;
+        _d = new DialogoNativo("Classes IFC",
+            "Classe IFC atribuida a cada layer ou estilo do desenho. Linhas com Exportar desmarcado nao sao gravadas no arquivo; Classe IFC vazia = a extensao decide.\n\n" +
+            "Tipo e Nome vem de listas do proprio desenho (pode digitar outro nome). A Classe IFC vem de uma lista com a descricao; pode digitar outra classe IFC 4.3.\n\n" +
+            "Definir como padrao: desenhos que ainda nao foram exportados passam a usar esta tabela.",
+            "OK", "Grava a tabela no projeto IFC deste desenho.");
+        LogView.Atalho(_d.Form, "Ifc");
+
+        var adicionar = _d.Botao("Adicionar", "Nova linha (Layer).");
+        var remover = _d.Botao("Remover", "Remove as linhas selecionadas.");
+        var padrao = _d.Botao("Restaurar padrao", "Substitui a tabela pelas classes padrao do plugin.");
+        _d.Adicionar(DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight, adicionar, remover, padrao));
+        MontarGrade();
+        _d.Esticar(_grid);
+        _asDefault = _d.NoRodape(_d.Caixa("Definir como padrao", false, "Desenhos que ainda nao foram exportados passam a usar esta tabela."));
+
+        adicionar.Click += (_, _) =>
+        {
+            int i = AddRow(new IfcMapRow { Mapeamento = "LayerName" });
+            _grid.CurrentCell = _grid.Rows[i].Cells[2];
+        };
+        remover.Click += (_, _) =>
+        {
+            foreach (WF.DataGridViewRow r in _grid.SelectedRows.Cast<WF.DataGridViewRow>().ToList())
+                _grid.Rows.Remove(r);
+        };
+        padrao.Click += (_, _) =>
+        {
+            if (WF.MessageBox.Show(_d.Form, "Substituir a tabela pelas classes padrao?", "Classes IFC",
+                    WF.MessageBoxButtons.YesNo, WF.MessageBoxIcon.Question) == WF.DialogResult.Yes)
+                Load(IfcCriteria.DefaultRows());
+        };
+        _d.Validar = Save;
         Load(rows);
-        Title = "Classes IFC";
-        Width = 1050;
-        Height = 620;
-        MinWidth = 760;
-        MinHeight = 400;
-        Background = T.Back;
-        Foreground = T.Text;
-        WindowStartupLocation = SW.WindowStartupLocation.CenterOwner;
-        ToolStyles.Aplicar(Resources, T);
-        Content = BuildUi();
     }
 
     private void Load(IEnumerable<IfcMapRow> rows)
     {
-        _rows.Clear();
+        _grid.Rows.Clear();
         foreach (IfcMapRow r in rows)
-            _rows.Add(new RowVm(_names) { Tipo = LabelOf(r.Mapeamento), Nome = r.Nome, Exportar = r.Exportar, Classe = r.ClasseIfc, Observacao = r.Observacao });
-    }
-
-    private SW.UIElement BuildUi()
-    {
-        var root = new WC.DockPanel { Margin = new SW.Thickness(10) };
-        var help = new WC.TextBlock
+            AddRow(r);
+        int altura = _grid.ColumnHeadersHeight + Math.Min(Math.Max(_grid.Rows.Count, 6), 18) * _grid.RowTemplate.Height + 4;
+        _grid.AutoResizeColumns(WF.DataGridViewAutoSizeColumnsMode.AllCells);
+        foreach (WF.DataGridViewColumn col in _grid.Columns)
         {
-            Text = "Classe IFC atribuída a cada layer ou estilo. Itens com Exportar desmarcado não são gravados no arquivo.",
-            Foreground = T.Muted,
-            TextWrapping = SW.TextWrapping.Wrap,
-            Margin = new SW.Thickness(0, 0, 0, 8)
-        };
-        WC.DockPanel.SetDock(help, WC.Dock.Top);
-        root.Children.Add(help);
-
-        var bottom = new WC.DockPanel { Margin = new SW.Thickness(0, 8, 0, 0) };
-        var left = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
-        left.Children.Add(Btn("Adicionar", () =>
-        {
-            var r = new RowVm(_names) { Tipo = "Layer" };
-            _rows.Add(r);
-            _grid.SelectedItem = r;
-            _grid.ScrollIntoView(r);
-        }));
-        left.Children.Add(Btn("Remover", () =>
-        {
-            foreach (RowVm r in _grid.SelectedItems.OfType<RowVm>().ToList())
-                _rows.Remove(r);
-        }));
-        left.Children.Add(Btn("Restaurar padrão", () =>
-        {
-            if (SW.MessageBox.Show(this, "Substituir a tabela pelas classes padrão?", "Classes IFC",
-                    SW.MessageBoxButton.YesNo, SW.MessageBoxImage.Question) == SW.MessageBoxResult.Yes)
-                Load(IfcCriteria.DefaultRows());
-        }));
-        _asDefault.Content = "Definir como padrão";
-        _asDefault.Foreground = T.Text;
-        _asDefault.VerticalAlignment = SW.VerticalAlignment.Center;
-        _asDefault.Margin = new SW.Thickness(8, 0, 0, 0);
-        _asDefault.ToolTip = "Desenhos que ainda não foram exportados passam a usar esta tabela.";
-        left.Children.Add(_asDefault);
-        WC.DockPanel.SetDock(left, WC.Dock.Left);
-        bottom.Children.Add(left);
-        var right = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, HorizontalAlignment = SW.HorizontalAlignment.Right };
-        WC.Button ok = Btn("OK", Save);
-        ok.FontWeight = SW.FontWeights.Bold;
-        right.Children.Add(ok);
-        right.Children.Add(Btn("Cancelar", () => DialogResult = false));
-        bottom.Children.Add(right);
-        WC.DockPanel.SetDock(bottom, WC.Dock.Bottom);
-        root.Children.Add(bottom);
-
-        _grid.ItemsSource = _rows;
-        _grid.AutoGenerateColumns = false;
-        _grid.CanUserAddRows = false;
-        _grid.CanUserDeleteRows = true;
-        _grid.SelectionMode = WC.DataGridSelectionMode.Extended;
-        _grid.Background = T.Pane;
-        _grid.RowBackground = T.Pane;
-        _grid.AlternatingRowBackground = T.Back;
-        _grid.Foreground = T.Text;
-        _grid.BorderBrush = T.Line;
-        _grid.HorizontalGridLinesBrush = T.Line;
-        _grid.VerticalGridLinesBrush = T.Line;
-        _grid.HeadersVisibility = WC.DataGridHeadersVisibility.Column;
-        var header = new SW.Style(typeof(WC.Primitives.DataGridColumnHeader));
-        header.Setters.Add(new SW.Setter(WC.Control.BackgroundProperty, T.Back));
-        header.Setters.Add(new SW.Setter(WC.Control.ForegroundProperty, T.Text));
-        header.Setters.Add(new SW.Setter(WC.Control.BorderBrushProperty, T.Line));
-        header.Setters.Add(new SW.Setter(WC.Control.BorderThicknessProperty, new SW.Thickness(0, 0, 1, 1)));
-        header.Setters.Add(new SW.Setter(WC.Control.PaddingProperty, new SW.Thickness(6, 3, 6, 3)));
-        _grid.ColumnHeaderStyle = header;
-
-        _grid.Columns.Add(new WC.DataGridCheckBoxColumn
-        {
-            Header = "Exportar",
-            Binding = new SWD.Binding(nameof(RowVm.Exportar)) { UpdateSourceTrigger = SWD.UpdateSourceTrigger.PropertyChanged }
-        });
-        _grid.Columns.Add(new WC.DataGridComboBoxColumn
-        {
-            Header = "Tipo",
-            ItemsSource = Kinds.Select(k => k.Label).ToList(),
-            SelectedItemBinding = new SWD.Binding(nameof(RowVm.Tipo)) { UpdateSourceTrigger = SWD.UpdateSourceTrigger.PropertyChanged },
-            Width = 190
-        });
-        _grid.Columns.Add(ComboColumn("Nome", nameof(RowVm.Nome), new SWD.Binding(nameof(RowVm.NomeOpcoes)), null, 220));
-        _grid.Columns.Add(ComboColumn("Classe IFC", nameof(RowVm.Classe), null, Classes, 250));
-        _grid.Columns.Add(new WC.DataGridTextColumn { Header = "Descrição", Binding = new SWD.Binding(nameof(RowVm.OQueE)) { Mode = SWD.BindingMode.OneWay }, IsReadOnly = true, Width = 190 });
-        _grid.Columns.Add(new WC.DataGridTextColumn { Header = "Observação", Binding = new SWD.Binding(nameof(RowVm.Observacao)), Width = new WC.DataGridLength(1, WC.DataGridLengthUnitType.Star) });
-        root.Children.Add(_grid);
-        return root;
-    }
-
-    /// <summary>Coluna com texto livre e lista: mostra o texto; editando, ComboBox editavel.</summary>
-    private static WC.DataGridTemplateColumn ComboColumn(string header, string path, SWD.Binding? itemsBinding, IEnumerable? items, double width)
-    {
-        var view = new SW.FrameworkElementFactory(typeof(WC.TextBlock));
-        view.SetBinding(WC.TextBlock.TextProperty, new SWD.Binding(path));
-        view.SetValue(WC.TextBlock.MarginProperty, new SW.Thickness(4, 1, 4, 1));
-        var edit = new SW.FrameworkElementFactory(typeof(WC.ComboBox));
-        edit.SetValue(WC.ComboBox.IsEditableProperty, true);
-        edit.SetValue(WC.ComboBox.MaxDropDownHeightProperty, 360.0);
-        if (itemsBinding is not null)
-            edit.SetBinding(WC.ItemsControl.ItemsSourceProperty, itemsBinding);
-        else if (items is not null)
-        {
-            edit.SetValue(WC.ItemsControl.ItemsSourceProperty, items);
-            edit.SetValue(WC.ItemsControl.DisplayMemberPathProperty, nameof(IfcClass.Display));
-            edit.SetValue(WC.TextSearch.TextPathProperty, nameof(IfcClass.Cls));
+            if (col.Name == "Obs")
+                continue;
+            int w = WF.TextRenderer.MeasureText(col.HeaderText, _grid.Font).Width;
+            foreach (WF.DataGridViewRow r in _grid.Rows)
+                w = Math.Max(w, WF.TextRenderer.MeasureText(r.Cells[col.Index].FormattedValue?.ToString() ?? "", _grid.Font).Width);
+            col.Width = Math.Max(col.Width, w + (col is WF.DataGridViewComboBoxColumn ? 36 : 16));
         }
-        edit.SetBinding(WC.ComboBox.TextProperty, new SWD.Binding(path) { UpdateSourceTrigger = SWD.UpdateSourceTrigger.PropertyChanged });
-        return new WC.DataGridTemplateColumn
+        int largura = _grid.Columns.Cast<WF.DataGridViewColumn>().Where(c => c.Name != "Obs").Sum(c => c.Width + 18) + 260 + WF.SystemInformation.VerticalScrollBarWidth + 4;
+        _grid.MinimumSize = new SD.Size(largura, altura);
+    }
+
+    private void MontarGrade()
+    {
+        _grid.AllowUserToAddRows = false;
+        _grid.AllowUserToResizeRows = false;
+        _grid.RowHeadersVisible = false;
+        _grid.SelectionMode = WF.DataGridViewSelectionMode.FullRowSelect;
+        _grid.MultiSelect = true;
+        _grid.BackgroundColor = SD.SystemColors.Window;
+        _grid.EditMode = WF.DataGridViewEditMode.EditOnEnter;
+        _grid.ShowCellToolTips = true;
+        _grid.Columns.Add(new WF.DataGridViewCheckBoxColumn { Name = "Exportar", HeaderText = "Exportar", ToolTipText = "Desmarcado: estes objetos nao vao para o IFC." });
+        var tipo = new WF.DataGridViewComboBoxColumn { Name = "Tipo", HeaderText = "Tipo", FlatStyle = WF.FlatStyle.Flat, ToolTipText = "Por onde o objeto e reconhecido." };
+        tipo.Items.AddRange(Kinds.Select(k => (object)k.Label).ToArray());
+        tipo.MinimumWidth = 150;
+        _grid.Columns.Add(tipo);
+        _grid.Columns.Add(new WF.DataGridViewComboBoxColumn { Name = "Nome", HeaderText = "Nome", FlatStyle = WF.FlatStyle.Flat, MinimumWidth = 180, ToolTipText = "Layer ou estilo do desenho (pode digitar)." });
+        var classe = new WF.DataGridViewComboBoxColumn { Name = "Classe", HeaderText = "Classe IFC", FlatStyle = WF.FlatStyle.Flat, MinimumWidth = 200, ToolTipText = "Classe IFC 4.3 (pode digitar outra). Vazio = automatica." };
+        classe.Items.Add("");
+        classe.Items.AddRange(Classes.Select(c => (object)c.Cls).ToArray());
+        _grid.Columns.Add(classe);
+        _grid.Columns.Add(new WF.DataGridViewTextBoxColumn { Name = "Desc", HeaderText = "Descricao", ReadOnly = true, MinimumWidth = 120 });
+        _grid.Columns.Add(new WF.DataGridViewTextBoxColumn { Name = "Obs", HeaderText = "Observacao", MinimumWidth = 160, AutoSizeMode = WF.DataGridViewAutoSizeColumnMode.Fill });
+        _grid.Columns["Desc"]!.DefaultCellStyle.ForeColor = SD.SystemColors.GrayText;
+
+        // Combos de Nome e Classe aceitam texto digitado (vira item da celula).
+        _grid.EditingControlShowing += (_, e) =>
         {
-            Header = header,
-            Width = width,
-            CellTemplate = new SW.DataTemplate { VisualTree = view },
-            CellEditingTemplate = new SW.DataTemplate { VisualTree = edit }
+            if (e.Control is WF.ComboBox cb)
+            {
+                string col = _grid.Columns[_grid.CurrentCell.ColumnIndex].Name;
+                cb.DropDownStyle = col is "Nome" or "Classe" ? WF.ComboBoxStyle.DropDown : WF.ComboBoxStyle.DropDownList;
+                cb.MaxDropDownItems = 20;
+            }
         };
+        _grid.CellValidating += (_, e) =>
+        {
+            string col = _grid.Columns[e.ColumnIndex].Name;
+            if (col is not ("Nome" or "Classe") || _grid.Rows[e.RowIndex].Cells[e.ColumnIndex] is not WF.DataGridViewComboBoxCell cell)
+                return;
+            string texto = (e.FormattedValue?.ToString() ?? "").Trim();
+            if (!cell.Items.Contains(texto))
+                cell.Items.Add(texto);
+            if (_grid.EditingControl is WF.ComboBox cb)
+            {
+                if (!cb.Items.Contains(texto))
+                    cb.Items.Add(texto);
+                cb.SelectedItem = texto;
+            }
+            cell.Value = texto;
+        };
+        _grid.CurrentCellDirtyStateChanged += (_, _) =>
+        {
+            if (_grid.IsCurrentCellDirty && _grid.CurrentCell is WF.DataGridViewComboBoxCell or WF.DataGridViewCheckBoxCell
+                && _grid.Columns[_grid.CurrentCell!.ColumnIndex].Name is "Tipo" or "Exportar")
+                _grid.CommitEdit(WF.DataGridViewDataErrorContexts.Commit);
+        };
+        _grid.CellValueChanged += (_, e) =>
+        {
+            if (e.RowIndex < 0)
+                return;
+            string col = _grid.Columns[e.ColumnIndex].Name;
+            if (col == "Tipo")
+                PreencherNomes(_grid.Rows[e.RowIndex]);
+            else if (col == "Classe")
+                AtualizarDescricao(_grid.Rows[e.RowIndex]);
+        };
+        _grid.DataError += (_, e) => e.ThrowException = false;
     }
 
-    private WC.Button Btn(string text, Action a)
+    private int AddRow(IfcMapRow r)
     {
-        var b = new WC.Button { Content = text, Padding = new SW.Thickness(10, 3, 10, 3), Margin = new SW.Thickness(0, 0, 6, 0) };
-        b.Click += (_, _) => a();
-        return b;
+        int i = _grid.Rows.Add();
+        WF.DataGridViewRow row = _grid.Rows[i];
+        row.Cells["Exportar"].Value = r.Exportar;
+        row.Cells["Tipo"].Value = LabelOf(r.Mapeamento);
+        PreencherNomes(row);
+        var nome = (WF.DataGridViewComboBoxCell)row.Cells["Nome"];
+        if (!nome.Items.Contains(r.Nome))
+            nome.Items.Add(r.Nome);
+        nome.Value = r.Nome;
+        var classe = (WF.DataGridViewComboBoxCell)row.Cells["Classe"];
+        string cls = (r.ClasseIfc ?? "").Trim();
+        if (!classe.Items.Contains(cls))
+            classe.Items.Add(cls);
+        classe.Value = cls;
+        row.Cells["Obs"].Value = r.Observacao;
+        AtualizarDescricao(row);
+        return i;
     }
 
-    private void Save()
+    private void PreencherNomes(WF.DataGridViewRow row)
     {
-        _grid.CommitEdit(WC.DataGridEditingUnit.Row, true);
-        Result = _rows.Where(r => !string.IsNullOrWhiteSpace(r.Nome))
-            .Select(r => new IfcMapRow { Mapeamento = KeyOf(r.Tipo), Nome = r.Nome.Trim(), Exportar = r.Exportar, ClasseIfc = r.Exportar ? r.Classe : "", Observacao = r.Observacao })
+        var cell = (WF.DataGridViewComboBoxCell)row.Cells["Nome"];
+        string atual = cell.Value?.ToString() ?? "";
+        cell.Items.Clear();
+        if (_names.TryGetValue(KeyOf(row.Cells["Tipo"].Value?.ToString() ?? "Layer"), out List<string>? l))
+            cell.Items.AddRange(l.Cast<object>().ToArray());
+        if (!cell.Items.Contains(atual))
+            cell.Items.Add(atual);
+        cell.Value = atual;
+    }
+
+    private static void AtualizarDescricao(WF.DataGridViewRow row)
+    {
+        string cls = row.Cells["Classe"].Value?.ToString() ?? "";
+        string desc = string.IsNullOrWhiteSpace(cls)
+            ? "Automatica"
+            : Classes.FirstOrDefault(c => c.Cls.Equals(cls, StringComparison.OrdinalIgnoreCase))?.Desc ?? "";
+        row.Cells["Desc"].Value = desc;
+        row.Cells["Classe"].ToolTipText = desc;
+    }
+
+    private bool Save()
+    {
+        _grid.EndEdit();
+        Result = _grid.Rows.Cast<WF.DataGridViewRow>()
+            .Select(r => (Tipo: r.Cells["Tipo"].Value?.ToString() ?? "Layer", Nome: (r.Cells["Nome"].Value?.ToString() ?? "").Trim(),
+                Exportar: r.Cells["Exportar"].Value is true, Classe: (r.Cells["Classe"].Value?.ToString() ?? "").Trim(), Obs: r.Cells["Obs"].Value?.ToString() ?? ""))
+            .Where(r => r.Nome.Length > 0)
+            .Select(r => new IfcMapRow { Mapeamento = KeyOf(r.Tipo), Nome = r.Nome, Exportar = r.Exportar, ClasseIfc = r.Exportar ? r.Classe : "", Observacao = r.Obs })
             .ToList();
-        SaveAsDefault = _asDefault.IsChecked == true;
-        DialogResult = true;
+        SaveAsDefault = _asDefault.Checked;
+        return true;
     }
-
     /// <summary>Layers e estilos do desenho, para as listas de nome.</summary>
     private static Dictionary<string, List<string>> DrawingNames(Database db)
     {

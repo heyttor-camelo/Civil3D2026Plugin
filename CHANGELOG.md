@@ -1,3 +1,11 @@
+## 2.177.0 - REFERENCIAS v1.1.0 / IFC v1.6.0 / VIARIO v0.17.0: janelas no padrao Windows (lote 3)
+
+- Continuacao do pedido de 18/12/2026 (padrao `docs/DEVELOPMENT.md` §8.1). Comportamento dos comandos nao mudou.
+- `C3DREFERENCIAS`: janela Windows Forms com "Desenhos de origem" (Trocar origem..., Usar sugestao) e "Objetos referenciados" (Remover duplicadas); resumo e Reler no rodape; explicacao no `?`. Confirmacoes iguais as de antes.
+- Classes IFC (botao do C3DIFC): tabela Windows (Exportar, Tipo, Nome, Classe IFC, Descricao, Observacao); Nome e Classe IFC sao listas que aceitam digitar; colunas na largura do conteudo.
+- Viario: filtro de texto da coluna e "Nomear eixos pelos textos" viraram janelas nativas (layers com caixa e quantidade, opcoes com rotulos curtos e dicas, previa com caixa por eixo, botao Nomear). Enter na distancia procura.
+- Log do plugin (C3DLOG / Ctrl+Shift+L) e janela de progresso: tema claro e fonte Segoe UI (escuro so nos paineis).
+
 ## 2.176.0 - LAYOUTS v1.41.0 / VIARIO v0.16.0 / CORRSPLIT v1.8.0 / DRENNUM v3.1: janelas no padrao Windows (lote 2)
 
 - Continuacao do pedido de 18/12/2026 (padrao `docs/DEVELOPMENT.md` §8.1). Comportamento dos comandos nao mudou.

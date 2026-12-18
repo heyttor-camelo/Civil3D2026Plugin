@@ -403,7 +403,7 @@ nome, fundos, diametro, declividade, recobrimento e os resultados do calculo.
 - Corrigir pecas cortadas pela exportacao (ligado por padrao): a exportacao da Autodesk omite trechos de pecas do corredor em curvas fechadas de meio-fio e bico de ilha (secoes vizinhas que se cruzam). Depois da exportacao, os solidos do corredor sao gerados num banco temporario (o desenho nao muda), casados com as pecas do .ifc pelas propriedades (corredor, baseline, regiao, subassembly, codigo, lado) e, onde a peca do .ifc cobre menos area em planta que o solido, ela recebe a malha do solido. Classe, nome, GUID e propriedades ficam. O resumo mostra Pecas corrigidas: N.
 - `C3DCODESETIFC`: acerta o Code Set Style dos corredores para o IFC (cria o estilo de shape SARJETA e da estilo aos codes sem item; mostra a lista e pede Aplicar; U desfaz). Depois: Rebuild dos corredores e `C3DIFC`. A sarjeta passa a sair como IfcKerb em vez de peca generica.
 
-## Rede viaria (C3DVIARIO v0.16.0)
+## Rede viaria (C3DVIARIO v0.17.0)
 
 Modulo em `Modules/Viario`. Linhas da secao (bordo da pista, face e costas do meio-fio, alinhamento, canteiro central, ilhas) geradas a partir dos eixos, com intersecoes automaticas, esquinas concordadas, rotatorias e elementos de canalizacao.
 
@@ -529,7 +529,7 @@ Copia um perfil para outro alinhamento como **perfil de layout editavel**, com P
 
 O perfil e cortado no limite do destino; curvas cortadas viram PVI simples (avisado). `U` desfaz.
 
-## Referencias de data shortcuts (C3DREFERENCIAS, Referencias v1.0.0)
+## Referencias de data shortcuts (C3DREFERENCIAS, Referencias v1.1.0)
 
 Para quando o desenho e copiado para uma nova revisao e as referencias ficam quebradas ou duplicadas
 ("RUA 01" com o aviso de origem nao encontrada e "RUA 01 (1)" criada de novo).
