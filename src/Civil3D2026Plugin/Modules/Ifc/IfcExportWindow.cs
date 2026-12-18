@@ -5,8 +5,8 @@ using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
-using SW = System.Windows;
-using WC = System.Windows.Controls;
+using SD = System.Drawing;
+using WF = System.Windows.Forms;
 using CivilCorridor = Autodesk.Civil.DatabaseServices.Corridor;
 using Civil3D2026Plugin.Infrastructure;
 using Civil3D2026Plugin.Modules.CorridorTools.MFRebaixo;
@@ -21,7 +21,7 @@ namespace Civil3D2026Plugin.Modules.Ifc;
 /// 19/11/2026: "Selecionar no desenho" marca a caixa do que já está na lista (eixo, corredor, superfície, rede);
 /// caixa marcada = sai no IFC (eixo marcado sai mesmo com o corredor desmarcado).
 /// </summary>
-internal sealed class IfcExportWindow : SW.Window
+internal sealed class IfcExportWindow : WF.Form
 {
     // Resultado (lido pelo comando depois que a janela fecha com Exportar).
     public string IfcPath { get; private set; } = "";
@@ -32,15 +32,42 @@ internal sealed class IfcExportWindow : SW.Window
     private readonly Document _doc;
     private readonly string _criteriaPath;
     private readonly IfcCriteria _c;
-    private readonly ToolTheme T = ToolTheme.Current;
     private readonly HashSet<ObjectId> _manual = new();
+
+    /// <summary>Caixa de marcar de um item da arvore (imagem de estado do TreeNode: vazia, marcada, parcial).</summary>
+    private sealed class Caixa
+    {
+        public WF.TreeNode No = null!;
+        private bool? _valor = false;
+        public event Action? Click;
+
+        public bool? IsChecked
+        {
+            get => _valor;
+            set
+            {
+                _valor = value;
+                if (No is not null)
+                    No.StateImageIndex = value == true ? 1 : value == false ? 0 : 2;
+            }
+        }
+
+        /// <summary>So para manter a logica antiga: o estado parcial e desenhado pela imagem.</summary>
+        public bool IsThreeState { get; set; }
+
+        public void Clicar()
+        {
+            IsChecked = IsChecked != true;
+            Click?.Invoke();
+        }
+    }
 
     private sealed class Node
     {
         public string Key = "";
         public string Label = "";
         public List<ObjectId> Ids = new();
-        public WC.CheckBox Box = null!;
+        public Caixa Box = new();
         public List<Node> Children = new();
         public string Kind = "";
         public bool IsReference;
@@ -50,21 +77,22 @@ internal sealed class IfcExportWindow : SW.Window
     }
 
     private readonly List<Node> _roots = new();
-    private readonly WC.TreeView _tree = new();
-    private readonly WC.TextBox _file = new();
-    private readonly WC.TextBox _project = new();
-    private readonly WC.TextBox _site = new();
-    private readonly WC.ComboBox _axes = new();
-    private readonly WC.ComboBox _refs = new();
-    private readonly WC.CheckBox _simple = new();
-    private readonly WC.CheckBox _fixShapes = new();
-    private readonly WC.CheckBox _rebaixos = new();
-    private readonly WC.CheckBox _basePoint = new();
-    private readonly WC.TextBox _epsg = new();
-    private readonly WC.TextBlock _baseInfo = new();
-    private readonly WC.CheckBox _baseDwg = new();
-    private readonly WC.TextBox _layers = new();
-    private readonly WC.TextBlock _status = new();
+    private readonly WF.TreeView _tree = new();
+    private readonly WF.TextBox _file = new();
+    private readonly WF.TextBox _project = new();
+    private readonly WF.TextBox _site = new();
+    private readonly WF.ComboBox _axes = new() { DropDownStyle = WF.ComboBoxStyle.DropDownList };
+    private readonly WF.ComboBox _refs = new() { DropDownStyle = WF.ComboBoxStyle.DropDownList };
+    private readonly WF.CheckBox _simple = new();
+    private readonly WF.CheckBox _fixShapes = new();
+    private readonly WF.CheckBox _rebaixos = new();
+    private readonly WF.CheckBox _basePoint = new();
+    private readonly WF.TextBox _epsg = new();
+    private readonly WF.Label _baseInfo = new();
+    private readonly WF.CheckBox _baseDwg = new();
+    private readonly WF.TextBox _layers = new();
+    private readonly WF.Label _status = new();
+    private readonly WF.ToolTip _tips = new() { AutoPopDelay = 20000 };
     private bool _syncing;
 
     public IfcExportWindow(Document doc, IfcCriteria criteria, string criteriaPath, IEnumerable<ObjectId> pickfirst)
@@ -77,143 +105,230 @@ internal sealed class IfcExportWindow : SW.Window
             if (TryHandle(h, out ObjectId id))
                 _manual.Add(id);
         }
-        Title = "Exportar IFC 4.3";
-        Width = 800;
-        Height = 880;
-        MinWidth = 640;
-        MinHeight = 580;
-        WindowStartupLocation = SW.WindowStartupLocation.CenterOwner;
-        Background = T.Back;
-        Foreground = T.Text;
-        ToolStyles.Aplicar(Resources, T);
-        Content = BuildUi();
+        Text = "Exportar IFC 4.3";
+        Font = new SD.Font("Segoe UI", 9f);
+        AutoScaleMode = WF.AutoScaleMode.Dpi;
+        AutoScaleDimensions = new SD.SizeF(96f, 96f);
+        FormBorderStyle = WF.FormBorderStyle.Sizable;
+        SizeGripStyle = WF.SizeGripStyle.Show;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        HelpButton = true;
+        ShowIcon = false;
+        ShowInTaskbar = false;
+        StartPosition = WF.FormStartPosition.CenterScreen;
+        Padding = new WF.Padding(8);
+        LogView.Atalho(this, "IFC");
+        BuildUi();
         _file.Text = _c.SuggestedIfc(doc.Database.Filename);
         Fill();
         List<ObjectId> pick = pickfirst.ToList();
         if (pick.Count > 0)
             ApplyPicked(pick);
+        Load += (_, _) => AjustarTamanho();
+    }
+
+    /// <summary>Tamanho inicial: opcoes inteiras e a arvore com ate ~22 linhas (limitado a 90% x 85% da tela).</summary>
+    private void AjustarTamanho()
+    {
+        SD.Rectangle tela = WF.Screen.FromControl(this).WorkingArea;
+        int linhas = Math.Min(Math.Max(_tree.GetNodeCount(true), 12), 22);
+        int arvore = linhas * _tree.ItemHeight + 8;
+        int outros = ClientSize.Height - _tree.Height;
+        int w = Math.Max(ClientSize.Width, 640);
+        ClientSize = new SD.Size(Math.Min(w, (int)(tela.Width * 0.9)), Math.Min(outros + arvore, (int)(tela.Height * 0.85)));
+        MinimumSize = new SD.Size(Math.Min(Width, 600), Math.Min(Height, 480));
+        Location = new SD.Point(tela.Left + (tela.Width - Width) / 2, tela.Top + (tela.Height - Height) / 2);
     }
 
     // ------------------------------------------------------------------
     // Interface
     // ------------------------------------------------------------------
 
-    private SW.UIElement BuildUi()
+    private void BuildUi()
     {
-        var root = new WC.DockPanel { Margin = new SW.Thickness(10) };
+        string ajuda =
+            "Exporta para IFC 4.3 o que estiver marcado na arvore (caixa marcada = sai no IFC; eixo marcado sai mesmo com o corredor desmarcado). " +
+            "As escolhas ficam gravadas no projeto IFC deste desenho.\n\n" +
+            "Alinhamentos: os dos corredores marcados entram pela regra (Eixos centrais: sem bordos, offsets e retornos de esquina); cada um pode ser alterado na lista.\n" +
+            "Referencias externas: corredores vindos de outro desenho por data shortcut; em geral sao exportados no desenho de origem.\n\n" +
+            "Simplificar grelhas: chapa com o mesmo contorno e espessura (arquivo bem menor).\n" +
+            "Corrigir pecas cortadas: pecas omitidas pela exportacao da Autodesk em curvas fechadas recebem a geometria do solido do corredor.\n" +
+            "Rebaixos separados: cada rebaixo do MFREBAIXO sai como elemento proprio (property set C3D_REBAIXO).\n" +
+            "Ponto base e SRC: marcador PONTO BASE (IFC Project Base Point do desenho) e o codigo EPSG; o DWG do ponto base e gravado ao lado do IFC.\n\n" +
+            "Selecionar no desenho: marca o que ja esta na lista; o resto entra em Outros objetos. Nada no desenho e alterado.\n\nCtrl+Shift+L abre o log.";
+        HelpButtonClicked += (_, e) => { e.Cancel = true; WF.MessageBox.Show(this, ajuda, Text, WF.MessageBoxButtons.OK, WF.MessageBoxIcon.Information); };
+        HelpRequested += (_, e) => { e.Handled = true; WF.MessageBox.Show(this, ajuda, Text, WF.MessageBoxButtons.OK, WF.MessageBoxIcon.Information); };
 
-        var top = new WC.Grid { Margin = new SW.Thickness(0, 0, 0, 8) };
-        top.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(160) });
-        top.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(1, SW.GridUnitType.Star) });
-        for (int i = 0; i < 10; i++)
-            top.RowDefinitions.Add(new WC.RowDefinition { Height = SW.GridLength.Auto });
-        void Row(int r, string label, SW.UIElement el, string tip)
+        var top = new WF.TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = WF.DockStyle.Fill, Margin = new WF.Padding(0, 0, 0, 6) };
+        top.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.AutoSize));
+        top.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));
+        void Row(string label, WF.Control el, string tip)
         {
-            var l = new WC.TextBlock { Text = label, Foreground = T.Muted, VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(0, 3, 6, 3), ToolTip = tip };
-            WC.Grid.SetRow(l, r);
-            top.Children.Add(l);
-            if (el is SW.FrameworkElement fe)
-            {
-                fe.Margin = new SW.Thickness(0, 3, 0, 3);
-                fe.ToolTip = tip;
-            }
-            WC.Grid.SetRow(el, r);
-            WC.Grid.SetColumn(el, 1);
-            top.Children.Add(el);
+            int r = top.RowCount++;
+            top.RowStyles.Add(new WF.RowStyle(WF.SizeType.AutoSize));
+            var l = new WF.Label { Text = label, AutoSize = true, Anchor = WF.AnchorStyles.Left, Margin = new WF.Padding(3, 6, 8, 3) };
+            _tips.SetToolTip(l, tip);
+            if (el is not WF.FlowLayoutPanel and not WF.TableLayoutPanel)
+                _tips.SetToolTip(el, tip);
+            el.Margin = new WF.Padding(3, 3, 3, 3);
+            if (el is WF.TextBox or WF.TableLayoutPanel)
+                el.Dock = WF.DockStyle.Fill;
+            else
+                el.Anchor = WF.AnchorStyles.Left;
+            top.Controls.Add(l, 0, r);
+            top.Controls.Add(el, 1, r);
+        }
+        WF.CheckBox Caixa(WF.CheckBox cb, string texto)
+        {
+            cb.Text = texto;
+            cb.AutoSize = true;
+            return cb;
         }
 
-        var fileRow = new WC.DockPanel();
-        WC.Button browse = Button("Procurar...", Browse, "Escolher a pasta e o nome do arquivo IFC.");
-        browse.Margin = new SW.Thickness(6, 0, 0, 0);
-        WC.DockPanel.SetDock(browse, WC.Dock.Right);
-        fileRow.Children.Add(browse);
-        fileRow.Children.Add(_file);
-        Row(0, "Arquivo", fileRow, "Arquivo IFC de saída. O último usado neste desenho é lembrado.");
-        Row(1, "Projeto", _project, "Nome do projeto no IFC (IfcProject).");
-        Row(2, "Local", _site, "Nome do local da obra no IFC (IfcSite).");
-        _axes.Items.Add("Eixos centrais");
-        _axes.Items.Add("Todos");
-        _axes.Items.Add("Nenhum");
-        _axes.SelectionChanged += (_, _) => { if (!_syncing) ApplyAxisRule(); };
-        Row(3, "Alinhamentos", _axes, "Alinhamentos dos corredores marcados automaticamente. Eixos centrais: sem bordos, offsets e retornos de esquina. Cada um pode ser alterado na lista.");
-        _refs.Items.Add("Excluir");
-        _refs.Items.Add("Perguntar");
-        _refs.Items.Add("Incluir");
-        _refs.SelectionChanged += (_, _) => { if (!_syncing) ApplyReferenceRule(); };
-        Row(4, "Referências externas", _refs, "Corredores vindos de outro desenho por data shortcut. Em geral são exportados no desenho de origem.");
-        _simple.Content = "Simplificar grelhas";
-        _simple.Foreground = T.Text;
-        Row(5, "", _simple, "Exporta as grelhas como chapa com o mesmo contorno e espessura. Reduz bastante o tamanho do arquivo; o desenho não é alterado.");
-        _fixShapes.Content = "Corrigir peças cortadas pela exportação";
-        _fixShapes.Foreground = T.Text;
-        Row(6, "", _fixShapes, "A exportação da Autodesk omite trechos de peças em curvas fechadas (seções que se cruzam). Essas peças recebem a geometria do sólido do corredor, gerado sem alterar o desenho. Classe, nome e propriedades não mudam.");
-        _rebaixos.Content = "Rebaixos como elementos separados";
-        _rebaixos.Foreground = T.Text;
-        Row(7, "", _rebaixos, "Cada rebaixo do MFREBAIXO (entre as estacas de início e fim, com as rampas) sai como elemento próprio da guia e da sarjeta, com o property set C3D_REBAIXO. O desenho não é alterado.");
-        var baseRow = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
-        _basePoint.Content = "Ponto base e SRC";
-        _basePoint.Foreground = T.Text;
-        _basePoint.VerticalAlignment = SW.VerticalAlignment.Center;
-        _basePoint.ToolTip = "Inclui o marcador vermelho PONTO BASE (ponta da pirâmide no ponto, com coordenadas no property set FDX_PontoBase) e grava o SRC com o código EPSG. O ponto é o IFC Project Base Point do desenho (Set IFC Base Point).";
-        baseRow.Children.Add(_basePoint);
-        baseRow.Children.Add(new WC.TextBlock { Text = "EPSG", Foreground = T.Muted, VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(14, 0, 6, 0) });
-        _epsg.Width = 70;
-        _epsg.ToolTip = "Código EPSG do sistema de coordenadas. 31983 = SIRGAS 2000 / UTM 23S; 31982 = 22S; 31981 = 21S.";
-        baseRow.Children.Add(_epsg);
-        _baseInfo.Foreground = T.Muted;
-        _baseInfo.VerticalAlignment = SW.VerticalAlignment.Center;
-        _baseInfo.Margin = new SW.Thickness(14, 0, 0, 0);
-        baseRow.Children.Add(_baseInfo);
-        Row(8, "Georreferenciamento", baseRow, "Ponto base do projeto no IFC.");
-        _baseDwg.Content = "Gerar DWG do ponto base";
-        _baseDwg.Foreground = T.Text;
-        Row(9, "", _baseDwg, "Grava ao lado do IFC o arquivo \"<nome do IFC> - PONTO BASE.dwg\", só com o ponto base em coordenadas reais (layer PONTO_BASE). Para usar, insira em 0,0,0.");
-        WC.DockPanel.SetDock(top, WC.Dock.Top);
-        root.Children.Add(top);
+        var fileRow = new WF.TableLayoutPanel { ColumnCount = 2, AutoSize = true, Margin = WF.Padding.Empty };
+        fileRow.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));
+        fileRow.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.AutoSize));
+        _file.Dock = WF.DockStyle.Fill;
+        _file.MinimumSize = new SD.Size(380, 0);
+        _tips.SetToolTip(_file, "Arquivo IFC de saida. O ultimo usado neste desenho e lembrado.");
+        WF.Button browse = Button("Procurar...", Browse, "Escolher a pasta e o nome do arquivo IFC.");
+        fileRow.Controls.Add(_file, 0, 0);
+        fileRow.Controls.Add(browse, 1, 0);
+        Row("Arquivo", fileRow, "Arquivo IFC de saida. O ultimo usado neste desenho e lembrado.");
+        Row("Projeto", _project, "Nome do projeto no IFC (IfcProject).");
+        Row("Local", _site, "Nome do local da obra no IFC (IfcSite).");
+        _axes.Items.AddRange(new object[] { "Eixos centrais", "Todos", "Nenhum" });
+        _axes.Width = 160;
+        _axes.SelectedIndexChanged += (_, _) => { if (!_syncing) ApplyAxisRule(); };
+        Row("Alinhamentos", _axes, "Alinhamentos dos corredores marcados automaticamente. Eixos centrais: sem bordos, offsets e retornos de esquina. Cada um pode ser alterado na lista.");
+        _refs.Items.AddRange(new object[] { "Excluir", "Perguntar", "Incluir" });
+        _refs.Width = 160;
+        _refs.SelectedIndexChanged += (_, _) => { if (!_syncing) ApplyReferenceRule(); };
+        Row("Data shortcuts", _refs, "Corredores vindos de outro desenho por data shortcut (referencias externas). Em geral sao exportados no desenho de origem.");
 
-        // Rodapé: botões.
-        var bottom = new WC.DockPanel { Margin = new SW.Thickness(0, 8, 0, 0) };
-        var left = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
-        left.Children.Add(Button("Selecionar no desenho", PickInDrawing,
-            "Seleciona objetos no desenho. Os que já estão na lista são marcados; os demais entram em Outros objetos."));
-        left.Children.Add(Button("Limpar outros objetos", ClearManual, "Remove da lista os itens de Outros objetos."));
-        left.Children.Add(Button("Classes IFC...", EditMapping, "Classe IFC por layer ou estilo, e o que não é exportado."));
-        WC.DockPanel.SetDock(left, WC.Dock.Left);
-        bottom.Children.Add(left);
-        var right = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, HorizontalAlignment = SW.HorizontalAlignment.Right };
-        WC.Button export = Button("Exportar", Export, "Exporta para o arquivo indicado.");
-        export.FontWeight = SW.FontWeights.Bold;
-        right.Children.Add(export);
-        right.Children.Add(Button("Cancelar", () => { DialogResult = false; }, "Fecha sem exportar."));
-        bottom.Children.Add(right);
-        WC.DockPanel.SetDock(bottom, WC.Dock.Bottom);
-        root.Children.Add(bottom);
+        Caixa(_simple, "Simplificar grelhas");
+        _tips.SetToolTip(_simple, "Exporta as grelhas como chapa com o mesmo contorno e espessura. Reduz bastante o tamanho do arquivo; o desenho nao e alterado.");
+        Caixa(_fixShapes, "Corrigir pecas cortadas");
+        _tips.SetToolTip(_fixShapes, "A exportacao da Autodesk omite trechos de pecas em curvas fechadas (secoes que se cruzam). Essas pecas recebem a geometria do solido do corredor, gerado sem alterar o desenho. Classe, nome e propriedades nao mudam.");
+        Caixa(_rebaixos, "Rebaixos separados");
+        _tips.SetToolTip(_rebaixos, "Cada rebaixo do MFREBAIXO (entre as estacas de inicio e fim, com as rampas) sai como elemento proprio da guia e da sarjeta, com o property set C3D_REBAIXO. O desenho nao e alterado.");
+        Row("Opcoes", DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight, _simple, _fixShapes, _rebaixos), "Opcoes da exportacao.");
 
-        _status.Foreground = T.Muted;
-        _status.Margin = new SW.Thickness(0, 6, 0, 0);
-        _status.TextWrapping = SW.TextWrapping.Wrap;
-        WC.DockPanel.SetDock(_status, WC.Dock.Bottom);
-        root.Children.Add(_status);
+        Caixa(_basePoint, "Ponto base e SRC");
+        _tips.SetToolTip(_basePoint, "Inclui o marcador vermelho PONTO BASE (ponta da piramide no ponto, com coordenadas no property set FDX_PontoBase) e grava o SRC com o codigo EPSG. O ponto e o IFC Project Base Point do desenho (Set IFC Base Point).");
+        var lEpsg = new WF.Label { Text = "EPSG", AutoSize = true, Margin = new WF.Padding(12, 6, 3, 3) };
+        _epsg.Width = 60;
+        _tips.SetToolTip(_epsg, "Codigo EPSG do sistema de coordenadas. 31983 = SIRGAS 2000 / UTM 23S; 31982 = 22S; 31981 = 21S.");
+        _tips.SetToolTip(lEpsg, "Codigo EPSG do sistema de coordenadas. 31983 = SIRGAS 2000 / UTM 23S; 31982 = 22S; 31981 = 21S.");
+        Caixa(_baseDwg, "DWG do ponto base");
+        _tips.SetToolTip(_baseDwg, "Grava ao lado do IFC o arquivo \"<nome do IFC> - PONTO BASE.dwg\", so com o ponto base em coordenadas reais (layer PONTO_BASE). Para usar, insira em 0,0,0.");
+        _baseInfo.AutoSize = true;
+        _baseInfo.ForeColor = SD.SystemColors.GrayText;
+        _baseInfo.Margin = new WF.Padding(12, 6, 3, 3);
+        foreach (WF.Control x in new WF.Control[] { _basePoint, _epsg, _baseDwg })
+            x.Margin = new WF.Padding(3, 3, 3, 3);
+        Row("Georreferenciamento", DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight, _basePoint, lEpsg, _epsg, _baseDwg, _baseInfo), "Ponto base do projeto no IFC.");
 
-        var layersRow = new WC.DockPanel { Margin = new SW.Thickness(0, 6, 0, 0) };
-        var ll = new WC.TextBlock { Text = "Layers adicionais", Foreground = T.Muted, VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(0, 0, 8, 0) };
-        WC.DockPanel.SetDock(ll, WC.Dock.Left);
-        layersRow.Children.Add(ll);
-        _layers.ToolTip = "Objetos destas layers também são exportados. Separe os nomes com ponto e vírgula.";
-        layersRow.Children.Add(_layers);
-        WC.DockPanel.SetDock(layersRow, WC.Dock.Bottom);
-        root.Children.Add(layersRow);
+        _tree.CheckBoxes = false;
+        _tree.StateImageList = ImagensCaixa();
+        _tree.Dock = WF.DockStyle.Fill;
+        _tree.HideSelection = false;
+        _tree.ShowNodeToolTips = true;
+        _tree.MinimumSize = new SD.Size(0, 160);
+        _tree.NodeMouseClick += (_, e) =>
+        {
+            if (e.Button == WF.MouseButtons.Left && _tree.HitTest(e.Location).Location == WF.TreeViewHitTestLocations.StateImage && e.Node.Tag is Node n)
+                n.Box.Clicar();
+        };
+        _tree.NodeMouseDoubleClick += (_, e) =>
+        {
+            if (e.Node.Tag is Node n && n.Children.Count == 0 && _tree.HitTest(e.Location).Location == WF.TreeViewHitTestLocations.Label)
+                n.Box.Clicar();
+        };
+        _tree.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == WF.Keys.Space && _tree.SelectedNode?.Tag is Node n)
+            {
+                n.Box.Clicar();
+                e.Handled = e.SuppressKeyPress = true;
+            }
+        };
+        _tips.SetToolTip(_tree, "Marcado = sai no IFC. Clique na caixa (ou Espaco) para marcar/desmarcar; grupo marca/desmarca tudo dentro.");
 
-        _tree.Background = T.Pane;
-        _tree.Foreground = T.Text;
-        _tree.BorderBrush = T.Line;
-        root.Children.Add(_tree);
-        return root;
+        var layersRow = new WF.TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = WF.DockStyle.Fill, Margin = new WF.Padding(0, 6, 0, 0) };
+        layersRow.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.AutoSize));
+        layersRow.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));
+        var ll = new WF.Label { Text = "Layers extras", AutoSize = true, Anchor = WF.AnchorStyles.Left, Margin = new WF.Padding(3, 6, 8, 3) };
+        _layers.Dock = WF.DockStyle.Fill;
+        _tips.SetToolTip(ll, "Objetos destas layers tambem sao exportados. Separe os nomes com ponto e virgula.");
+        _tips.SetToolTip(_layers, "Objetos destas layers tambem sao exportados. Separe os nomes com ponto e virgula.");
+        layersRow.Controls.Add(ll, 0, 0);
+        layersRow.Controls.Add(_layers, 1, 0);
+
+        var pickRow = DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight,
+            Button("Selecionar no desenho", PickInDrawing, "Seleciona objetos no desenho. Os que ja estao na lista sao marcados; os demais entram em Outros objetos."),
+            Button("Limpar outros objetos", ClearManual, "Remove da lista os itens de Outros objetos."),
+            Button("Classes IFC...", EditMapping, "Classe IFC por layer ou estilo, e o que nao e exportado."));
+
+        _status.AutoSize = true;
+        _status.Anchor = WF.AnchorStyles.Left;
+        _tips.SetToolTip(_status, "Resumo do que vai para o IFC.");
+        WF.Button export = Button("Exportar", Export, "Exporta para o arquivo indicado.");
+        export.MinimumSize = new SD.Size(80, 0);
+        var cancel = new WF.Button { Text = "Cancelar", AutoSize = true, MinimumSize = new SD.Size(80, 0), FlatStyle = WF.FlatStyle.System, DialogResult = WF.DialogResult.Cancel, Anchor = WF.AnchorStyles.Right };
+        _tips.SetToolTip(cancel, "Fecha sem exportar.");
+        export.Anchor = WF.AnchorStyles.Right;
+        var footer = new WF.TableLayoutPanel { ColumnCount = 3, AutoSize = true, Dock = WF.DockStyle.Fill, Margin = new WF.Padding(0, 10, 0, 0) };
+        footer.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));
+        footer.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.AutoSize));
+        footer.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.AutoSize));
+        footer.Controls.Add(_status, 0, 0);
+        footer.Controls.Add(export, 1, 0);
+        footer.Controls.Add(cancel, 2, 0);
+        AcceptButton = export;
+        CancelButton = cancel;
+
+        var root = new WF.TableLayoutPanel { ColumnCount = 1, Dock = WF.DockStyle.Fill, Margin = WF.Padding.Empty };
+        root.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));
+        foreach (WF.SizeType s in new[] { WF.SizeType.AutoSize, WF.SizeType.Percent, WF.SizeType.AutoSize, WF.SizeType.AutoSize, WF.SizeType.AutoSize })
+            root.RowStyles.Add(s == WF.SizeType.Percent ? new WF.RowStyle(s, 100f) : new WF.RowStyle(s));
+        root.Controls.Add(top, 0, 0);
+        root.Controls.Add(_tree, 0, 1);
+        root.Controls.Add(pickRow, 0, 2);
+        root.Controls.Add(layersRow, 0, 3);
+        root.Controls.Add(footer, 0, 4);
+        Controls.Add(root);
+        int largura = top.GetPreferredSize(SD.Size.Empty).Width + Padding.Horizontal + 8;
+        ClientSize = new SD.Size(Math.Max(640, largura), 700);
     }
 
-    private WC.Button Button(string text, Action action, string tip)
+    /// <summary>Imagens de estado da arvore: caixa vazia, marcada e parcial, no estilo do Windows.</summary>
+    private static WF.ImageList ImagensCaixa()
     {
-        var b = new WC.Button { Content = text, Padding = new SW.Thickness(10, 3, 10, 3), Margin = new SW.Thickness(0, 0, 6, 0), ToolTip = tip };
+        var lista = new WF.ImageList { ImageSize = new SD.Size(16, 16), ColorDepth = WF.ColorDepth.Depth32Bit };
+        foreach (System.Windows.Forms.VisualStyles.CheckBoxState s in new[]
+                 {
+                     System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedNormal,
+                     System.Windows.Forms.VisualStyles.CheckBoxState.CheckedNormal,
+                     System.Windows.Forms.VisualStyles.CheckBoxState.MixedNormal
+                 })
+        {
+            var bmp = new SD.Bitmap(16, 16);
+            using (SD.Graphics g = SD.Graphics.FromImage(bmp))
+            {
+                SD.Size t = WF.CheckBoxRenderer.GetGlyphSize(g, s);
+                WF.CheckBoxRenderer.DrawCheckBox(g, new SD.Point((16 - t.Width) / 2, (16 - t.Height) / 2), s);
+            }
+            lista.Images.Add(bmp);
+        }
+        return lista;
+    }
+
+    private WF.Button Button(string text, Action action, string tip)
+    {
+        var b = new WF.Button { Text = text, AutoSize = true, FlatStyle = WF.FlatStyle.System, Margin = new WF.Padding(0, 3, 6, 3) };
+        _tips.SetToolTip(b, tip);
         b.Click += (_, _) =>
         {
             try
@@ -241,12 +356,12 @@ internal sealed class IfcExportWindow : SW.Window
         _axes.SelectedIndex = _c.EixosModo switch { "todos" => 1, "nenhum" => 2, _ => 0 };
         string rm = (_c.CorredoresReferenciados ?? "Nao").ToLowerInvariant();
         _refs.SelectedIndex = rm.StartsWith("perg") ? 1 : rm.StartsWith("sim") ? 2 : 0;
-        _simple.IsChecked = _c.GrelhaSimplificada;
-        _fixShapes.IsChecked = _c.CorrigirPecasCortadas;
-        _rebaixos.IsChecked = _c.SepararRebaixos;
-        _basePoint.IsChecked = _c.PontoBase;
+        _simple.Checked = _c.GrelhaSimplificada;
+        _fixShapes.Checked = _c.CorrigirPecasCortadas;
+        _rebaixos.Checked = _c.SepararRebaixos;
+        _basePoint.Checked = _c.PontoBase;
         _epsg.Text = string.IsNullOrWhiteSpace(_c.PontoBaseEpsg) ? "31983" : _c.PontoBaseEpsg;
-        _baseDwg.IsChecked = _c.PontoBaseDwg;
+        _baseDwg.Checked = _c.PontoBaseDwg;
         (double E, double N, double Z)? bp = IfcBasePointDwg.Find(_doc.Database);
         if (bp is { } pb)
         {
@@ -254,15 +369,15 @@ internal sealed class IfcExportWindow : SW.Window
             if (IfcBasePointDwg.Zone(_doc.Database) is { Length: 0 })
             {
                 _baseInfo.Text += "  ·  desenho sem zona";
-                _baseInfo.Foreground = SW.Media.Brushes.Orange;
+                _baseInfo.ForeColor = SD.Color.DarkOrange;
             }
-            _baseInfo.ToolTip = "IFC Project Base Point do desenho.";
+            _tips.SetToolTip(_baseInfo, "IFC Project Base Point do desenho.");
         }
         else
         {
             _baseInfo.Text = "Ponto base não definido";
-            _baseInfo.Foreground = SW.Media.Brushes.OrangeRed;
-            _baseInfo.ToolTip = "O desenho não tem o ponto IFC Project Base Point. Use Add-ins > IFC Infrastructure > Set IFC Base Point antes de exportar.";
+            _baseInfo.ForeColor = SD.Color.OrangeRed;
+            _tips.SetToolTip(_baseInfo, "O desenho não tem o ponto IFC Project Base Point. Use Add-ins > IFC Infrastructure > Set IFC Base Point antes de exportar.");
         }
         _layers.Text = string.Join("; ", _c.LayersExtras);
         _roots.Clear();
@@ -404,9 +519,12 @@ internal sealed class IfcExportWindow : SW.Window
         // Marcações (critérios gravados ou padrão).
         foreach (Node n in corr.Children)
             n.Extra = n.IsReference ? (_c.CorredoresReferenciaMarcados.Contains(KeyName(n)) || _refs.SelectedIndex == 2 ? "on" : "off") : (_c.CorredoresDesmarcados.Contains(KeyName(n)) ? "off" : "on");
-        _tree.Items.Clear();
+        _tree.BeginUpdate();
+        _tree.Nodes.Clear();
         foreach (Node r in _roots)
-            _tree.Items.Add(Item(r));
+            _tree.Nodes.Add(Item(r));
+        Expandir(_tree.Nodes);
+        _tree.EndUpdate();
         foreach (Node n in corr.Children)
             n.Box.IsChecked = n.Extra == "on" && _c.Corredores;
         ApplyAxisRule(keepManual: true);
@@ -428,24 +546,21 @@ internal sealed class IfcExportWindow : SW.Window
 
     private static string KeyName(Node n) => n.Key.Length > 2 ? n.Key[2..] : n.Key;
 
-    private WC.TreeViewItem Item(Node n)
+    private WF.TreeNode Item(Node n)
     {
-        // Nome na caixa; detalhe (tipo, corredor, quantidade) em cinza ao lado.
+        // Nome; detalhe (tipo, corredor, quantidade) entre parenteses ao lado.
         string detail = n.Detail;
         if (n.Children.Count > 0 || n.Kind == "peca")
             detail = Count(n).ToString(System.Globalization.CultureInfo.CurrentCulture);
-        n.Box = new WC.CheckBox
+        var tn = new WF.TreeNode(detail.Length > 0 ? $"{n.Label}   ({detail})" : n.Label) { Tag = n };
+        if (n.IsReference)
         {
-            Content = n.Label,
-            Foreground = n.IsReference ? T.Muted : T.Text,
-            IsThreeState = false,
-            VerticalAlignment = SW.VerticalAlignment.Center
-        };
-        var header = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
-        header.Children.Add(n.Box);
-        if (detail.Length > 0)
-            header.Children.Add(new WC.TextBlock { Text = detail, Foreground = T.Muted, Margin = new SW.Thickness(10, 0, 0, 0), VerticalAlignment = SW.VerticalAlignment.Center });
-        n.Box.Click += (_, _) =>
+            tn.ForeColor = SD.SystemColors.GrayText;
+            tn.ToolTipText = "Referencia externa (data shortcut).";
+        }
+        n.Box = new Caixa { No = tn };
+        n.Box.IsChecked = false;
+        n.Box.Click += () =>
         {
             if (_syncing)
                 return;
@@ -467,10 +582,20 @@ internal sealed class IfcExportWindow : SW.Window
             _syncing = false;
             UpdateStatus();
         };
-        var item = new WC.TreeViewItem { Header = header, IsExpanded = n.Kind == "grupo" && n.Key is not ("EIXOS" or "TRAVESSIAS"), Foreground = T.Text };
         foreach (Node c in n.Children)
-            item.Items.Add(Item(c));
-        return item;
+            tn.Nodes.Add(Item(c));
+        return tn;
+    }
+
+    /// <summary>Grupos abertos, menos eixos e travessias (listas longas).</summary>
+    private void Expandir(WF.TreeNodeCollection nos)
+    {
+        foreach (WF.TreeNode tn in nos)
+        {
+            if (tn.Tag is Node n && n.Kind == "grupo" && n.Key is not ("EIXOS" or "TRAVESSIAS"))
+                tn.Expand();
+            Expandir(tn.Nodes);
+        }
     }
 
     private static int Count(Node n) => n.Children.Count > 0 ? n.Children.Sum(Count) : n.Ids.Count;
@@ -633,7 +758,7 @@ internal sealed class IfcExportWindow : SW.Window
         {
             // Caminho inválido: usa a pasta do desenho.
         }
-        var dlg = new Microsoft.Win32.SaveFileDialog
+        using var dlg = new WF.SaveFileDialog
         {
             Title = "Arquivo IFC 4.3",
             Filter = "IFC (*.ifc)|*.ifc",
@@ -641,7 +766,7 @@ internal sealed class IfcExportWindow : SW.Window
             FileName = Path.GetFileName(cur).Length > 0 ? Path.GetFileName(cur) : Path.GetFileNameWithoutExtension(_doc.Database.Filename) + ".ifc",
             OverwritePrompt = false
         };
-        if (dlg.ShowDialog(this) == true)
+        if (dlg.ShowDialog(this) == WF.DialogResult.OK)
             _file.Text = dlg.FileName;
     }
 
@@ -649,7 +774,7 @@ internal sealed class IfcExportWindow : SW.Window
     {
         Editor ed = _doc.Editor;
         var picked = new List<ObjectId>();
-        using (EditorUserInteraction ui = ed.StartUserInteraction(this))
+        using (EditorUserInteraction ui = ed.StartUserInteraction(Handle))
         {
             var po = new PromptSelectionOptions { MessageForAdding = "\nSelecione os objetos para exportar: " };
             PromptSelectionResult r = ed.GetSelection(po);
@@ -716,17 +841,8 @@ internal sealed class IfcExportWindow : SW.Window
         var w = IfcMappingWindow.Criar(_doc.Database, _c.Mapeamento);
         using (w.Form)
         {
-            var dono = new System.Windows.Forms.NativeWindow();
-            dono.AssignHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
-            try
-            {
-                if (w.Form.ShowDialog(dono) != System.Windows.Forms.DialogResult.OK)
-                    return;
-            }
-            finally
-            {
-                dono.ReleaseHandle();
-            }
+            if (w.Form.ShowDialog(this) != WF.DialogResult.OK)
+                return;
         }
         _c.Mapeamento = w.Result;
         SaveMarks();
@@ -746,12 +862,12 @@ internal sealed class IfcExportWindow : SW.Window
         _c.LocalNome = _site.Text.Trim();
         _c.Eixos = _axes.SelectedIndex switch { 1 => "todos", 2 => "nenhum", _ => "principais" };
         _c.CorredoresReferenciados = _refs.SelectedIndex switch { 1 => "Perguntar", 2 => "Sim", _ => "Nao" };
-        _c.GrelhaSimplificada = _simple.IsChecked == true;
-        _c.CorrigirPecasCortadas = _fixShapes.IsChecked == true;
-        _c.SepararRebaixos = _rebaixos.IsChecked == true;
-        _c.PontoBase = _basePoint.IsChecked == true;
+        _c.GrelhaSimplificada = _simple.Checked;
+        _c.CorrigirPecasCortadas = _fixShapes.Checked;
+        _c.SepararRebaixos = _rebaixos.Checked;
+        _c.PontoBase = _basePoint.Checked;
         _c.PontoBaseEpsg = string.IsNullOrWhiteSpace(_epsg.Text) ? "31983" : _epsg.Text.Trim();
-        _c.PontoBaseDwg = _baseDwg.IsChecked == true;
+        _c.PontoBaseDwg = _baseDwg.Checked;
         _c.LayersExtras = _layers.Text.Split(';').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
         if (_roots.Count > 0)
         {
@@ -812,8 +928,8 @@ internal sealed class IfcExportWindow : SW.Window
             _status.Text = $"Pasta não encontrada: {dir}";
             return;
         }
-        if (File.Exists(ifc) && SW.MessageBox.Show(this, $"{Path.GetFileName(ifc)} já existe. Deseja substituí-lo?", "Exportar IFC",
-                SW.MessageBoxButton.YesNo, SW.MessageBoxImage.Question) != SW.MessageBoxResult.Yes)
+        if (File.Exists(ifc) && WF.MessageBox.Show(this, $"{Path.GetFileName(ifc)} já existe. Deseja substituí-lo?", "Exportar IFC",
+                WF.MessageBoxButtons.YesNo, WF.MessageBoxIcon.Question) != WF.DialogResult.Yes)
             return;
         _file.Text = ifc;
 
@@ -822,12 +938,12 @@ internal sealed class IfcExportWindow : SW.Window
         List<Node> refsOff = corr.Children.Where(n => n.IsReference && n.Box.IsChecked != true).ToList();
         if (_refs.SelectedIndex == 1 && refsOff.Count > 0)
         {
-            SW.MessageBoxResult a = SW.MessageBox.Show(this,
+            WF.DialogResult a = WF.MessageBox.Show(this,
                 $"Incluir as referências externas na exportação?\n\n{string.Join("\n", refsOff.Select(KeyName))}",
-                "Referências externas", SW.MessageBoxButton.YesNoCancel, SW.MessageBoxImage.Question);
-            if (a == SW.MessageBoxResult.Cancel)
+                "Referências externas", WF.MessageBoxButtons.YesNoCancel, WF.MessageBoxIcon.Question);
+            if (a == WF.DialogResult.Cancel)
                 return;
-            if (a == SW.MessageBoxResult.Yes)
+            if (a == WF.DialogResult.Yes)
             {
                 _syncing = true;
                 refsOff.ForEach(n => n.Box.IsChecked = true);
@@ -850,17 +966,17 @@ internal sealed class IfcExportWindow : SW.Window
             : "";
         if (stale.Count > 0)
         {
-            SW.MessageBoxResult a = SW.MessageBox.Show(this,
+            WF.DialogResult a = WF.MessageBox.Show(this,
                 $"Os corredores abaixo estão desatualizados. Reconstruir antes de exportar?\n\n{string.Join("\n", stale.Select(KeyName))}" + refNote,
-                "Corredores desatualizados", SW.MessageBoxButton.YesNoCancel, SW.MessageBoxImage.Warning);
-            if (a == SW.MessageBoxResult.Cancel)
+                "Corredores desatualizados", WF.MessageBoxButtons.YesNoCancel, WF.MessageBoxIcon.Warning);
+            if (a == WF.DialogResult.Cancel)
                 return;
-            if (a == SW.MessageBoxResult.Yes)
+            if (a == WF.DialogResult.Yes)
                 Rebuild.AddRange(stale.SelectMany(n => n.Ids));
         }
         else if (staleRef.Count > 0)
         {
-            SW.MessageBox.Show(this, refNote.Trim(), "Referências externas", SW.MessageBoxButton.OK, SW.MessageBoxImage.Information);
+            WF.MessageBox.Show(this, refNote.Trim(), "Referências externas", WF.MessageBoxButtons.OK, WF.MessageBoxIcon.Information);
         }
 
         _c.UltimoArquivoIfc = ifc;
@@ -870,7 +986,7 @@ internal sealed class IfcExportWindow : SW.Window
         Ids.AddRange(ids);
         List<string> refsLeft = corr.Children.Where(n => n.IsReference && n.Box.IsChecked != true).Select(KeyName).ToList();
         Selection = Join(parts) + (refsLeft.Count > 0 ? Environment.NewLine + $"Referências externas não exportadas: {string.Join(", ", refsLeft)}." : "");
-        DialogResult = true;
+        DialogResult = WF.DialogResult.OK;
     }
 
     // ------------------------------------------------------------------

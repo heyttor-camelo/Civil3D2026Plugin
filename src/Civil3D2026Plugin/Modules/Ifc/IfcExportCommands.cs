@@ -78,7 +78,7 @@ public sealed class IfcExportCommands
                 pick.AddRange(implied.Value.GetObjectIds());
 
             var w = new IfcExportWindow(doc, criteria, criteriaPath, pick);
-            if (AcApp.ShowModalWindow(w) != true)
+            if (AcApp.ShowModalDialog(w) != System.Windows.Forms.DialogResult.OK)
                 return;
             criteria = IfcCriteria.Read(criteriaPath);
             if (w.Rebuild.Count > 0)

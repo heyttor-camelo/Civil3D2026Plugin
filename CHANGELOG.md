@@ -1,3 +1,9 @@
+## 2.178.0 - IFC v1.7.0: janela do C3DIFC no padrao Windows (lote 4)
+
+- Continuacao do pedido de 18/12/2026 (padrao `docs/DEVELOPMENT.md` §8.1). Exportacao, regras de marcacao e o JSON do projeto nao mudaram.
+- `C3DIFC`: janela Windows Forms clara. Campos no alto (Arquivo, Projeto, Local, Alinhamentos, Data shortcuts, Opcoes em uma linha, Georreferenciamento com EPSG e ponto base), arvore com caixa por item (vazia, marcada ou parcial; clique na caixa, Espaco ou duplo clique no item), botoes Selecionar no desenho / Limpar outros objetos / Classes IFC..., Layers extras, resumo no rodape com Exportar e Cancelar. Explicacoes no `?` e nas dicas.
+- Mapa-chave (KeyMapJanela, KeyMapCorredor) ficou como estava: a vista interativa e WPF; converter exige refazer o desenho e a edicao da vista (aguarda aval).
+
 ## 2.177.0 - REFERENCIAS v1.1.0 / IFC v1.6.0 / VIARIO v0.17.0: janelas no padrao Windows (lote 3)
 
 - Continuacao do pedido de 18/12/2026 (padrao `docs/DEVELOPMENT.md` §8.1). Comportamento dos comandos nao mudou.
