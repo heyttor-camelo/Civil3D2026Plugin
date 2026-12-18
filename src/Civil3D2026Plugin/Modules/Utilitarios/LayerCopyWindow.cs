@@ -233,7 +233,9 @@ internal static class LayerCopyWindow
                 if (tabela.GetColumnSpan(c) == 1 && col != 2)
                     largura[col] = Math.Max(largura[col], c.PreferredSize.Width + c.Margin.Horizontal);
             }
-            largura[2] = (int)(360 * esc);
+            // Origem: larga o bastante para o nome mais comprido da lista (+ seta), ate metade da tela.
+            int maior = fontes.Count == 0 ? 0 : fontes.Max(x => WF.TextRenderer.MeasureText(x.Texto, f.Font).Width);
+            largura[2] = Math.Max((int)(360 * esc), Math.Min(maior + (int)(40 * esc), WF.Screen.FromControl(f).WorkingArea.Width / 2));
             largura[3] = Math.Max(largura[3], (int)(80 * esc));
             int w = largura.Sum() + f.Padding.Horizontal + (int)(12 * esc);
             int h = tabela.GetPreferredSize(new SD.Size(w, 0)).Height + rodape.PreferredSize.Height + rodape.Margin.Vertical +

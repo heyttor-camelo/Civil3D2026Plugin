@@ -1,3 +1,7 @@
+## 2.174.3 - UTILITARIOS v1.13.3: coluna Origem da janela de xrefs na largura do nome mais comprido
+
+- Conferencia da janela fora do Civil (2 e 12 xrefs): sem barras de rolagem, cabecalho, Comuns e botoes inteiros; so o nome longo da origem (ex. `Xref VR742-AP-SL22-...-R00_DLM (....dwg)`) aparecia cortado na lista. A coluna Origem agora abre com a largura do nome mais comprido (ate metade da tela).
+
 ## 2.174.2 - UTILITARIOS v1.13.2: janela de xrefs redimensionavel
 
 - Pedido do Heyvid em 18/12/2026: a janela era fixa e pequena, com barras de rolagem e o cabecalho cortado. Agora abre do tamanho do conteudo (todos os xrefs e os nomes inteiros visiveis, ate o limite da tela) e pode ser redimensionada; a coluna `Origem` estica junto. A rolagem so aparece se houver xrefs demais para a tela.
