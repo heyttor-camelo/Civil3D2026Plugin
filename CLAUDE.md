@@ -36,7 +36,8 @@ começar** — é o histórico do que foi feito em cada máquina.
    (janela clara, compacta, do tamanho do conteudo), como a do `C3DWEEDFEATURES`
    (`FeatureLineWeedDialog.cs`) e a de xrefs (`Utilitarios/LayerCopyWindow.cs`). Tema escuro so nos paineis.
    Nada de paragrafo de explicacao dentro da janela: ajuda no `?` da barra de titulo e nas dicas ao pousar
-   o cursor (pedido de 18/12/2026).
+   o cursor (pedido de 18/12/2026). **Lista completa das diretrizes: `docs/DEVELOPMENT.md` §8.1** (siga em
+   toda janela nova e ao converter as antigas).
 6. **Um passo de cada vez:** nada de vários agentes/subagentes em paralelo sem perguntar a ele antes
    (gastou o limite de uso dele em 23/11/2026).
 7. **QTO:** antes de mexer no módulo QTO leia `docs/QTO-CONTEXTO.md` (o que não pode regredir).

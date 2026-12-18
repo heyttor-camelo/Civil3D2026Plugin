@@ -203,6 +203,40 @@ Decisao do David (out/2026): **o painel da rede viaria (`C3DVIARIO`, `Modules/Vi
 - **Esc nunca fecha janela** (painel ou dialogo): sem `PreviewKeyDown` fechando no Escape, sem `IsCancel = true` em WPF e sem `CancelButton` em WinForms. Fecha so pelo X ou por um botao.
 - Operacoes longas com a janela de progresso comum (`Progresso`/`ProgressoJanela`) e tudo registrado no log comum (`PluginLog`, Ctrl+Shift+L).
 
+## 8.1 Padrao de janelas de dialogo (opcoes de um comando)
+
+Vale para toda janela que um comando abre para o usuario escolher algo e confirmar (nao para os paineis,
+que seguem o §8). Pedido do Heyvid em 18/12/2026. Modelos: `Modules/Utilitarios/LayerCopyWindow.cs`
+(correspondencia de xrefs) e `Modules/FeatureLines/FeatureLineWeedDialog.cs`.
+
+1. **Windows Forms, aparencia nativa do Windows.** Janela clara, fonte Segoe UI 9, botoes e caixas com
+   `FlatStyle.System`. Nada de WPF nem do tema do plugin: o tema escuro fica so nos paineis.
+2. **Compacta.** Abre do tamanho do conteudo: tudo visivel, nomes inteiros, sem espaco vazio. O tamanho
+   inicial e calculado no `Load` (soma das colunas e linhas), limitado a 90% x 80% da tela.
+3. **Redimensionavel.** `FormBorderStyle.Sizable`, com tamanho minimo. A coluna ou lista principal estica
+   com a janela (`Dock`/`Anchor`, coluna em `Percent`). Barra de rolagem so quando o conteudo nao cabe na tela;
+   nunca no tamanho inicial.
+4. **Sem texto de explicacao dentro da janela.** A explicacao completa abre no `?` da barra de titulo
+   (`HelpButton = true`, `MaximizeBox`/`MinimizeBox = false`, eventos `HelpButtonClicked` e `HelpRequested`
+   para o F1). Cada rotulo, coluna e controle tem dica curta ao pousar o cursor (`ToolTip`).
+5. **Rotulos curtos e tecnicos.** Uma ou duas palavras, nos termos do AutoCAD/Civil quando existem
+   ("VP overrides", "Non-XREF layers", "Linetype"). Sem parenteses explicativos, sem contagens entre
+   colchetes, sem frases de "debug".
+6. **Escolher o que entra = caixa de marcar por linha.** Marcada = o item entra na acao. Desmarcada = a lista
+   da linha fica desabilitada mostrando `---`. Nunca uma opcao "Nao copiar"/"Nenhum" dentro da lista.
+7. **O plugin sugere, o usuario confere.** Cada linha ja vem preenchida com a melhor sugestao (e a ultima
+   escolha e lembrada enquanto o Civil esta aberto); quando ajuda a conferir, uma coluna curta de numero
+   ("Comuns: 108 de 217").
+8. **Botoes no rodape, a direita.** O da acao diz o efeito ("Copiar", "Aplicar"), nunca "OK" ou "Atualizar";
+   depois "Cancelar". Enter = acao, Esc = cancelar (`AcceptButton`/`CancelButton`). Opcoes gerais (caixas de
+   marcar) no rodape, a esquerda.
+9. **Titulo = nome do comando na Ribbon/painel**, para o usuario saber onde esta.
+10. **Montagem separada da exibicao.** Um metodo `Criar(...)` monta o `Form` sem tocar em nada do AutoCAD e
+    `Mostrar(...)` chama `AcApp.ShowModalDialog`. Assim a janela pode ser aberta e fotografada fora do Civil
+    (`DrawToBitmap`) antes de entregar: conferir cabecalho inteiro, nada cortado ou sobreposto, sem rolagem,
+    com poucos e com muitos itens.
+11. Acao em lote continua pedindo confirmacao e tendo como desfazer (CLAUDE.md).
+
 ## 9. Diario entre maquinas
 
 O usuario alterna entre tres maquinas sem o historico da conversa do Claude Code. Ao encerrar uma
