@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.174.1 compilada e entregue (caixa marcada = copiar)
+
+- Commit 4c8b714 compilou como veio: Release x64 net8, sem erro; ValidateProject OK.
+- Civil ABERTO: so numeradas (hash 7883A089A14C10CD...) em atual, versoes\2.174.1, C:\Temp\hydro-build, dll da FDX. Nada apagado.
+- Pendente: Heyvid testar a janela de xrefs (marcar so os xrefs que recebem).
+
 ## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.174.0 compilada e entregue (janela de xrefs em WinForms)
 
 - Commit e24cbb1 compilou como veio: Release x64 net8, sem erro; ValidateProject OK.
