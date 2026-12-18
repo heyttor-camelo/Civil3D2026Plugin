@@ -1,3 +1,7 @@
+## 2.174.1 - UTILITARIOS v1.13.1: janela de xrefs, caixa marcada = copiar
+
+- Correcao pedida pelo Heyvid em 18/12/2026: "marco so o que eu quero trazer". A coluna `Ignorar` virou `Copiar`: marcado, o xref recebe a formatacao da origem escolhida; desmarcado, a lista mostra `---` e as layers do xref ficam como estao. Xref sem sugestao de origem comeca desmarcado.
+
 ## 2.174.0 - UTILITARIOS v1.13.0: janela de xrefs em Windows Forms, aparencia nativa do Windows
 
 - Pedido do Heyvid em 18/12/2026: "janela branca mesmo, modo escuro e pros menus"; "a janela do weed features funciona bem, quanto mais windows forms, melhor".

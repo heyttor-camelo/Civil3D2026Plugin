@@ -10,7 +10,7 @@ namespace Civil3D2026Plugin.Modules.Utilitarios;
 
 /// <summary>
 /// Janela de correspondencia de xrefs (C3DCOPIARLAYERS e Importar VP overrides do C3DLAYOUT): um
-/// xref deste desenho por linha, a caixa Ignorar, o xref da origem e quantas layers tem o mesmo nome.
+/// xref deste desenho por linha, a caixa Copiar, o xref da origem e quantas layers tem o mesmo nome.
 /// Windows Forms com aparencia nativa do Windows (janela clara, compacta), de proposito: pedido do
 /// Heyvid em 18/12/2026 (como a do C3DWEEDFEATURES); a explicacao fica no "?" da barra de titulo e
 /// nas dicas ao pousar o cursor, nao em texto solto na janela.
@@ -48,7 +48,7 @@ internal static class LayerCopyWindow
                            ? "Para cada xref deste desenho, escolha de qual xref da origem vem o VP Freeze e os VP overrides (Color, Linetype, Lineweight, Plot Style, Transparency)."
                            : "Para cada xref deste desenho, escolha de qual xref da origem vem as propriedades das layers (On, Freeze, Lock, Color, Linetype, Lineweight, Transparency, Plot).") +
                        "\n\nXrefs de arquivos diferentes servem, desde que as layers tenham o mesmo nome: XREF_A|EIXO na origem vale para XREF_B|EIXO aqui." +
-                       "\n\nIgnorar: as layers do xref ficam como estao." +
+                       "\n\nCopiar: marque os xrefs que recebem a formatacao; desmarcado, as layers do xref ficam como estao." +
                        "\nComuns: layers do xref com o mesmo nome na origem." +
                        (modoViewport ? "" : "\nIncluir layers sem xref: copia tambem as layers do proprio desenho, pelo nome.") +
                        $"\n\nOrigem: {arquivoOrigem}";
@@ -72,7 +72,7 @@ internal static class LayerCopyWindow
         };
         var dicas = new WF.ToolTip { AutoPopDelay = 20000 };
 
-        // Tabela: ignorar | xref daqui | origem | layers em comum.
+        // Tabela: copiar | xref daqui | origem | layers em comum.
         var tabela = new WF.TableLayoutPanel
         {
             ColumnCount = 4,
@@ -89,7 +89,7 @@ internal static class LayerCopyWindow
             dicas.SetToolTip(l, dica);
             return l;
         }
-        tabela.Controls.Add(Titulo("Ignorar", "Marcado: as layers do xref ficam como estao."), 0, 0);
+        tabela.Controls.Add(Titulo("Copiar", "Marque os xrefs que recebem a formatacao. Desmarcado: as layers do xref ficam como estao."), 0, 0);
         tabela.Controls.Add(Titulo("Xref", "Xrefs deste desenho."), 1, 0);
         tabela.Controls.Add(Titulo("Origem", $"Xref de {arquivoOrigem} de onde vem a formatacao."), 2, 0);
         tabela.Controls.Add(Titulo("Comuns", "Layers do xref com o mesmo nome na origem."), 3, 0);
@@ -99,7 +99,7 @@ internal static class LayerCopyWindow
             larguraLista = Math.Max(larguraLista, WF.TextRenderer.MeasureText(fonte.Texto, f.Font).Width + 24);
 
         var Vazio = new Item(null, "---");
-        var combos = new List<(Linha Linha, WF.ComboBox Combo, WF.CheckBox Ignorar)>();
+        var combos = new List<(Linha Linha, WF.ComboBox Combo, WF.CheckBox Copiar)>();
         int r = 1;
         foreach (Linha l in linhas)
         {
@@ -107,8 +107,8 @@ internal static class LayerCopyWindow
             Item? sugerido = itens.FirstOrDefault(i => i.Fonte!.Chave == l.Sugestao);
             Item? ultimo = sugerido ?? itens.OrderByDescending(i => l.Comuns.TryGetValue(i.Fonte!.Chave, out int n) ? n : 0).FirstOrDefault();
 
-            var ignorar = new WF.CheckBox { AutoSize = true, Anchor = WF.AnchorStyles.None, Margin = new WF.Padding(3, 3, 3, 0) };
-            dicas.SetToolTip(ignorar, "As layers deste xref ficam como estao.");
+            var copiar = new WF.CheckBox { AutoSize = true, Anchor = WF.AnchorStyles.None, Margin = new WF.Padding(3, 3, 3, 0) };
+            dicas.SetToolTip(copiar, "Marcado: este xref recebe a formatacao da origem escolhida.");
 
             var nome = new WF.Label { Text = l.Xref.Nome, AutoSize = true, Anchor = WF.AnchorStyles.Left, Margin = new WF.Padding(3, 0, 8, 0) };
             if (nome.PreferredWidth > 300)
@@ -160,15 +160,15 @@ internal static class LayerCopyWindow
                 Atualizar();
             }
             combo.SelectedIndexChanged += (_, _) => Atualizar();
-            ignorar.Checked = sugerido is null;
-            Marcar(ignorar.Checked);
-            ignorar.CheckedChanged += (_, _) => Marcar(ignorar.Checked);
+            copiar.Checked = sugerido is not null;
+            Marcar(!copiar.Checked);
+            copiar.CheckedChanged += (_, _) => Marcar(!copiar.Checked);
 
-            tabela.Controls.Add(ignorar, 0, r);
+            tabela.Controls.Add(copiar, 0, r);
             tabela.Controls.Add(nome, 1, r);
             tabela.Controls.Add(combo, 2, r);
             tabela.Controls.Add(comum, 3, r);
-            combos.Add((l, combo, ignorar));
+            combos.Add((l, combo, copiar));
             r++;
         }
 
@@ -235,8 +235,8 @@ internal static class LayerCopyWindow
         ok.Click += (_, _) =>
         {
             var escolhas = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-            foreach ((Linha l, WF.ComboBox c, WF.CheckBox ig) in combos)
-                escolhas[l.Xref.Nome] = ig.Checked ? null : (c.SelectedItem as Item)?.Fonte?.Chave;
+            foreach ((Linha l, WF.ComboBox c, WF.CheckBox cp) in combos)
+                escolhas[l.Xref.Nome] = cp.Checked ? (c.SelectedItem as Item)?.Fonte?.Chave : null;
             resultado = new Resultado(escolhas, cProprias.Checked && !modoViewport);
             f.DialogResult = WF.DialogResult.OK;
             f.Close();
