@@ -11,8 +11,7 @@ using Civil3D2026Plugin.Infrastructure;
 using Civil3D2026Plugin.UI.Common;
 
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
-using SW = System.Windows;
-using WC = System.Windows.Controls;
+using WF = System.Windows.Forms;
 
 namespace Civil3D2026Plugin.Modules.Layouts;
 
@@ -247,137 +246,85 @@ internal static class LayoutReplicar
     /// </summary>
     public static Escolha? Escolher(List<Alvo> alvos, int objetos, string posicao, bool remover)
     {
-        ToolTheme t = ToolTheme.Current;
-        var w = new SW.Window
-        {
-            Title = remover ? "Remover copias das pranchas" : "Replicar nas pranchas",
-            Width = 460,
-            Height = 560,
-            MinWidth = 380,
-            MinHeight = 360,
-            ShowInTaskbar = false,
-            Background = t.Back,
-            Foreground = t.Text,
-            WindowStartupLocation = SW.WindowStartupLocation.CenterScreen
-        };
-        ToolStyles.Aplicar(w.Resources, t);
+        (WF.Form f, Func<Escolha?> resultado) = Criar(alvos, objetos, posicao, remover, MarcadosNoPainel);
+        using (f)
+            return AcApp.ShowModalDialog(f) == WF.DialogResult.OK ? resultado() : null;
+    }
 
-        var raiz = new WC.DockPanel { Margin = new SW.Thickness(12), LastChildFill = true };
+    /// <summary>Janela de escolha (padrao §8.1, sem AutoCAD).</summary>
+    internal static (WF.Form Janela, Func<Escolha?> Resultado) Criar(List<Alvo> alvos, int objetos, string posicao, bool remover,
+        Func<List<string>>? marcadosNoPainel)
+    {
+        var d = new DialogoNativo(remover ? "Remover copias das pranchas" : "Replicar nas pranchas",
+            remover
+                ? "Marque as pranchas de onde sair a copia destes objetos. So as copias feitas pelo plugin sao apagadas; os objetos selecionados ficam.\n\n" +
+                  "So pranchas que ja tem copia podem ser marcadas."
+                : "Marque as pranchas que recebem a copia dos objetos selecionados.\n\n" +
+                  "Substituir: nas pranchas marcadas, as copias feitas antes pelo plugin com estes mesmos objetos sao apagadas antes de copiar de novo. Desmarque para acumular.\n\n" +
+                  "Do painel: marca as pranchas marcadas no explorador de layouts (C3DLAYOUT).\n\nShift/Ctrl seleciona varias linhas; Espaco marca todas as selecionadas.",
+            remover ? "Remover" : "Replicar",
+            remover ? "Apaga as copias nas pranchas marcadas. Ctrl+Z desfaz." : "Copia os objetos nas pranchas marcadas. Ctrl+Z desfaz.");
 
-        string resumo = remover
-            ? $"Objetos selecionados: {objetos}. As copias deles feitas pelo plugin sao apagadas nas pranchas marcadas; os objetos selecionados ficam."
-            : $"Objetos selecionados: {objetos}. Posicao: {posicao}.";
-        var cab = new WC.TextBlock { Text = resumo, TextWrapping = SW.TextWrapping.Wrap, Foreground = t.Text, Margin = new SW.Thickness(0, 0, 0, 8) };
-        WC.DockPanel.SetDock(cab, WC.Dock.Top);
-        raiz.Children.Add(cab);
+        var bTodas = d.Botao("Todas", "Marca todas as pranchas da lista.");
+        var bNenhuma = d.Botao("Nenhuma", "Desmarca todas.");
+        var bPainel = d.Botao("Do painel", "Marca as pranchas que estao marcadas no explorador de layouts (C3DLAYOUT).");
+        d.Adicionar(DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight, bTodas, bNenhuma, bPainel));
 
-        var barra = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, Margin = new SW.Thickness(0, 0, 0, 6) };
-        var bTodos = new WC.Button { Content = "Marcar todas", Padding = new SW.Thickness(8, 2, 8, 2), Margin = new SW.Thickness(0, 0, 6, 0), ToolTip = "Marca todas as pranchas da lista." };
-        var bNenhum = new WC.Button { Content = "Desmarcar", Padding = new SW.Thickness(8, 2, 8, 2), Margin = new SW.Thickness(0, 0, 6, 0), ToolTip = "Desmarca todas." };
-        var bPainel = new WC.Button { Content = "Marcadas no explorador", Padding = new SW.Thickness(8, 2, 8, 2), ToolTip = "Marca as pranchas que estao marcadas no explorador de layouts (C3DLAYOUT)." };
-        barra.Children.Add(bTodos);
-        barra.Children.Add(bNenhum);
-        barra.Children.Add(bPainel);
-        WC.DockPanel.SetDock(barra, WC.Dock.Top);
-        raiz.Children.Add(barra);
-
-        var rodape = new WC.StackPanel { Margin = new SW.Thickness(0, 8, 0, 0) };
-        var substituir = new WC.CheckBox
-        {
-            Content = "Substituir copias anteriores destes objetos",
-            IsChecked = true,
-            Foreground = t.Text,
-            Margin = new SW.Thickness(0, 0, 0, 8),
-            ToolTip = "Nas pranchas marcadas, as copias feitas antes pelo plugin com estes mesmos objetos sao apagadas antes de copiar de novo. Desmarque para acumular."
-        };
-        if (!remover)
-            rodape.Children.Add(substituir);
-        var erro = new WC.TextBlock { Foreground = t.Accent, TextWrapping = SW.TextWrapping.Wrap, Margin = new SW.Thickness(0, 0, 0, 6) };
-        rodape.Children.Add(erro);
-        var botoes = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, HorizontalAlignment = SW.HorizontalAlignment.Right };
-        var ok = new WC.Button { Content = remover ? "Remover" : "Replicar", Padding = new SW.Thickness(14, 4, 14, 4), Margin = new SW.Thickness(0, 0, 6, 0), IsDefault = true };
-        var cancelar = new WC.Button { Content = "Cancelar", Padding = new SW.Thickness(14, 4, 14, 4), IsCancel = true };
-        botoes.Children.Add(ok);
-        botoes.Children.Add(cancelar);
-        rodape.Children.Add(botoes);
-        WC.DockPanel.SetDock(rodape, WC.Dock.Bottom);
-        raiz.Children.Add(rodape);
-
-        var lista = new WC.StackPanel();
-        var caixas = new List<(WC.CheckBox Caixa, Alvo Alvo)>();
+        WF.ListView lista = d.Dica(d.ListaMarcar("Layout", "Situacao"), "Pranchas do desenho, na ordem das abas.");
+        List<string> doPainel = marcadosNoPainel?.Invoke() ?? new List<string>();
         foreach (Alvo a in alvos)
         {
-            var linha = new WC.DockPanel { LastChildFill = true, Margin = new SW.Thickness(0, 1, 0, 1) };
-            var cb = new WC.CheckBox { Content = a.Nome, Foreground = t.Text, VerticalContentAlignment = SW.VerticalAlignment.Center };
-            string? nota = null;
-            if (a.EhOrigem)
-            {
-                nota = "origem";
-                cb.IsEnabled = false;
-                cb.ToolTip = "Prancha onde os objetos selecionados estao.";
-            }
-            else if (a.JaTemCopia)
-            {
-                nota = "ja tem copia";
-                cb.ToolTip = remover ? "Tem copia destes objetos feita pelo plugin." : "Ja recebeu uma copia destes objetos; com Substituir marcado, ela e refeita.";
-            }
-            else if (remover)
-            {
-                cb.IsEnabled = false;
-                cb.ToolTip = "Sem copia destes objetos nesta prancha.";
-            }
-            if (nota is not null)
-            {
-                var tb = new WC.TextBlock { Text = nota, Foreground = t.Muted, Margin = new SW.Thickness(8, 0, 0, 0), VerticalAlignment = SW.VerticalAlignment.Center };
-                WC.DockPanel.SetDock(tb, WC.Dock.Right);
-                linha.Children.Add(tb);
-            }
-            linha.Children.Add(cb);
-            lista.Children.Add(linha);
-            caixas.Add((cb, a));
+            var it = new WF.ListViewItem(a.Nome);
+            it.SubItems.Add(a.EhOrigem ? "Origem" : a.JaTemCopia ? "Ja tem copia" : "");
+            it.ToolTipText = a.EhOrigem ? "Prancha onde os objetos selecionados estao."
+                : a.JaTemCopia ? (remover ? "Tem copia destes objetos feita pelo plugin." : "Ja recebeu uma copia destes objetos; com Substituir marcado, ela e refeita.")
+                : remover ? "Sem copia destes objetos nesta prancha." : "";
+            it.Checked = !a.EhOrigem && (remover ? a.JaTemCopia : doPainel.Contains(a.Nome, StringComparer.OrdinalIgnoreCase));
+            if (a.EhOrigem || (remover && !a.JaTemCopia))
+                DialogoNativo.Bloquear(it);
+            lista.Items.Add(it);
         }
-        var scroll = new WC.ScrollViewer { Content = lista, VerticalScrollBarVisibility = WC.ScrollBarVisibility.Auto, Background = t.Pane, Padding = new SW.Thickness(6) };
-        raiz.Children.Add(scroll);
-        w.Content = raiz;
+        lista.ShowItemToolTips = true;
+        DialogoNativo.AjustarLista(lista);
+        d.Adicionar(lista);
 
-        // Pre-marcacao: as do explorador (se aberto); no Remover, as que tem copia.
-        List<string> doPainel = MarcadosNoPainel?.Invoke() ?? new List<string>();
-        foreach ((WC.CheckBox cb, Alvo a) in caixas)
+        var substituir = d.NoRodape(d.Caixa("Substituir", true,
+            "Nas pranchas marcadas, as copias feitas antes pelo plugin com estes mesmos objetos sao apagadas antes de copiar de novo. Desmarque para acumular."));
+        substituir.Visible = !remover;
+        d.NoRodape(d.Rotulo($"{objetos} objeto(s)" + (remover ? "" : $", {posicao}"),
+            remover ? "Objetos selecionados; eles ficam, so as copias saem." : "Objetos selecionados e posicao no papel."));
+
+        void Marcar(Func<WF.ListViewItem, bool> m)
         {
-            if (!cb.IsEnabled)
-                continue;
-            cb.IsChecked = remover ? a.JaTemCopia : doPainel.Contains(a.Nome, StringComparer.OrdinalIgnoreCase);
+            foreach (WF.ListViewItem it in lista.Items)
+                if (!DialogoNativo.Bloqueado(it))
+                    it.Checked = m(it);
         }
-
-        bTodos.Click += (_, _) => { foreach ((WC.CheckBox cb, _) in caixas) if (cb.IsEnabled) cb.IsChecked = true; };
-        bNenhum.Click += (_, _) => { foreach ((WC.CheckBox cb, _) in caixas) cb.IsChecked = false; };
+        bTodas.Click += (_, _) => Marcar(_ => true);
+        bNenhuma.Click += (_, _) => Marcar(_ => false);
         bPainel.Click += (_, _) =>
         {
-            List<string> m = MarcadosNoPainel?.Invoke() ?? new List<string>();
+            List<string> m = marcadosNoPainel?.Invoke() ?? new List<string>();
             if (m.Count == 0)
             {
-                erro.Text = "O explorador de layouts nao esta aberto ou nao tem pranchas marcadas.";
+                d.Aviso("O explorador de layouts nao esta aberto ou nao tem pranchas marcadas.");
                 return;
             }
-            erro.Text = "";
-            foreach ((WC.CheckBox cb, Alvo a) in caixas)
-                if (cb.IsEnabled)
-                    cb.IsChecked = m.Contains(a.Nome, StringComparer.OrdinalIgnoreCase);
+            Marcar(it => m.Contains(it.Text, StringComparer.OrdinalIgnoreCase));
         };
 
         Escolha? resultado = null;
-        ok.Click += (_, _) =>
+        d.Validar = () =>
         {
-            var sel = caixas.Where(c => c.Caixa.IsChecked == true).Select(c => c.Alvo.Nome).ToList();
+            var sel = lista.Items.Cast<WF.ListViewItem>().Where(it => it.Checked && !DialogoNativo.Bloqueado(it)).Select(it => it.Text).ToList();
             if (sel.Count == 0)
             {
-                erro.Text = "Marque pelo menos uma prancha.";
-                return;
+                d.Aviso("Marque pelo menos uma prancha.");
+                return false;
             }
-            resultado = new Escolha(sel, substituir.IsChecked == true);
-            w.DialogResult = true;
+            resultado = new Escolha(sel, substituir.Checked);
+            return true;
         };
-
-        return AcApp.ShowModalWindow(w) == true ? resultado : null;
+        return (d.Form, () => resultado);
     }
 }

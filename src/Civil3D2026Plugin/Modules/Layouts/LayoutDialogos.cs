@@ -59,6 +59,73 @@ internal static class LayoutDialogos
         return (d.Form, () => naoPerguntar.Checked);
     }
 
+    internal enum AcaoFiltro { Filtrar, Limpar, AZ, ZA }
+
+    /// <summary>Resultado do filtro de coluna: o que fazer e os valores marcados.</summary>
+    internal sealed record EscolhaFiltro(AcaoFiltro Acao, HashSet<string> Marcados, int Total);
+
+    /// <summary>
+    /// Filtro de coluna da lista do painel (como o autofiltro do Excel): valores com quantidade,
+    /// busca, Todos/Nenhum, ordenar A-Z/Z-A e Limpar filtro. <paramref name="atual"/> null = sem filtro.
+    /// </summary>
+    internal static (WF.Form Janela, Func<EscolhaFiltro?> Resultado) CriarFiltro(string titulo, IReadOnlyList<(string Valor, int N)> valores,
+        HashSet<string>? atual, SD.Point? posicao)
+    {
+        var d = new DialogoNativo("Filtro: " + titulo,
+            $"Marque os valores de {titulo} que ficam na lista (como o autofiltro do Excel). A busca so filtra os valores desta janela.\n\n" +
+            "A → Z / Z → A ordenam a lista por esta coluna. Limpar filtro mostra todas as linhas de novo.",
+            "Filtrar", "Mostra so as linhas com os valores marcados.") { Posicao = posicao, LarguraMinima = 260 };
+
+        AcaoFiltro acao = AcaoFiltro.Filtrar;
+        var az = d.Botao("A → Z", $"Ordena a lista por {titulo}, crescente.");
+        var za = d.Botao("Z → A", $"Ordena a lista por {titulo}, decrescente.");
+        d.Adicionar(DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight, az, za));
+        var busca = d.Adicionar(d.Dica(new WF.TextBox { Margin = new WF.Padding(3, 4, 3, 2) }, "Filtra a lista de valores abaixo."));
+        busca.PlaceholderText = "Localizar";
+
+        WF.ListView lista = d.Dica(d.ListaMarcar(titulo, "Qtd"), "Marcado: as linhas com este valor ficam na lista.");
+        var itens = new List<WF.ListViewItem>();
+        foreach ((string valor, int n) in valores)
+        {
+            var it = new WF.ListViewItem(valor.Length == 0 ? "(vazio)" : valor) { Checked = atual is null || atual.Contains(valor), Name = valor };
+            it.SubItems.Add(n.ToString());
+            itens.Add(it);
+        }
+        lista.Items.AddRange(itens.ToArray());
+        DialogoNativo.AjustarLista(lista, 14);
+        d.Adicionar(lista);
+
+        var todos = d.Botao("Todos", "Marca todos os valores visiveis.");
+        var nenhum = d.Botao("Nenhum", "Desmarca todos os valores visiveis.");
+        d.Adicionar(DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight, todos, nenhum));
+        todos.Click += (_, _) => { foreach (WF.ListViewItem it in lista.Items) it.Checked = true; };
+        nenhum.Click += (_, _) => { foreach (WF.ListViewItem it in lista.Items) it.Checked = false; };
+
+        // Busca: esconde da lista os valores que nao batem (a marcacao de cada um e guardada).
+        busca.TextChanged += (_, _) =>
+        {
+            string t = busca.Text.Trim();
+            lista.BeginUpdate();
+            lista.Items.Clear();
+            lista.Items.AddRange(itens.Where(it => t.Length == 0 || it.Text.Contains(t, StringComparison.OrdinalIgnoreCase)).ToArray());
+            lista.EndUpdate();
+        };
+
+        var limpar = d.NoRodape(d.Botao("Limpar filtro", "Tira o filtro desta coluna (e a ordenacao por ela)."));
+        void Fechar(AcaoFiltro a)
+        {
+            acao = a;
+            d.Form.DialogResult = WF.DialogResult.OK;
+            d.Form.Close();
+        }
+        az.Click += (_, _) => Fechar(AcaoFiltro.AZ);
+        za.Click += (_, _) => Fechar(AcaoFiltro.ZA);
+        limpar.Click += (_, _) => Fechar(AcaoFiltro.Limpar);
+        d.Form.Shown += (_, _) => busca.Focus();
+
+        return (d.Form, () => new EscolhaFiltro(acao, itens.Where(i => i.Checked).Select(i => i.Name).ToHashSet(), itens.Count));
+    }
+
     /// <summary>Resultado da escolha do ponto de restauracao.</summary>
     internal sealed record EscolhaPonto(int Indice, bool ExcluirNovos);
 

@@ -77,131 +77,34 @@ internal sealed partial class LayoutPanel
         Dictionary<int, HashSet<string>> filtros = FiltrosDaCategoria();
         HashSet<string>? atual = filtros.GetValueOrDefault(coluna);
 
-        var janela = new SW.Window
-        {
-            WindowStyle = SW.WindowStyle.None,
-            ResizeMode = SW.ResizeMode.NoResize,
-            ShowInTaskbar = false,
-            SizeToContent = SW.SizeToContent.WidthAndHeight,
-            Owner = this,
-            Background = T.Pane,
-            BorderBrush = T.Accent,
-            BorderThickness = new SW.Thickness(1)
-        };
-        janela.Resources.MergedDictionaries.Add(Resources);
+        // Canto do cabecalho na tela (pixels do dispositivo).
         SW.Point tela = cabecalho.PointToScreen(new SW.Point(0, cabecalho.ActualHeight));
-        SW.PresentationSource? fonte = SW.PresentationSource.FromVisual(this);
-        if (fonte?.CompositionTarget is not null)
-            tela = fonte.CompositionTarget.TransformFromDevice.Transform(tela);
-        janela.WindowStartupLocation = SW.WindowStartupLocation.Manual;
-        janela.Left = tela.X;
-        janela.Top = tela.Y;
-
-        var sp = new WC.StackPanel { Margin = new SW.Thickness(8), Width = 260 };
-        sp.Children.Add(new WC.TextBlock { Text = titulo, FontWeight = SW.FontWeights.Bold, Foreground = T.Text, Margin = new SW.Thickness(0, 0, 0, 6) });
-
-        int? ordenarPor = null;
-        bool desc = false;
-        var ordem = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, Margin = new SW.Thickness(0, 0, 0, 6) };
-        WC.Button BotaoOrdem(string t, bool d)
-        {
-            var b = new WC.Button { Content = t, Padding = new SW.Thickness(8, 2, 8, 2), Margin = new SW.Thickness(0, 0, 6, 0) };
-            b.Click += (_, _) =>
-            {
-                ordenarPor = coluna;
-                desc = d;
-                janela.DialogResult = true;
-            };
-            return b;
-        }
-        ordem.Children.Add(BotaoOrdem("Ordenar A → Z", false));
-        ordem.Children.Add(BotaoOrdem("Z → A", true));
-        sp.Children.Add(ordem);
-
-        var busca = new WC.TextBox { Margin = new SW.Thickness(0, 0, 0, 4), ToolTip = "Filtra a lista de valores abaixo." };
-        sp.Children.Add(busca);
-
-        var caixas = new List<(WC.CheckBox Caixa, string Valor)>();
-        var lista = new WC.StackPanel();
-        var todos = new WC.CheckBox { Content = "(Selecionar tudo)", FontWeight = SW.FontWeights.Bold, Margin = new SW.Thickness(0, 1, 0, 3) };
-        lista.Children.Add(todos);
-        foreach ((string valor, int n) in valores)
-        {
-            var cb = new WC.CheckBox
-            {
-                Content = $"{(valor.Length == 0 ? "(vazio)" : valor)}   ({n})",
-                IsChecked = atual is null || atual.Contains(valor),
-                Margin = new SW.Thickness(0, 1, 0, 1)
-            };
-            caixas.Add((cb, valor));
-            lista.Children.Add(cb);
-        }
-        bool Visivel(WC.CheckBox c) => c.Visibility == SW.Visibility.Visible;
-        void AtualizarTodos() => todos.IsChecked = caixas.Where(c => Visivel(c.Caixa)).All(c => c.Caixa.IsChecked == true)
-            ? true : caixas.Where(c => Visivel(c.Caixa)).Any(c => c.Caixa.IsChecked == true) ? null : false;
-        todos.Click += (_, _) =>
-        {
-            bool marcar = todos.IsChecked == true;
-            foreach ((WC.CheckBox c, _) in caixas.Where(c => Visivel(c.Caixa)))
-                c.IsChecked = marcar;
-        };
-        foreach ((WC.CheckBox c, _) in caixas)
-            c.Click += (_, _) => AtualizarTodos();
-        busca.TextChanged += (_, _) =>
-        {
-            string t = busca.Text.Trim();
-            foreach ((WC.CheckBox c, string v) in caixas)
-                c.Visibility = t.Length == 0 || v.Contains(t, StringComparison.OrdinalIgnoreCase) ? SW.Visibility.Visible : SW.Visibility.Collapsed;
-            AtualizarTodos();
-        };
-        AtualizarTodos();
-        sp.Children.Add(new WC.Border
-        {
-            BorderBrush = T.Line,
-            BorderThickness = new SW.Thickness(1),
-            Child = new WC.ScrollViewer { Content = lista, MaxHeight = 300, VerticalScrollBarVisibility = WC.ScrollBarVisibility.Auto, Padding = new SW.Thickness(4) }
-        });
-
-        bool limpar = false;
-        var botoes = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, HorizontalAlignment = SW.HorizontalAlignment.Right, Margin = new SW.Thickness(0, 8, 0, 0) };
-        var btLimpar = new WC.Button { Content = "Limpar filtro", Padding = new SW.Thickness(8, 2, 8, 2), Margin = new SW.Thickness(0, 0, 6, 0) };
-        btLimpar.Click += (_, _) =>
-        {
-            limpar = true;
-            janela.DialogResult = true;
-        };
-        var ok = new WC.Button { Content = "OK", MinWidth = 60, IsDefault = true, Padding = new SW.Thickness(8, 2, 8, 2), Margin = new SW.Thickness(0, 0, 6, 0) };
-        ok.Click += (_, _) => janela.DialogResult = true;
-        var cancelar = new WC.Button { Content = "Cancelar", Padding = new SW.Thickness(8, 2, 8, 2) };
-        botoes.Children.Add(btLimpar);
-        botoes.Children.Add(ok);
-        botoes.Children.Add(cancelar);
-        sp.Children.Add(botoes);
-        janela.Content = sp;
-        janela.Loaded += (_, _) => busca.Focus();
-
-        if (janela.ShowDialog() != true)
+        (System.Windows.Forms.Form f, Func<LayoutDialogos.EscolhaFiltro?> resultado) =
+            LayoutDialogos.CriarFiltro(titulo, valores, atual, new System.Drawing.Point((int)tela.X, (int)tela.Y));
+        LayoutDialogos.EscolhaFiltro? e;
+        using (f)
+            e = Autodesk.AutoCAD.ApplicationServices.Application.ShowModalDialog(f) == System.Windows.Forms.DialogResult.OK ? resultado() : null;
+        if (e is null)
             return;
 
-        if (ordenarPor is int col)
+        switch (e.Acao)
         {
-            _ordemColuna[_category] = (col, desc);
-        }
-        else if (limpar)
-        {
-            filtros.Remove(coluna);
-            if (_ordemColuna.TryGetValue(_category, out (int Coluna, bool Desc) o) && o.Coluna == coluna)
-                _ordemColuna.Remove(_category);
-        }
-        else
-        {
-            var marcados = caixas.Where(c => c.Caixa.IsChecked == true).Select(c => c.Valor).ToHashSet();
-            if (marcados.Count == caixas.Count)
+            case LayoutDialogos.AcaoFiltro.AZ:
+            case LayoutDialogos.AcaoFiltro.ZA:
+                _ordemColuna[_category] = (coluna, e.Acao == LayoutDialogos.AcaoFiltro.ZA);
+                break;
+            case LayoutDialogos.AcaoFiltro.Limpar:
                 filtros.Remove(coluna);
-            else
-                filtros[coluna] = marcados;
-        }
-        FillList();
+                if (_ordemColuna.TryGetValue(_category, out (int Coluna, bool Desc) o) && o.Coluna == coluna)
+                    _ordemColuna.Remove(_category);
+                break;
+            default:
+                if (e.Marcados.Count == e.Total)
+                    filtros.Remove(coluna);
+                else
+                    filtros[coluna] = e.Marcados;
+                break;
+        }        FillList();
         Status();
     }
 

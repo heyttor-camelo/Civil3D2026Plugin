@@ -1242,13 +1242,31 @@ internal sealed class HydraulicPreviewForm : Forms.Form
             defaults.StructureStartByPartKey,
             defaults.PipeStart);
 
-        Text = previewOnly ? "DRENNUM - Preview hidráulico" : "DRENNUM - Confirmar numeração hidráulica";
+        Text = previewOnly ? "DRENNUM - Preview" : "DRENNUM - Numeração hidráulica";
         StartPosition = Forms.FormStartPosition.CenterScreen;
-        Width = 1280;
-        Height = 830;
-        MinimumSize = new Drawing.Size(980, 650);
+        Font = new Drawing.Font("Segoe UI", 9f);
         AutoScaleMode = Forms.AutoScaleMode.Dpi;
+        AutoScaleDimensions = new Drawing.SizeF(96f, 96f);
+        MaximizeBox = false;
+        MinimizeBox = false;
+        HelpButton = true;
+        ShowIcon = false;
+        ShowInTaskbar = false;
+        Padding = new Forms.Padding(8);
         KeyPreview = true;
+        Drawing.Rectangle tela = Forms.Screen.PrimaryScreen?.WorkingArea ?? new Drawing.Rectangle(0, 0, 1600, 900);
+        Size = new Drawing.Size(Math.Min(1280, (int)(tela.Width * 0.9)), Math.Min(830, (int)(tela.Height * 0.85)));
+        MinimumSize = new Drawing.Size(Math.Min(900, Width), Math.Min(600, Height));
+
+        string ajuda =
+            "Diagrama logico da rede: montante a esquerda, jusante a direita; as setas indicam o sentido do fluxo.\n\n" +
+            "Numero inicial: primeiro numero de cada familia de estrutura (com o prefixo) e dos tubos. " +
+            "Mude e clique Recalcular para ver os nomes novos; Aplicar sempre recalcula antes.\n\n" +
+            "Abas: Estruturas e Tubos mostram nome atual e novo nome na ordem hidraulica; Avisos lista o que precisa de atencao." +
+            (previewOnly ? "\n\nDRENNUMPREVIEW so mostra: nada e alterado." : "\n\nAplicar renomeia as pecas; Ctrl+Z desfaz.");
+        HelpButtonClicked += (_, e) => { e.Cancel = true; Forms.MessageBox.Show(this, ajuda, Text, Forms.MessageBoxButtons.OK, Forms.MessageBoxIcon.Information); };
+        HelpRequested += (_, e) => { e.Handled = true; Forms.MessageBox.Show(this, ajuda, Text, Forms.MessageBoxButtons.OK, Forms.MessageBoxIcon.Information); };
+        var tips = new Forms.ToolTip { AutoPopDelay = 20000 };
 
         var root = new Forms.TableLayoutPanel
         {
@@ -1259,42 +1277,39 @@ internal sealed class HydraulicPreviewForm : Forms.Form
             Padding = new Forms.Padding(0)
         };
         root.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Percent, 100f));
-        root.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute, 58f));
-        root.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute, 116f));
-        root.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute, 24f));
+        root.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.AutoSize));
+        root.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.AutoSize));
+        root.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.AutoSize));
         root.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Percent, 100f));
-        root.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute, 56f));
+        root.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.AutoSize));
         Controls.Add(root);
 
         _header = new Forms.Label
         {
-            Dock = Forms.DockStyle.Fill,
-            Padding = new Forms.Padding(12, 10, 12, 6),
-            Font = new Drawing.Font(this.Font.FontFamily, 10.5f, Drawing.FontStyle.Bold)
+            AutoSize = true,
+            Margin = new Forms.Padding(3, 0, 3, 6),
+            Font = new Drawing.Font(this.Font, Drawing.FontStyle.Bold)
         };
         root.Controls.Add(_header, 0, 0);
 
+        var numberingGroup = new Forms.GroupBox
+        {
+            Text = "Número inicial",
+            Dock = Forms.DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = Forms.AutoSizeMode.GrowAndShrink,
+            Padding = new Forms.Padding(6, 4, 6, 4)
+        };
         var numberingPanel = new Forms.FlowLayoutPanel
         {
             Dock = Forms.DockStyle.Fill,
-            Padding = new Forms.Padding(10, 6, 10, 4),
-            AutoScroll = true,
+            AutoSize = true,
+            AutoSizeMode = Forms.AutoSizeMode.GrowAndShrink,
             WrapContents = true,
-            FlowDirection = Forms.FlowDirection.LeftToRight,
-            BackColor = Drawing.SystemColors.ControlLight
+            FlowDirection = Forms.FlowDirection.LeftToRight
         };
-        root.Controls.Add(numberingPanel, 0, 1);
-
-        var title = new Forms.Label
-        {
-            AutoSize = false,
-            Width = 205,
-            Height = 70,
-            Text = "NÚMERO INICIAL\r\nAjuste e clique em Atualizar preview.",
-            Font = new Drawing.Font(this.Font.FontFamily, 9f, Drawing.FontStyle.Bold),
-            Padding = new Forms.Padding(4, 8, 4, 4)
-        };
-        numberingPanel.Controls.Add(title);
+        numberingGroup.Controls.Add(numberingPanel);
+        root.Controls.Add(numberingGroup, 0, 1);
 
         var partGroups = batch.Nodes
             .GroupBy(n => n.PartIdentity.Key, StringComparer.OrdinalIgnoreCase)
@@ -1308,48 +1323,52 @@ internal sealed class HydraulicPreviewForm : Forms.Form
                 continue;
 
             int suggested = defaults.StructureStartByPartKey.TryGetValue(identity.Key, out int start) ? start : 1;
-            var card = CreateNumberCard(identity.DisplayName, prefix, suggested, out var control);
+            var card = CreateNumberCard(identity.DisplayName, prefix, suggested, tips, out var control);
             _structureStartControls[identity.Key] = control;
             numberingPanel.Controls.Add(card);
         }
 
-        var pipeCard = CreateNumberCard("Tubos", pipePrefix, defaults.PipeStart, out var pipeStartControl);
+        var pipeCard = CreateNumberCard("Tubos", pipePrefix, defaults.PipeStart, tips, out var pipeStartControl);
         _pipeStartControl = pipeStartControl;
         numberingPanel.Controls.Add(pipeCard);
 
         _refreshButton = new Forms.Button
         {
-            Text = "Atualizar preview",
-            Width = 132,
-            Height = 34,
-            Margin = new Forms.Padding(8, 24, 8, 4)
+            Text = "Recalcular",
+            AutoSize = true,
+            MinimumSize = new Drawing.Size(80, 0),
+            FlatStyle = Forms.FlatStyle.System,
+            Margin = new Forms.Padding(8, 3, 3, 3)
         };
+        tips.SetToolTip(_refreshButton, "Refaz o diagrama e as listas com os números iniciais informados.");
         _refreshButton.Click += (_, _) => TryRefreshPlan(showErrorDialog: true);
         numberingPanel.Controls.Add(_refreshButton);
 
         _statusLabel = new Forms.Label
         {
-            Dock = Forms.DockStyle.Fill,
-            Padding = new Forms.Padding(12, 3, 12, 2),
+            AutoSize = true,
+            Margin = new Forms.Padding(3, 4, 3, 0),
             ForeColor = Drawing.Color.DarkRed,
             Text = string.Empty
         };
         root.Controls.Add(_statusLabel, 0, 2);
 
-        var footer = new Forms.Panel
+        var footer = new Forms.FlowLayoutPanel
         {
             Dock = Forms.DockStyle.Fill,
-            Padding = new Forms.Padding(10)
+            AutoSize = true,
+            FlowDirection = Forms.FlowDirection.RightToLeft,
+            WrapContents = false,
+            Margin = new Forms.Padding(0, 10, 0, 0)
         };
         root.Controls.Add(footer, 0, 4);
 
         _closeButton = new Forms.Button
         {
             Text = previewOnly ? "Fechar" : "Cancelar",
-            Width = 105,
-            Height = 32,
-            Anchor = Forms.AnchorStyles.Right | Forms.AnchorStyles.Top,
-            Top = 10
+            AutoSize = true,
+            MinimumSize = new Drawing.Size(80, 0),
+            FlatStyle = Forms.FlatStyle.System
         };
         _closeButton.Click += (_, _) =>
         {
@@ -1364,15 +1383,15 @@ internal sealed class HydraulicPreviewForm : Forms.Form
             _applyButton = new Forms.Button
             {
                 Text = "Aplicar",
-                Width = 105,
-                Height = 32,
-                Anchor = Forms.AnchorStyles.Right | Forms.AnchorStyles.Top,
-                Top = 10
+                AutoSize = true,
+                MinimumSize = new Drawing.Size(80, 0),
+                FlatStyle = Forms.FlatStyle.System
             };
+            tips.SetToolTip(_applyButton, "Renomeia estruturas e tubos com os novos nomes. Ctrl+Z desfaz.");
             _applyButton.Click += (_, _) =>
             {
                 // Recalcula sempre antes de aplicar, mesmo que o usuário tenha alterado
-                // um número e não tenha clicado em "Atualizar preview".
+                // um número e não tenha clicado em "Recalcular".
                 if (!TryRefreshPlan(showErrorDialog: true))
                     return;
 
@@ -1389,67 +1408,49 @@ internal sealed class HydraulicPreviewForm : Forms.Form
         _contentHost = new Forms.Panel { Dock = Forms.DockStyle.Fill };
         root.Controls.Add(_contentHost, 0, 3);
 
-        footer.Resize += (_, _) => PositionFooterButtons(footer);
-        Shown += (_, _) =>
-        {
-            PositionFooterButtons(footer);
-            RebuildPreviewArea();
-        };
+        Shown += (_, _) => RebuildPreviewArea();
 
         UpdateHeader();
     }
 
-    private static Forms.Panel CreateNumberCard(
+    private static Forms.FlowLayoutPanel CreateNumberCard(
         string label,
         string prefix,
         int suggested,
+        Forms.ToolTip tips,
         out Forms.NumericUpDown numberControl)
     {
-        var panel = new Forms.Panel
+        var panel = new Forms.FlowLayoutPanel
         {
-            Width = 235,
-            Height = 76,
-            Margin = new Forms.Padding(5, 2, 5, 2),
-            BorderStyle = Forms.BorderStyle.FixedSingle
+            AutoSize = true,
+            AutoSizeMode = Forms.AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            Margin = new Forms.Padding(0, 0, 12, 0)
         };
 
         string shortLabel = label.Length > 29 ? label[..29] + "…" : label;
         var text = new Forms.Label
         {
-            Left = 8,
-            Top = 6,
-            Width = 218,
-            Height = 32,
-            Text = $"{shortLabel}\r\nPrefixo: {prefix}",
-            AutoEllipsis = true
+            AutoSize = true,
+            Text = $"{shortLabel} ({prefix})",
+            Margin = new Forms.Padding(3, 6, 3, 3)
         };
+        tips.SetToolTip(text, $"{label}\r\nPrefixo: {prefix}");
         panel.Controls.Add(text);
-
-        var numberLabel = new Forms.Label
-        {
-            Left = 8,
-            Top = 48,
-            Width = 88,
-            Height = 20,
-            Text = "Número inicial:"
-        };
-        panel.Controls.Add(numberLabel);
 
         numberControl = new Forms.NumericUpDown
         {
-            Left = 102,
-            Top = 44,
-            Width = 105,
+            Width = 70,
             Minimum = 1,
             Maximum = 999999,
             Value = Math.Clamp(suggested, 1, 999999),
             ThousandsSeparator = false
         };
+        tips.SetToolTip(numberControl, $"Primeiro número de {label} (prefixo {prefix}).");
         panel.Controls.Add(numberControl);
 
         return panel;
     }
-
     private Dictionary<string, int> ReadStructureStarts()
     {
         return _structureStartControls.ToDictionary(
@@ -1470,8 +1471,7 @@ internal sealed class HydraulicPreviewForm : Forms.Form
                 Decimal.ToInt32(_pipeStartControl.Value));
 
             Plan = newPlan;
-            _statusLabel.Text = "Preview atualizado. Os números informados serão usados como início da sequência.";
-            _statusLabel.ForeColor = Drawing.Color.DarkGreen;
+            _statusLabel.Text = string.Empty;
             UpdateHeader();
             RebuildPreviewArea();
             if (_applyButton is not null)
@@ -1494,8 +1494,7 @@ internal sealed class HydraulicPreviewForm : Forms.Form
 
     private void UpdateHeader()
     {
-        _header.Text = $"{Plan.Components.Count} mini-rede(s) | {Plan.Structures.Count} estruturas | {Plan.Pipes.Count} tubos\r\n" +
-                       "Diagrama lógico: montante à esquerda, jusante à direita. As setas indicam o sentido do fluxo.";
+        _header.Text = $"{Plan.Components.Count} mini-rede(s), {Plan.Structures.Count} estrutura(s), {Plan.Pipes.Count} tubo(s)";
     }
 
     private void RebuildPreviewArea()
@@ -1543,13 +1542,6 @@ internal sealed class HydraulicPreviewForm : Forms.Form
         {
             _contentHost.ResumeLayout(true);
         }
-    }
-
-    private void PositionFooterButtons(Forms.Panel footer)
-    {
-        _closeButton.Left = footer.ClientSize.Width - _closeButton.Width - 10;
-        if (_applyButton is not null)
-            _applyButton.Left = _closeButton.Left - _applyButton.Width - 10;
     }
 
     private static Forms.TabPage BuildStructureTab(NumberingPlan plan)

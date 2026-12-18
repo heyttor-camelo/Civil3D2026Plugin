@@ -6,8 +6,8 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Civil3D2026Plugin.UI.Common;
 
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
-using SW = System.Windows;
-using WC = System.Windows.Controls;
+using SD = System.Drawing;
+using WF = System.Windows.Forms;
 
 namespace Civil3D2026Plugin.Modules.Layouts;
 
@@ -21,191 +21,139 @@ internal static class LayoutConjuntoJanela
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
     /// <summary>Mostra a janela; true se o padrao foi alterado e salvo.</summary>
-    public static bool Editar(PadraoConjunto p, Database? db, SW.Window? dono)
+    public static bool Editar(PadraoConjunto p, Database? db, object? dono)
     {
-        ToolTheme t = ToolTheme.Current;
-        var w = new SW.Window
-        {
-            Title = "Malha, norte e escala - padrao",
-            Width = 470,
-            SizeToContent = SW.SizeToContent.Height,
-            ResizeMode = SW.ResizeMode.NoResize,
-            ShowInTaskbar = false,
-            Background = t.Back,
-            Foreground = t.Text,
-            WindowStartupLocation = dono is null ? SW.WindowStartupLocation.CenterScreen : SW.WindowStartupLocation.CenterOwner
-        };
-        if (dono is not null)
-            w.Owner = dono;
-        ToolStyles.Aplicar(w.Resources, t);
+        WF.Form f = Criar(p, Layers(db));
+        using (f)
+            return AcApp.ShowModalDialog(f) == WF.DialogResult.OK;
+    }
 
-        List<string> layers = Layers(db);
-        var raiz = new WC.StackPanel { Margin = new SW.Thickness(12) };
+    /// <summary>Janela do padrao (§8.1, sem AutoCAD). Ao clicar Salvar grava em <paramref name="p"/> e no arquivo.</summary>
+    internal static WF.Form Criar(PadraoConjunto p, List<string> layers)
+    {
+        var d = new DialogoNativo("Malha, norte e escala",
+            "Padrao usado ao lancar a malha de coordenadas, o norte e a escala grafica nas viewports.\n\n" +
+            "Tamanhos em mm de papel. Intervalo da malha e total da escala vazios = o plugin escolhe um valor redondo pela escala de cada viewport.\n\n" +
+            "A malha vai sempre para tras do desenho, e os textos E= / N= desviam do norte e da escala grafica.\n\n" +
+            "Agrupar: malha, norte e escala de cada viewport viram um grupo (C3D_MNE_<viewport>); selecionar um seleciona os tres. " +
+            "Para mexer em um so: Ctrl+Shift+A (PICKSTYLE) liga/desliga a selecao de grupos.\n\n" +
+            "Dica: lance os tres numa viewport, ajuste a mao e use \"Salvar o padrao\" (botao direito na viewport) para ler posicao, tamanho e layer.",
+            "Salvar", "Grava o padrao (vale para os proximos lancamentos).");
 
-        WC.Grid Grupo(string titulo, out WC.CheckBox ativo, bool valor)
+        WF.TextBox Num(double v, string fmt = "0.##") => new() { Text = v.ToString(fmt, Br), Width = 70 };
+        WF.TextBox Auto(double v) => new() { Text = v > 0 ? v.ToString("0.##", Br) : "", Width = 70 };
+        WF.ComboBox Layer(string atual)
         {
-            ativo = new WC.CheckBox { Content = titulo, IsChecked = valor, FontWeight = SW.FontWeights.Bold, Foreground = t.Text, Margin = new SW.Thickness(0, 8, 0, 4) };
-            raiz.Children.Add(ativo);
-            var g = new WC.Grid { Margin = new SW.Thickness(18, 0, 0, 0) };
-            g.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(210) });
-            g.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(1, SW.GridUnitType.Star) });
-            WC.CheckBox a = ativo;
-            a.Click += (_, _) => g.IsEnabled = a.IsChecked == true;
-            g.IsEnabled = valor;
-            raiz.Children.Add(g);
-            return g;
-        }
-        void Linha(WC.Grid g, string rotulo, SW.UIElement campo, string? dica = null)
-        {
-            int r = g.RowDefinitions.Count;
-            g.RowDefinitions.Add(new WC.RowDefinition { Height = SW.GridLength.Auto });
-            var tb = new WC.TextBlock { Text = rotulo, Foreground = t.Text, VerticalAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(0, 2, 6, 2), ToolTip = dica };
-            WC.Grid.SetRow(tb, r);
-            g.Children.Add(tb);
-            if (campo is SW.FrameworkElement fe)
-            {
-                fe.Margin = new SW.Thickness(0, 2, 0, 2);
-                fe.ToolTip ??= dica;
-            }
-            WC.Grid.SetRow(campo, r);
-            WC.Grid.SetColumn(campo, 1);
-            g.Children.Add(campo);
-        }
-        WC.TextBox Num(double v, string fmt = "0.##") => new() { Text = v.ToString(fmt, Br), Width = 90, HorizontalAlignment = SW.HorizontalAlignment.Left };
-        WC.TextBox Auto(double v) => new() { Text = v > 0 ? v.ToString("0.##", Br) : "", Width = 90, HorizontalAlignment = SW.HorizontalAlignment.Left };
-        WC.ComboBox Layer(string atual)
-        {
-            var c = new WC.ComboBox { IsEditable = true, Text = atual, Width = 200, HorizontalAlignment = SW.HorizontalAlignment.Left };
-            foreach (string l in layers)
-                c.Items.Add(l);
+            var c = new WF.ComboBox { DropDownStyle = WF.ComboBoxStyle.DropDown, Width = 220, MaxDropDownItems = 20 };
+            c.Items.AddRange(layers.Cast<object>().ToArray());
             c.Text = atual;
             return c;
         }
-        WC.ComboBox Canto(CantoVp atual)
+        WF.ComboBox Canto(CantoVp atual)
         {
-            var c = new WC.ComboBox { Width = 200, HorizontalAlignment = SW.HorizontalAlignment.Left };
+            var c = new WF.ComboBox { DropDownStyle = WF.ComboBoxStyle.DropDownList, Width = 160 };
             foreach (CantoVp k in Enum.GetValues(typeof(CantoVp)))
-                c.Items.Add(new WC.ComboBoxItem { Content = PadraoConjunto.NomeCanto(k), Tag = k });
+                c.Items.Add(PadraoConjunto.NomeCanto(k));
             c.SelectedIndex = Array.IndexOf(Enum.GetValues(typeof(CantoVp)), atual);
             return c;
         }
-        WC.StackPanel Desloc(Ancora a, out WC.TextBox dx, out WC.TextBox dy)
+        WF.FlowLayoutPanel Desloc(Ancora a, out WF.TextBox dx, out WF.TextBox dy)
         {
-            var sp = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
             dx = Num(a.Dx);
             dy = Num(a.Dy);
             dx.Width = dy.Width = 60;
-            sp.Children.Add(new WC.TextBlock { Text = "X ", Foreground = t.Muted, VerticalAlignment = SW.VerticalAlignment.Center });
-            sp.Children.Add(dx);
-            sp.Children.Add(new WC.TextBlock { Text = "   Y ", Foreground = t.Muted, VerticalAlignment = SW.VerticalAlignment.Center });
-            sp.Children.Add(dy);
-            return sp;
+            return DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight, d.Rotulo("X"), dx, d.Rotulo("Y"), dy);
+        }
+        (WF.Control, WF.Control) L(string rotulo, WF.Control campo, string? dica = null)
+        {
+            d.Dica(campo, dica);
+            return (d.Rotulo(rotulo, dica), campo);
+        }
+        // Grupo com caixa de marcar no titulo: desmarcado = nao lanca e os campos ficam desabilitados.
+        WF.CheckBox Grupo(string titulo, bool valor, string dica, WF.TableLayoutPanel campos)
+        {
+            var g = new WF.GroupBox { Text = "", AutoSize = true, AutoSizeMode = WF.AutoSizeMode.GrowAndShrink, Padding = new WF.Padding(16, 12, 6, 4), Margin = new WF.Padding(0, 0, 0, 8) };
+            campos.Dock = WF.DockStyle.Fill;
+            g.Controls.Add(campos);
+            var cb = d.Caixa(titulo, valor, dica);
+            cb.Font = new SD.Font(d.Form.Font, SD.FontStyle.Bold);
+            cb.BackColor = SD.SystemColors.Control;
+            cb.AutoSize = true;
+            cb.Padding = new WF.Padding(2, 0, 2, 0);
+            cb.Location = new SD.Point(8, 0);
+            cb.Margin = WF.Padding.Empty;
+            g.Controls.Add(cb);
+            cb.BringToFront();
+            campos.Enabled = valor;
+            cb.CheckedChanged += (_, _) => campos.Enabled = cb.Checked;
+            d.Adicionar(g);
+            return cb;
         }
 
-        raiz.Children.Add(new WC.TextBlock
-        {
-            Text = "Tamanhos em mm de papel. Deixe o intervalo/total em metros vazio para o plugin escolher um valor redondo pela escala de cada viewport. " +
-                   "Dica: lance os tres numa viewport, ajuste a mao e use \"Salvar o padrao\" (botao direito na viewport) para ler posicao, tamanho e layer.",
-            TextWrapping = SW.TextWrapping.Wrap,
-            Foreground = t.Muted
-        });
+        WF.TextBox mM = Auto(p.MalhaM), mMm = Num(p.MalhaMm, "0.#"), mTxt = Num(p.MalhaTexto), mTr = Num(p.MalhaTransp, "0");
+        WF.CheckBox mCruz = d.Caixa("Cruzes", p.MalhaCruzes, "Cruzes (com tracos na borda) em vez de linhas.");
+        WF.ComboBox mLay = Layer(p.MalhaLayer);
+        WF.CheckBox mAtivo = Grupo("Malha de coordenadas", p.Malha, "Lanca a malha de coordenadas.", DialogoNativo.Campos(
+            L("Intervalo (m)", mM, "Ex.: 100 = linhas a cada 100 m em todas as viewports. Vazio = automatico."),
+            L("Auto: papel (mm)", mMm, "Usado quando o intervalo esta vazio: o intervalo sai redondo (1, 2, 5 x 10^n m) perto dessa distancia no papel."),
+            L("Texto E= / N= (mm)", mTxt, "Altura do texto das coordenadas."),
+            L("Transparency", mTr, "Transparencia das linhas (0 a 90). Os textos E= / N= ficam sem transparencia."),
+            L("Layer", mLay, "Layer da malha; um nome novo cria a layer."),
+            (new WF.Label { AutoSize = true }, mCruz)));
 
-        var agrupar = new WC.CheckBox
-        {
-            Content = "Agrupar malha, norte e escala de cada viewport (selecionar um seleciona os tres)",
-            IsChecked = p.Agrupar,
-            Foreground = t.Text,
-            Margin = new SW.Thickness(0, 8, 0, 0),
-            ToolTip = "Grupo C3D_MNE_<viewport>. Para mexer em um so: Ctrl+Shift+A (PICKSTYLE) liga/desliga a selecao de grupos."
-        };
-        raiz.Children.Add(agrupar);
-        raiz.Children.Add(new WC.TextBlock
-        {
-            Text = "A malha vai sempre para tras do desenho, e os textos E= / N= desviam do norte e da escala grafica.",
-            TextWrapping = SW.TextWrapping.Wrap,
-            Foreground = t.Muted,
-            Margin = new SW.Thickness(0, 4, 0, 0)
-        });
+        WF.TextBox nTam = Num(p.NorteTamanho, "0.#");
+        WF.ComboBox nCanto = Canto(p.NortePos.Canto);
+        WF.FlowLayoutPanel nDes = Desloc(p.NortePos, out WF.TextBox nDx, out WF.TextBox nDy);
+        WF.ComboBox nLay = Layer(p.NorteLayer);
+        WF.CheckBox nAtivo = Grupo("Norte", p.Norte, "Lanca o norte.", DialogoNativo.Campos(
+            L("Altura (mm)", nTam, "Altura do simbolo do norte no papel."),
+            L("Canto", nCanto, "Canto da viewport onde o norte fica."),
+            L("Deslocamento (mm)", nDes, "Distancia do canto da viewport, em mm de papel."),
+            L("Layer", nLay, "Layer do norte; um nome novo cria a layer.")));
 
-        WC.Grid gm = Grupo("Malha de coordenadas", out WC.CheckBox mAtivo, p.Malha);
-        WC.TextBox mM = Auto(p.MalhaM);
-        WC.TextBox mMm = Num(p.MalhaMm, "0.#");
-        WC.TextBox mTxt = Num(p.MalhaTexto);
-        var mCruz = new WC.CheckBox { Content = "Cruzes (com tracos na borda) em vez de linhas", IsChecked = p.MalhaCruzes, Foreground = t.Text };
-        WC.TextBox mTr = Num(p.MalhaTransp, "0");
-        WC.ComboBox mLay = Layer(p.MalhaLayer);
-        Linha(gm, "Intervalo fixo (m)", mM, "Ex.: 100 = linhas a cada 100 m em todas as viewports. Vazio = automatico.");
-        Linha(gm, "Automatico: distancia no papel (mm)", mMm, "Usado quando o intervalo fixo esta vazio: o intervalo sai redondo (1, 2, 5 x 10^n m) perto dessa distancia no papel.");
-        Linha(gm, "Altura do texto E= / N= (mm)", mTxt);
-        Linha(gm, "", mCruz);
-        Linha(gm, "Transparencia das linhas (0 a 90)", mTr, "Os textos E= / N= ficam sem transparencia.");
-        Linha(gm, "Layer", mLay);
+        WF.TextBox eM = Auto(p.EscalaM), eMm = Num(p.EscalaMm, "0.#"), eTxt = Num(p.EscalaTexto);
+        WF.ComboBox eCanto = Canto(p.EscalaPos.Canto);
+        WF.FlowLayoutPanel eDes = Desloc(p.EscalaPos, out WF.TextBox eDx, out WF.TextBox eDy);
+        WF.ComboBox eLay = Layer(p.EscalaLayer);
+        WF.CheckBox eAtivo = Grupo("Escala grafica", p.Escala, "Lanca a escala grafica.", DialogoNativo.Campos(
+            L("Total (m)", eM, "Ex.: 500 = escala grafica de 0 a 500 m em todas as viewports. Vazio = automatico."),
+            L("Auto: papel (mm)", eMm, "Usado quando o total esta vazio: o maior total redondo (1; 2; 2,5; 5 x 10^n m) que cabe nesse comprimento."),
+            L("Texto (mm)", eTxt, "Altura do texto da escala grafica."),
+            L("Canto", eCanto, "Canto da viewport onde a escala fica."),
+            L("Deslocamento (mm)", eDes, "Distancia do canto da viewport, em mm de papel."),
+            L("Layer", eLay, "Layer da escala; um nome novo cria a layer.")));
 
-        WC.Grid gn = Grupo("Norte", out WC.CheckBox nAtivo, p.Norte);
-        WC.TextBox nTam = Num(p.NorteTamanho, "0.#");
-        WC.ComboBox nCanto = Canto(p.NortePos.Canto);
-        WC.StackPanel nDes = Desloc(p.NortePos, out WC.TextBox nDx, out WC.TextBox nDy);
-        WC.ComboBox nLay = Layer(p.NorteLayer);
-        Linha(gn, "Altura do norte (mm)", nTam);
-        Linha(gn, "Canto da viewport", nCanto);
-        Linha(gn, "Deslocamento do canto (mm)", nDes);
-        Linha(gn, "Layer", nLay);
-
-        WC.Grid ge = Grupo("Escala grafica", out WC.CheckBox eAtivo, p.Escala);
-        WC.TextBox eM = Auto(p.EscalaM);
-        WC.TextBox eMm = Num(p.EscalaMm, "0.#");
-        WC.TextBox eTxt = Num(p.EscalaTexto);
-        WC.ComboBox eCanto = Canto(p.EscalaPos.Canto);
-        WC.StackPanel eDes = Desloc(p.EscalaPos, out WC.TextBox eDx, out WC.TextBox eDy);
-        WC.ComboBox eLay = Layer(p.EscalaLayer);
-        Linha(ge, "Total fixo (m)", eM, "Ex.: 500 = escala grafica de 0 a 500 m em todas as viewports. Vazio = automatico.");
-        Linha(ge, "Automatico: comprimento no papel (mm)", eMm, "Usado quando o total fixo esta vazio: o maior total redondo (1; 2; 2,5; 5 x 10^n m) que cabe nesse comprimento.");
-        Linha(ge, "Altura do texto (mm)", eTxt);
-        Linha(ge, "Canto da viewport", eCanto);
-        Linha(ge, "Deslocamento do canto (mm)", eDes);
-        Linha(ge, "Layer", eLay);
-
-        var erro = new WC.TextBlock { Foreground = System.Windows.Media.Brushes.IndianRed, TextWrapping = SW.TextWrapping.Wrap, Margin = new SW.Thickness(0, 8, 0, 0) };
-        raiz.Children.Add(erro);
-
-        var botoes = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, HorizontalAlignment = SW.HorizontalAlignment.Right, Margin = new SW.Thickness(0, 10, 0, 0) };
-        var restaurar = new WC.Button { Content = "Valores iniciais", Padding = new SW.Thickness(8, 2, 8, 2), Margin = new SW.Thickness(0, 0, 6, 0), ToolTip = "Volta os campos aos valores iniciais do plugin (nao salva ate clicar OK)." };
-        var ok = new WC.Button { Content = "OK", MinWidth = 80, IsDefault = true, Margin = new SW.Thickness(0, 0, 6, 0) };
-        var cancelar = new WC.Button { Content = "Cancelar", MinWidth = 80, IsCancel = true };
-        botoes.Children.Add(restaurar);
-        botoes.Children.Add(ok);
-        botoes.Children.Add(cancelar);
-        raiz.Children.Add(botoes);
-        w.Content = new WC.ScrollViewer { Content = raiz, VerticalScrollBarVisibility = WC.ScrollBarVisibility.Auto, MaxHeight = 760 };
-
+        var agrupar = d.NoRodape(d.Caixa("Agrupar", p.Agrupar,
+            "Malha, norte e escala de cada viewport viram um grupo (C3D_MNE_<viewport>): selecionar um seleciona os tres. Ctrl+Shift+A (PICKSTYLE) liga/desliga a selecao de grupos."));
+        var restaurar = d.NoRodape(d.Botao("Valores iniciais", "Volta os campos aos valores iniciais do plugin (so grava ao clicar Salvar)."));
         restaurar.Click += (_, _) =>
         {
-            var d = new PadraoConjunto();
+            var i = new PadraoConjunto();
             mM.Text = "";
-            mMm.Text = d.MalhaMm.ToString("0.#", Br);
-            mTxt.Text = d.MalhaTexto.ToString("0.##", Br);
-            mCruz.IsChecked = d.MalhaCruzes;
-            agrupar.IsChecked = d.Agrupar;
-            mTr.Text = d.MalhaTransp.ToString("0", Br);
-            mLay.Text = d.MalhaLayer;
-            nTam.Text = d.NorteTamanho.ToString("0.#", Br);
-            nCanto.SelectedIndex = Array.IndexOf(Enum.GetValues(typeof(CantoVp)), d.NortePos.Canto);
-            nDx.Text = d.NortePos.Dx.ToString("0.##", Br);
-            nDy.Text = d.NortePos.Dy.ToString("0.##", Br);
-            nLay.Text = d.NorteLayer;
+            mMm.Text = i.MalhaMm.ToString("0.#", Br);
+            mTxt.Text = i.MalhaTexto.ToString("0.##", Br);
+            mCruz.Checked = i.MalhaCruzes;
+            agrupar.Checked = i.Agrupar;
+            mTr.Text = i.MalhaTransp.ToString("0", Br);
+            mLay.Text = i.MalhaLayer;
+            nTam.Text = i.NorteTamanho.ToString("0.#", Br);
+            nCanto.SelectedIndex = Array.IndexOf(Enum.GetValues(typeof(CantoVp)), i.NortePos.Canto);
+            nDx.Text = i.NortePos.Dx.ToString("0.##", Br);
+            nDy.Text = i.NortePos.Dy.ToString("0.##", Br);
+            nLay.Text = i.NorteLayer;
             eM.Text = "";
-            eMm.Text = d.EscalaMm.ToString("0.#", Br);
-            eTxt.Text = d.EscalaTexto.ToString("0.##", Br);
-            eCanto.SelectedIndex = Array.IndexOf(Enum.GetValues(typeof(CantoVp)), d.EscalaPos.Canto);
-            eDx.Text = d.EscalaPos.Dx.ToString("0.##", Br);
-            eDy.Text = d.EscalaPos.Dy.ToString("0.##", Br);
-            eLay.Text = d.EscalaLayer;
+            eMm.Text = i.EscalaMm.ToString("0.#", Br);
+            eTxt.Text = i.EscalaTexto.ToString("0.##", Br);
+            eCanto.SelectedIndex = Array.IndexOf(Enum.GetValues(typeof(CantoVp)), i.EscalaPos.Canto);
+            eDx.Text = i.EscalaPos.Dx.ToString("0.##", Br);
+            eDy.Text = i.EscalaPos.Dy.ToString("0.##", Br);
+            eLay.Text = i.EscalaLayer;
         };
 
-        ok.Click += (_, _) =>
+        d.Validar = () =>
         {
             var falhas = new List<string>();
-            double Ler(WC.TextBox tb, string nome, bool vazioZero = false, bool positivo = true, bool permiteNeg = false)
+            double Ler(WF.TextBox tb, string nome, bool vazioZero = false, bool positivo = true, bool permiteNeg = false)
             {
                 string s = tb.Text.Trim();
                 if (s.Length == 0 && vazioZero)
@@ -215,23 +163,23 @@ internal static class LayoutConjuntoJanela
                 falhas.Add(nome);
                 return 0;
             }
-            CantoVp CantoDe(WC.ComboBox c) => c.SelectedItem is WC.ComboBoxItem { Tag: CantoVp k } ? k : CantoVp.IE;
+            CantoVp CantoDe(WF.ComboBox c) => c.SelectedIndex >= 0 ? (CantoVp)Enum.GetValues(typeof(CantoVp)).GetValue(c.SelectedIndex)! : CantoVp.IE;
 
             var n = new PadraoConjunto
             {
-                Malha = mAtivo.IsChecked == true,
+                Malha = mAtivo.Checked,
                 MalhaM = Ler(mM, "intervalo da malha", vazioZero: true, positivo: false),
                 MalhaMm = Ler(mMm, "distancia da malha no papel"),
                 MalhaTexto = Ler(mTxt, "texto da malha"),
-                MalhaCruzes = mCruz.IsChecked == true,
-                Agrupar = agrupar.IsChecked == true,
+                MalhaCruzes = mCruz.Checked,
+                Agrupar = agrupar.Checked,
                 MalhaTransp = Math.Min(90, Ler(mTr, "transparencia da malha", positivo: false)),
                 MalhaLayer = NomeLayer(mLay.Text, PadraoConjunto.LayerMalha),
-                Norte = nAtivo.IsChecked == true,
+                Norte = nAtivo.Checked,
                 NorteTamanho = Ler(nTam, "altura do norte"),
                 NortePos = new Ancora(CantoDe(nCanto), Ler(nDx, "deslocamento X do norte", permiteNeg: true), Ler(nDy, "deslocamento Y do norte", permiteNeg: true)),
                 NorteLayer = NomeLayer(nLay.Text, PadraoConjunto.LayerNorte),
-                Escala = eAtivo.IsChecked == true,
+                Escala = eAtivo.Checked,
                 EscalaM = Ler(eM, "total da escala grafica", vazioZero: true, positivo: false),
                 EscalaMm = Ler(eMm, "comprimento da escala no papel"),
                 EscalaTexto = Ler(eTxt, "texto da escala grafica"),
@@ -240,18 +188,15 @@ internal static class LayoutConjuntoJanela
             };
             if (falhas.Count > 0)
             {
-                erro.Text = "Valor invalido: " + string.Join(", ", falhas) + ".";
-                return;
+                d.Aviso("Valor invalido: " + string.Join(", ", falhas) + ".");
+                return false;
             }
             Copiar(n, p);
             p.Salvar();
-            w.DialogResult = true;
+            return true;
         };
-
-        bool? r = dono is null ? AcApp.ShowModalWindow(w) : w.ShowDialog();
-        return r == true;
+        return d.Form;
     }
-
     private static string NomeLayer(string texto, string padrao)
     {
         string s = texto.Trim();

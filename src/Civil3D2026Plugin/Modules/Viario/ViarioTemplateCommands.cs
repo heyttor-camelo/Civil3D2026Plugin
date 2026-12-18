@@ -24,8 +24,10 @@ internal static class ViarioTemplateCommands
         RoadSection current = sections.FirstOrDefault(s => s.Id == settings.CurrentSectionId) ?? sections[0];
 
         ViarioTemplateWindow window = new(sections, current);
-        bool? ok = AcApp.ShowModalWindow(window);
-        if (ok != true || window.Selected is null)
+        bool ok;
+        using (window.Form)
+            ok = AcApp.ShowModalDialog(window.Form) == System.Windows.Forms.DialogResult.OK;
+        if (!ok || window.Selected is null)
             return;
 
         TemplateSections chosen = window.Sections;

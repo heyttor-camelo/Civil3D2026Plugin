@@ -78,7 +78,7 @@ No Civil 3D, execute `NETLOAD` nessa DLL. Ao carregar, o plugin mostra:
 
 Use `C3DHELP` a qualquer momento para repetir a arvore, com descricoes.
 
-## CORRSPLIT v1.7.0 (teste)
+## CORRSPLIT v1.8.0 (teste)
 
 Execute CORRSPLIT e selecione o corredor de origem. Na janela em arvore, marque as regioes por baseline ou use Selecionar regiao no desenho: o contorno da regiao sob o cursor aparece em azul, cada clique marca/desmarca a regiao (mensagem na linha de comando) e Enter volta para a janela;
 informe o novo nome e escolha entre Copiar e Transferir. O comando cria so as
@@ -403,7 +403,7 @@ nome, fundos, diametro, declividade, recobrimento e os resultados do calculo.
 - Corrigir pecas cortadas pela exportacao (ligado por padrao): a exportacao da Autodesk omite trechos de pecas do corredor em curvas fechadas de meio-fio e bico de ilha (secoes vizinhas que se cruzam). Depois da exportacao, os solidos do corredor sao gerados num banco temporario (o desenho nao muda), casados com as pecas do .ifc pelas propriedades (corredor, baseline, regiao, subassembly, codigo, lado) e, onde a peca do .ifc cobre menos area em planta que o solido, ela recebe a malha do solido. Classe, nome, GUID e propriedades ficam. O resumo mostra Pecas corrigidas: N.
 - `C3DCODESETIFC`: acerta o Code Set Style dos corredores para o IFC (cria o estilo de shape SARJETA e da estilo aos codes sem item; mostra a lista e pede Aplicar; U desfaz). Depois: Rebuild dos corredores e `C3DIFC`. A sarjeta passa a sair como IfcKerb em vez de peca generica.
 
-## Rede viaria (C3DVIARIO v0.15.6)
+## Rede viaria (C3DVIARIO v0.16.0)
 
 Modulo em `Modules/Viario`. Linhas da secao (bordo da pista, face e costas do meio-fio, alinhamento, canteiro central, ilhas) geradas a partir dos eixos, com intersecoes automaticas, esquinas concordadas, rotatorias e elementos de canalizacao.
 
@@ -489,7 +489,7 @@ planta (um ou mais trechos) + profundidade a frente/atras + faixa de elevacao + 
 Convencao: o inicio da linha fica a esquerda da tela; "frente" e o lado esquerdo da
 linha (alem do plano), "atras" o direito. Inverter sentido troca os dois.
 
-## Explorador de layouts (C3DLAYOUT, Layouts v1.40.0)
+## Explorador de layouts (C3DLAYOUT, Layouts v1.41.0)
 
 Modulo em `Modules/Layouts`, no mesmo molde do explorador da rede viaria. Categorias: Layouts (abrir, renomear em lote, reordenar, ordenar pelo nome, copiar, excluir, replicar objetos nas pranchas), Viewports (travar, ligar, escala), Page setup (nomeado ou direto, importar de DWG/DWT), Numeracao de pranchas (ex-NP), Layer state nas viewports (ex-LSLAYOUTS; "Importar VP overrides de outro DWG" traz o VP Freeze e os VP overrides de uma viewport de outro DWG/DWT para as viewports marcadas, e "Importar propriedades de layer de outro DWG" chama o `C3DCOPIARLAYERS`, que muda as propriedades globais das layers; nos dois, xrefs de nomes diferentes sao casados na janela de correspondencia de xrefs), Carimbo em lote, Mapa-chave e Pranchas do eixo.
 

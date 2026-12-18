@@ -35,6 +35,9 @@ internal sealed class DialogoNativo
     /// <summary>Largura minima do corpo (px a 96 dpi), para listas e caixas de texto.</summary>
     public int LarguraMinima { get; set; } = 300;
 
+    /// <summary>Canto superior esquerdo na tela (null = centro da tela).</summary>
+    public SD.Point? Posicao { get; set; }
+
     private readonly WF.Panel _rolagem;
     private readonly WF.TableLayoutPanel _rodape;
 
@@ -152,6 +155,21 @@ internal sealed class DialogoNativo
         return c;
     }
 
+    /// <summary>
+    /// Linha do corpo que cresce com a janela (lista grande, vista grafica). O corpo passa a ocupar a
+    /// janela toda, sem rolagem: o tamanho inicial continua sendo o preferido (MinimumSize do controle).
+    /// </summary>
+    public T Esticar<T>(T c) where T : WF.Control
+    {
+        c.Dock = WF.DockStyle.Fill;
+        _rolagem.AutoScroll = false;
+        Corpo.AutoSize = false;
+        Corpo.Dock = WF.DockStyle.Fill;
+        Corpo.RowStyles.Add(new WF.RowStyle(WF.SizeType.Percent, 100f));
+        Corpo.Controls.Add(c, 0, Corpo.Controls.Count);
+        return c;
+    }
+
     /// <summary>Opcao geral no rodape, a esquerda.</summary>
     public T NoRodape<T>(T c) where T : WF.Control
     {
@@ -214,6 +232,75 @@ internal sealed class DialogoNativo
         return t;
     }
 
+    /// <summary>
+    /// Lista com caixa de marcar por linha (ListView em Details). Itens com <see cref="Bloquear"/> nao
+    /// mudam de marcacao. Depois de preencher, chame <see cref="AjustarLista"/>.
+    /// </summary>
+    public WF.ListView ListaMarcar(params string[] colunas)
+    {
+        var lv = new WF.ListView
+        {
+            View = WF.View.Details,
+            CheckBoxes = colunas.Length > 0,
+            FullRowSelect = true,
+            HideSelection = false,
+            MultiSelect = true,
+            HeaderStyle = WF.ColumnHeaderStyle.Nonclickable,
+            Margin = new WF.Padding(3, 2, 3, 2)
+        };
+        foreach (string c in colunas)
+            lv.Columns.Add(c);
+        lv.ItemCheck += (_, e) =>
+        {
+            if (lv.Items[e.Index].Tag is BloqueadoTag)
+                e.NewValue = e.CurrentValue;
+        };
+        // Espaco marca/desmarca todas as linhas selecionadas.
+        lv.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != WF.Keys.Space || lv.SelectedItems.Count < 2)
+                return;
+            bool marcar = !lv.SelectedItems[0].Checked;
+            foreach (WF.ListViewItem it in lv.SelectedItems)
+                it.Checked = marcar;
+            e.Handled = e.SuppressKeyPress = true;
+        };
+        return lv;
+    }
+
+    private sealed class BloqueadoTag
+    {
+    }
+
+    /// <summary>Linha que nao pode ser marcada/desmarcada (cinza).</summary>
+    public static void Bloquear(WF.ListViewItem it)
+    {
+        it.ForeColor = SD.SystemColors.GrayText;
+        it.Tag = new BloqueadoTag();
+    }
+
+    public static bool Bloqueado(WF.ListViewItem it) => it.Tag is BloqueadoTag;
+
+    /// <summary>Colunas na largura do conteudo e lista do tamanho das linhas (ate <paramref name="maxLinhas"/>).</summary>
+    public static void AjustarLista(WF.ListView lv, int maxLinhas = 18, int minLinhas = 4)
+    {
+        int largura = 0;
+        foreach (WF.ColumnHeader c in lv.Columns)
+        {
+            int w = WF.TextRenderer.MeasureText(c.Text, lv.Font).Width + 16;
+            foreach (WF.ListViewItem it in lv.Items)
+            {
+                string s = c.Index < it.SubItems.Count ? it.SubItems[c.Index].Text : "";
+                w = Math.Max(w, WF.TextRenderer.MeasureText(s, lv.Font).Width + (c.Index == 0 ? (lv.CheckBoxes ? 36 : 16) : 16));
+            }
+            c.Width = w;
+            largura += w;
+        }
+        int linha = lv.Font.Height + 6;
+        int linhas = Math.Min(Math.Max(lv.Items.Count, minLinhas), maxLinhas);
+        lv.MinimumSize = new SD.Size(Math.Min(largura + 26, 900), linhas * linha + lv.Font.Height + 14);
+    }
+
     /// <summary>Tamanho inicial: tudo visivel sem rolagem (limitado a 90% x 80% da tela).</summary>
     private void AjustarTamanho()
     {
@@ -227,7 +314,9 @@ internal sealed class DialogoNativo
         int ch = Math.Min(h, (int)(tela.Height * 0.8));
         Form.ClientSize = new SD.Size(cw, ch);
         Form.MinimumSize = new SD.Size(Math.Min(Form.Width, (int)(320 * esc)), Math.Min(Form.Height, (int)(160 * esc)));
-        Form.Location = new SD.Point(tela.Left + (tela.Width - Form.Width) / 2, tela.Top + (tela.Height - Form.Height) / 2);
+        Form.Location = Posicao is SD.Point p
+            ? new SD.Point(Math.Max(tela.Left, Math.Min(p.X, tela.Right - Form.Width)), Math.Max(tela.Top, Math.Min(p.Y, tela.Bottom - Form.Height)))
+            : new SD.Point(tela.Left + (tela.Width - Form.Width) / 2, tela.Top + (tela.Height - Form.Height) / 2);
     }
 
     /// <summary>Textos de todos os controles (para conferencia/log).</summary>

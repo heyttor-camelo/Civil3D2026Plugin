@@ -54,12 +54,15 @@ internal sealed class CorridorSplitDialog : Form
     private readonly RadioButton _copy = new();
     private readonly RadioButton _move = new();
     private readonly Label _count = new();
+    private readonly Button _execute = new();
+    private readonly ToolTip _tips = new() { AutoPopDelay = 20000 };
     private readonly int _surfaces;
     private readonly string _origin;
-    private readonly Autodesk.AutoCAD.ApplicationServices.Document _document;
-    private readonly AcadDb.ObjectId _sourceId;
+    // Document e ObjectId guardados como object: a janela pode ser montada (e fotografada) fora do Civil.
+    private readonly object? _document;
+    private readonly object? _sourceId;
     private CorridorRegionPicker? _picker;
-    private readonly Color _baselineBackground = Color.FromArgb(224, 233, 241);
+    private readonly Color _baselineBackground = SystemColors.ControlLight;
     private readonly Color _selectedBackground = Color.FromArgb(220, 238, 250);
 
     public IReadOnlyList<RegionChoice> Selected { get; private set; } = Array.Empty<RegionChoice>();
@@ -67,8 +70,8 @@ internal sealed class CorridorSplitDialog : Form
     public bool RemoveFromOriginal => _move.Checked;
     public bool AllowGeometryLoss { get; private set; }
 
-    public CorridorSplitDialog(string origin, List<RegionChoice> choices, int surfaces,
-        Autodesk.AutoCAD.ApplicationServices.Document document, AcadDb.ObjectId sourceId)
+    /// <summary>Janela no padrao §8.1 (Windows Forms nativa, clara, ajuda no ?).</summary>
+    public CorridorSplitDialog(string origin, List<RegionChoice> choices, int surfaces, object? document, object? sourceId)
     {
         Civil3D2026Plugin.UI.Common.LogView.Atalho(this, "CorridorSplit");
         _origin = origin;
@@ -78,143 +81,126 @@ internal sealed class CorridorSplitDialog : Form
         _sourceId = sourceId;
         foreach (var x in choices) _expanded.Add(x.BaselineIndex);
 
-        Text = "CORRSPLIT v" + C3DVersions.CorridorSplit + " - Seleção de regiões";
+        Text = "Dividir corredor - " + origin;
         StartPosition = FormStartPosition.CenterScreen;
-        Size = new Size(1170, 735);
-        MinimumSize = new Size(940, 550);
         Font = new Font("Segoe UI", 9F);
-        BackColor = Color.FromArgb(246, 247, 249);
-        AutoScaleMode = AutoScaleMode.Font;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        AutoScaleDimensions = new SizeF(96f, 96f);
+        FormBorderStyle = FormBorderStyle.Sizable;
+        SizeGripStyle = SizeGripStyle.Show;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        HelpButton = true;
+        ShowIcon = false;
+        ShowInTaskbar = false;
+        Padding = new Padding(8);
 
-        var layout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(14),
-            ColumnCount = 1,
-            RowCount = 8
-        };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        string ajuda =
+            "Marque as regioes do corredor " + origin + " que vao para o corredor novo. Marcar a baseline marca todas as regioes dela; " +
+            "clicar no nome da baseline expande/recolhe. Clicar numa regiao destaca ela no desenho.\n\n" +
+            "Copiar: o corredor original fica como esta. Transferir: as regioes saem do original depois que o destino e criado e validado.\n\n" +
+            "E copiado: baselines, regioes, assemblies, targets, transitions e overrides de parametro por estaca. " +
+            "Nao e copiado: geometria editada no Section Editor, Offset Baselines e as Corridor Surfaces (com boundaries e overrides)." +
+            (surfaces > 0 ? "\n\nEste corredor tem " + surfaces + " Corridor Surface(s): antes de Transferir, salve uma copia do DWG." : "") +
+            "\n\nCtrl+Shift+L abre o log.";
+        HelpButtonClicked += (_, e) => { e.Cancel = true; MessageBox.Show(this, ajuda, Text, MessageBoxButtons.OK, MessageBoxIcon.Information); };
+        HelpRequested += (_, e) => { e.Handled = true; MessageBox.Show(this, ajuda, Text, MessageBoxButtons.OK, MessageBoxIcon.Information); };
+
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(layout);
 
-        var title = new Label
-        {
-            Text = "CORRIDOR: " + origin,
-            Font = new Font(Font.FontFamily, 12F, FontStyle.Bold),
-            AutoEllipsis = true,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Dock = DockStyle.Fill,
-            ForeColor = Color.FromArgb(35, 57, 75)
-        };
-        layout.Controls.Add(title, 0, 0);
-        layout.Controls.Add(new Label
-        {
-            Text = "Baselines e regiões existentes — marque apenas as regiões que serão copiadas ou transferidas",
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft
-        }, 0, 1);
+        var toolbar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0, 0, 0, 4) };
+        AddButton(toolbar, "Selecionar no desenho", "Clique dentro da faixa das regioes no desenho para marcar/desmarcar (como o Select region from drawing).", (_, _) => SelectFromDrawing());
+        AddButton(toolbar, "Todas", "Marca todas as regioes.", (_, _) => SetAll(true));
+        AddButton(toolbar, "Nenhuma", "Desmarca todas.", (_, _) => SetAll(false));
+        AddButton(toolbar, "Inverter", "Inverte a marcacao.", (_, _) => Invert());
+        AddButton(toolbar, "Expandir/Recolher", "Mostra ou esconde as regioes de todas as baselines.", (_, _) => ToggleExpand());
+        layout.Controls.Add(toolbar, 0, 0);
 
         BuildGrid();
-        layout.Controls.Add(_grid, 0, 2);
+        layout.Controls.Add(_grid, 0, 1);
 
-        var toolbar = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false, AutoScroll = true, Padding = new Padding(0, 5, 0, 0)
-        };
-        AddButton(toolbar, "Selecionar região no desenho", 217, (_, _) => SelectFromDrawing());
-        AddButton(toolbar, "Marcar todas", 110, (_, _) => SetAll(true));
-        AddButton(toolbar, "Limpar", 78, (_, _) => SetAll(false));
-        AddButton(toolbar, "Inverter", 82, (_, _) => Invert());
-        AddButton(toolbar, "Expandir/Recolher", 146, (_, _) => ToggleExpand());
-        layout.Controls.Add(toolbar, 0, 3);
-
-        var naming = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1,
-            Padding = new Padding(0, 5, 0, 0)
-        };
-        naming.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190));
-        naming.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        naming.Controls.Add(new Label
-        {
-            Text = "Nome do novo corredor:",
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft
-        }, 0, 0);
+        var opcoes = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 4, Margin = new Padding(0, 6, 0, 0) };
+        opcoes.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        opcoes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        opcoes.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        opcoes.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var rotulo = new Label { Text = "Corredor novo", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 3, 3) };
         _name.Text = origin + "_SPLIT";
         _name.Dock = DockStyle.Fill;
-        naming.Controls.Add(_name, 1, 0);
-        layout.Controls.Add(naming, 0, 4);
-
-        var modes = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 4, 0, 0) };
-        _copy.Text = "Copiar regiões (manter corredor original)";
+        _name.MinimumSize = new Size(220, 0);
+        _tips.SetToolTip(rotulo, "Nome do corredor que recebe as regioes marcadas.");
+        _tips.SetToolTip(_name, "Nome do corredor que recebe as regioes marcadas.");
+        _copy.Text = "Copiar";
         _copy.AutoSize = true;
         _copy.Checked = true;
-        _move.Text = "Transferir regiões (remover do original)";
+        _copy.Anchor = AnchorStyles.Left;
+        _copy.Margin = new Padding(12, 5, 3, 3);
+        _move.Text = "Transferir";
         _move.AutoSize = true;
-        modes.Controls.Add(_copy);
-        modes.Controls.Add(_move);
-        layout.Controls.Add(modes, 0, 5);
+        _move.Anchor = AnchorStyles.Left;
+        _move.Margin = new Padding(6, 5, 3, 3);
+        _tips.SetToolTip(_copy, "Copia as regioes; o corredor original fica como esta.");
+        _tips.SetToolTip(_move, "Tira as regioes do original depois que o corredor novo e criado e validado.");
+        _copy.CheckedChanged += (_, _) => _execute.Text = _move.Checked ? "Transferir" : "Copiar";
+        opcoes.Controls.Add(rotulo, 0, 0);
+        opcoes.Controls.Add(_name, 1, 0);
+        opcoes.Controls.Add(_copy, 2, 0);
+        opcoes.Controls.Add(_move, 3, 0);
+        layout.Controls.Add(opcoes, 0, 2);
 
-        var warnings = new Label
-        {
-            Dock = DockStyle.Fill,
-            BackColor = Color.FromArgb(255, 246, 224),
-            ForeColor = Color.FromArgb(122, 78, 5),
-            Padding = new Padding(10, 7, 10, 7),
-            TextAlign = ContentAlignment.MiddleLeft,
-            Text = _surfaces > 0
-                ? "ATENÇÃO: a origem possui " + _surfaces +
-                  " Corridor Surface(s). Estas superfícies, boundaries e overrides NÃO são clonados nesta versão. " +
-                  "Antes de Transferir, salve uma cópia do DWG."
-                : "Copia baselines, regiões, assemblies, targets, transitions e overrides de parâmetro por estaca. " +
-                  "Geometria editada no Section Editor e Offset Baselines não são copiadas."
-        };
-        layout.Controls.Add(warnings, 0, 6);
-
-        var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
+        var footer = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 3, Margin = new Padding(0, 10, 0, 0) };
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
-        _count.Dock = DockStyle.Fill;
-        _count.TextAlign = ContentAlignment.MiddleLeft;
-        _count.ForeColor = Color.FromArgb(43, 74, 100);
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _count.AutoSize = true;
+        _count.Anchor = AnchorStyles.Left;
+        _tips.SetToolTip(_count, "Regioes marcadas e baselines que o corredor novo vai ter.");
         footer.Controls.Add(_count, 0, 0);
-
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
-        var execute = new Button
-        {
-            Text = "Executar", Width = 112, Height = 32,
-            BackColor = Color.FromArgb(42, 114, 167), ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat, UseVisualStyleBackColor = false
-        };
-        execute.FlatAppearance.BorderSize = 0;
-        execute.Click += (_, _) => Confirm();
-        var cancel = new Button { Text = "Cancelar", Width = 112, Height = 32,
-            DialogResult = DialogResult.Cancel };
-        actions.Controls.Add(execute);
-        actions.Controls.Add(cancel);
-        footer.Controls.Add(actions, 1, 0);
-        layout.Controls.Add(footer, 0, 7);
-        AcceptButton = execute;
+        _execute.Text = "Copiar";
+        _execute.AutoSize = true;
+        _execute.MinimumSize = new Size(80, 0);
+        _execute.FlatStyle = FlatStyle.System;
+        _execute.Anchor = AnchorStyles.Right;
+        _execute.Click += (_, _) => Confirm();
+        _tips.SetToolTip(_execute, "Cria o corredor novo com as regioes marcadas. Ctrl+Z desfaz.");
+        var cancel = new Button { Text = "Cancelar", AutoSize = true, MinimumSize = new Size(80, 0), FlatStyle = FlatStyle.System, Anchor = AnchorStyles.Right, DialogResult = DialogResult.Cancel };
+        footer.Controls.Add(_execute, 1, 0);
+        footer.Controls.Add(cancel, 2, 0);
+        layout.Controls.Add(footer, 0, 3);
+        AcceptButton = _execute;
         // Sem CancelButton: Esc nao fecha (o botao Cancelar continua).
 
         DrawRows();
+        Load += (_, _) => AjustarTamanho();
     }
 
-    private static void AddButton(Control parent, string text, int width, EventHandler click)
+    /// <summary>Tamanho inicial: colunas inteiras e todas as linhas, limitado a 90% x 80% da tela.</summary>
+    private void AjustarTamanho()
+    {
+        _grid.AutoResizeColumns(DataGridViewAutoSizeColumnsMode.AllCells);
+        int w = _grid.Columns.Cast<DataGridViewColumn>().Sum(c => c.Width) + SystemInformation.VerticalScrollBarWidth + 4;
+        int h = _grid.ColumnHeadersHeight + _grid.Rows.Cast<DataGridViewRow>().Sum(r => r.Height) + 4;
+        int outros = ClientSize.Height - _grid.Height;
+        Rectangle tela = Screen.FromControl(this).WorkingArea;
+        int cw = Math.Min(Math.Max(w + Padding.Horizontal, 640), (int)(tela.Width * 0.9));
+        int ch = Math.Min(Math.Max(h + outros, 360), (int)(tela.Height * 0.8));
+        ClientSize = new Size(cw, ch);
+        MinimumSize = new Size(Math.Min(Width, 600), Math.Min(Height, 360));
+        Location = new Point(tela.Left + (tela.Width - Width) / 2, tela.Top + (tela.Height - Height) / 2);
+    }
+    private void AddButton(Control parent, string text, string tip, EventHandler click)
     {
         var button = new Button
         {
-            Text = text, Width = width, Height = 28,
-            Margin = new Padding(0, 0, 8, 0), FlatStyle = FlatStyle.System
+            Text = text, AutoSize = true,
+            Margin = new Padding(0, 0, 6, 0), FlatStyle = FlatStyle.System
         };
+        _tips.SetToolTip(button, tip);
         button.Click += click;
         parent.Controls.Add(button);
     }
@@ -222,7 +208,9 @@ internal sealed class CorridorSplitDialog : Form
     private void BuildGrid()
     {
         _grid.Dock = DockStyle.Fill;
-        _grid.BackgroundColor = Color.White;
+        _grid.BackgroundColor = SystemColors.Window;
+        _grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+        _grid.ShowCellToolTips = true;
         _grid.BorderStyle = BorderStyle.FixedSingle;
         _grid.AllowUserToAddRows = false;
         _grid.AllowUserToDeleteRows = false;
@@ -232,12 +220,7 @@ internal sealed class CorridorSplitDialog : Form
         _grid.ReadOnly = true;
         _grid.MultiSelect = false;
         _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        _grid.EnableHeadersVisualStyles = false;
-        _grid.ColumnHeadersHeight = 34;
-        _grid.RowTemplate.Height = 27;
         _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
-        _grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(232, 236, 240);
-        _grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(30, 47, 65);
         _grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(190, 221, 245);
         _grid.DefaultCellStyle.SelectionForeColor = Color.Black;
 
@@ -246,12 +229,12 @@ internal sealed class CorridorSplitDialog : Form
             Name = "Marcada", HeaderText = "", Width = 38,
             ThreeState = true, SortMode = DataGridViewColumnSortMode.NotSortable
         });
-        AddTextColumn("Name", "Nome / região", 325);
+        AddTextColumn("Name", "Name", 325);
         AddTextColumn("Horizontal", "Horizontal Baseline", 150);
         AddTextColumn("Vertical", "Vertical Baseline", 150);
         AddTextColumn("Assembly", "Assembly", 137);
-        AddTextColumn("Inicio", "Estaca início", 100);
-        AddTextColumn("Fim", "Estaca fim", 100);
+        AddTextColumn("Inicio", "Start Station", 100);
+        AddTextColumn("Fim", "End Station", 100);
         AddTextColumn("Targets", "Targets", 90);
         AddTextColumn("Overrides", "Overrides", 110);
 
@@ -286,7 +269,7 @@ internal sealed class CorridorSplitDialog : Form
     {
         try
         {
-            _picker ??= new CorridorRegionPicker(_document, _sourceId, _choices);
+            _picker ??= NovoPicker();
             _picker.PreviewChoice(region);
         }
         catch (System.Exception)
@@ -358,8 +341,8 @@ internal sealed class CorridorSplitDialog : Form
         finally { _grid.ResumeLayout(); }
         int total = _checked.Count;
         int bases = _checked.Select(x => x.BaselineIndex).Distinct().Count();
-        _count.Text = total + " de " + _choices.Count + " regiões selecionadas  |  " +
-            bases + " baseline(s) necessárias";
+        _count.Text = total + " de " + _choices.Count + " regiões, " + bases + " baseline(s)" +
+            (_surfaces > 0 ? "   |   " + _surfaces + " Corridor Surface(s) não copiada(s)" : "");
         _picker?.ShowSelected(_checked);
     }
 
@@ -413,7 +396,7 @@ internal sealed class CorridorSplitDialog : Form
     {
         try
         {
-            var picker = _picker ??= new CorridorRegionPicker(_document, _sourceId, _choices);
+            var picker = _picker ??= NovoPicker();
             if (picker.AvailableRegions == 0)
             {
                 MessageBox.Show(this,
@@ -424,8 +407,9 @@ internal sealed class CorridorSplitDialog : Form
             }
 
             RegionChoice? found;
-            using (_document.Editor.StartUserInteraction(Handle))
-                found = picker.PickMany(_document.Editor, choice =>
+            var doc = (Autodesk.AutoCAD.ApplicationServices.Document)_document!;
+            using (doc.Editor.StartUserInteraction(Handle))
+                found = picker.PickMany(doc.Editor, choice =>
                 {
                     bool marked = _checked.Add(choice);
                     if (!marked) _checked.Remove(choice);
@@ -454,6 +438,9 @@ internal sealed class CorridorSplitDialog : Form
                 "CORRSPLIT", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
+
+    private CorridorRegionPicker NovoPicker() =>
+        new((Autodesk.AutoCAD.ApplicationServices.Document)_document!, (AcadDb.ObjectId)_sourceId!, _choices);
 
     protected override void Dispose(bool disposing)
     {

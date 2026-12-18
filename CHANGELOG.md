@@ -1,3 +1,14 @@
+## 2.176.0 - LAYOUTS v1.41.0 / VIARIO v0.16.0 / CORRSPLIT v1.8.0 / DRENNUM v3.1: janelas no padrao Windows (lote 2)
+
+- Continuacao do pedido de 18/12/2026 (padrao `docs/DEVELOPMENT.md` §8.1). Comportamento dos comandos nao mudou.
+- `C3DREPLICAR` (e Remover): lista nativa com caixa por prancha e coluna Situacao (Origem / Ja tem copia); botoes Todas, Nenhuma, Do painel; Substituir e o resumo dos objetos no rodape. Shift/Ctrl + Espaco marca varias linhas.
+- Malha, norte e escala (padrao do C3DMNE e do explorador): janela nativa com um grupo por item (caixa no titulo liga/desliga), rotulos curtos, explicacoes no `?`; botao Salvar.
+- Filtro de coluna do painel de layouts: janela nativa abaixo do cabecalho (A → Z, Z → A, Localizar, lista com quantidade, Todos/Nenhum, Limpar filtro, Filtrar).
+- Modelos de intersecao do Viario: Windows Forms (lista, vista do resultado, Secoes e Parametros); legenda das cores e instrucoes no `?`.
+- `CORRSPLIT`: aparencia nativa, colunas em ingles como no Corridor Properties (Name, Start/End Station), botoes curtos, acao com o nome do modo (Copiar/Transferir), avisos de Corridor Surfaces no rodape e no `?`. Janela abre do tamanho da tabela.
+- `DRENNUM`/`DRENNUMPREVIEW`: aparencia nativa, "Numero inicial" em grupo compacto, botao Recalcular, explicacao do diagrama no `?`.
+- Base: `DialogoNativo` ganhou lista com caixas (`ListaMarcar`), linha que cresce com a janela (`Esticar`) e posicao inicial.
+
 ## 2.175.0 - UTILITARIOS v1.14.0 / LAYOUTS v1.40.0: janelas no padrao Windows (lote 1)
 
 - Pedido do Heyvid em 18/12/2026: janelas de dialogo no padrao do `docs/DEVELOPMENT.md` §8.1 (Windows Forms nativa, clara, redimensionavel, do tamanho do conteudo, ajuda no `?` da barra de titulo, dica em cada controle), exceto Hydro, QTO e PEDs.
