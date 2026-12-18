@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.172.0 compilada e entregue (Importar VP overrides com xrefs de nomes diferentes)
+
+- Commit c92497c compilou como veio: Release x64 net8, sem erro, 11 avisos antigos; ValidateProject OK.
+- Civil ABERTO: so numeradas, hash SHA256 E5236FE555A9C378...: `atual\Civil3D2026Plugin-2.172.0.dll`, `versoes\2.172.0`, `C:\Temp\hydro-build`, dll da FDX. Nada apagado.
+- Eu tinha comecado aqui uma versao local da mesma funcao; ficou de lado no `git stash` ("rascunho local VP overrides xref"), nao foi usada.
+- Pendente: Heyvid testar Importar VP overrides com xrefs de nomes diferentes e o C3DCOPIARLAYERS.
+
 ## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.171.0 compilada e entregue (C3DCOPIARLAYERS entre xrefs diferentes)
 
 - Commit 21a0d72 compilou como veio: Release x64 net8 (com `-p:AcadDir=...DeviceModeler\refs\acad2026`), sem erro, 11 avisos antigos; ValidateProject OK. Nada corrigido.
