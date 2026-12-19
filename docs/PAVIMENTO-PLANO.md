@@ -318,3 +318,7 @@ Pedidos do Heyvid em 19/12/2026, das 15:07 as 15:53, testando a 2.188.0 no VR742
   pedaco por `ModeloPavimento.RaioDaTira`). Motivo: na 2.189.2 a regra pegou 5,9 m2 na borda reta do canteiro triangular
   da area A2, onde o bordo novo coincide com o existente e nao ha aumento de raio (leitura minha do pedido: "regioes de
   aumento de raio"; o Heyvid foi avisado na thread).
+- Plugin 2.189.4: pedido do Heyvid (19/12/2026 16:49, "vao da sarjeta, se repete em mais casos"): entre o Alargamento e a faixa
+  vizinha nao fica tira sem solucao. A tira existente de ate 0,50 m que encosta nas duas entra na parte nova
+  (`OpcoesModelo.VaoAteFaixaVizinha`, `ModeloPavimento.FecharVao`), e a sarjeta do lado da divisa deixou de ser descartada em
+  faixa estreita. O limite de 0,50 m e escolha minha (sarjeta de 0,30 a 0,35 m mais a sobra de asfalto medida, 0,05 a 0,31 m).

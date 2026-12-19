@@ -1,3 +1,11 @@
+## 2.189.4 - PAVIMENTO v0.4.4: Alargamento sem vao de sarjeta ate a faixa vizinha
+
+- Pedido do Heyvid em 19/12/2026 (16:49), com prints da estaca 29: sobrava uma tira sem hachura entre o Alargamento e a faixa ao lado.
+- Faixa estreita junto do canteiro: a sarjeta existente do lado da divisa era descartada, porque o ponto usado para reconhecer o asfalto existente (30 cm para dentro da divisa) caia em cima dela. Agora entra no Alargamento.
+- A tira de pavimento existente de ate 0,50 m entre a parte nova e a faixa vizinha entra no Alargamento (`OpcoesModelo.VaoAteFaixaVizinha`), na faixa e nas areas de esquina e de canteiro. So onde a tira encosta nas duas; onde o asfalto existente e mais largo, continua fora.
+- VR742-PLA-001: faixa do canteiro 81,5 para 101,8 m2; A3 86,6 para 90,3; A4 65,5 para 68,0; A5 6,3 para 7,3; A7 10,2 para 10,6. Faixa 1 e A6 iguais; faixas 1 a 4 de 5+0 a 7+0 seguem em 0.
+- Testes da logica: 31.
+
 ## 2.189.3 - PAVIMENTO v0.4.3: sarjeta sozinha so em curva de esquina, rotulos do diagrama e aviso de sobreposicao
 
 - Do teste da 2.189.2 no notebook.

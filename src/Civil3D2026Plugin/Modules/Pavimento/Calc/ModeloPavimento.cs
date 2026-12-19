@@ -62,6 +62,11 @@ public sealed class OpcoesModelo
     /// aberta da propria via, fica fora.
     /// </summary>
     public double RaioMaxEsquina { get; set; } = 30;
+    /// <summary>
+    /// Tira de pavimento existente mais estreita que isto (m), entre a parte nova e a faixa vizinha, entra na parte nova: e a
+    /// sarjeta demolida e a sobra de asfalto ao lado dela, que ficariam sem solucao nenhuma. 0 = nunca.
+    /// </summary>
+    public double VaoAteFaixaVizinha { get; set; } = 0.50;
     /// <summary>Vao ligado sozinho sem virar pendencia (m).</summary>
     public double ToleranciaVao { get; set; } = 1.0;
     /// <summary>Divisa (depois de emendada) mais curta que isto nao divide faixa (m).</summary>
@@ -531,7 +536,7 @@ public sealed class ModeloPavimento
     public Regiao FatiaNova(Regiao regiao, IEnumerable<Pt> sementes)
     {
         var sem = sementes.ToList();
-        return Fatia(regiao, parte => sem.Any(parte.Contem), parte => sem.Any(parte.Contem));
+        return Fatia(regiao, parte => sem.Any(parte.Contem));
     }
 
     /// <summary>
@@ -549,7 +554,8 @@ public sealed class ModeloPavimento
             var sem = new List<Pt>();
             foreach (var t in Faixas.Where(t => t.Numero == numero))
                 sem.AddRange(Sementes(t, t.De, t.Ate, soDivisa: true));
-            toda = FatiaNova(RegiaoFaixa(numero, Eixo.Inicio, Eixo.Fim), sem);
+            var alvo = RegiaoFaixa(numero, Eixo.Inicio, Eixo.Fim);
+            toda = FecharVao(alvo, FatiaNova(alvo, sem), Faixas.Where(t => t.Numero != numero).Select(t => t.Area));
             // areas unidas a faixa: vale tambem a parte nova de cada uma como area (na esquina a sarjeta existente
             // coberta pelo pavimento novo conta sozinha)
             var soma = new Paths64(toda.Caminhos);
@@ -562,6 +568,35 @@ public sealed class ModeloPavimento
         if (toda.Vazia) return toda;
         var reg = RegiaoFaixa(numero, s1, s2);
         return reg.Vazia ? reg : R(Clipper.Intersect(toda.Caminhos, reg.Caminhos, FillRule.NonZero));
+    }
+
+    /// <summary>
+    /// Junta a parte nova as tiras estreitas de pavimento existente do alvo que sobram entre ela e uma faixa vizinha
+    /// (Opcoes.VaoAteFaixaVizinha). So entram as tiras que encostam nas duas.
+    /// </summary>
+    private Regiao FecharVao(Regiao alvo, Regiao nova, IEnumerable<Regiao> vizinhas)
+    {
+        if (nova.Vazia || Opcoes.VaoAteFaixaVizinha < 0.01) return nova;
+        var viz = new Paths64();
+        foreach (var v in vizinhas) viz.AddRange(v.Caminhos);
+        if (viz.Count == 0) return nova;
+        viz = Clipper.Union(viz, FillRule.NonZero);
+        var todos = new Paths64(nova.Caminhos); todos.AddRange(viz);
+        double meio = 0.5 * Opcoes.VaoAteFaixaVizinha * Regiao.Escala, toque = 0.02 * Regiao.Escala;
+        var fechada = Clipper.InflatePaths(Clipper.InflatePaths(Clipper.Union(todos, FillRule.NonZero), meio, JoinType.Miter, EndType.Polygon), -meio, JoinType.Miter, EndType.Polygon);
+        var vaos = Clipper.Intersect(Clipper.Difference(fechada, nova.Caminhos, FillRule.NonZero), alvo.Caminhos, FillRule.NonZero);
+        if (vaos.Count == 0) return nova;
+        var pertoNova = Clipper.InflatePaths(nova.Caminhos, toque, JoinType.Square, EndType.Polygon);
+        var pertoViz = Clipper.InflatePaths(viz, toque, JoinType.Square, EndType.Polygon);
+        // encosta ao longo de pelo menos 25 cm
+        double min = 0.005 * Regiao.Escala * Regiao.Escala;
+        bool Encosta(Regiao p, Paths64 em) => Math.Abs(Clipper.Area(Clipper.Intersect(p.Caminhos, em, FillRule.NonZero))) >= min;
+        var soma = new Paths64(nova.Caminhos);
+        foreach (var p in R(vaos).Partes())
+            if (Encosta(p, pertoNova) && Encosta(p, pertoViz)) soma.AddRange(p.Caminhos);
+        if (soma.Count == nova.Caminhos.Count) return nova;
+        soma = Clipper.InflatePaths(Clipper.InflatePaths(Clipper.Union(soma, FillRule.NonZero), 4, JoinType.Miter, EndType.Polygon), -4, JoinType.Miter, EndType.Polygon);
+        return R(Clipper.Intersect(soma, alvo.Caminhos, FillRule.NonZero));
     }
 
     private readonly Dictionary<int, Regiao> _fatiaDaFaixa = new();
@@ -581,8 +616,9 @@ public sealed class ModeloPavimento
             // na esquina a sarjeta existente coberta pelo pavimento novo conta mesmo sem parte nova ao lado (decisao do
             // Heyvid, 19/12/2026): o bordo novo quase coincide com o existente e o asfalto toma o lugar da sarjeta
             toda = Fatia(a.Area, parte =>
-                Math.Abs(Clipper.Area(Clipper.Intersect(parte.Caminhos, existente, FillRule.NonZero))) > 0.5 * Math.Abs(Clipper.Area(parte.Caminhos)), null,
+                Math.Abs(Clipper.Area(Clipper.Intersect(parte.Caminhos, existente, FillRule.NonZero))) > 0.5 * Math.Abs(Clipper.Area(parte.Caminhos)),
                 Opcoes.SarjetaSozinhaMin);
+            toda = FecharVao(a.Area, toda, Faixas.Select(t => t.Area));
             _fatiaDaArea[a.Id] = toda;
         }
         if (toda.Vazia || s1 == null || s2 == null) return toda;
@@ -650,7 +686,7 @@ public sealed class ModeloPavimento
     /// sentido da pista) ou, onde o cadastro nao tem o contorno, a largura das opcoes. Sem pedaco novo ao lado, a sarjeta
     /// existente fica como esta e nao conta.
     /// </summary>
-    private Regiao Fatia(Regiao regiao, Func<Regiao, bool> dentro, Func<Regiao, bool>? corpo, double sarjetaSozinhaMin = 0)
+    private Regiao Fatia(Regiao regiao, Func<Regiao, bool> dentro, double sarjetaSozinhaMin = 0)
     {
         if (regiao.Vazia) return regiao;
         _corteExistente ??= Corte(Abertas(_existente));
@@ -669,7 +705,7 @@ public sealed class ModeloPavimento
         // a sarjeta existente conta junto de uma parte nova; sozinha, so a do contorno do cadastro, com area minima
         var sarjeta = new Paths64();
         var sozinha = new Paths64();
-        foreach (var (parte, contorno) in SarjetaExistente(internas, corpo))
+        foreach (var (parte, contorno) in SarjetaExistente(internas))
         {
             sarjeta.AddRange(parte.Caminhos);
             if (contorno && sarjetaSozinhaMin > 0 && parte.Area >= sarjetaSozinhaMin && EmCurvaDeEsquina(parte)) sozinha.AddRange(parte.Caminhos);
@@ -732,7 +768,7 @@ public sealed class ModeloPavimento
     }
 
     /// <summary>Pedacos do pavimento existente que sao sarjeta: colados no bordo existente, do lado da pista.</summary>
-    private List<(Regiao Parte, bool Contorno)> SarjetaExistente(Paths64 internas, Func<Regiao, bool>? corpo)
+    private List<(Regiao Parte, bool Contorno)> SarjetaExistente(Paths64 internas)
     {
         var r = new List<(Regiao Parte, bool Contorno)>();
         if (internas.Count == 0) return r;
@@ -746,7 +782,7 @@ public sealed class ModeloPavimento
             foreach (var parte in R(Clipper.Difference(internas, _corteSarjeta, FillRule.NonZero)).Partes())
             {
                 if (2 * parte.Area / Math.Max(1e-6, parte.Perimetro()) > Opcoes.LarguraMaxSarjeta) continue;
-                if (!Colado(parte) || (corpo != null && corpo(parte))) continue;
+                if (!Colado(parte)) continue;
                 r.Add((parte, true));
             }
         if (Opcoes.LarguraSarjetaExistente < 0.01) return r;

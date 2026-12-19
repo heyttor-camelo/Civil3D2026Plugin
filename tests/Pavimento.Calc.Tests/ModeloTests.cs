@@ -223,6 +223,28 @@ public class ModeloTests
 
     /// <summary>Raio do pedaco de sarjeta: curva de esquina tem raio pequeno; tira reta ou de largura variavel, infinito.</summary>
     [Fact]
+    public void AlargamentoNaoDeixaVaoAteAFaixaVizinha()
+    {
+        // faixa 4 de 5,50 a 10; bordo existente perto da divisa, com 0,30 m de sarjeta do lado dela
+        ModeloPavimento M(double existente, double vao)
+        {
+            var e = Via();
+            e.Existente.Add(Linha(0, 200, existente));
+            e.Sarjeta.Add(Linha(0, 200, existente - 0.30));
+            return ModeloPavimento.Montar(e, new OpcoesModelo { VaoAteFaixaVizinha = vao });
+        }
+        // sobra de 0,40 m entre a sarjeta e a divisa: entra, o Alargamento encosta na faixa 3 (4,50 x 30 m)
+        Assert.InRange(M(6.20, 0.50).FatiaNovaFaixa(4, 70, 100).Area, 134.5, 135.5);
+        // desligado: para na sarjeta, que conta mesmo com as sementes (30 cm da divisa) perto dela
+        Assert.InRange(M(6.20, 0).FatiaNovaFaixa(4, 70, 100).Area, 122.5, 123.5);
+        Assert.InRange(M(5.85, 0).FatiaNovaFaixa(4, 70, 100).Area, 133, 134);
+        // asfalto existente de 1,00 m ate a divisa: continua fora
+        Assert.InRange(M(6.80, 0.50).FatiaNovaFaixa(4, 70, 100).Area, 104.5, 105.5);
+        // a faixa vizinha nao ganha nada
+        Assert.InRange(M(6.20, 0.50).FatiaNovaFaixa(3, 70, 100).Area, 0, 0.01);
+    }
+
+    [Fact]
     public void RaioDaTiraDeSarjeta()
     {
         static List<Pt> Arco(double raio, double comprimento, double largura)
