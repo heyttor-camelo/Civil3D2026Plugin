@@ -8,6 +8,16 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - nuvem (Claude) - 2.189.5 Pavimento 0.4.5: faixa ate a linha de continuidade na boca da rua
+
+- Pedido do Heyvid (16:49, "vao da sarjeta, se repete em mais casos", duas imagens). A primeira (tira entre o Alargamento da
+  faixa do canteiro e a faixa vizinha) foi corrigida pela sessao do notebook na 2.189.4 (`FecharVao`), testada na copia do DWG.
+- A segunda e outro caso: na boca da rua lateral a borda da faixa 4 atravessava o vao do bordo paralela a divisa vizinha e
+  ficava 18 cm aquem da linha branca de continuidade. `AjustarVaosDasGuias` agora segue a linha desenhada a ate 0,60 m da
+  ligacao (continuidade pintada ou bordo solto que vira a esquina). Detalhes em `docs/PAVIMENTO-PLANO.md` 7.7.
+- Conferido na nuvem: compilacao do plugin contra as referencias NuGet (0 erros) e 33 testes da logica. Nada de tela.
+- Pendente: build, teste na copia do VR742-PLA-001 e entrega numerada pelo notebook; depois, PED com juntas e cotas (2.190.0).
+
 ## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.189.3 Pavimento 0.4.3: compilado, testado sem tela e entregue
 
 - Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 30 de 30.

@@ -150,4 +150,30 @@ public class AcertosTests
         Regiao a = m.RegiaoFaixa(2, 100, 140);
         Assert.Equal(a.Area, m.Menos(a, new[] { m.FatiaNovaFaixa(2, 100, 140) }).Area, 6);
     }
+
+    /// <summary>
+    /// Na boca da rua lateral a borda da faixa segue a linha de continuidade pintada (ficava 18 cm aquem dela, com uma
+    /// tira sem hachura entre a faixa e a linha); depois da boca segue o bordo desenhado, que nao entra na cadeia porque
+    /// vira a esquina na mesma polilinha. Pedido do Heyvid de 19/12, 16:49 ("vao da sarjeta").
+    /// </summary>
+    [Fact]
+    public void NaBocaDaRuaAFaixaVaiAteALinhaDeContinuidade()
+    {
+        var m = Modelo.Value;
+        if (m == null) return;
+        var t = m.Faixas.Single(f => f.Numero == 4 && f.Cobre(575));
+        // linha branca do cadastro: 569,2 -> 8,91; 579,7 -> 9,38; 581,4 -> 9,43
+        Assert.Equal(8.97, t.AfastDir(570.2), 2);
+        Assert.Equal(9.38, t.AfastDir(579.7), 2);
+        // bordo desenhado depois da boca: 590,5 -> 9,43
+        Assert.Equal(9.43, t.AfastDir(590.5), 2);
+        // a area da boca comeca na linha: nao sobra pavimento entre a faixa e a linha
+        var boca = m.Areas.Single(a => a.De > 565 && a.Ate < 585 && a.AfastMax > 12);
+        Assert.False(boca.Area.Contem(m.Eixo.Ponto(575, 9.15)));
+        Assert.True(m.RegiaoFaixa(4, 570, 580).Contem(m.Eixo.Ponto(575, 9.15)));
+        // sem a regra, a faixa fica na ligacao paralela a divisa vizinha
+        var e = WaldyrTests.Carregar()!;
+        var m0 = ModeloPavimento.Montar(e, new OpcoesModelo { ColarNaLinha = 0 });
+        Assert.Equal(9.03, m0.Faixas.Single(f => f.Numero == 4 && f.Cobre(575)).AfastDir(575), 2);
+    }
 }

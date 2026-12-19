@@ -69,6 +69,11 @@ public sealed class OpcoesModelo
     public double VaoAteFaixaVizinha { get; set; } = 0.50;
     /// <summary>Vao ligado sozinho sem virar pendencia (m).</summary>
     public double ToleranciaVao { get; set; } = 1.0;
+    /// <summary>
+    /// No vao do bordo, linha de continuidade ou bordo desenhado a menos disto da ligacao do vao (m): a borda da faixa
+    /// segue a linha. 0 = so a ligacao.
+    /// </summary>
+    public double ColarNaLinha { get; set; } = 0.6;
     /// <summary>Divisa (depois de emendada) mais curta que isto nao divide faixa (m).</summary>
     public double DivisaMin { get; set; } = 15;
     /// <summary>Uma sequencia de faixas mais curta que esta fracao da maior e "faixa adicional": numerada depois das principais.</summary>
@@ -157,10 +162,12 @@ public sealed class ModeloPavimento
 
         m.Pavimento = m.UnirQuads(e.Quads);
 
-        var guias = CadeiaBuilder.Montar(m.Eixo, e.Guias, Cadeia.Guia, op.Guias);
+        var soltas = new List<Cadeia>();
+        var guias = CadeiaBuilder.Montar(m.Eixo, e.Guias, Cadeia.Guia, op.Guias, soltas);
         var divisas = CadeiaBuilder.Montar(m.Eixo, e.Divisas, Cadeia.Divisa, op.Divisas);
-        // onde o bordo nao existe (boca de rua, abertura de canteiro) ele atravessa paralelo a divisa vizinha
-        m.AjustarVaosDasGuias(guias, divisas);
+        // onde o bordo nao existe (boca de rua, abertura de canteiro) ele atravessa paralelo a divisa vizinha e, onde ha
+        // linha de continuidade ou bordo desenhado por perto, segue essa linha
+        m.AjustarVaosDasGuias(guias, divisas, soltas);
         // linha de sinalizacao colada no bordo (continuidade, bordo em outro layer) nao divide faixa: a faixa vai ate o bordo
         divisas = CadeiaBuilder.AfastarDe(divisas, guias, op.LarguraMinFaixa, op.Divisas.CompMin);
         divisas.RemoveAll(c => c.Fim - c.Inicio < op.DivisaMin);
@@ -242,9 +249,18 @@ public sealed class ModeloPavimento
         return Clipper.SimplifyPaths(soma, 2);
     }
 
-    private void AjustarVaosDasGuias(List<Cadeia> guias, List<Cadeia> divisas)
+    /// <summary>
+    /// Liga os vaos do bordo. A ligacao atravessa paralela a divisa vizinha (sem divisa, em reta pelo eixo). Onde ha uma
+    /// linha desenhada a menos de <see cref="OpcoesModelo.ColarNaLinha"/> dessa ligacao, a borda da faixa segue a linha: a
+    /// linha de continuidade pintada na boca da rua, ou o bordo que ficou fora da cadeia por virar a esquina na mesma
+    /// polilinha. Sem isso sobrava uma tira de centimetros entre a hachura da faixa e a linha (pedido de 19/12/2026).
+    /// </summary>
+    private void AjustarVaosDasGuias(List<Cadeia> guias, List<Cadeia> divisas, List<Cadeia> soltas)
     {
         var op = Opcoes;
+        var linhas = divisas.Concat(soltas).ToList();
+        // a linha existe de verdade na estaca (nao e um vao dela, ligado pelo eixo)
+        static bool Desenhada(Cadeia c, double s) => c.Cobre(s) && !c.Vaos.Any(x => s > x.De + 1e-6 && s < x.Ate - 1e-6);
         foreach (var g in guias)
             foreach (var v in g.Vaos)
             {
@@ -260,13 +276,35 @@ public sealed class ModeloPavimento
                     if (a0 < op.LarguraMinFaixa || a1 < op.LarguraMinFaixa || a0 > 8 || a1 > 8) continue;
                     if (a0 + a1 < melhor) { melhor = a0 + a1; ref_ = d; r0 = d0; r1 = d1; }
                 }
-                if (ref_ == null) continue;
+                double Ligacao(double s)
+                {
+                    double t = (s - v.De) / (v.Ate - v.De);
+                    return ref_ != null ? ref_.Afast(s) + r0 + (r1 - r0) * t : o0 + (o1 - o0) * t;
+                }
+                var perto = op.ColarNaLinha > 0
+                    ? linhas.Where(c => c != ref_ && c.Fim > v.De && c.Inicio < v.Ate).ToList()
+                    : new List<Cadeia>();
                 var est = new SortedSet<double>();
-                for (double s = Math.Ceiling(v.De); s < v.Ate; s += 1) if (s > v.De + 0.05 && s < v.Ate - 0.05) est.Add(s);
-                foreach (var p in ref_.Pontos) if (p.Estaca > v.De + 0.05 && p.Estaca < v.Ate - 0.05) est.Add(p.Estaca);
+                for (double s = Math.Ceiling(v.De); s < v.Ate; s += 1) est.Add(s);
+                if (ref_ != null) foreach (var p in ref_.Pontos) est.Add(p.Estaca);
+                foreach (var c in perto) foreach (var p in c.Pontos) est.Add(p.Estaca);
+                est.RemoveWhere(s => s <= v.De + 0.05 || s >= v.Ate - 0.05);
+                bool colou = false;
+                var novos = new List<EstAf>(est.Count);
+                foreach (double s in est)
+                {
+                    double lig = Ligacao(s), o = lig, dist = op.ColarNaLinha;
+                    foreach (var c in perto)
+                    {
+                        if (!Desenhada(c, s)) continue;
+                        double oc = c.Afast(s), d = Math.Abs(oc - lig);
+                        if (d <= dist) { dist = d; o = oc; colou = true; }
+                    }
+                    novos.Add(new EstAf(s, o));
+                }
+                if (ref_ == null && !colou) continue;
                 int i = g.Pontos.FindIndex(p => p.Estaca >= v.Ate - 1e-6);
                 if (i < 0) continue;
-                var novos = est.Select(s => new EstAf(s, ref_.Afast(s) + r0 + (r1 - r0) * (s - v.De) / (v.Ate - v.De))).ToList();
                 g.Pontos.InsertRange(i, novos);
             }
     }

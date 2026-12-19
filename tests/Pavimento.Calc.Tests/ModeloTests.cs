@@ -100,6 +100,28 @@ public class ModeloTests
     }
 
     [Fact]
+    public void LinhaDeContinuidadeNaBocaEABordaDaFaixa()
+    {
+        // linha pintada atravessando a boca, 20 cm alem do alinhamento do bordo
+        var e = Via();
+        e.Divisas.Add(Linha(50, 60, 10.2, 1));
+        var m = ModeloPavimento.Montar(e);
+        Assert.Equal(new[] { 1, 2, 3, 4 }, m.NumerosDeFaixa);
+        var t = m.FaixaEm(P(55, 8))!;
+        Assert.Equal(10.2, t.AfastDir(55), 3);
+        Assert.Equal(10.0, t.AfastDir(45), 3);
+        // 4,5 m x 30 m + 20 cm ao longo da boca (com as duas pontas em rampa de 1 m)
+        Assert.InRange(m.RegiaoFaixa(4, 40, 70).Area, 136.7, 136.9);
+        var boca = m.Areas.Single(a => a.AfastMax > 20);
+        Assert.InRange(boca.Area.Area, 198.1, 198.3);
+        // linha longe da ligacao (mais de 60 cm) nao e continuidade do bordo: fica como estava
+        var e2 = Via();
+        e2.Divisas.Add(Linha(50, 60, 11.0, 1));
+        var m2 = ModeloPavimento.Montar(e2);
+        Assert.Equal(10.0, m2.FaixaEm(P(55, 8))!.AfastDir(55), 3);
+    }
+
+    [Fact]
     public void AreaUnidaEntraNaFaixa()
     {
         var e = Via();

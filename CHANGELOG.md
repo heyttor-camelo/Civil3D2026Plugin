@@ -1,3 +1,10 @@
+## 2.189.5 - PAVIMENTO v0.4.5: na boca da rua a faixa vai ate a linha de continuidade
+
+- Segunda imagem do pedido do Heyvid de 19/12/2026 (16:49): na boca da rua lateral sobrava uma tira fina sem hachura entre a faixa e a linha branca de continuidade.
+- No vao do bordo (boca de rua, abertura de canteiro) a borda da faixa passa a seguir a linha desenhada que estiver a ate 0,60 m da ligacao do vao (`OpcoesModelo.ColarNaLinha`): a linha de continuidade pintada, ou o bordo que ficava fora por virar a esquina na mesma polilinha. Sem linha por perto, continua paralela a divisa vizinha.
+- Dados do KM 01 da Waldyr: na boca da area A5 a faixa 4 ficava 18 cm aquem da linha branca; depois da boca, 6 a 9 cm aquem do bordo desenhado. Faixa 4 de 27+15,40 a 30+4,00: 143,0 para 146,5 m2; a area A5 perde a tira (82,9 para 80,7 m2).
+- Testes da logica: 33.
+
 ## 2.189.4 - PAVIMENTO v0.4.4: Alargamento sem vao de sarjeta ate a faixa vizinha
 
 - Pedido do Heyvid em 19/12/2026 (16:49), com prints da estaca 29: sobrava uma tira sem hachura entre o Alargamento e a faixa ao lado.

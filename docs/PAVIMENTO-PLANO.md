@@ -322,3 +322,10 @@ Pedidos do Heyvid em 19/12/2026, das 15:07 as 15:53, testando a 2.188.0 no VR742
   vizinha nao fica tira sem solucao. A tira existente de ate 0,50 m que encosta nas duas entra na parte nova
   (`OpcoesModelo.VaoAteFaixaVizinha`, `ModeloPavimento.FecharVao`), e a sarjeta do lado da divisa deixou de ser descartada em
   faixa estreita. O limite de 0,50 m e escolha minha (sarjeta de 0,30 a 0,35 m mais a sobra de asfalto medida, 0,05 a 0,31 m).
+- Plugin 2.189.5: segunda imagem do mesmo pedido (boca da rua lateral abaixo da faixa 4). No vao do bordo a ligacao era
+  paralela a divisa vizinha e passava 18 cm aquem da linha branca de continuidade; a tira entre a faixa e a linha ficava na
+  area da boca, sem hachura. Agora, em cada estaca do vao, a borda da faixa segue a linha desenhada mais proxima a ate 0,60 m
+  da ligacao (`OpcoesModelo.ColarNaLinha`, `ModeloPavimento.AjustarVaosDasGuias`): divisa pintada (continuidade) ou pedaco
+  longitudinal de bordo descartado pela `FracaoLongitudinalMin` (polilinha que vira a esquina; `CadeiaBuilder.Montar` devolve
+  esses pedacos em `soltas`). Vao da propria linha (ligado pelo eixo) nao vale. O limite de 0,60 m e escolha minha (igual a
+  tolerancia de emenda das divisas; linha de faixa de verdade fica a mais de 1,80 m do bordo).

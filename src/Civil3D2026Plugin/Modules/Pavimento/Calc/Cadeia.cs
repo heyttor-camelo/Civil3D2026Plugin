@@ -73,7 +73,10 @@ public sealed class OpcoesCadeia
 
 public static class CadeiaBuilder
 {
-    public static List<Cadeia> Montar(EixoRef eixo, IEnumerable<IReadOnlyList<Pt>> linhas, string tipo, OpcoesCadeia? opcoes = null)
+    /// <param name="soltas">Recebe os pedacos longitudinais das linhas descartadas por <see cref="OpcoesCadeia.FracaoLongitudinalMin"/>
+    /// (ex.: bordo que vira a esquina e sobe a rua lateral na mesma polilinha), um por cadeia, sem emenda.</param>
+    public static List<Cadeia> Montar(EixoRef eixo, IEnumerable<IReadOnlyList<Pt>> linhas, string tipo, OpcoesCadeia? opcoes = null,
+        List<Cadeia>? soltas = null)
     {
         var op = opcoes ?? new OpcoesCadeia();
         var pedacos = new List<List<EstAf>>();
@@ -81,7 +84,11 @@ public static class CadeiaBuilder
         {
             if (linha == null || linha.Count < 2) continue;
             var doLinha = Pedacos(eixo, linha, op, out double total, out double longitudinal);
-            if (op.FracaoLongitudinalMin > 0 && total > 0 && longitudinal / total < op.FracaoLongitudinalMin) continue;
+            if (op.FracaoLongitudinalMin > 0 && total > 0 && longitudinal / total < op.FracaoLongitudinalMin)
+            {
+                soltas?.AddRange(doLinha.Select(p => new Cadeia(tipo, p)));
+                continue;
+            }
             pedacos.AddRange(doLinha);
         }
         var cadeias = pedacos.Select(p => new Cadeia(tipo, p)).ToList();
