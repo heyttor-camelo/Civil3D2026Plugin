@@ -335,16 +335,16 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.5.3)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.6.0)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
 
-- `C3DPAVIMENTO`: painel no padrao do Viario (Trechos, Faixas, Solucoes, Planilha, Pendencias, Configuracao). Visor com a planta
-  em cima e o diagrama linear embaixo; cada um pode ser ocultado. Faixas numeradas, areas, trechos na cor e no padrao da solucao,
+- `C3DPAVIMENTO`: painel no padrao do Viario (Trechos, Faixas, Solucoes, Planilha, Pendencias). Visor com a planta
+  em cima e o diagrama linear embaixo; pode-se ocultar um, outro ou os dois. "Tema claro" troca a aparencia do painel. Faixas numeradas, areas, trechos na cor e no padrao da solucao,
   estaqueamento e legenda das solucoes. "Exibir" liga e desliga cada informacao e da a transparencia do bordo existente.
 - Diagrama linear no formato das pranchas: uma linha por faixa, titulo a esquerda, regua de estacas em cima e embaixo, barras
-  dos trechos com solucao, extensao e area. O trecho sob o cursor ou marcado mostra as estacas de inicio e fim nas reguas.
+  dos trechos com solucao, extensao e area. Quais linhas aparecem: Exibir > Linhas do diagrama, ou botao direito no titulo da linha. O trecho sob o cursor ou marcado mostra as estacas de inicio e fim nas reguas.
 - Planilha: nota de servico dos trechos e quantidades por camada (area e volume). "Exportar para Excel" grava o .xlsx com as
   formulas; "Copiar" leva as tabelas para colar. O volume vem das Camadas da solucao (material e espessura).
   Roda = zoom, arrastar = pan, clique marca na lista, duplo clique = zoom no desenho, botao direito = menu do item.
@@ -352,7 +352,7 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
 - Solucoes: nome, descricao, Camadas, layer proprio (`PAV-SOL-<solucao>`) e Hatch pattern. Color e Lineweight da solucao sao os do layer
   (hachuras ByLayer): clique no quadro da cor (lista ou legenda) abre a janela de cor do AutoCAD, Index Color ou True Color;
   botao direito troca Color, Lineweight e Hatch pattern.
-- Configuracao: Corridor (pode ser por data shortcut, so e lido), Alignment de referencia (o do centro), Link code do topo do
+- Configuracao (janela propria; layers por lista com caixa de marcar ou clicando no desenho): Corridor (pode ser por data shortcut, so e lido), Alignment de referencia (o do centro), Link code do topo do
   pavimento (Pave1; PAVIMENTO1), Feature line code do bordo (Flange; GUIA), layers das divisas, do bordo existente (TOP_SARJETA)
   e do contorno do meio-fio e sarjeta existentes (TOP_BORDO), largura da sarjeta existente onde nao ha contorno.
 - `C3DPAVTRECHO`: clique na faixa (numeros na tela, a faixa acende sob o cursor), marque inicio e fim; a area fecha ao vivo.

@@ -1,3 +1,14 @@
+## 2.191.0 - PAVIMENTO v0.6.0: Configuracao em janela do Windows, tema claro, caixas de marcar, barra divisoria e linhas do diagrama
+
+- Configuracao deixa de ser uma aba e vira janela Windows Forms nativa (diretrizes das janelas): grupos Corridor, Layers dos XREFs, Faixas e Hachuras. Numeros com ponto ou virgula. Valor invalido avisa e mantem a janela aberta.
+- Layers dos XREFs: "Lista..." abre os layers do desenho com caixa de marcar e busca (marcado = usado); os nomes com * continuam valendo. "Selecionar" pega o layer de uma linha clicada no desenho e a janela volta.
+- "Tema claro" no alto do painel: controles do proprio Windows. Lembrado por usuario; sem escolha, segue o tema dos outros paineis. A planta e o diagrama seguem com fundo escuro, como nos outros paineis.
+- Caixa de marcar por linha nas listas de trechos, faixas e nota de servico, e uma no cabecalho para todas.
+- Saiu o resumo do rodape (faixas, areas, pendencias): ali fica so o resultado da ultima acao ou o que falta para trabalhar. O nome do desenho foi para a barra de titulo.
+- Barra divisoria entre a planta e o diagrama: ao arrastar, o diagrama mantinha o centro da vista e as linhas de cima sumiam ou desciam. Agora as linhas ficam logo abaixo da regua e dividem a altura. A posicao das duas barras e lembrada.
+- Planta e Diagrama linear podem ser ocultados os dois: a lista usa a altura toda.
+- Linhas do diagrama: em Exibir, ou com o botao direito no titulo da linha, escolhe-se quais aparecem (Estacas, cada faixa, Areas, Pendencias). Lembrado por usuario.
+
 ## 2.190.3 - PAVIMENTO v0.5.3: aviso quando o trecho muda de faixa e fica por cima de outro
 
 - Do teste da 2.190.2 no notebook: um trecho lancado na faixa estreita que deixou de existir passa para a faixa 4 e, ao redesenhar, ocupa a largura toda; se ja havia trecho da faixa 4 ali, a area contava duas vezes sem aviso (62,16 m2 na copia de teste). O desenho salvo do Heyvid nao tem trecho nessa situacao.

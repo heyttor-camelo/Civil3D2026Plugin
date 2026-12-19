@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.191.0 Pavimento 0.6.0: painel no padrao do Windows, barra divisoria e linhas do diagrama
+
+- Feito no notebook, a pedido do Heyvid: Configuracao em janela Windows Forms, tema claro, caixas de marcar, rodape sem o resumo, barra divisoria, ocultar os dois visores, escolher as linhas do diagrama. Detalhe no CHANGELOG.
+- Painel real aberto no accoreconsole, em area de trabalho invisivel, com copia do VR742-PLA-001 (6 trechos): fotos dos dois temas e das janelas; "1.75" e "0,25" digitados por mensagem de teclado, aceitos e gravados no DWG; valor invalido avisa e a janela fica; caixas de marcar, barras, linhas do diagrama e preferencias conferidas.
+- Barra divisoria: defeito reproduzido na 2.190.3 (o topo das linhas ia de 17 px para 47 e -3 px ao arrastar). A leitura de numeros ja aceitava ponto antes; a tecla perdida no painel dentro do Civil nao foi reproduzida.
+- 0 erros, nenhum aviso novo; `Pavimento.Calc.Tests` 44 de 44. Civil aberto: entrega so com numero no nome; a oficial segue 2.190.3.
+- **Nao testado** (precisa do Civil com tela): "Selecionar" layer no desenho e a volta da janela, menus e botao direito com mouse, arrastar as barras com mouse. Saidas em `diag\pavimento\teste-2.191.0`.
+
 ## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.190.3 Pavimento 0.5.3: avisos de troca de faixa e de sobreposicao, testado sem tela e entregue
 
 - Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 44 de 44.

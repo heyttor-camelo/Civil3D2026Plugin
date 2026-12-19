@@ -310,14 +310,80 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         Focusable = false;
         MinHeight = 60;
         AddVisualChild(_camada);
-        SizeChanged += (_, _) =>
-        {
-            if (_enquadrarAoMedir && ActualWidth > 20 && ActualHeight > 20) Enquadrar();
-            else InvalidateVisual();
-        };
+        SizeChanged += (_, e) => AoMudarTamanho(e.PreviousSize);
     }
 
     private int Modo => _retificada ? 1 : 0;
+
+    /// <summary>A vista e a do enquadrar (a via inteira), sem zoom nem pan do usuario.</summary>
+    private bool _enquadrado;
+    /// <summary>Altura das linhas do diagrama escolhida pelo usuario (Ctrl + roda, ou pan na vertical).</summary>
+    private bool _alturaManual;
+
+    /// <summary>
+    /// Divisoria arrastada ou janela redimensionada. Vista enquadrada continua enquadrada. No diagrama as linhas ficam presas
+    /// logo abaixo da regua e dividem a altura nova (antes o centro da vista ficava parado e as linhas de cima sumiam).
+    /// </summary>
+    private void AoMudarTamanho(SW.Size antes)
+    {
+        if (ActualWidth < 20 || ActualHeight < 20) return;
+        if (_enquadrarAoMedir || (_enquadrado && !(_retificada && _alturaManual))) { Enquadrar(); return; }
+        if (_retificada && _m != null && _temVista && antes.Height >= 20)
+        {
+            GarantirLinhas();
+            double ky = _k * _e, topo = antes.Height / 2 + _cy * ky;
+            if (!_alturaManual) { ky = AlturaDaLinha(); topo = Util().Top; }
+            _e = Math.Clamp(ky / _k, 1e-3, 1e4);
+            _cy = (topo - ActualHeight / 2) / (_k * _e);
+        }
+        InvalidateVisual();
+    }
+
+    /// <summary>Altura (px) de cada linha do diagrama: as linhas dividem a altura do visor, de 10 px (da para ler o titulo) a 40 px.</summary>
+    private double AlturaDaLinha() => Math.Clamp(Util().Height / Math.Max(1, _linhas.Count), 10, 40);
+
+    // ------------------------------------------------------------------ diagrama linear: linhas a mostrar
+
+    public const string LinhaEstacas = "ESTACAS", LinhaAreas = "AREAS", LinhaPendencias = "PENDENCIAS";
+    private HashSet<string> _ocultas = new();
+
+    /// <summary>Linhas do diagrama que nao aparecem: LinhaEstacas (as reguas), "FAIXA n", LinhaAreas e LinhaPendencias.</summary>
+    public IReadOnlyCollection<string> LinhasOcultas
+    {
+        get => _ocultas;
+        set
+        {
+            if (_ocultas.SetEquals(value)) return;
+            _ocultas = new HashSet<string>(value);
+            _linhasOk = false;
+            foreach (VisorItem it in _itens) { it.Geo[1] = null; it.Local[1] = null; it.Lim[1] = SW.Rect.Empty; }
+            _sobre = null;
+            if (!_retificada || _m == null) return;
+            _alturaManual = false;
+            if (_enquadrado || !_temVista) { Enquadrar(); return; }
+            AoMudarTamanho(new SW.Size(ActualWidth, ActualHeight));
+        }
+    }
+
+    /// <summary>Linhas que o diagrama pode ter no desenho atual, de cima para baixo.</summary>
+    public List<(string Chave, string Titulo)> LinhasPossiveis()
+    {
+        var r = new List<(string, string)> { (LinhaEstacas, "Estacas") };
+        if (_m == null) return r;
+        foreach (int n in _m.NumerosDeFaixa.OrderBy(x => x)) r.Add(("FAIXA " + n.ToString(Br), "Faixa " + n.ToString(Br)));
+        if (_m.Areas.Count > 0) r.Add((LinhaAreas, "Áreas"));
+        if (_m.Pendencias.Count > 0) r.Add((LinhaPendencias, "Pendências"));
+        return r;
+    }
+
+    /// <summary>Altura de cada regua de estacas (0 = oculta).</summary>
+    private double AltRegua => _ocultas.Contains(LinhaEstacas) ? 0 : DiagRegua;
+
+    /// <summary>Botao direito na coluna dos titulos do diagrama: chave da linha ("" = fora das linhas).</summary>
+    public event Action<string>? MenuLinhas;
+
+    private string ChaveDaLinha(int i)
+        => i < 0 || i >= _linhas.Count ? "" : i == _linhaPend ? LinhaPendencias : _linhaChave[i].Length > 0 ? _linhas[i] : LinhaAreas;
 
     protected override int VisualChildrenCount => 1;
     protected override WM.Visual GetVisualChild(int index) => _camada;
@@ -416,20 +482,21 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         _linhas.Clear(); _linhaChave.Clear(); _linhaFaixa.Clear(); _linhaArea.Clear(); _linhaPend = -1;
         foreach (int n in _m.NumerosDeFaixa.OrderBy(x => x))
         {
+            if (_ocultas.Contains("FAIXA " + n.ToString(Br))) continue;
             _linhaFaixa[n] = _linhas.Count;
             _linhas.Add("FAIXA " + n.ToString(Br));
             _linhaChave.Add(VisorItens.ChaveFaixa(n));
         }
         int primeira = _linhas.Count;
         var fim = new List<double>();
-        foreach (AreaAParte a in _m.Areas.OrderBy(a => a.De))
+        foreach (AreaAParte a in _ocultas.Contains(LinhaAreas) ? Enumerable.Empty<AreaAParte>() : _m.Areas.OrderBy(a => a.De))
         {
             int k = fim.FindIndex(f => f <= a.De + 0.01);
             if (k < 0) { k = fim.Count; fim.Add(a.Ate); } else fim[k] = a.Ate;
             _linhaArea[a.Codigo] = primeira + k;
         }
         for (int k = 0; k < fim.Count; k++) { _linhas.Add(k == 0 ? "ÁREAS" : ""); _linhaChave.Add(""); }
-        if (_m.Pendencias.Count > 0) { _linhaPend = _linhas.Count; _linhas.Add("PENDÊNCIAS"); _linhaChave.Add(""); }
+        if (_m.Pendencias.Count > 0 && !_ocultas.Contains(LinhaPendencias)) { _linhaPend = _linhas.Count; _linhas.Add("PENDÊNCIAS"); _linhaChave.Add(""); }
     }
 
     /// <summary>Objeto no diagrama linear, em coordenadas locais (estaca, -linha).</summary>
@@ -643,7 +710,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         // diagrama linear: fora a coluna dos titulos e as duas reguas de estacas
         if (_retificada)
             return w > DiagCab + 40 && h > 2 * DiagRegua + 20
-                ? new SW.Rect(DiagCab, DiagRegua, w - DiagCab, h - (ReguaDeBaixo ? 2 : 1) * DiagRegua) : new SW.Rect(0, 0, w, h);
+                ? new SW.Rect(DiagCab, AltRegua, w - DiagCab, h - (ReguaDeBaixo ? 2 : 1) * AltRegua) : new SW.Rect(0, 0, w, h);
         LayoutLegenda? l = MedirLegenda();
         if (l == null) return new SW.Rect(0, 0, w, h);
         double x = l.Ret.Right + 6;
@@ -663,6 +730,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         GarantirBase();
         SW.Rect r = _limPav[Modo];
         if (r.IsEmpty) { InvalidateVisual(); return; }
+        _enquadrado = true; _alturaManual = false;
         if (_retificada)
         {
             // diagrama linear: a via inteira na largura e as linhas a partir do topo, logo abaixo da regua
@@ -682,10 +750,10 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         if (_retificada)
         {
             // diagrama linear: a altura das linhas (px) e independente da escala horizontal. Ir ate um objeto muda so a
-            // horizontal; ao enquadrar, as linhas dividem a altura do visor, entre 10 px (da para ler o titulo) e 30 px.
+            // horizontal; ao enquadrar, as linhas dividem a altura do visor, de 10 a 40 px.
             double ky = _k * _e;
             _k = Math.Clamp(u.Width * folga / w, 1e-4, kMax);
-            if (recalcularExagero || !_temVista) ky = Math.Clamp(u.Height / h, 10, 30);
+            if (recalcularExagero || !_temVista) ky = AlturaDaLinha();
             else centrarY = false;
             _e = Math.Clamp(ky / _k, 1e-3, 1e4);
         }
@@ -721,6 +789,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         if (u.Contains(naTela) && grande) { InvalidateVisual(); return; }
         double margem = Math.Max(10, 0.35 * Math.Max(r.Width, r.Height));
         r.Inflate(margem, _retificada ? 0 : margem);
+        _enquadrado = false;
         Ajustar(r, 0.9, false, 30);
     }
 
@@ -845,7 +914,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         }
         // diagrama: estaca inicial do trecho na regua de cima e final na de baixo; titulo da faixa sob o cursor aceso
         var ocupado = new List<SW.Rect>();
-        foreach (PavTrecho t in limites)
+        if (AltRegua > 0) foreach (PavTrecho t in limites)
         {
             double x1 = Tela(new SW.Point(t.Inicio, 0)).X, x2 = Tela(new SW.Point(t.Fim, 0)).X;
             if (x1 >= u.Left && x1 <= u.Right) Rotular(dc, Texto(Estaca.Texto(t.Inicio), 10, Branco), new SW.Point(x1, u.Top - DiagRegua / 2), ocupado);
@@ -1105,8 +1174,8 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         dc.DrawLine(PMoldura, new SW.Point(0, yBase), new SW.Point(u.Left, yBase));
         dc.Pop();
 
-        Regua(dc, 0, u, sMin, sMax, emCima: true);
-        if (ReguaDeBaixo) Regua(dc, h - DiagRegua, u, sMin, sMax, emCima: false);
+        if (AltRegua > 0) Regua(dc, 0, u, sMin, sMax, emCima: true);
+        if (AltRegua > 0 && ReguaDeBaixo) Regua(dc, h - DiagRegua, u, sMin, sMax, emCima: false);
         dc.DrawLine(PMoldura, new SW.Point(u.Left, 0), new SW.Point(u.Left, h));
     }
 
@@ -1428,6 +1497,8 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
             if (!_arrastando && (Math.Abs(p.X - _baixou.X) > 4 || Math.Abs(p.Y - _baixou.Y) > 4)) { _arrastando = true; Cursor = WI.Cursors.SizeAll; }
             if (_arrastando)
             {
+                _enquadrado = false;
+                if (_retificada && Math.Abs(p.Y - _baixou.Y) > 4) _alturaManual = true;
                 _cx = _cx0 - (p.X - _baixou.X) / _k;
                 _cy = _cy0 + (p.Y - _baixou.Y) / (_k * _e);
                 InvalidateVisual();
@@ -1452,6 +1523,8 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         SW.Point p = e.GetPosition(this);
         SW.Point antes = DaTela(p);
         double fator = e.Delta > 0 ? 1.25 : 0.8;
+        _enquadrado = false;
+        if (_retificada && (WI.Keyboard.Modifiers & WI.ModifierKeys.Control) != 0) _alturaManual = true;
         if (!_retificada) _k = Math.Clamp(_k * fator, 1e-4, 400);
         else if ((WI.Keyboard.Modifiers & WI.ModifierKeys.Control) != 0)
             _e = Math.Clamp(_e * fator, 1e-3, 1e4);             // Ctrl + roda: so a altura das faixas
@@ -1503,6 +1576,11 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         e.Handled = true;
         foreach (var (area, nome) in _simbolosLegenda)
             if (area.Contains(p)) { MenuSimbolo?.Invoke(nome); return; }
+        if (_retificada && _m != null && _temVista && p.X < Util().Left)
+        {
+            MenuLinhas?.Invoke(p.Y < Util().Top || p.Y > Util().Bottom ? (AltRegua > 0 ? LinhaEstacas : "") : ChaveDaLinha((int)Math.Floor(-DaTela(p).Y)));
+            return;
+        }
         string? leg = VerLegenda ? LegendaEm(p) : null;
         Menu?.Invoke(leg == null ? ItemEm(p) : null, leg);
     }

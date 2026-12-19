@@ -251,4 +251,212 @@ internal static class PavimentoDialogos
         d.Form.Shown += (_, _) => { n.Focus(); n.Select(0, n.Text.Length); };
         return (d.Form, () => resultado);
     }
+
+    /// <summary>Configuracao confirmada. <see cref="Alvo"/> = lista de layers a preencher clicando no desenho (nulo = so aplicar).</summary>
+    internal sealed record ConfigEditada(PavConfig Config, string? Alvo);
+
+    private static string Juntar(IEnumerable<string> l) => string.Join("; ", l);
+    private static List<string> Separar(string t)
+        => t.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+
+    /// <summary>
+    /// Configuracao do modulo. <paramref name="layers"/> sao os layers dos XREFs, sem o prefixo do XREF. A configuracao recebida
+    /// nao e alterada: o resultado traz outra.
+    /// </summary>
+    internal static (WF.Form Janela, Func<ConfigEditada?> Resultado) CriarConfig(PavConfig atual, IReadOnlyList<string> corridors, IReadOnlyList<string> alignments,
+        IReadOnlyList<string> layers, string leitura)
+    {
+        var d = new DialogoNativo("Configuração - Pavimentação por faixas",
+            "Corridor: o do projeto (por data shortcut também; é só lido). Alignment: o do centro da via, referência das estacas.\n" +
+            "Link code: topo do pavimento. Feature line code: bordo do pavimento. Os nomes mudam entre o Civil 3D Metric e o Brasil " +
+            "(Pave1 = PAVIMENTO1, Flange = GUIA): os dois, separados por ponto e vírgula.\n\n" +
+            "Layers: nomes dentro dos XREFs, sem o prefixo do XREF; aceitam * e ?, separados por ponto e vírgula. " +
+            "Lista: marca os layers numa lista. Selecionar: clique na linha no desenho; a janela volta ao terminar.\n\n" +
+            "Números: ponto ou vírgula nas casas decimais.\n\n" +
+            "Aplicar grava tudo no próprio DWG e lê o Corridor e os XREFs." + leitura,
+            "Aplicar", "Grava a configuração no DWG e lê o Corridor e os XREFs. O Corridor não é alterado.");
+
+        WF.ComboBox Combo(IReadOnlyList<string> nomes, string valor, string dica)
+        {
+            var c = d.Dica(new WF.ComboBox { DropDownStyle = WF.ComboBoxStyle.DropDownList, Width = 260, FlatStyle = WF.FlatStyle.System }, dica);
+            c.Items.AddRange(nomes.Cast<object>().ToArray());
+            // nome gravado que nao esta no desenho agora (data shortcut quebrado, por exemplo) nao se perde
+            if (valor.Length > 0 && !c.Items.Contains(valor)) c.Items.Add(valor);
+            c.SelectedItem = valor.Length > 0 ? valor : null;
+            return c;
+        }
+        WF.TextBox Caixa(string valor, string dica, int largura) => d.Dica(new WF.TextBox { Text = valor, Width = largura }, dica);
+        WF.GroupBox Grupo(string titulo, params (string Rotulo, WF.Control Campo, string Dica)[] campos)
+        {
+            WF.TableLayoutPanel t = DialogoNativo.Campos(campos.Select(x => ((WF.Control)d.Rotulo(x.Rotulo, x.Dica), x.Campo)).ToArray());
+            t.Dock = WF.DockStyle.Top;
+            var g = new WF.GroupBox { Text = titulo, AutoSize = true, AutoSizeMode = WF.AutoSizeMode.GrowAndShrink, Padding = new WF.Padding(6, 4, 6, 4), Margin = new WF.Padding(0, 0, 0, 8) };
+            g.Controls.Add(t);
+            return g;
+        }
+
+        const string dCorridor = "Corridor do projeto. Pode ser por data shortcut; é só lido.";
+        const string dAlignment = "Alignment de referência das estacas: o do centro da via.";
+        const string dLink = "Link code do topo do pavimento. Equivalentes separados por ponto e vírgula (Pave1; PAVIMENTO1).";
+        const string dGuia = "Point code da feature line do bordo do pavimento (Flange; GUIA).";
+        const string dDivisa = "Layers das linhas de divisão de fluxo nos XREFs. Aceita * e ?; separados por ponto e vírgula.";
+        const string dIgnorar = "Layers que casam com os de divisa mas não dividem faixa (bordo, retenção, canalização).";
+        const string dExistente = "Layer do bordo existente no XREF do cadastro (TOP_SARJETA).";
+        const string dSarjeta = "Layer do contorno do meio-fio e sarjeta existentes no cadastro (TOP_BORDO).\nNo limite Alargamento a área começa na linha desse contorno voltada para a pista.";
+        const string dLargSarjeta = "Largura da sarjeta existente onde o cadastro não tem o contorno dela.\n0 = o alargamento começa no bordo existente.";
+        const string dVao = "Vão de divisa ou de bordo ligado sem registro. Acima disso também é ligado e entra em Pendências.";
+        const string dLargura = "Abaixo desta largura não é faixa; linha pintada mais perto do bordo que isto não divide faixa.";
+        const string dDivisaMin = "Linha de sinalização mais curta que isto não divide faixa.";
+        const string dLayer = "Prefixo do layer das hachuras; cada solução tem o seu (PAV-SOL-A...).";
+        const string dTransp = "Transparency das hachuras, de 0 a 90.";
+        const string dTexto = "Altura do texto das cotas e das etiquetas de junta das placas, em metros do desenho (0,30 = 2 mm em 1:150).\nVale a partir do próximo Redesenhar hachuras.";
+
+        WF.ComboBox corridor = Combo(corridors, atual.Corridor, dCorridor), alignment = Combo(alignments, atual.Alignment, dAlignment);
+        WF.TextBox link = Caixa(Juntar(atual.CodesPavimento), dLink, 260), guia = Caixa(Juntar(atual.CodesGuia), dGuia, 260);
+        WF.TextBox divisa = Caixa(Juntar(atual.LayersDivisa), dDivisa, 260), ignorar = Caixa(Juntar(atual.LayersIgnorar), dIgnorar, 260),
+            existente = Caixa(Juntar(atual.LayersExistente), dExistente, 260), sarjeta = Caixa(Juntar(atual.LayersSarjeta), dSarjeta, 260);
+        WF.TextBox vao = Caixa(atual.ToleranciaVao.ToString("0.##", Br), dVao, 60), largura = Caixa(atual.LarguraMinFaixa.ToString("0.##", Br), dLargura, 60),
+            divisaMin = Caixa(atual.DivisaMin.ToString("0.##", Br), dDivisaMin, 60), largSarjeta = Caixa(atual.LarguraSarjeta.ToString("0.##", Br), dLargSarjeta, 60);
+        WF.TextBox layer = Caixa(atual.LayerHachura, dLayer, 110), transp = Caixa(atual.Transparencia.ToString(Br), dTransp, 60),
+            texto = Caixa(atual.TextoPlacas.ToString("0.###", Br), dTexto, 60);
+
+        string? alvo = null;
+        WF.TableLayoutPanel Layers(WF.TextBox caixa, string nomeAlvo, string titulo)
+        {
+            var t = new WF.TableLayoutPanel { ColumnCount = 3, AutoSize = true, AutoSizeMode = WF.AutoSizeMode.GrowAndShrink, Margin = new WF.Padding(0) };
+            t.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));
+            t.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.AutoSize));
+            t.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.AutoSize));
+            caixa.Anchor = WF.AnchorStyles.Left | WF.AnchorStyles.Right;
+            WF.Button lista = d.Botao("Lista...", "Marca os layers numa lista com os layers dos XREFs.");
+            WF.Button pick = d.Botao("Selecionar", "Clique numa linha do XREF para usar o layer dela. Grava o que está na janela; ela volta ao terminar.");
+            lista.Enabled = layers.Count > 0;
+            lista.Click += (_, _) =>
+            {
+                try
+                {
+                    var (janela, escolha) = CriarLayers(titulo, Separar(caixa.Text), layers);
+                    using (janela)
+                        if (janela.ShowDialog(d.Form) == WF.DialogResult.OK && escolha() is { } nova) caixa.Text = Juntar(nova);
+                }
+                catch (System.Exception ex)
+                {
+                    DialogoNativo.Registrar("PAVIMENTO", "Janela de configuração: lista de layers", ex);
+                    d.Aviso("A lista não foi aplicada. Log: Ctrl+Shift+L.");
+                }
+            };
+            pick.Click += (_, _) => { alvo = nomeAlvo; d.Acao.PerformClick(); alvo = null; };
+            t.Controls.Add(caixa, 0, 0); t.Controls.Add(lista, 1, 0); t.Controls.Add(pick, 2, 0);
+            return t;
+        }
+
+        d.Adicionar(Grupo("Corridor", ("Corridor", corridor, dCorridor), ("Alignment", alignment, dAlignment), ("Link code", link, dLink), ("Feature line code", guia, dGuia)));
+        d.Adicionar(Grupo("Layers dos XREFs", ("Divisa de faixa", Layers(divisa, "Divisa", "Divisa de faixa"), dDivisa), ("Ignorados", Layers(ignorar, "Ignorar", "Ignorados"), dIgnorar),
+            ("Bordo existente", Layers(existente, "Existente", "Bordo existente"), dExistente), ("Sarjeta existente", Layers(sarjeta, "Sarjeta", "Sarjeta existente"), dSarjeta)));
+        WF.GroupBox faixas = Grupo("Faixas", ("Gap tolerance (m)", vao, dVao), ("Largura mínima (m)", largura, dLargura), ("Divisa mínima (m)", divisaMin, dDivisaMin),
+            ("Sarjeta existente (m)", largSarjeta, dLargSarjeta));
+        WF.GroupBox hatch = Grupo("Hachuras", ("Layer", layer, dLayer), ("Transparency (%)", transp, dTransp), ("Text height (m)", texto, dTexto));
+        foreach (WF.TextBox c in new[] { vao, largura, divisaMin, largSarjeta, transp, texto }) c.Anchor = WF.AnchorStyles.Left;
+        var par = new WF.TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = WF.AutoSizeMode.GrowAndShrink, Margin = new WF.Padding(0) };
+        par.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 50f));
+        par.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 50f));
+        faixas.Dock = hatch.Dock = WF.DockStyle.Fill;
+        faixas.Margin = new WF.Padding(0, 0, 4, 0); hatch.Margin = new WF.Padding(4, 0, 0, 0);
+        par.Controls.Add(faixas, 0, 0); par.Controls.Add(hatch, 1, 0);
+        d.Adicionar(par);
+        d.LarguraMinima = 520;
+
+        ConfigEditada? resultado = null;
+        d.Validar = () =>
+        {
+            bool Entre(WF.TextBox c, string nome, double min, double max, out double v)
+            {
+                if (Num(c.Text, out v) && v >= min && v <= max) return true;
+                d.Aviso($"{nome}: de {min.ToString("0.##", Br)} a {max.ToString("0.##", Br)}.");
+                c.Focus(); c.SelectAll();
+                return false;
+            }
+            if (Separar(link.Text).Count == 0) { d.Aviso("Informe o Link code."); link.Focus(); return false; }
+            if (Separar(guia.Text).Count == 0) { d.Aviso("Informe o Feature line code."); guia.Focus(); return false; }
+            if (!Entre(vao, "Gap tolerance (m)", 0, 50, out double v1)) return false;
+            if (!Entre(largura, "Largura mínima (m)", 0.5, 6, out double v2)) return false;
+            if (!Entre(divisaMin, "Divisa mínima (m)", 0, 500, out double v3)) return false;
+            if (!Entre(largSarjeta, "Sarjeta existente (m)", 0, 1.5, out double v4)) return false;
+            if (!Entre(transp, "Transparency (%)", 0, 90, out double v5)) return false;
+            if (!Entre(texto, "Text height (m)", 0.05, 5, out double v6)) return false;
+            resultado = new ConfigEditada(new PavConfig
+            {
+                Corridor = corridor.SelectedItem as string ?? "", Alignment = alignment.SelectedItem as string ?? "",
+                CodesPavimento = Separar(link.Text), CodesGuia = Separar(guia.Text),
+                LayersDivisa = Separar(divisa.Text), LayersIgnorar = Separar(ignorar.Text), LayersExistente = Separar(existente.Text), LayersSarjeta = Separar(sarjeta.Text),
+                ToleranciaVao = v1, LarguraMinFaixa = v2, DivisaMin = v3, LarguraSarjeta = v4, Transparencia = (int)Math.Round(v5), TextoPlacas = v6,
+                LayerHachura = layer.Text.Trim().Length == 0 ? "PAV-SOL" : layer.Text.Trim(),
+            }, alvo);
+            return true;
+        };
+        return (d.Form, () => resultado);
+    }
+
+    /// <summary>
+    /// Nomes depois de marcar e desmarcar layers: um curinga continua valendo enquanto todos os layers que ele pega estao
+    /// marcados (ou quando nao pega nenhum neste desenho); se um deles foi desmarcado, o curinga vira os nomes que ficaram.
+    /// </summary>
+    internal static List<string> MarcarLayers(IReadOnlyList<string> padroes, IReadOnlyList<string> layers, ISet<string> marcados)
+    {
+        var r = new List<string>();
+        foreach (string p in padroes)
+        {
+            var pega = layers.Where(l => PavConfig.Casa(l, new[] { p })).ToList();
+            if (pega.All(marcados.Contains)) r.Add(p);
+            else r.AddRange(pega.Where(l => marcados.Contains(l) && !PavConfig.Casa(l, r)));
+        }
+        foreach (string l in layers) if (marcados.Contains(l) && !PavConfig.Casa(l, r)) r.Add(l);
+        return r;
+    }
+
+    /// <summary>Layers dos XREFs com caixa de marcar: marcado = usado.</summary>
+    internal static (WF.Form Janela, Func<List<string>?> Resultado) CriarLayers(string titulo, IReadOnlyList<string> padroes, IReadOnlyList<string> layers)
+    {
+        var d = new DialogoNativo("Layers - " + titulo,
+            "Layers dos XREFs do desenho, sem o prefixo do XREF. Marcado = usado.\n\n" +
+            "Os nomes com * continuam valendo. Ao desmarcar um layer pego por um nome com *, esse nome é trocado pelos layers que ficaram marcados.\n" +
+            "Espaço marca ou desmarca as linhas selecionadas.",
+            "Aplicar", "Usa os layers marcados.");
+        var marcados = new HashSet<string>(layers.Where(l => PavConfig.Casa(l, padroes)), StringComparer.OrdinalIgnoreCase);
+        // os marcados primeiro
+        var ordem = layers.OrderBy(l => marcados.Contains(l) ? 0 : 1).ThenBy(l => l, StringComparer.CurrentCultureIgnoreCase).ToList();
+        const string dBusca = "Mostra só os layers com este texto no nome.";
+        var busca = d.Dica(new WF.TextBox { Width = 220 }, dBusca);
+        d.Adicionar(DialogoNativo.Campos((d.Rotulo("Localizar", dBusca), busca)));
+        WF.ListView lista = d.ListaMarcar("Layer");
+        bool enchendo = true;
+        void Encher()
+        {
+            enchendo = true;
+            lista.BeginUpdate();
+            lista.Items.Clear();
+            string t = busca.Text.Trim();
+            foreach (string l in ordem)
+                if (t.Length == 0 || l.Contains(t, StringComparison.CurrentCultureIgnoreCase))
+                    lista.Items.Add(new WF.ListViewItem(l) { Tag = l, Checked = marcados.Contains(l) });
+            lista.EndUpdate();
+            enchendo = false;
+        }
+        Encher();
+        DialogoNativo.AjustarLista(lista, 16, 8);
+        enchendo = true; // ate o Shown o Windows dispara ItemChecked com a lista incompleta
+        lista.ItemChecked += (_, e) =>
+        {
+            if (enchendo || e.Item?.Tag is not string l) return;
+            if (e.Item.Checked) marcados.Add(l); else marcados.Remove(l);
+        };
+        busca.TextChanged += (_, _) => Encher();
+        d.Dica(lista, "Marcado = usado.");
+        d.Esticar(lista);
+        d.LarguraMinima = 320;
+        d.Form.Shown += (_, _) => { enchendo = false; busca.Focus(); };
+        List<string>? resultado = null;
+        d.Validar = () => { resultado = MarcarLayers(padroes, layers, marcados); return true; };
+        return (d.Form, () => resultado);
+    }
 }

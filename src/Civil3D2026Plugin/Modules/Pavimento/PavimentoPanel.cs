@@ -29,7 +29,7 @@ internal sealed class PavimentoPanel : SW.Window
     private static PavimentoPanel? _instance;
     private static (string Categoria, List<string> Chaves)? _pendente;
 
-    private readonly ToolTheme T = ToolTheme.Current;
+    private readonly ToolTheme T = TemaClaro ? ToolTheme.Light : ToolTheme.Dark;
     private readonly Dictionary<string, WC.Button> _abas = new();
     private readonly Dictionary<string, SW.FrameworkElement> _barras = new();
     private readonly Dictionary<string, WC.ListView> _listas = new();
@@ -41,7 +41,6 @@ internal sealed class PavimentoPanel : SW.Window
     private PavSessao? _s;
     private bool _carregando, _doVisor;
 
-    private readonly WC.TextBlock _desenho = new();
     private readonly WC.TextBlock _status = new();
     private readonly WC.TextBlock _info = new();
     // dois visores sobre os mesmos objetos: a planta em cima e o diagrama linear embaixo; cada um pode ser ocultado
@@ -50,25 +49,23 @@ internal sealed class PavimentoPanel : SW.Window
     private IEnumerable<PavimentoVisor> Visores { get { yield return _visor; yield return _linear; } }
     /// <summary>Visor em que foi dado o clique que mudou a selecao (ele nao muda de vista; o outro vai ate o objeto).</summary>
     private PavimentoVisor? _origem;
-    private bool _verPlanta = true, _verLinear = true, _verLegenda = true;
-    private double _pesoPlanta = 3, _pesoLinear = 2;
+    private bool _verPlanta = LerPreferencia("ver_planta") != "0", _verLinear = LerPreferencia("ver_diagrama") != "0", _verLegenda = true;
+    // divisoes deixadas pelo usuario nas duas barras (proporcoes; lembradas entre aberturas do Civil)
+    private double _pesoPlanta = Peso("peso_planta", 1), _pesoLinear = Peso("peso_diagrama", 1), _pesoVisores = Peso("peso_visores", 5), _pesoLista = Peso("peso_lista", 4);
     private readonly WC.RowDefinition _linhaPlanta = new(), _linhaLinear = new();
     private SW.FrameworkElement _camadaPlanta = null!, _camadaLinear = null!;
     private WC.GridSplitter _divisorVisor = null!;
+    private readonly WC.RowDefinition _linhaVisores = new(), _linhaLista = new() { MinHeight = 80 };
     private readonly System.Windows.Shapes.Line _cursorPlanta = new(), _cursorLinear = new();
     private readonly WC.Grid _centro = new();
-    private SW.FrameworkElement _areaVisor = null!, _divisor = null!, _areaListas = null!, _areaConfig = null!, _proximo = null!;
-    private WC.Button _btPlanta = null!, _btLinear = null!;
+    private SW.FrameworkElement _areaVisor = null!, _divisor = null!, _areaListas = null!, _proximo = null!;
+    private WC.CheckBox _cxPlanta = null!, _cxLinear = null!;
+    private WC.Button _btExibir = null!, _btEnquadrar = null!;
     private Dictionary<string, VisorItem> _porChave = new();
 
     private readonly WC.ListView _lvTrechos = new(), _lvFaixas = new(), _lvSolucoes = new(), _lvPend = new(), _lvNota = new(), _lvQuant = new();
     private readonly WC.ComboBox _cbSolucao = new();
     private readonly WC.ComboBox _cbLimite = new();
-    // Configuracao
-    private readonly WC.ComboBox _cfgCorridor = new(), _cfgAlignment = new();
-    private readonly WC.TextBox _cfgLink = new(), _cfgGuia = new(), _cfgDivisa = new(), _cfgIgnorar = new(), _cfgExistente = new(), _cfgSarjeta = new(), _cfgLargSarjeta = new(),
-        _cfgVao = new(), _cfgLargura = new(), _cfgDivisaMin = new(), _cfgLayer = new(), _cfgTransp = new(), _cfgTexto = new();
-
     private interface ILinha { string Chave { get; } }
     private sealed record LinhaTrecho(string Chave, PavTrecho Trecho, WM.Brush Pincel, string Id, string Solucao, string Alvo, string Inicio, string Fim,
         string Extensao, string Area, string Limite) : ILinha;
@@ -88,9 +85,9 @@ internal sealed class PavimentoPanel : SW.Window
     {
         LogView.Atalho(this, Modulo);
         Estilos();
-        Title = "Pavimentação por faixas v" + C3DVersions.Pavimento;
+        Title = Nome;
         Width = 900; Height = 680; MinWidth = 620; MinHeight = 420;
-        FontFamily = new WM.FontFamily("Arial");
+        FontFamily = new WM.FontFamily("Segoe UI");
         FontSize = 12;
         Background = T.Back; Foreground = T.Text;
         ShowInTaskbar = false;
@@ -109,11 +106,56 @@ internal sealed class PavimentoPanel : SW.Window
     private readonly SW.Threading.DispatcherTimer _relogioRealce = new() { Interval = TimeSpan.FromMilliseconds(45) };
     private List<string> _realcePendente = new();
 
+    private static string Nome => "Pavimentação por faixas v" + C3DVersions.Pavimento;
+
+    private static Action<PavimentoPanel>? _aoCriar;
+
+    /// <summary>Troca o tema: o painel e montado de novo no mesmo lugar, com a mesma categoria e as mesmas vistas.</summary>
+    private void TrocarTema(bool claro)
+    {
+        if (claro == TemaClaro) return;
+        TemaClaro = claro;
+        PavimentoPanel velho = this;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_instance != velho) return;
+            SW.Rect r = velho.RestoreBounds;
+            SW.WindowState estado = velho.WindowState;
+            velho.Close();
+            _aoCriar = novo =>
+            {
+                if (!r.IsEmpty)
+                {
+                    novo.WindowStartupLocation = SW.WindowStartupLocation.Manual;
+                    novo.Left = r.Left; novo.Top = r.Top; novo.Width = r.Width; novo.Height = r.Height;
+                }
+                if (estado == SW.WindowState.Maximized) novo.WindowState = estado;
+                novo.CopiarVistas(velho);
+            };
+            try { ShowPanel(velho._categoria); }
+            catch (System.Exception ex) { PluginLog.Erro(Modulo, "Painel: falha ao trocar o tema", ex); }
+            finally { _aoCriar = null; }
+        }), SW.Threading.DispatcherPriority.Background);
+    }
+
+    private void CopiarVistas(PavimentoPanel o)
+    {
+        _verPlanta = o._verPlanta; _verLinear = o._verLinear; _verLegenda = o._verLegenda;
+        _pesoPlanta = o._pesoPlanta; _pesoLinear = o._pesoLinear; _pesoVisores = o._pesoVisores; _pesoLista = o._pesoLista;
+        foreach (PavimentoVisor v in Visores)
+        {
+            v.VerNumeros = o._visor.VerNumeros; v.VerTrechos = o._visor.VerTrechos; v.VerAreas = o._visor.VerAreas;
+            v.VerPendencias = o._visor.VerPendencias; v.VerEstacas = o._visor.VerEstacas; v.VerExistente = o._visor.VerExistente;
+        }
+        AplicarVistas();
+    }
+
     public static void ShowPanel(string? categoria = null)
     {
         if (_instance is null)
         {
             _instance = new PavimentoPanel();
+            _aoCriar?.Invoke(_instance);
             _instance.Closed += (_, _) =>
             {
                 AcApp.DocumentManager.DocumentActivated -= OnDocumentActivated;
@@ -150,13 +192,23 @@ internal sealed class PavimentoPanel : SW.Window
     private static void OnMudou()
     {
         PavimentoPanel? p = _instance;
-        p?.Dispatcher.BeginInvoke(new Action(() => { if (_instance == p) p.Recarregar(); }), SW.Threading.DispatcherPriority.Background);
+        p?.Dispatcher.BeginInvoke(new Action(() => { if (_instance == p) { p.Recarregar(); p.VoltarConfig(); } }), SW.Threading.DispatcherPriority.Background);
     }
 
     // ------------------------------------------------------------------ estilos e montagem
 
     private void Estilos()
     {
+        if (!T.IsDarkTheme)
+        {
+            // tema claro: controles do proprio Windows (botoes, listas, caixas de marcar e menus), sem estilo do plugin
+            SW.Style linha = new(typeof(WC.ListViewItem));
+            linha.Setters.Add(new SW.Setter(WC.Control.HorizontalContentAlignmentProperty, SW.HorizontalAlignment.Stretch));
+            linha.Setters.Add(new SW.EventSetter(SW.UIElement.MouseEnterEvent, new WI.MouseEventHandler(LinhaEntrou)));
+            linha.Setters.Add(new SW.EventSetter(SW.UIElement.MouseLeaveEvent, new WI.MouseEventHandler(LinhaSaiu)));
+            Resources[typeof(WC.ListViewItem)] = linha;
+            return;
+        }
         ToolStyles.Aplicar(Resources, T);
         try { Resources.MergedDictionaries.Add(ToolStyles.Menus(T)); }
         catch (System.Exception ex) { PluginLog.Aviso(Modulo, "Painel: estilo dos menus: " + ex.Message); }
@@ -251,12 +303,14 @@ internal sealed class PavimentoPanel : SW.Window
         ajuda.Click += (_, _) => Ajuda();
         WC.DockPanel.SetDock(ajuda, WC.Dock.Right);
         topo.Children.Add(ajuda);
-        _desenho.VerticalAlignment = SW.VerticalAlignment.Center;
-        _desenho.Foreground = T.Muted;
-        _desenho.TextTrimming = SW.TextTrimming.CharacterEllipsis;
-        _desenho.Margin = new SW.Thickness(10, 0, 0, 0);
-        WC.DockPanel.SetDock(_desenho, WC.Dock.Right);
-        topo.Children.Add(_desenho);
+        var tema = new WC.CheckBox
+        {
+            Content = "Tema claro", IsChecked = TemaClaro, ToolTip = "Aparência clara do Windows neste painel. Lembrada neste computador.",
+            VerticalAlignment = SW.VerticalAlignment.Center, VerticalContentAlignment = SW.VerticalAlignment.Center, Margin = new SW.Thickness(10, 0, 4, 0),
+        };
+        tema.Click += (_, _) => TrocarTema(tema.IsChecked == true);
+        WC.DockPanel.SetDock(tema, WC.Dock.Right);
+        topo.Children.Add(tema);
         var cats = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
         foreach (var (chave, nome, icone, dica) in new[]
         {
@@ -265,7 +319,7 @@ internal sealed class PavimentoPanel : SW.Window
             (Solucoes, "Soluções", "camadas", "Tipos de tratamento: descrição, camadas, layer, cor e Hatch pattern."),
             (Planilha, "Planilha", "tabela", "Nota de serviço dos trechos e quantidades por camada, com exportação para Excel já com as fórmulas."),
             (Pendencias, "Pendências", "aviso", "Vãos de divisa e de bordo ligados na leitura, para conferência."),
-            (Config, "Configuração", "config", "Corridor, Alignment de referência, codes e layers dos XREFs."),
+            (Config, "Configuração...", "config", "Corridor, Alignment de referência, codes, layers dos XREFs e hachuras."),
         })
         {
             var conteudo = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
@@ -308,7 +362,6 @@ internal sealed class PavimentoPanel : SW.Window
         _barras[Solucoes] = BarraSolucoes();
         _barras[Planilha] = BarraPlanilha();
         _barras[Pendencias] = BarraPendencias();
-        _barras[Config] = BarraConfig();
         foreach (SW.FrameworkElement b in _barras.Values) bandeja.Children.Add(b);
         barra.Children.Add(bandeja);
         WC.DockPanel.SetDock(barra, WC.Dock.Top);
@@ -321,17 +374,18 @@ internal sealed class PavimentoPanel : SW.Window
         root.Children.Add(_status);
 
         // 3) visor, 4) divisor, 5) lista
-        _centro.RowDefinitions.Add(new WC.RowDefinition { Height = new SW.GridLength(5, SW.GridUnitType.Star), MinHeight = 90 });
+        _centro.RowDefinitions.Add(_linhaVisores);
         _centro.RowDefinitions.Add(new WC.RowDefinition { Height = SW.GridLength.Auto });
-        _centro.RowDefinitions.Add(new WC.RowDefinition { Height = new SW.GridLength(4, SW.GridUnitType.Star), MinHeight = 80 });
+        _centro.RowDefinitions.Add(_linhaLista);
         _areaVisor = MontarVisor();
         _centro.Children.Add(_areaVisor);
         var divisor = new WC.GridSplitter
         {
-            Height = 5, HorizontalAlignment = SW.HorizontalAlignment.Stretch, VerticalAlignment = SW.VerticalAlignment.Center, Background = T.Back,
+            Height = 7, HorizontalAlignment = SW.HorizontalAlignment.Stretch, VerticalAlignment = SW.VerticalAlignment.Center, Background = T.Back,
             ResizeDirection = WC.GridResizeDirection.Rows, ResizeBehavior = WC.GridResizeBehavior.PreviousAndNext,
         };
         WC.Grid.SetRow(divisor, 1);
+        divisor.DragCompleted += (_, _) => GuardarDivisoes();
         _divisor = divisor;
         _centro.Children.Add(divisor);
         var listas = new WC.Grid();
@@ -340,10 +394,8 @@ internal sealed class PavimentoPanel : SW.Window
         WC.Grid.SetRow(listas, 2);
         _areaListas = listas;
         _centro.Children.Add(listas);
-        _areaConfig = VistaConfig();
-        WC.Grid.SetRowSpan(_areaConfig, 3);
-        _centro.Children.Add(_areaConfig);
         root.Children.Add(_centro);
+        AplicarVistas();
         Abrir(Trechos);
         return root;
     }
@@ -427,36 +479,34 @@ internal sealed class PavimentoPanel : SW.Window
         return b;
     }
 
-    private SW.FrameworkElement BarraConfig()
-    {
-        WC.StackPanel b = Bandeja();
-        WC.Button aplicar = Botao("Aplicar", "Grava a configuração no DWG e lê o Corridor e os XREFs. O Corridor não é alterado.");
-        aplicar.FontWeight = SW.FontWeights.Bold;
-        aplicar.Click += (_, _) => { if (GravarConfig()) Enviar(C3DCommands.Pavimento.Reler); };
-        b.Children.Add(aplicar);
-        return b;
-    }
-
     private SW.FrameworkElement MontarVisor()
     {
         var caixa = new WC.Border { BorderBrush = T.Line, BorderThickness = new SW.Thickness(1) };
         var d = new WC.DockPanel();
         var faixa = new WC.DockPanel { Background = T.Pane, LastChildFill = true };
         var direita = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, Margin = new SW.Thickness(4, 1, 2, 1) };
-        _btPlanta = Botao("Planta", "Mostra ou oculta a planta, na posição do desenho.");
-        _btLinear = Botao("Diagrama linear", "Mostra ou oculta o diagrama linear: uma linha por faixa, com a barra de cada trecho da estaca inicial à final e a régua de estacas.");
-        foreach (WC.Button b in new[] { _btPlanta, _btLinear }) { b.Margin = new SW.Thickness(0, 0, 2, 0); b.Padding = new SW.Thickness(7, 1, 7, 1); b.MinHeight = 20; }
-        _btPlanta.Click += (_, _) => AlternarVista(planta: true);
-        _btLinear.Click += (_, _) => AlternarVista(planta: false);
-        direita.Children.Add(_btPlanta);
-        direita.Children.Add(_btLinear);
+        WC.CheckBox Caixa(string texto, string dica, bool planta)
+        {
+            var c = new WC.CheckBox
+            {
+                Content = texto, ToolTip = dica, Margin = new SW.Thickness(0, 0, 10, 0),
+                VerticalAlignment = SW.VerticalAlignment.Center, VerticalContentAlignment = SW.VerticalAlignment.Center,
+            };
+            c.Click += (_, _) => AlternarVista(planta);
+            direita.Children.Add(c);
+            return c;
+        }
+        _cxPlanta = Caixa("Planta", "Mostra ou oculta a planta, na posição do desenho.", true);
+        _cxLinear = Caixa("Diagrama linear", "Mostra ou oculta o diagrama linear: uma linha por faixa, com a barra de cada trecho da estaca inicial à final e a régua de estacas.", false);
         WC.Button enquadrar = Icone("previa", "Enquadrar", "Mostra o pavimento inteiro na planta e no diagrama linear.", null, EnquadrarVisores);
         enquadrar.Margin = new SW.Thickness(4, 0, 0, 0);
         direita.Children.Add(enquadrar);
+        _btEnquadrar = enquadrar;
         WC.Button exibir = Botao("Exibir  ▾", "O que aparece na planta e no diagrama linear.");
         exibir.Margin = new SW.Thickness(4, 0, 0, 0); exibir.Padding = new SW.Thickness(7, 1, 7, 1); exibir.MinHeight = 20;
         exibir.Click += (_, _) => AbrirMenu(MenuExibir(), exibir, WC.Primitives.PlacementMode.Top);
         direita.Children.Add(exibir);
+        _btExibir = exibir;
         WC.DockPanel.SetDock(direita, WC.Dock.Right);
         faixa.Children.Add(direita);
         _info.Foreground = T.Text; _info.VerticalAlignment = SW.VerticalAlignment.Center; _info.Margin = new SW.Thickness(6, 0, 0, 0);
@@ -486,10 +536,11 @@ internal sealed class PavimentoPanel : SW.Window
         _camadaPlanta = Camada(_visor, _cursorPlanta, 0);
         _divisorVisor = new WC.GridSplitter
         {
-            Height = 4, HorizontalAlignment = SW.HorizontalAlignment.Stretch, VerticalAlignment = SW.VerticalAlignment.Center, Background = T.Line,
+            Height = 7, HorizontalAlignment = SW.HorizontalAlignment.Stretch, VerticalAlignment = SW.VerticalAlignment.Center, Background = T.Line,
             ResizeDirection = WC.GridResizeDirection.Rows, ResizeBehavior = WC.GridResizeBehavior.PreviousAndNext,
         };
         WC.Grid.SetRow(_divisorVisor, 1);
+        _divisorVisor.DragCompleted += (_, _) => GuardarDivisoes();
         g.Children.Add(_divisorVisor);
         _camadaLinear = Camada(_linear, _cursorLinear, 2);
         d.Children.Add(g);
@@ -522,13 +573,13 @@ internal sealed class PavimentoPanel : SW.Window
                 try { AoPedirMenuNoVisor(v, it, legenda); }
                 finally { _origem = null; }
             };
+            v.MenuLinhas += chave => AbrirMenu(ItensLinhas(chave), v, WC.Primitives.PlacementMode.MousePoint);
             v.EstacaSobre += estaca => MarcarEstaca(v, estaca);
             v.MenuSimbolo += nome =>
             {
                 if (nome == PavimentoVisor.SimboloExistente) AbrirMenu(ItensTransparencia(), v, WC.Primitives.PlacementMode.MousePoint);
             };
         }
-        AplicarVistas();
         return caixa;
     }
 
@@ -537,16 +588,29 @@ internal sealed class PavimentoPanel : SW.Window
         foreach (PavimentoVisor v in Visores) v.Enquadrar();
     }
 
-    /// <summary>Mostra ou oculta a planta ou o diagrama linear; um dos dois fica sempre visivel.</summary>
+    private static double Peso(string chave, double padrao)
+        => double.TryParse(LerPreferencia(chave), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v > 0 && v < 1e5 ? v : padrao;
+
+    /// <summary>Barra divisoria solta: guarda a divisao para esta e para as proximas aberturas do painel.</summary>
+    private void GuardarDivisoes()
+    {
+        void Par(WC.RowDefinition a, WC.RowDefinition b, ref double pa, ref double pb, string ca, string cb)
+        {
+            if (a.ActualHeight < 1 || b.ActualHeight < 1) return;
+            pa = a.ActualHeight; pb = b.ActualHeight;
+            GravarPreferencia(ca, pa.ToString("0.#", CultureInfo.InvariantCulture));
+            GravarPreferencia(cb, pb.ToString("0.#", CultureInfo.InvariantCulture));
+        }
+        if (_verPlanta && _verLinear) Par(_linhaPlanta, _linhaLinear, ref _pesoPlanta, ref _pesoLinear, "peso_planta", "peso_diagrama");
+        if (_verPlanta || _verLinear) Par(_linhaVisores, _linhaLista, ref _pesoVisores, ref _pesoLista, "peso_visores", "peso_lista");
+    }
+
+    /// <summary>Mostra ou oculta a planta ou o diagrama linear. Com os dois ocultos, a lista usa a altura toda.</summary>
     private void AlternarVista(bool planta)
     {
-        // guarda a proporcao deixada no divisor para devolver quando os dois voltarem
-        if (_verPlanta && _verLinear && _camadaPlanta.ActualHeight > 1 && _camadaLinear.ActualHeight > 1)
-        {
-            _pesoPlanta = _camadaPlanta.ActualHeight; _pesoLinear = _camadaLinear.ActualHeight;
-        }
         if (planta) _verPlanta = !_verPlanta; else _verLinear = !_verLinear;
-        if (!_verPlanta && !_verLinear) { if (planta) _verLinear = true; else _verPlanta = true; }
+        GravarPreferencia("ver_planta", _verPlanta ? "1" : "0");
+        GravarPreferencia("ver_diagrama", _verLinear ? "1" : "0");
         AplicarVistas();
         // o que acabou de aparecer se enquadra ao ganhar tamanho
         if (planta && _verPlanta) _visor.Enquadrar();
@@ -558,12 +622,20 @@ internal sealed class PavimentoPanel : SW.Window
         _camadaPlanta.Visibility = _verPlanta ? SW.Visibility.Visible : SW.Visibility.Collapsed;
         _camadaLinear.Visibility = _verLinear ? SW.Visibility.Visible : SW.Visibility.Collapsed;
         _divisorVisor.Visibility = _verPlanta && _verLinear ? SW.Visibility.Visible : SW.Visibility.Collapsed;
-        _linhaPlanta.MinHeight = _verPlanta ? 50 : 0;
-        _linhaLinear.MinHeight = _verLinear ? 50 : 0;
+        _linhaPlanta.MinHeight = _verPlanta ? 60 : 0;
+        _linhaLinear.MinHeight = _verLinear ? 60 : 0;
+        // os dois ocultos: da area dos visores fica so a barra com as caixas de marcar
+        bool algum = _verPlanta || _verLinear;
+        _linhaVisores.MinHeight = algum ? 35 + (_verPlanta ? 60 : 0) + (_verLinear ? 60 : 0) : 0;
+        _linhaVisores.Height = algum ? new SW.GridLength(_pesoVisores, SW.GridUnitType.Star) : SW.GridLength.Auto;
+        _linhaLista.Height = new SW.GridLength(algum ? _pesoLista : 1, SW.GridUnitType.Star);
+        if (_divisor != null) _divisor.IsEnabled = algum;
+        if (_btExibir != null) { _btExibir.IsEnabled = _btEnquadrar.IsEnabled = algum; _btEnquadrar.Opacity = algum ? 1 : 0.35; }
+        _linear.LinhasOcultas = LinhasOcultas;
         _linhaPlanta.Height = _verPlanta ? new SW.GridLength(_pesoPlanta, SW.GridUnitType.Star) : new SW.GridLength(0);
         _linhaLinear.Height = _verLinear ? new SW.GridLength(_pesoLinear, SW.GridUnitType.Star) : new SW.GridLength(0);
-        _btPlanta.Background = _verPlanta ? T.Selected : T.Hover;
-        _btLinear.Background = _verLinear ? T.Selected : T.Hover;
+        _cxPlanta.IsChecked = _verPlanta;
+        _cxLinear.IsChecked = _verLinear;
         // a legenda fica na planta; com a planta oculta, no diagrama
         _visor.VerLegenda = _verLegenda;
         _linear.VerLegenda = false;
@@ -597,6 +669,31 @@ internal sealed class PavimentoPanel : SW.Window
         return new WC.GridViewColumn { Header = titulo, Width = largura, CellTemplate = new SW.DataTemplate { VisualTree = f } };
     }
 
+    /// <summary>Caixa de marcar por linha (marcada = entra na acao). No cabecalho, marca ou desmarca todas.</summary>
+    private static WC.GridViewColumn ColunaMarcar(WC.ListView lv)
+    {
+        var f = new SW.FrameworkElementFactory(typeof(WC.CheckBox));
+        f.SetBinding(WC.Primitives.ToggleButton.IsCheckedProperty, new WD.Binding("IsSelected")
+        {
+            RelativeSource = new WD.RelativeSource(WD.RelativeSourceMode.FindAncestor, typeof(WC.ListViewItem), 1), Mode = WD.BindingMode.TwoWay,
+        });
+        f.SetValue(SW.UIElement.FocusableProperty, false);
+        f.SetValue(SW.FrameworkElement.HorizontalAlignmentProperty, SW.HorizontalAlignment.Center);
+        f.SetValue(SW.FrameworkElement.VerticalAlignmentProperty, SW.VerticalAlignment.Center);
+        var todas = new WC.CheckBox { ToolTip = "Marca ou desmarca todas as linhas.", Focusable = false, VerticalAlignment = SW.VerticalAlignment.Center };
+        todas.Click += (_, _) => { if (todas.IsChecked == true) lv.SelectAll(); else lv.UnselectAll(); };
+        lv.SelectionChanged += (_, _) => todas.IsChecked = lv.Items.Count > 0 && lv.SelectedItems.Count == lv.Items.Count;
+        return new WC.GridViewColumn { Header = todas, Width = 32, CellTemplate = new SW.DataTemplate { VisualTree = f } };
+    }
+
+    /// <summary>Duplo clique numa caixa de marcar (da linha ou do cabecalho) marca e desmarca: nao vale como duplo clique na linha.</summary>
+    private static bool NaCaixa(WI.MouseButtonEventArgs e)
+    {
+        for (SW.DependencyObject? o = e.OriginalSource as SW.DependencyObject; o is WM.Visual; o = WM.VisualTreeHelper.GetParent(o))
+            if (o is WC.CheckBox) return true;
+        return false;
+    }
+
     /// <summary>Coluna com o quadro da cor da solucao; na lista de solucoes o clique abre a janela de cor.</summary>
     private WC.GridViewColumn ColunaCor(bool clicavel)
     {
@@ -625,6 +722,7 @@ internal sealed class PavimentoPanel : SW.Window
     private void Lista(string categoria, WC.ListView lv, bool varios, bool principal, Func<List<object>> menu, params WC.GridViewColumn[] colunas)
     {
         var gv = new WC.GridView();
+        if (varios) gv.Columns.Add(ColunaMarcar(lv));
         foreach (WC.GridViewColumn c in colunas) gv.Columns.Add(c);
         lv.View = gv;
         lv.Background = T.Pane; lv.Foreground = T.Text; lv.BorderBrush = T.Line;
@@ -649,7 +747,7 @@ internal sealed class PavimentoPanel : SW.Window
         Lista(Trechos, _lvTrechos, true, MenuTrechos, ColunaCor(false), Coluna("Nº", "Id", 40, true), Coluna("Solução", "Solucao", 100),
             Coluna("Faixa / área", "Alvo", 90), Coluna("Estaca inicial", "Inicio", 95, true), Coluna("Estaca final", "Fim", 95, true),
             Coluna("Extensão (m)", "Extensao", 95, true), Coluna("Área (m²)", "Area", 90, true), Coluna("Limite", "Limite", 110));
-        _lvTrechos.MouseDoubleClick += (_, _) => ZoomMarcados();
+        _lvTrechos.MouseDoubleClick += (_, e) => { if (!NaCaixa(e)) ZoomMarcados(); };
         _lvTrechos.KeyDown += (_, e) =>
         {
             if (e.Key == WI.Key.Delete) { ApagarTrechos(TrechosMarcados()); e.Handled = true; }
@@ -659,7 +757,7 @@ internal sealed class PavimentoPanel : SW.Window
         Lista(Faixas, _lvFaixas, true, MenuFaixas, Coluna("Tipo", "Tipo", 60), Coluna("Nº", "Nome", 50), Coluna("Estaca inicial", "Inicio", 95, true),
             Coluna("Estaca final", "Fim", 95, true), Coluna("Largura média (m)", "Largura", 120, true), Coluna("Área (m²)", "Area", 90, true),
             Coluna("Trechos", "Trechos", 70, true), Coluna("Unida à faixa", "Unida", 100, true));
-        _lvFaixas.MouseDoubleClick += (_, _) => ZoomMarcados();
+        _lvFaixas.MouseDoubleClick += (_, e) => { if (!NaCaixa(e)) ZoomMarcados(); };
 
         Lista(Solucoes, _lvSolucoes, false, MenuSolucoes, ColunaCor(true), Coluna("Solução", "Nome", 100), Coluna("Descrição", "Descricao", 330),
             Coluna("Camadas (cm)", "Camadas", 230), Coluna("Color", "Cor", 85), Coluna("Lineweight", "Espessura", 80), Coluna("Hatch pattern", "Padrao", 95),
@@ -680,7 +778,7 @@ internal sealed class PavimentoPanel : SW.Window
             Coluna("Estaca final", "Fim", 90, true), Coluna("Extensão (m)", "Extensao", 90, true), Coluna("Solução", "Solucao", 90),
             Coluna("Área (m²)", "Area", 85, true), Coluna("Largura média (m)", "Largura", 115, true), Coluna("Limite", "Limite", 95),
             Coluna("Início (m)", "InicioM", 80, true), Coluna("Fim (m)", "FimM", 80, true), Coluna("Descrição da solução", "Descricao", 330));
-        _lvNota.MouseDoubleClick += (_, _) => ZoomMarcados();
+        _lvNota.MouseDoubleClick += (_, e) => { if (!NaCaixa(e)) ZoomMarcados(); };
         _lvNota.KeyDown += (_, e) =>
         {
             if (e.Key is WI.Key.F2 or WI.Key.Enter) { EditarTrechoMarcado(); e.Handled = true; }
@@ -714,59 +812,20 @@ internal sealed class PavimentoPanel : SW.Window
         _vistas[Planilha] = planilha;
     }
 
-    private SW.FrameworkElement VistaConfig()
-    {
-        var g = new WC.Grid();
-        g.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = SW.GridLength.Auto });
-        g.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(1, SW.GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = SW.GridLength.Auto });
-        int linha = 0;
-        void Campo(string rot, SW.FrameworkElement c, string dica, SW.UIElement? extra = null)
-        {
-            g.RowDefinitions.Add(new WC.RowDefinition { Height = SW.GridLength.Auto });
-            WC.TextBlock r = Rotulo(rot, dica);
-            r.Margin = new SW.Thickness(0, 3, 10, 3);
-            WC.Grid.SetRow(r, linha); g.Children.Add(r);
-            c.ToolTip = dica; c.Margin = new SW.Thickness(0, 3, 0, 3); c.MinHeight = 22;
-            WC.Grid.SetRow(c, linha); WC.Grid.SetColumn(c, 1); g.Children.Add(c);
-            if (extra != null) { WC.Grid.SetRow(extra, linha); WC.Grid.SetColumn(extra, 2); g.Children.Add(extra); }
-            linha++;
-        }
-        WC.Button Sel(string alvo)
-        {
-            WC.Button b = Icone("planta", "Selecionar no desenho", "Clique numa linha do XREF para usar o layer dela.", C3DCommands.Pavimento.Layer,
-                () => { if (GravarConfig()) { PavimentoCommands.AlvoLayer = alvo; Enviar(C3DCommands.Pavimento.Layer); } });
-            b.Margin = new SW.Thickness(4, 1, 0, 1);
-            return b;
-        }
-        Campo("Corridor", _cfgCorridor, "Corridor do projeto. Pode ser por data shortcut; é só lido.");
-        Campo("Alignment", _cfgAlignment, "Alignment de referência das estacas: o do centro da via.");
-        Campo("Link code", _cfgLink, "Link code do topo do pavimento. O nome muda com o perfil do Civil: equivalentes separados por ponto e vírgula (Pave1; PAVIMENTO1).");
-        Campo("Feature line code", _cfgGuia, "Point code da feature line do bordo do pavimento (Flange; GUIA).");
-        Campo("Layers de divisa", _cfgDivisa, "Layers das linhas de divisão de fluxo nos XREFs. Aceita * e ?; separados por ponto e vírgula.", Sel("Divisa"));
-        Campo("Layers ignorados", _cfgIgnorar, "Layers que casam com os de divisa mas não dividem faixa (bordo, retenção, canalização).", Sel("Ignorar"));
-        Campo("Layer do bordo existente", _cfgExistente, "Layer do bordo existente no XREF do cadastro (TOP_SARJETA).", Sel("Existente"));
-        Campo("Layer da sarjeta existente", _cfgSarjeta, "Layer do contorno do meio-fio e sarjeta existentes no cadastro (TOP_BORDO).\nNo limite Alargamento a área começa na linha desse contorno voltada para a pista.", Sel("Sarjeta"));
-        Campo("Sarjeta existente (m)", _cfgLargSarjeta, "Largura da sarjeta existente onde o cadastro não tem o contorno dela.\nNo limite Alargamento a área começa a esta distância do bordo existente, para o lado da pista. 0 = começa no bordo existente.");
-        Campo("Gap tolerance (m)", _cfgVao, "Vão de divisa ou de bordo ligado sem registro. Acima disso também é ligado e entra em Pendências.");
-        Campo("Largura mínima da faixa (m)", _cfgLargura, "Abaixo desta largura não é faixa; linha pintada mais perto do bordo que isto não divide faixa.");
-        Campo("Comprimento mínimo da divisa (m)", _cfgDivisaMin, "Linha de sinalização mais curta que isto não divide faixa.");
-        Campo("Layer das hachuras", _cfgLayer, "Prefixo do layer das hachuras; cada solução tem o seu (PAV-SOL-A...).");
-        Campo("Transparency (%)", _cfgTransp, "Transparency das hachuras, de 0 a 90.");
-        Campo("Text height (m)", _cfgTexto, "Altura do texto das cotas e das etiquetas de junta das placas de concreto, em metros do desenho.\n0,30 = 2 mm na escala 1:150. Vale a partir do próximo Redesenhar hachuras.");
-        return new WC.ScrollViewer { VerticalScrollBarVisibility = WC.ScrollBarVisibility.Auto, Content = g };
-    }
-
     private void Abrir(string categoria)
     {
+        if (categoria == Config)
+        {
+            // janela propria, depois que o comando ou o clique que pediu terminar
+            Dispatcher.BeginInvoke(new Action(() => { if (_instance == this) EditarConfig(); }), SW.Threading.DispatcherPriority.Background);
+            return;
+        }
+        if (!_avisoDeEstado) Status("");
         if (!_barras.ContainsKey(categoria)) categoria = Trechos;
         _categoria = categoria;
-        bool config = categoria == Config;
         foreach (var (k, v) in _barras) v.Visibility = k == categoria ? SW.Visibility.Visible : SW.Visibility.Collapsed;
         foreach (var (k, v) in _vistas) v.Visibility = k == categoria ? SW.Visibility.Visible : SW.Visibility.Collapsed;
-        _areaConfig.Visibility = config ? SW.Visibility.Visible : SW.Visibility.Collapsed;
-        _areaVisor.Visibility = _divisor.Visibility = _areaListas.Visibility = config ? SW.Visibility.Collapsed : SW.Visibility.Visible;
-        _proximo.Visibility = config || categoria is Pendencias or Planilha ? SW.Visibility.Collapsed : SW.Visibility.Visible;
+        _proximo.Visibility = categoria is Pendencias or Planilha ? SW.Visibility.Collapsed : SW.Visibility.Visible;
         foreach (var (k, b) in _abas)
         {
             b.Background = k == categoria ? T.Selected : T.Hover;
@@ -784,7 +843,17 @@ internal sealed class PavimentoPanel : SW.Window
 
     // ------------------------------------------------------------------ dados
 
-    private void Status(string texto) => _status.Text = texto;
+    /// <summary>Barra de status: so o resultado da ultima acao ou o que falta para trabalhar; vazia, nao ocupa espaco.</summary>
+    private void Status(string texto) => Status(texto, false);
+
+    private bool _avisoDeEstado;
+
+    private void Status(string texto, bool estado)
+    {
+        _avisoDeEstado = estado;
+        _status.Text = texto;
+        _status.Visibility = texto.Length > 0 ? SW.Visibility.Visible : SW.Visibility.Collapsed;
+    }
 
     private static string N(double v, string formato) => v.ToString(formato, Br);
 
@@ -822,15 +891,15 @@ internal sealed class PavimentoPanel : SW.Window
             _doc = AcApp.DocumentManager.MdiActiveDocument;
             if (_doc == null)
             {
-                _s = null; _desenho.Text = "";
+                _s = null; Title = Nome;
                 foreach (WC.ListView lv in _listas.Values) lv.ItemsSource = null;
                 _lvQuant.ItemsSource = null;
                 _porChave = new();
                 foreach (PavimentoVisor v in Visores) v.Definir(null, new(), new(), null);
-                Status("Nenhum desenho aberto.");
+                Status("Nenhum desenho aberto.", true);
                 return;
             }
-            _desenho.Text = System.IO.Path.GetFileName(_doc.Name);
+            Title = Nome + " - " + System.IO.Path.GetFileName(_doc.Name);
             _s = PavSessao.De(_doc);
             PavSessao s = _s;
             PavDados d = s.Dados;
@@ -942,8 +1011,6 @@ internal sealed class PavimentoPanel : SW.Window
                 v.Definir(m, itens, legenda, s.Leitura?.Entrada.Existente);
             }
 
-            CarregarConfig(s);
-
             // selecao: a que veio do desenho (C3DPAVSELECIONAR) ou a que estava marcada
             if (_pendente is var (cat, chaves) && _listas.ContainsKey(cat))
             {
@@ -954,10 +1021,9 @@ internal sealed class PavimentoPanel : SW.Window
             }
             foreach (var (k, lv) in _listas) Remarcar(lv, marcadas[k]);
 
-            if (!s.Configurado) Status("Corridor e Alignment não definidos: Configuração.");
-            else if (m == null) Status("Geometria não lida: Faixas > Ler Corridor e XREFs.");
-            else Status($"Faixas {string.Join(", ", m.NumerosDeFaixa)}   ·   {m.Areas.Count} áreas   ·   {m.Pendencias.Count} pendências   ·   " +
-                $"{d.Trechos.Count} trechos, {N(d.Trechos.Sum(t => t.Area), "#,##0.0")} m²");
+            if (!s.Configurado) Status("Corridor e Alignment não definidos: Configuração.", true);
+            else if (m == null) Status("Geometria não lida: Faixas > Ler Corridor e XREFs.", true);
+            else if (_avisoDeEstado) Status("");
         }
         catch (System.Exception ex)
         {
@@ -1275,6 +1341,9 @@ internal sealed class PavimentoPanel : SW.Window
         Op("Pendências", _visor.VerPendencias, v => Todos(x => x.VerPendencias = v));
         Op("Estaqueamento", _visor.VerEstacas, v => Todos(x => x.VerEstacas = v));
         Op("Bordo existente", _visor.VerExistente, v => Todos(x => x.VerExistente = v));
+        var linhas = new WC.MenuItem { Header = "Linhas do diagrama" };
+        foreach (object i in ItensLinhas("")) linhas.Items.Add(i);
+        r.Add(linhas);
         var transparencia = new WC.MenuItem { Header = "Bordo existente: Transparency" };
         foreach (object i in ItensTransparencia()) transparencia.Items.Add(i);
         r.Add(transparencia);
@@ -1283,39 +1352,100 @@ internal sealed class PavimentoPanel : SW.Window
 
     // Transparency do bordo existente na planta do visor (0 a 90, como no AutoCAD); lembrada entre aberturas do Civil
     private static int? _transparenciaExistente;
+    private static bool? _temaClaro;
 
     private static string ArquivoDoVisor()
         => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Civil3D2026Plugin", "pavimento_visor.txt");
 
+    private static string? LerPreferencia(string chave)
+    {
+        try
+        {
+            string arq = ArquivoDoVisor();
+            if (System.IO.File.Exists(arq))
+                foreach (string linha in System.IO.File.ReadAllLines(arq))
+                    if (linha.StartsWith(chave + "=", StringComparison.OrdinalIgnoreCase)) return linha[(chave.Length + 1)..].Trim();
+        }
+        catch (System.Exception ex) { PluginLog.Diag(Modulo, "Preferências do painel não lidas: " + ex.Message); }
+        return null;
+    }
+
+    private static void GravarPreferencia(string chave, string valor)
+    {
+        try
+        {
+            string arq = ArquivoDoVisor();
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(arq)!);
+            var linhas = System.IO.File.Exists(arq)
+                ? System.IO.File.ReadAllLines(arq).Where(l => l.Trim().Length > 0 && !l.StartsWith(chave + "=", StringComparison.OrdinalIgnoreCase)).ToList()
+                : new List<string>();
+            linhas.Add(chave + "=" + valor);
+            System.IO.File.WriteAllLines(arq, linhas);
+        }
+        catch (System.Exception ex) { PluginLog.Diag(Modulo, "Preferências do painel não gravadas: " + ex.Message); }
+    }
+
+    /// <summary>Tema deste painel; enquanto o usuario nao escolhe aqui, segue o tema comum dos paineis (o do Viario).</summary>
+    private static bool TemaClaro
+    {
+        get => _temaClaro ??= LerPreferencia("tema") is string t ? t.Equals("claro", StringComparison.OrdinalIgnoreCase) : !ToolTheme.Current.IsDarkTheme;
+        set { _temaClaro = value; GravarPreferencia("tema", value ? "claro" : "escuro"); }
+    }
+
     private static int TransparenciaExistente
     {
-        get
-        {
-            if (_transparenciaExistente is int v) return v;
-            int lido = 0;
-            try
-            {
-                string arq = ArquivoDoVisor();
-                if (System.IO.File.Exists(arq))
-                    foreach (string linha in System.IO.File.ReadAllLines(arq))
-                        if (linha.StartsWith("transparencia_existente=", StringComparison.OrdinalIgnoreCase)
-                            && int.TryParse(linha[(linha.IndexOf('=') + 1)..].Trim(), out int n)) lido = Math.Clamp(n, 0, 90);
-            }
-            catch (System.Exception ex) { PluginLog.Diag(Modulo, "Preferências do visor não lidas: " + ex.Message); }
-            _transparenciaExistente = lido;
-            return lido;
-        }
+        get => _transparenciaExistente ??= int.TryParse(LerPreferencia("transparencia_existente"), out int n) ? Math.Clamp(n, 0, 90) : 0;
         set
         {
             _transparenciaExistente = Math.Clamp(value, 0, 90);
-            try
-            {
-                string arq = ArquivoDoVisor();
-                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(arq)!);
-                System.IO.File.WriteAllText(arq, "transparencia_existente=" + _transparenciaExistente.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n");
-            }
-            catch (System.Exception ex) { PluginLog.Diag(Modulo, "Preferências do visor não gravadas: " + ex.Message); }
+            GravarPreferencia("transparencia_existente", _transparenciaExistente.Value.ToString(CultureInfo.InvariantCulture));
         }
+    }
+
+    private static HashSet<string>? _linhasOcultas;
+
+    /// <summary>Linhas do diagrama linear que o usuario desligou; lembradas entre aberturas do Civil.</summary>
+    private static HashSet<string> LinhasOcultas
+    {
+        get => _linhasOcultas ??= new((LerPreferencia("diagrama_ocultas") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        set { _linhasOcultas = value; GravarPreferencia("diagrama_ocultas", string.Join(";", value.OrderBy(x => x, StringComparer.Ordinal))); }
+    }
+
+    /// <summary>Caixas de marcar das linhas do diagrama. O menu fica aberto para marcar varias; <paramref name="clicada"/> = linha do botao direito.</summary>
+    private List<object> ItensLinhas(string clicada)
+    {
+        var r = new List<object>();
+        List<(string Chave, string Titulo)> linhas = _linear.LinhasPossiveis();
+        var caixas = new List<(WC.MenuItem Item, string Chave)>();
+        void Por(HashSet<string> ocultas)
+        {
+            LinhasOcultas = ocultas;
+            _linear.LinhasOcultas = ocultas;
+            foreach (var (item, chave) in caixas) item.IsChecked = !ocultas.Contains(chave);
+        }
+        (string Chave, string Titulo) alvo = linhas.FirstOrDefault(l => l.Chave == clicada);
+        if (!string.IsNullOrEmpty(alvo.Chave))
+        {
+            r.Add(Item("Ocultar " + alvo.Titulo, () => Por(new HashSet<string>(LinhasOcultas) { alvo.Chave }), forte: true));
+            r.Add(Item("Só " + alvo.Titulo, () => Por(new HashSet<string>(linhas.Select(l => l.Chave).Where(c => c != alvo.Chave && c != PavimentoVisor.LinhaEstacas)))));
+            r.Add(new WC.Separator());
+        }
+        foreach (var (chave, titulo) in linhas)
+        {
+            string c = chave;
+            WC.MenuItem mi = Marca(titulo, !LinhasOcultas.Contains(c), () =>
+            {
+                var o = new HashSet<string>(LinhasOcultas);
+                if (!o.Remove(c)) o.Add(c);
+                Por(o);
+            });
+            mi.StaysOpenOnClick = true;
+            caixas.Add((mi, c));
+            r.Add(mi);
+        }
+        r.Add(new WC.Separator());
+        r.Add(Item("Mostrar todas", () => Por(new HashSet<string>())));
+        return r;
     }
 
     private List<object> ItensTransparencia()
@@ -1370,61 +1500,76 @@ internal sealed class PavimentoPanel : SW.Window
 
     // ------------------------------------------------------------------ configuracao
 
-    private static string Juntar(IEnumerable<string> l) => string.Join("; ", l);
-    private static List<string> Separar(string t)
-        => t.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+    private bool _configAberta;
+    /// <summary>Desenho em que um layer esta sendo escolhido por clique: a janela volta quando o C3DPAVLAYER termina.</summary>
+    private Document? _voltarConfig;
+    /// <summary>Desenho com layers gravados pelo clique e ainda nao lidos.</summary>
+    private Document? _faltaLer;
 
-    private void CarregarConfig(PavSessao s)
+    /// <summary>Layers dos XREFs, sem o prefixo do XREF.</summary>
+    private static List<string> LayersDosXrefs(AcadDb.Database db)
     {
-        PavConfig c = s.Dados.Config;
-        // nao troca o que o usuario esta digitando: so recarrega quando a aba nao esta aberta ou o desenho mudou
-        if (_categoria == Config && ReferenceEquals(_cfgCorridor.Tag, s) && IsKeyboardFocusWithin) return;
-        _cfgCorridor.Tag = s;
-        try
-        {
-            PavInventario inv;
-            using (_doc!.LockDocument()) inv = PavimentoReader.Inventario(_doc.Database);
-            _cfgCorridor.Items.Clear(); foreach (string n in inv.Corridors) _cfgCorridor.Items.Add(n);
-            _cfgAlignment.Items.Clear(); foreach (string n in inv.Alignments) _cfgAlignment.Items.Add(n);
-        }
-        catch (System.Exception ex) { PluginLog.Aviso(Modulo, "Painel: lista de Corridors/Alignments: " + ex.Message); }
-        _cfgCorridor.SelectedItem = c.Corridor.Length > 0 && _cfgCorridor.Items.Contains(c.Corridor) ? c.Corridor : null;
-        _cfgAlignment.SelectedItem = c.Alignment.Length > 0 && _cfgAlignment.Items.Contains(c.Alignment) ? c.Alignment : null;
-        _cfgLink.Text = Juntar(c.CodesPavimento); _cfgGuia.Text = Juntar(c.CodesGuia);
-        _cfgDivisa.Text = Juntar(c.LayersDivisa); _cfgIgnorar.Text = Juntar(c.LayersIgnorar); _cfgExistente.Text = Juntar(c.LayersExistente);
-        _cfgSarjeta.Text = Juntar(c.LayersSarjeta); _cfgLargSarjeta.Text = c.LarguraSarjeta.ToString("0.##", Br);
-        _cfgVao.Text = c.ToleranciaVao.ToString("0.##", Br); _cfgLargura.Text = c.LarguraMinFaixa.ToString("0.##", Br);
-        _cfgDivisaMin.Text = c.DivisaMin.ToString("0.##", Br); _cfgLayer.Text = c.LayerHachura; _cfgTransp.Text = c.Transparencia.ToString(Br);
-        _cfgTexto.Text = c.TextoPlacas.ToString("0.###", Br);
+        var r = new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        var lt = (AcadDb.LayerTable)tr.GetObject(db.LayerTableId, AcadDb.OpenMode.ForRead);
+        foreach (AcadDb.ObjectId id in lt)
+            if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is AcadDb.LayerTableRecord l && l.Name.Contains('|')) r.Add(l.Name.Split('|')[^1]);
+        return r.ToList();
     }
 
-    private static bool Num(string t, out double v)
-        => double.TryParse(t.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
-
-    private bool GravarConfig()
+    /// <summary>Terminou a escolha de layer por clique no desenho: a janela de configuracao volta com ele na lista.</summary>
+    private void VoltarConfig()
     {
-        if (_s == null || _doc == null) return false;
-        if (!ReferenceEquals(_doc, AcApp.DocumentManager.MdiActiveDocument)) { Recarregar(); Status("O desenho ativo mudou: confira e aplique de novo."); return false; }
-        if (!Num(_cfgVao.Text, out double vao) || vao < 0 || vao > 50) { Status("Gap tolerance: de 0 a 50 m."); _cfgVao.Focus(); return false; }
-        if (!Num(_cfgLargura.Text, out double larg) || larg < 0.5 || larg > 6) { Status("Largura mínima da faixa: de 0,5 a 6 m."); _cfgLargura.Focus(); return false; }
-        if (!Num(_cfgDivisaMin.Text, out double dmin) || dmin < 0 || dmin > 500) { Status("Comprimento mínimo da divisa: de 0 a 500 m."); _cfgDivisaMin.Focus(); return false; }
-        if (!Num(_cfgLargSarjeta.Text, out double sarj) || sarj < 0 || sarj > 1.5) { Status("Sarjeta existente: de 0 a 1,5 m."); _cfgLargSarjeta.Focus(); return false; }
-        if (!Num(_cfgTransp.Text, out double tr) || tr < 0 || tr > 90) { Status("Transparency: de 0 a 90."); _cfgTransp.Focus(); return false; }
-        if (!Num(_cfgTexto.Text, out double txt) || txt < 0.05 || txt > 5) { Status("Text height: de 0,05 a 5 m."); _cfgTexto.Focus(); return false; }
-        if (Separar(_cfgLink.Text).Count == 0 || Separar(_cfgGuia.Text).Count == 0) { Status("Link code e Feature line code são obrigatórios."); return false; }
-        PavConfig c = _s.Dados.Config;
-        c.Corridor = _cfgCorridor.SelectedItem as string ?? "";
-        c.Alignment = _cfgAlignment.SelectedItem as string ?? "";
-        c.CodesPavimento = Separar(_cfgLink.Text); c.CodesGuia = Separar(_cfgGuia.Text);
-        c.LayersDivisa = Separar(_cfgDivisa.Text); c.LayersIgnorar = Separar(_cfgIgnorar.Text); c.LayersExistente = Separar(_cfgExistente.Text);
-        c.LayersSarjeta = Separar(_cfgSarjeta.Text); c.LarguraSarjeta = sarj;
-        c.ToleranciaVao = vao; c.LarguraMinFaixa = larg; c.DivisaMin = dmin; c.Transparencia = (int)Math.Round(tr);
-        c.TextoPlacas = txt;
-        c.LayerHachura = _cfgLayer.Text.Trim().Length == 0 ? "PAV-SOL" : _cfgLayer.Text.Trim();
-        if (!Salvar()) return false;
-        _cfgCorridor.Tag = null;
-        Status("Configuração gravada no DWG.");
-        return true;
+        if (_voltarConfig == null || _configAberta || !ReferenceEquals(_voltarConfig, _doc)) return;
+        _voltarConfig = null;
+        // outro comando em andamento (a escolha foi interrompida): a janela nao abre por cima dele
+        if (_doc.Editor.IsQuiescent) Abrir(Config);
+    }
+
+    private void EditarConfig()
+    {
+        if (_configAberta) return;
+        if (!ReferenceEquals(_doc, AcApp.DocumentManager.MdiActiveDocument)) Recarregar();
+        if (_s == null || _doc == null) return;
+        _configAberta = true;
+        try
+        {
+            PavInventario inv = new();
+            List<string> layers = new();
+            try
+            {
+                using (_doc.LockDocument()) { inv = PavimentoReader.Inventario(_doc.Database); layers = LayersDosXrefs(_doc.Database); }
+            }
+            catch (System.Exception ex) { PluginLog.Aviso(Modulo, "Painel: lista de Corridors, Alignments e layers: " + ex.Message); }
+            var (janela, resultado) = PavimentoDialogos.CriarConfig(_s.Dados.Config, inv.Corridors, inv.Alignments, layers, UltimaLeitura());
+            using (janela)
+            {
+                if (AcApp.ShowModalDialog(janela) != WF.DialogResult.OK || resultado() is not { } e)
+                {
+                    if (ReferenceEquals(_faltaLer, _doc)) Status("Layers gravados e ainda não lidos: Faixas > Ler Corridor e XREFs.");
+                    return;
+                }
+                PavConfig antes = _s.Dados.Config;
+                _s.Dados.Config = e.Config;
+                if (!Salvar()) { _s.Dados.Config = antes; return; }
+                if (e.Alvo != null)
+                {
+                    _faltaLer = _voltarConfig = _doc;
+                    PavimentoCommands.AlvoLayer = e.Alvo;
+                    Enviar(C3DCommands.Pavimento.Layer);
+                    return;
+                }
+                _faltaLer = null;
+                Status("Configuração gravada no DWG.");
+                Enviar(C3DCommands.Pavimento.Reler);
+            }
+        }
+        catch (System.Exception ex)
+        {
+            PluginLog.Erro(Modulo, "Painel: falha na janela de configuração", ex);
+            Status("Configuração não gravada. Log: Ctrl+Shift+L.");
+        }
+        finally { _configAberta = false; }
     }
 
     private bool Salvar()
@@ -1821,18 +1966,22 @@ internal sealed class PavimentoPanel : SW.Window
 
     // ------------------------------------------------------------------ ajuda
 
-    private void Ajuda()
+    private string UltimaLeitura()
     {
         PavLeitura? l = _s?.Leitura;
-        string leitura = l == null ? "" :
+        return l == null ? "" :
             $"\n\nÚltima leitura: {l.Secoes} seções, {l.Guias} linhas de bordo, {l.Divisas} divisas, {l.Existente} linhas de bordo existente, " +
             $"{l.Sarjeta} de sarjeta existente, {l.Xrefs} XREFs" + (l.CorridorPorReferencia ? ", Corridor por data shortcut." : ".") +
             (l.Avisos.Count > 0 ? "\n" + string.Join("\n", l.Avisos) : "");
+    }
+
+    private void Ajuda()
+    {
         const string visor =
             "\n\nVISOR\n" +
             "Roda do mouse = zoom (no diagrama linear aproxima ao longo da via; Ctrl + roda muda a altura das linhas); arrastar = pan; clique = marca na lista; duplo clique = zoom no desenho; botão direito = menu do item.\n" +
             "Planta mostra a via na posição do desenho. O Diagrama linear, embaixo, é o das pranchas: uma linha por faixa, a barra de cada trecho da estaca inicial à final com a hachura da solução, e a régua de estacas em cima e embaixo; o trecho sob o cursor mostra as estacas inicial e final nas réguas. " +
-            "Os botões Planta e Diagrama linear ocultam um ou outro. O cursor num deles marca a mesma estaca no outro.\n" +
+            "As caixas Planta e Diagrama linear ocultam um, outro ou os dois. Linhas do diagrama: em Exibir ou no botão direito sobre o título da linha. O cursor num deles marca a mesma estaca no outro.\n" +
             "Legenda: clique no nome = solução corrente; clique no quadro da cor = Color do layer da solução; botão direito = Color, Lineweight e Hatch pattern. " +
             "Bordo existente: Transparency em Exibir ou no botão direito sobre ele na legenda. Linha tracejada cinza = ligação da divisa ou do bordo onde falta linha no desenho.\n" +
             "Passar o cursor numa linha da lista, num objeto do visor ou numa solução da legenda destaca o item no desenho.";
@@ -1848,7 +1997,7 @@ internal sealed class PavimentoPanel : SW.Window
                 "Limite: Faixa inteira vai da divisa ao bordo do pavimento. Alargamento pega só a parte nova, entre o asfalto existente " +
                 "e o bordo do pavimento: o meio-fio e a sarjeta existentes entram (contorno do cadastro, layer em Configuração; sem o contorno, " +
                 "a largura \"Sarjeta existente\").\n\n" +
-                "Lista: duplo clique = zoom; F2 ou Enter = editar; Delete = apagar; botão direito = menu (solução, limite, hachuras).\n" +
+                "Lista: a caixa de marcar escolhe os trechos que entram na ação; duplo clique = zoom; F2 ou Enter = editar; Delete = apagar; botão direito = menu (solução, limite, hachuras).\n" +
                 "Selecionar em planta (C3DPAVSELECIONAR): clique nos trechos no desenho para marcá-los aqui.\n" +
                 "Tudo o que altera o desenho é desfeito com U." + visor,
             Faixas =>
@@ -1878,19 +2027,12 @@ internal sealed class PavimentoPanel : SW.Window
                 "Copiar (Ctrl+C): as duas tabelas com os valores, para colar no Excel.\n" +
                 "Camadas: material e espessura da solução da linha marcada. Linha sem espessura é serviço medido só por área.\n\n" +
                 "Duplo clique na nota = zoom; F2 ou Enter = editar o trecho; duplo clique nas quantidades = camadas; botão direito = menu." + visor,
-            Pendencias =>
+            _ =>
                 "PENDÊNCIAS\n\n" +
                 "Onde uma divisa ou o bordo não tem linha (travessia de pedestres, cruzamento, boca de rua), a leitura liga as pontas: " +
                 "a divisa segue o eixo e o bordo segue paralelo à divisa vizinha. Vãos acima da Gap tolerance entram nesta lista para conferência.\n\n" +
                 "Duplo clique = zoom no local." + visor,
-            _ =>
-                "CONFIGURAÇÃO\n\n" +
-                "Corridor: o do projeto (por data shortcut também). Alignment: o do centro da via, referência das estacas.\n" +
-                "Link code: topo do pavimento. Feature line code: bordo do pavimento. Os nomes mudam entre o Civil 3D Metric e o Brasil " +
-                "(Pave1 = PAVIMENTO1, Flange = GUIA): os dois, separados por ponto e vírgula.\n" +
-                "Layers: nomes dentro dos XREFs, sem o prefixo do XREF; aceitam * e ?. O botão ao lado pega o layer de uma linha clicada.\n\n" +
-                "Aplicar grava tudo no próprio DWG e lê a geometria." + leitura,
         };
-        SW.MessageBox.Show(this, texto, "Ajuda - " + Title, SW.MessageBoxButton.OK, SW.MessageBoxImage.Information);
+        SW.MessageBox.Show(this, texto, "Ajuda - " + Nome, SW.MessageBoxButton.OK, SW.MessageBoxImage.Information);
     }
 }
