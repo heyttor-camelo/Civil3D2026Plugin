@@ -8,6 +8,15 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.188.0 Pavimento 0.3.0: compilado, testado sem tela e entregue
+
+- Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 15 de 15.
+- Alargamento com a `TOP_BORDO` real (copia do KM_01, 2001 linhas de sarjeta lidas): faixa 1, 27+15,40 a 29+04,00 = **33,2 m2**, uma parte so (medicao independente: 33,1). Sem o contorno e largura 0,35: 33,2; largura 0: 22,8. Varredura de 20 em 20 m, estacas 2+0 a 59+0, nas 7 faixas: area nova so entre 27+0 e 35+0, sempre uma parte por trecho, sem fiapo; a segunda linha `TOP_BORDO` dos canteiros (a 0,50 m) nao entra.
+- Linhas `TOP_SARJETA`/`TOP_BORDO` no proprio desenho tambem sao lidas. Lineweight (layer, gravar, reabrir, mudanca por fora), Hatch pattern, cor, Renumerar e Uniao certos.
+- Fotos do visor, do diagrama e da janela Solucao, e as saidas dos testes, em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento\teste-2.188.0`. Sem rotulo sobreposto nem texto cortado. Detalhes a melhorar: no visor, a placa da estaca cai sobre a faixa 1 (longe do eixo); no diagrama, a escala esconde as ultimas estacas da regua e, baixo, perde quase todos os numeros de faixa.
+- **Nao testado** (precisa de tela): painel com os dois visores, botoes de ocultar, linha da estaca, roda e Ctrl+roda, menus. A DLL completa nao foi carregada no Civil aqui.
+- Entrega com o Civil aberto: so a `Civil3D2026Plugin-2.188.0.dll`; a oficial sem numero nao foi trocada.
+
 ## 19/12/2026 - nuvem (Claude, projeto) - 2.188.0 Pavimento 0.3.0: diagrama linear, sarjeta existente, acertos do visor
 
 - As fotos do visor da 2.187.0 (notebook) mostraram rotulos sobrepostos com a via inteira, legenda cobrindo o comeco da via, realce amarelo confundindo com a pendencia e a descricao da solucao cortada na janela. Corrigido em `PavimentoVisor.cs` (rotulos sem sobreposicao por ordem de preferencia, Enquadrar descontando a legenda, Mostrar aproximando o objeto pequeno) e `PavimentoDialogos.cs`.
