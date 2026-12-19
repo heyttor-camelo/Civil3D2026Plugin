@@ -1,3 +1,14 @@
+## 2.189.1 - PAVIMENTO v0.4.1: Alargamento prevalece sobre a faixa inteira, corte no meio da esquina e planta mais leve
+
+- Do teste da 2.189.0 no notebook e do exemplo do Heyvid de 19/12/2026 (16:16) para as regioes de aumento de raio.
+- O Alargamento prevalece: um trecho de faixa (ou area) inteira no mesmo lugar de um trecho de Alargamento fica so com a parte existente; a area nao conta duas vezes e a hachura da solucao da faixa para onde comeca o alargamento. Criar, alterar ou apagar o Alargamento redesenha os trechos de faixa inteira afetados. No visor o Alargamento fica por cima. O aviso de sobreposicao vale so para dois trechos do mesmo limite na mesma faixa.
+- Alargamento de faixa com esquina unida, cortado por estaca no meio da esquina, contava rua existente como nova (171,9 m2 viravam 184,7 ou 225,8 conforme o corte). A parte nova passa a ser calculada para a faixa inteira e so depois cortada pelas estacas: a soma e a mesma em qualquer corte. O mesmo para area isolada.
+- Sarjeta existente pela largura da Configuracao: vale so onde o cadastro nao tem o contorno por perto (antes, por trecho).
+- Planta inteira mais leve: de longe o bordo existente e desenhado simplificado (so os vertices que desviam a linha mais que meio pixel), em cinco niveis conforme o zoom. De perto continua completo.
+- Diagrama linear: Enquadrar usa a extensao das faixas, nao o Alignment inteiro (que pode ser bem mais longo que o Corridor do desenho); diagrama baixo fica so com a regua de cima e as linhas encolhem ate 10 px; texto da barra so quando cabe inteiro.
+- Legenda: o simbolo do bordo existente nao some com a Transparency alta.
+- Testes da logica: 28.
+
 ## 2.189.0 - PAVIMENTO v0.4.0: Planilha com exportacao para Excel, diagrama linear como nas pranchas, esquina alargada e visor mais leve
 
 - Pedidos de 19/12/2026, do teste da 2.188.0 na tela (VR742-PB-SL15-PAV-PLA-001-R00).

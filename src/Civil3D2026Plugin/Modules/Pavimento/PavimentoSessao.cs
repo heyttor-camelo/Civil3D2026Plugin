@@ -149,6 +149,9 @@ internal sealed class PavSessao
     {
         if (Modelo == null) return null;
         string a = FormattableString.Invariant($"{t.Faixa}|{t.AreaEstaca:R}|{t.AreaAfast:R}|{t.Inicio:R}|{t.Fim:R}|{t.Modo}");
+        // o trecho de faixa inteira depende dos trechos de Alargamento no mesmo lugar
+        foreach (PavTrecho o in Prevalecem(t))
+            a += FormattableString.Invariant($"/{o.Id}|{o.Faixa}|{o.AreaEstaca:R}|{o.AreaAfast:R}|{o.Inicio:R}|{o.Fim:R}");
         if (_regioes.TryGetValue(t.Id, out var c) && c.Assinatura == a) return c.Regiao;
         Regiao? r = RegiaoDoTrecho(t);
         _regioes[t.Id] = (a, r);
@@ -189,8 +192,52 @@ internal sealed class PavSessao
         }
     }
 
-    /// <summary>Area (regiao) de um trecho no modelo atual; null quando a faixa ou a area nao existe mais.</summary>
+    /// <summary>
+    /// Area (regiao) de um trecho no modelo atual; null quando a faixa ou a area nao existe mais. O Alargamento prevalece:
+    /// de um trecho de faixa (ou area) inteira sai o que os trechos de Alargamento cobrem no mesmo lugar.
+    /// </summary>
     public Regiao? RegiaoDoTrecho(PavTrecho t)
+    {
+        Regiao? r = RegiaoBase(t);
+        ModeloPavimento? m = Modelo;
+        if (m == null || r == null || r.Vazia || t.Modo == PavTrecho.Fatia) return r;
+        var cima = new List<Regiao>();
+        foreach (PavTrecho o in Prevalecem(t))
+            if (RegiaoBase(o) is Regiao x && !x.Vazia) cima.Add(x);
+        return cima.Count == 0 ? r : m.Menos(r, cima);
+    }
+
+    private static bool MesmoLugar(PavTrecho a, PavTrecho b) => a.Inicio < b.Fim - 0.01 && a.Fim > b.Inicio + 0.01;
+
+    /// <summary>Trechos de Alargamento que podem tirar area do trecho dado (mesmas estacas).</summary>
+    private List<PavTrecho> Prevalecem(PavTrecho t) => t.Modo == PavTrecho.Fatia
+        ? new List<PavTrecho>()
+        : Dados.Trechos.Where(o => o.Id != t.Id && o.Modo == PavTrecho.Fatia && MesmoLugar(o, t)).ToList();
+
+    /// <summary>
+    /// Trechos de faixa inteira que perdem (ou ganham de volta) area por causa dos trechos de Alargamento dados: tem de ser
+    /// redesenhados quando um deles e criado, alterado ou apagado.
+    /// </summary>
+    public List<PavTrecho> Dependentes(IEnumerable<PavTrecho> alargamentos)
+    {
+        var r = new List<PavTrecho>();
+        ModeloPavimento? m = Modelo;
+        if (m == null) return r;
+        var dados = alargamentos.ToList();
+        foreach (PavTrecho f in dados.Where(f => f.Modo == PavTrecho.Fatia))
+        {
+            if (RegiaoBase(f) is not Regiao rf || rf.Vazia) continue;
+            foreach (PavTrecho o in Dados.Trechos)
+            {
+                if (o.Modo == PavTrecho.Fatia || dados.Contains(o) || r.Contains(o) || !MesmoLugar(o, f)) continue;
+                if (RegiaoBase(o) is Regiao ro && m.Sobrepoe(ro, rf)) r.Add(o);
+            }
+        }
+        return r;
+    }
+
+    // regiao do trecho sem descontar os trechos de Alargamento
+    private Regiao? RegiaoBase(PavTrecho t)
     {
         ModeloPavimento? m = Modelo;
         if (m == null) return null;

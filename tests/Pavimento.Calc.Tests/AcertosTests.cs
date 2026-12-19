@@ -100,4 +100,54 @@ public class AcertosTests
         var a6 = m.Areas.Single(x => x.De > 580 && x.De < 590 && x.AfastMax < 0);
         Assert.Empty(m.Pontas(a6.Area, a6.De, a6.Ate));
     }
+
+    /// <summary>
+    /// Alargamento da faixa com a area da esquina unida a ela: cortar o trecho em qualquer estaca nao muda a soma
+    /// (achado do notebook na 2.189.0: cortado dentro da esquina, a rua existente passava a contar como nova).
+    /// </summary>
+    [Fact]
+    public void AlargamentoCortadoNaEsquina_SomaIgual()
+    {
+        var e = WaldyrTests.Carregar();
+        if (e == null) return;
+        var m0 = ModeloPavimento.Montar(e);
+        var a6 = m0.Areas.Single(a => a.De > 580 && a.De < 590 && a.AfastMax < 0);
+        e.Unioes.Add(new AjusteArea(a6.Referencia.Estaca, a6.Referencia.Afast, 1));
+        var m = ModeloPavimento.Montar(e);
+        e.Unioes.RemoveAt(e.Unioes.Count - 1);
+        Assert.Equal(1, m.Areas.Single(a => a.De > 580 && a.De < 590 && a.AfastMax < 0).UnidaAFaixa);
+
+        double s1 = 555, s2 = 640;
+        double total = m.FatiaNovaFaixa(1, s1, s2).Area;
+        _out.WriteLine($"faixa 1 {s1}-{s2}: {total:0.0} m2");
+        Assert.InRange(total, 140, 200);
+        for (double corte = 560; corte < 640; corte += 5)
+        {
+            double a = m.FatiaNovaFaixa(1, s1, corte).Area, b = m.FatiaNovaFaixa(1, corte, s2).Area;
+            _out.WriteLine($"corte {corte}: {a:0.0} + {b:0.0} = {a + b:0.0}");
+            Assert.InRange(a + b, total - 0.5, total + 0.5);
+        }
+    }
+
+    /// <summary>
+    /// O Alargamento prevalece sobre a faixa inteira no mesmo lugar: a faixa fica so com a parte existente e as duas areas
+    /// somam a da faixa (exemplo do Heyvid de 19/12, 16:16: a solucao da faixa para onde comeca o alargamento).
+    /// </summary>
+    [Fact]
+    public void AlargamentoPrevaleceSobreAFaixaInteira()
+    {
+        var m = Modelo.Value;
+        if (m == null) return;
+        Regiao inteira = m.RegiaoFaixa(1, 555.4, 584.0), nova = m.FatiaNovaFaixa(1, 555.4, 584.0);
+        Regiao resto = m.Menos(inteira, new[] { nova });
+        _out.WriteLine($"faixa {inteira.Area:0.00}, alargamento {nova.Area:0.00}, resto {resto.Area:0.00}, partes {resto.Partes().Count}");
+        Assert.InRange(nova.Area, 30, 36);
+        Assert.InRange(resto.Area + nova.Area, inteira.Area - 0.3, inteira.Area + 0.01);
+        Assert.Single(resto.Partes());
+        Assert.False(m.Sobrepoe(resto, nova));
+        Assert.True(m.Sobrepoe(inteira, nova));
+        // sem alargamento por perto, nada muda
+        Regiao a = m.RegiaoFaixa(2, 100, 140);
+        Assert.Equal(a.Area, m.Menos(a, new[] { m.FatiaNovaFaixa(2, 100, 140) }).Area, 6);
+    }
 }

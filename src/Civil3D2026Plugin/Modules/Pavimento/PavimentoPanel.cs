@@ -1700,8 +1700,12 @@ internal sealed class PavimentoPanel : SW.Window
         {
             if (!PavimentoCommands.Garantir(s, doc.Editor)) return;
             var alvo = s.Dados.Trechos.Where(t => ids.Contains(t.Id)).ToList();
+            // o Alargamento prevalece sobre a faixa inteira: quem dependia dos trechos antes ou passa a depender depois
+            // da mudanca e redesenhado junto
+            List<PavTrecho> dep = s.Dependentes(alvo);
             foreach (PavTrecho t in alvo) mudar(t);
-            PavimentoCommands.Redesenhar(doc, s, alvo);
+            foreach (PavTrecho t in s.Dependentes(alvo)) if (!dep.Contains(t)) dep.Add(t);
+            PavimentoCommands.Redesenhar(doc, s, alvo.Concat(dep));
         });
     }
 

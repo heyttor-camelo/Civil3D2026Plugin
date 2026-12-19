@@ -121,7 +121,7 @@ public sealed class ModeloPavimento
     public OpcoesModelo Opcoes { get; private set; } = new();
 
     private double _ox, _oy;
-    private Paths64? _corteExistente, _corteSarjeta, _pertoExistente, _bandaSarjeta;
+    private Paths64? _corteExistente, _corteSarjeta, _pertoExistente, _bandaSarjeta, _pertoSarjeta;
     private List<IReadOnlyList<Pt>> _existente = new();
     private List<IReadOnlyList<Pt>> _sarjeta = new();
 
@@ -524,29 +524,73 @@ public sealed class ModeloPavimento
         return Fatia(regiao, parte => sem.Any(parte.Contem), parte => sem.Any(parte.Contem));
     }
 
-    /// <summary>Fatia nova da faixa entre duas estacas (do asfalto existente ate o bordo do pavimento).</summary>
+    /// <summary>
+    /// Fatia nova da faixa entre duas estacas (do asfalto existente ate o bordo do pavimento). A fatia e calculada para a
+    /// faixa inteira (com as areas unidas) e so depois cortada pelas estacas: cortar o trecho em qualquer ponto nao muda a
+    /// soma (cortada antes, a rua existente de uma esquina unida ficava solta da faixa e contava como nova).
+    /// </summary>
     public Regiao FatiaNovaFaixa(int numero, double s1, double s2)
     {
         if (s2 < s1) (s1, s2) = (s2, s1);
+        s1 = Math.Max(s1, Eixo.Inicio); s2 = Math.Min(s2, Eixo.Fim);
+        if (s2 - s1 < 1e-3) return Vazia();
+        if (!_fatiaDaFaixa.TryGetValue(numero, out var toda))
+        {
+            var sem = new List<Pt>();
+            foreach (var t in Faixas.Where(t => t.Numero == numero))
+                sem.AddRange(Sementes(t, t.De, t.Ate, soDivisa: true));
+            toda = FatiaNova(RegiaoFaixa(numero, Eixo.Inicio, Eixo.Fim), sem);
+            _fatiaDaFaixa[numero] = toda;
+        }
+        if (toda.Vazia) return toda;
         var reg = RegiaoFaixa(numero, s1, s2);
-        var sem = new List<Pt>();
-        foreach (var t in Faixas.Where(t => t.Numero == numero && t.De < s2 && t.Ate > s1))
-            sem.AddRange(Sementes(t, Math.Max(s1, t.De), Math.Min(s2, t.Ate), soDivisa: true));
-        return FatiaNova(reg, sem);
+        return reg.Vazia ? reg : R(Clipper.Intersect(toda.Caminhos, reg.Caminhos, FillRule.NonZero));
     }
+
+    private readonly Dictionary<int, Regiao> _fatiaDaFaixa = new();
+    private readonly Dictionary<int, Regiao> _fatiaDaArea = new();
 
     /// <summary>
     /// Fatia nova de uma area a parte (isolada): o que fica do lado de fora do bordo existente. O lado de dentro e o que
     /// continua ligado ao asfalto existente das faixas vizinhas (junto das divisas) depois do corte pelo bordo existente.
     /// Ex.: esquina com raio aumentado = o pedaco entre a curva nova e o meio-fio antigo; a rua existente fica fora.
+    /// Como na faixa, a fatia e a da area inteira, cortada depois pelas estacas.
     /// </summary>
     public Regiao FatiaNovaArea(AreaAParte a, double? s1 = null, double? s2 = null)
     {
+        if (!_fatiaDaArea.TryGetValue(a.Id, out var toda))
+        {
+            var existente = ExistenteJuntoDa(a);
+            toda = Fatia(a.Area, parte =>
+                Math.Abs(Clipper.Area(Clipper.Intersect(parte.Caminhos, existente, FillRule.NonZero))) > 0.5 * Math.Abs(Clipper.Area(parte.Caminhos)), null);
+            _fatiaDaArea[a.Id] = toda;
+        }
+        if (toda.Vazia || s1 == null || s2 == null) return toda;
         var reg = RegiaoArea(a, s1, s2);
-        if (reg.Vazia) return reg;
-        var existente = ExistenteJuntoDa(a);
-        return Fatia(reg, parte =>
-            Math.Abs(Clipper.Area(Clipper.Intersect(parte.Caminhos, existente, FillRule.NonZero))) > 0.5 * Math.Abs(Clipper.Area(parte.Caminhos)), null);
+        return reg.Vazia ? reg : R(Clipper.Intersect(toda.Caminhos, reg.Caminhos, FillRule.NonZero));
+    }
+
+    /// <summary>
+    /// Regiao menos as outras (o Alargamento prevalece sobre o trecho de faixa inteira no mesmo lugar: a solucao da faixa
+    /// fica so na parte existente). Fiapos com menos de 2 cm saem.
+    /// </summary>
+    public Regiao Menos(Regiao regiao, IEnumerable<Regiao> outras)
+    {
+        var tira = new Paths64();
+        foreach (Regiao o in outras) if (!o.Vazia) tira.AddRange(o.Caminhos);
+        if (regiao.Vazia || tira.Count == 0) return regiao;
+        var resto = Clipper.Difference(regiao.Caminhos, tira, FillRule.NonZero);
+        if (resto.Count == 0) return Vazia();
+        double f = 0.01 * Regiao.Escala;
+        var aberta = Clipper.InflatePaths(Clipper.InflatePaths(resto, -f, JoinType.Miter, EndType.Polygon), f, JoinType.Miter, EndType.Polygon);
+        return R(Clipper.Intersect(aberta, resto, FillRule.NonZero));
+    }
+
+    /// <summary>As duas regioes se sobrepoem em mais de 0,01 m2.</summary>
+    public bool Sobrepoe(Regiao a, Regiao b)
+    {
+        if (a.Vazia || b.Vazia) return false;
+        return Math.Abs(Clipper.Area(Clipper.Intersect(a.Caminhos, b.Caminhos, FillRule.NonZero))) > 0.01 * Regiao.Escala * Regiao.Escala;
     }
 
     private readonly Dictionary<int, Paths64> _existenteDaArea = new();
@@ -641,11 +685,18 @@ public sealed class ModeloPavimento
                 if (!Colado(parte) || (corpo != null && corpo(parte))) continue;
                 r.Add(parte);
             }
-        if (r.Count > 0 || Opcoes.LarguraSarjetaExistente < 0.01) return r;
+        if (Opcoes.LarguraSarjetaExistente < 0.01) return r;
 
-        // cadastro sem o contorno da sarjeta neste trecho: faixa de largura fixa a partir do bordo existente
+        // onde o cadastro nao tem o contorno da sarjeta (nenhuma linha dele por perto): faixa de largura fixa a partir do
+        // bordo existente
         _bandaSarjeta ??= Clipper.InflatePaths(Abertas(_existente), Opcoes.LarguraSarjetaExistente * Regiao.Escala, JoinType.Round, EndType.Butt);
-        foreach (var parte in R(Clipper.Intersect(internas, _bandaSarjeta, FillRule.NonZero)).Partes())
+        var banda = Clipper.Intersect(internas, _bandaSarjeta, FillRule.NonZero);
+        if (_corteSarjeta.Count > 0 && banda.Count > 0)
+        {
+            _pertoSarjeta ??= Clipper.InflatePaths(Abertas(_sarjeta), (Opcoes.LarguraMaxSarjeta + 0.5) * Regiao.Escala, JoinType.Square, EndType.Square);
+            banda = Clipper.Difference(banda, _pertoSarjeta, FillRule.NonZero);
+        }
+        foreach (var parte in R(banda).Partes())
             if (Colado(parte)) r.Add(parte);
         return r;
     }

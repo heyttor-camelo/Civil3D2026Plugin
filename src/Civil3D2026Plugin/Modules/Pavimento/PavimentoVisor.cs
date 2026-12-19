@@ -236,7 +236,8 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     /// <summary>Bordo existente (planta) em blocos de 80 m, para desenhar so o que aparece, e uma versao leve para a vista de longe.</summary>
     private sealed record Bloco(WM.Geometry Geo, SW.Rect Lim);
     private List<Bloco>? _blocosExistente;
-    private WM.Geometry? _existenteLeve;
+    // versoes simplificadas do bordo existente para a vista de longe, da mais fina para a mais grossa (tolerancia em m)
+    private List<(double Tol, WM.Geometry Geo)>? _existenteLeve;
     /// <summary>Realces (cursor e selecao) numa camada por cima: mudam a cada movimento do cursor sem redesenhar a vista.</summary>
     private readonly WM.DrawingVisual _camada = new();
     private SW.Rect? _retLegenda;
@@ -329,7 +330,9 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         bool novo = !ReferenceEquals(m, _m);
         bool outraVia = _m == null || m == null || Math.Abs(m.Eixo.Inicio - _m.Eixo.Inicio) > 0.01 || Math.Abs(m.Eixo.Fim - _m.Eixo.Fim) > 0.01
             || Dist(m.Eixo.Ponto(m.Eixo.Inicio, 0), _m.Eixo.Ponto(_m.Eixo.Inicio, 0)) > 0.01;
-        _m = m; _itens = itens; _legenda = legenda;
+        // o Alargamento prevalece sobre a faixa inteira: os trechos dele sao desenhados (e clicados) por cima
+        _m = m; _legenda = legenda;
+        _itens = itens.OrderBy(i => i.Tipo == VisorTipo.Trecho && i.Dado is PavTrecho { Modo: PavTrecho.Fatia } ? 1 : 0).ToList();
         _existente = existente ?? Array.Empty<IReadOnlyList<Pt>>();
         _sobre = null; _sobreLegenda = null;
         if (novo)
@@ -457,6 +460,19 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         return r;
     }
 
+    /// <summary>
+    /// Trecho do Alignment que tem pavimento (faixas e areas): o diagrama e enquadrado nele, nao no Alignment inteiro, que
+    /// pode ser bem mais longo que o Corridor do desenho.
+    /// </summary>
+    private (double Ini, double Fim) ExtensaoDaVia()
+    {
+        if (_m == null) return (0, 1);
+        double ini = double.MaxValue, fim = double.MinValue;
+        foreach (Tira t in _m.Faixas) { ini = Math.Min(ini, t.De); fim = Math.Max(fim, t.Ate); }
+        foreach (AreaAParte a in _m.Areas) { ini = Math.Min(ini, a.De); fim = Math.Max(fim, a.Ate); }
+        return fim > ini ? (ini, fim) : (_m.Eixo.Inicio, _m.Eixo.Fim);
+    }
+
     private void GarantirBase()
     {
         int modo = Modo;
@@ -465,7 +481,8 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         {
             // diagrama linear: o "pavimento" e o quadro das linhas, do inicio ao fim do eixo
             GarantirLinhas();
-            _limPav[1] = new SW.Rect(_m.Eixo.Inicio, -Math.Max(1, _linhas.Count), Math.Max(1, _m.Eixo.Fim - _m.Eixo.Inicio), Math.Max(1, _linhas.Count));
+            (double ini, double fim) = ExtensaoDaVia();
+            _limPav[1] = new SW.Rect(ini, -Math.Max(1, _linhas.Count), Math.Max(1, fim - ini), Math.Max(1, _linhas.Count));
             return;
         }
         if (_geoPav[0] == null)
@@ -484,9 +501,10 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
 
     private void MontarExistente()
     {
-        const double celula = 80, tolerancia = 0.4;
+        const double celula = 80;
+        double[] tolerancias = { 0.05, 0.15, 0.4, 1.0, 2.5 };
         var porCelula = new Dictionary<(int, int), List<List<SW.Point>>>();
-        var leves = new List<List<SW.Point>>();
+        var leves = tolerancias.Select(_ => new List<List<SW.Point>>()).ToArray();
         foreach (IReadOnlyList<Pt> linha in _existente)
         {
             if (linha.Count < 2) continue;
@@ -501,12 +519,14 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
             var chave = ((int)Math.Floor((x1 + x2) / 2 / celula), (int)Math.Floor((y1 + y2) / 2 / celula));
             if (!porCelula.TryGetValue(chave, out var lista)) porCelula[chave] = lista = new();
             lista.Add(l);
-            // vista de longe: pontos a menos de 40 cm do anterior nao aparecem
-            var leve = new List<SW.Point>(Math.Min(l.Count, 64)) { l[0] };
-            for (int i = 1; i < l.Count - 1; i++)
-                if (Math.Abs(l[i].X - leve[^1].X) + Math.Abs(l[i].Y - leve[^1].Y) >= tolerancia) leve.Add(l[i]);
-            leve.Add(l[^1]);
-            leves.Add(leve);
+            // vista de longe: so os vertices que desviam a linha mais que a tolerancia; linha menor que ela some
+            List<SW.Point> anterior = l;
+            for (int n = 0; n < tolerancias.Length; n++)
+            {
+                if ((x2 - x1) + (y2 - y1) < tolerancias[n]) break;
+                anterior = Simplificar(anterior, tolerancias[n]);
+                leves[n].Add(anterior);
+            }
         }
         _blocosExistente = new List<Bloco>(porCelula.Count);
         foreach (var lista in porCelula.Values)
@@ -514,7 +534,38 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
             var (g, _, lim) = Geometria(lista, true);
             _blocosExistente.Add(new Bloco(g, lim));
         }
-        _existenteLeve = Geometria(leves, true).Geo;
+        _existenteLeve = new();
+        for (int n = 0; n < tolerancias.Length; n++)
+            _existenteLeve.Add((tolerancias[n], Geometria(leves[n], true).Geo));
+    }
+
+    /// <summary>Douglas-Peucker: tira os vertices que desviam a linha menos que a tolerancia (as pontas ficam).</summary>
+    private static List<SW.Point> Simplificar(List<SW.Point> l, double tol)
+    {
+        if (l.Count < 3) return l;
+        var fica = new bool[l.Count];
+        fica[0] = fica[^1] = true;
+        var pilha = new Stack<(int, int)>();
+        pilha.Push((0, l.Count - 1));
+        while (pilha.Count > 0)
+        {
+            var (a, b) = pilha.Pop();
+            if (b - a < 2) continue;
+            double dx = l[b].X - l[a].X, dy = l[b].Y - l[a].Y, n = Math.Sqrt(dx * dx + dy * dy);
+            double maior = -1; int im = -1;
+            for (int i = a + 1; i < b; i++)
+            {
+                double px = l[i].X - l[a].X, py = l[i].Y - l[a].Y;
+                double d = n > 1e-9 ? Math.Abs(px * dy - py * dx) / n : Math.Sqrt(px * px + py * py);
+                if (d > maior) { maior = d; im = i; }
+            }
+            if (maior <= tol) continue;
+            fica[im] = true;
+            pilha.Push((a, im)); pilha.Push((im, b));
+        }
+        var r = new List<SW.Point>();
+        for (int i = 0; i < l.Count; i++) if (fica[i]) r.Add(l[i]);
+        return r;
     }
 
     /// <summary>
@@ -590,13 +641,18 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     {
         double w = ActualWidth, h = ActualHeight;
         // diagrama linear: fora a coluna dos titulos e as duas reguas de estacas
-        if (_retificada) return w > DiagCab + 40 && h > 2 * DiagRegua + 20 ? new SW.Rect(DiagCab, DiagRegua, w - DiagCab, h - 2 * DiagRegua) : new SW.Rect(0, 0, w, h);
+        if (_retificada)
+            return w > DiagCab + 40 && h > 2 * DiagRegua + 20
+                ? new SW.Rect(DiagCab, DiagRegua, w - DiagCab, h - (ReguaDeBaixo ? 2 : 1) * DiagRegua) : new SW.Rect(0, 0, w, h);
         LayoutLegenda? l = MedirLegenda();
         if (l == null) return new SW.Rect(0, 0, w, h);
         double x = l.Ret.Right + 6;
         // legenda larga demais para o visor: a vista usa o visor todo
         return w - x < w * 0.55 ? new SW.Rect(0, 0, w, h) : new SW.Rect(x, 0, w - x, h);
     }
+
+    /// <summary>Diagrama baixo: so a regua de estacas de cima, para sobrar altura para as linhas.</summary>
+    private bool ReguaDeBaixo => ActualHeight >= 170;
 
     /// <summary>Mostra o pavimento inteiro.</summary>
     public void Enquadrar()
@@ -626,10 +682,10 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         if (_retificada)
         {
             // diagrama linear: a altura das linhas (px) e independente da escala horizontal. Ir ate um objeto muda so a
-            // horizontal; ao enquadrar, as linhas dividem a altura do visor, entre 13 px (da para ler) e 30 px.
+            // horizontal; ao enquadrar, as linhas dividem a altura do visor, entre 10 px (da para ler o titulo) e 30 px.
             double ky = _k * _e;
             _k = Math.Clamp(u.Width * folga / w, 1e-4, kMax);
-            if (recalcularExagero || !_temVista) ky = Math.Clamp(u.Height / h, 13, 30);
+            if (recalcularExagero || !_temVista) ky = Math.Clamp(u.Height / h, 10, 30);
             else centrarY = false;
             _e = Math.Clamp(ky / _k, 1e-3, 1e4);
         }
@@ -793,7 +849,8 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         {
             double x1 = Tela(new SW.Point(t.Inicio, 0)).X, x2 = Tela(new SW.Point(t.Fim, 0)).X;
             if (x1 >= u.Left && x1 <= u.Right) Rotular(dc, Texto(Estaca.Texto(t.Inicio), 10, Branco), new SW.Point(x1, u.Top - DiagRegua / 2), ocupado);
-            if (x2 >= u.Left && x2 <= u.Right) Rotular(dc, Texto(Estaca.Texto(t.Fim), 10, Branco), new SW.Point(x2, u.Bottom + DiagRegua / 2), ocupado);
+            if (x2 >= u.Left && x2 <= u.Right)
+                Rotular(dc, Texto(Estaca.Texto(t.Fim), 10, Branco), new SW.Point(x2, ReguaDeBaixo ? u.Bottom + DiagRegua / 2 : u.Top - DiagRegua / 2), ocupado);
         }
         foreach (int i in linhasRealcadas)
         {
@@ -830,8 +887,15 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         if (VerExistente && _blocosExistente != null && TransparenciaExistente < 100)
         {
             WM.Pen caneta = CanetaExistente(TransparenciaExistente);
-            // de longe (menos de 2,5 px por metro) a versao leve inteira; de perto, so os blocos que aparecem
-            if (_k < 2.5 && _existenteLeve != null) dc.DrawGeometry(null, caneta, Em(_existenteLeve, mt));
+            // de longe (menos de 2,5 px por metro) uma versao leve inteira, a mais grossa que nao desvia mais de 0,6 px;
+            // de perto, so os blocos que aparecem
+            if (_k < 2.5 && _existenteLeve is { Count: > 0 })
+            {
+                WM.Geometry leve = _existenteLeve[0].Geo;
+                foreach (var (tol, geo) in _existenteLeve)
+                    if (tol * _k <= 0.6) leve = geo;
+                dc.DrawGeometry(null, caneta, Em(leve, mt));
+            }
             else
                 foreach (Bloco b in _blocosExistente)
                     if (!b.Lim.IsEmpty && b.Lim.IntersectsWith(visivel)) dc.DrawGeometry(null, caneta, Em(b.Geo, mt));
@@ -930,7 +994,8 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         var mt = new WM.MatrixTransform(Matriz());
         mt.Freeze();
         SW.Rect visivel = new(DaTela(new SW.Point(u.Left, u.Bottom)), DaTela(new SW.Point(u.Right, u.Top)));
-        double xIni = Tela(new SW.Point(_m.Eixo.Inicio, 0)).X, xFim = Tela(new SW.Point(_m.Eixo.Fim, 0)).X;
+        (double viaIni, double viaFim) = ExtensaoDaVia();
+        double xIni = Tela(new SW.Point(viaIni, 0)).X, xFim = Tela(new SW.Point(viaFim, 0)).X;
         double yTopo = YLinha(0), yBase = YLinha(n);
         (double sMin, double sMax) = EstacasVisiveis();
         (int cadaNumero, _) = PassoDasEstacas();
@@ -975,7 +1040,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         dc.DrawLine(PMoldura, new SW.Point(xFim, yTopo), new SW.Point(xFim, yBase));
 
         // texto de cada barra: solucao, extensao e area quando cabem; so a solucao quando a barra e curta
-        if (ky >= 11)
+        if (ky >= 13)
         {
             var ocupado = new List<SW.Rect>();
             void NaBarra(VisorItem it, string longo, string curto, WM.Brush cor, bool forte)
@@ -983,7 +1048,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
                 SW.Rect r = it.Lim[1];
                 double x1 = Math.Max(Tela(new SW.Point(r.Left, 0)).X, u.Left), x2 = Math.Min(Tela(new SW.Point(r.Right, 0)).X, u.Right);
                 double yc = Tela(new SW.Point(0, r.Y + r.Height / 2)).Y;
-                if (x2 - x1 < 12 || yc < u.Top || yc > u.Bottom) return;
+                if (x2 - x1 < 12 || yc < u.Top + 6 || yc > u.Bottom - 6) return;
                 WM.FormattedText ft = Texto(longo, 10, cor, forte);
                 if (ft.Width + 12 > x2 - x1) ft = Texto(curto, 10, cor, forte);
                 if (ft.Width + 8 > x2 - x1) return;
@@ -1018,7 +1083,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         dc.Pop();
 
         Regua(dc, 0, u, sMin, sMax, emCima: true);
-        Regua(dc, h - DiagRegua, u, sMin, sMax, emCima: false);
+        if (ReguaDeBaixo) Regua(dc, h - DiagRegua, u, sMin, sMax, emCima: false);
         dc.DrawLine(PMoldura, new SW.Point(u.Left, 0), new SW.Point(u.Left, h));
     }
 
@@ -1170,7 +1235,8 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         var simbolos = new (string Nome, WM.Pen Caneta, bool Ligado)[]
         {
             ("Eixo", PEixo, VerEstacas), ("Bordo do pavimento", PPav, true),
-            (SimboloExistente, CanetaExistente(TransparenciaExistente), VerExistente && _existente.Count > 0),
+            // na legenda o simbolo nao some: a Transparency dele para em 60 %
+            (SimboloExistente, CanetaExistente(Math.Min(TransparenciaExistente, 60)), VerExistente && _existente.Count > 0),
             ("Área", PArea, VerAreas), ("Ligação de faixa", PLigacao, true),
         };
         var txtSimb = simbolos.Where(s => s.Ligado).Select(s => (s.Caneta, Texto: Texto(s.Nome, 10, ToolTheme.GraphicText))).ToList();

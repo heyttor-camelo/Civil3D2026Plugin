@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - nuvem (Claude) - 2.189.1 Pavimento 0.4.1: Alargamento prevalece, corte na esquina, planta mais leve
+
+- Correcoes do relatorio do notebook da 2.189.0 (soma do Alargamento cortado no meio da esquina, planta inteira pesada, enquadramento e altura pequena do diagrama, legenda com Transparency 90) e a regra nova do exemplo do Heyvid das 16:16: o Alargamento prevalece sobre a faixa inteira. Detalhes no CHANGELOG e em `docs/PAVIMENTO-PLANO.md` 7.7.
+- Conferido na nuvem: 0 erros, nenhum aviso novo, 28 testes (soma igual em qualquer corte de 5 em 5 m entre 555 e 640 m; faixa 1, 27+15,40 a 29+04,00: 86,6 m2 = 33,2 de Alargamento + 53,5 de existente).
+- **Nada de tela nem de DWG foi executado**: o redesenho dos trechos dependentes (criar, alterar, apagar Alargamento) e os niveis do bordo existente dependem do teste no notebook.
+- Em aberto com o Heyvid: canto esquerdo da A5, em que o asfalto so toma o lugar da sarjeta existente.
+
 ## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.189.0 Pavimento 0.4.0: compilado, testado sem tela e entregue
 
 - Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 26 de 26.

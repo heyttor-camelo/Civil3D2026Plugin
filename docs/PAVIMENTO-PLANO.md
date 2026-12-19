@@ -297,3 +297,18 @@ Pedidos do Heyvid em 19/12/2026, das 15:07 as 15:53, testando a 2.188.0 no VR742
 - **Transparencia do bordo existente** no visor (Exibir e legenda), gravada em `%APPDATA%\Civil3D2026Plugin\pavimento_visor.txt`.
 - **Proxima versao (2.190.0):** PED lancado com as juntas e cotado ("pavimento rigido"), pelas pranchas e pela LISP PED
   (placas de 5,00 m, layers PAV_PED_CONCRETO_ARMADO, PAV_PED_JUNTAS, PAV_PED_COTAS).
+
+## 7.7 Alargamento prevalece sobre a faixa inteira (plugin 2.189.1, Pavimento 0.4.1)
+
+- Exemplo do Heyvid (19/12/2026, 16:16, "regioes de aumento de raio tambem, como devem funcionar, apenas exemplificando"):
+  uma solucao de implantacao cobrindo a cunha de cada esquina com raio aumentado e a tira de alargamento junto do canteiro;
+  a solucao da faixa para onde comeca o alargamento; a rua existente entre as cunhas fica sem hachura.
+- Regra no codigo (`PavSessao.RegiaoDoTrecho`, `ModeloPavimento.Menos`): do trecho de limite "Faixa inteira" sai o que os
+  trechos de limite "Alargamento" cobrem nas mesmas estacas (leitura minha do desenho dele e da nota de servico de
+  referencia, em que "implantacao" prevalece sobre a faixa). `PavSessao.Dependentes` da os trechos a redesenhar quando um
+  Alargamento e criado, alterado ou apagado.
+- A parte nova (`FatiaNovaFaixa`, `FatiaNovaArea`) e calculada uma vez para a faixa ou area inteira e cortada depois pelas
+  estacas: cortar o trecho em qualquer ponto nao muda a soma (achado do notebook na 2.189.0).
+- Em aberto: canto em que o bordo novo quase coincide com o existente e o asfalto so toma o lugar da sarjeta antiga (canto
+  esquerdo da area A5 no VR742-PLA-001: 0,10 m2 alem do bordo existente, cerca de 1,3 m2 sobre a sarjeta). Hoje nao conta.
+

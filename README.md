@@ -335,7 +335,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.4.0)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.4.1)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -360,6 +360,7 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
   bordo do pavimento, com o meio-fio e a sarjeta existentes dentro).
   Pelo botao direito numa faixa ou area do painel o comando ja comeca nas estacas dela.
   A hachura do trecho sai com uma linha no inicio e outra no fim, no layer da solucao, para o osnap.
+  O Alargamento prevalece: o trecho de faixa inteira no mesmo lugar fica so com a parte existente (a area nao conta em dobro).
 - `C3DPAVSELECIONAR`: clique nos trechos, faixas ou areas no desenho (ou selecione as hachuras antes) para marca-los no painel.
 - `C3DPAVNUMERAR` (numero da faixa), `C3DPAVUNIR` (faixa abrange uma area, ou isola), `C3DPAVAPAGAR`,
   `C3DPAVHACHURA` (redesenha), `C3DPAVRELER` (le o Corridor e os XREFs de novo), `C3DPAVLAYER` (layer do XREF por clique).

@@ -328,7 +328,9 @@ public sealed class PavimentoCommands
                 : "\n  Sem área de pavimento neste trecho.");
             return false;
         }
-        var sobre = s.Dados.Trechos.Where(o => !o.DeArea && !t.DeArea && o.Faixa == t.Faixa && o.Inicio < t.Fim - 0.01 && o.Fim > t.Inicio + 0.01).ToList();
+        // mesmo limite na mesma faixa = area contada duas vezes; limites diferentes nao: o Alargamento prevalece
+        var sobre = s.Dados.Trechos.Where(o => !o.DeArea && !t.DeArea && o.Faixa == t.Faixa && o.Modo == t.Modo
+            && o.Inicio < t.Fim - 0.01 && o.Fim > t.Inicio + 0.01).ToList();
         t.Id = s.Dados.ProximoId++;
         using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
         {
@@ -341,6 +343,13 @@ public sealed class PavimentoCommands
             $"{Estaca.N(t.Fim - t.Inicio, "0.00")} m, {Estaca.N(t.Area, "0.0")} m².");
         if (sobre.Count > 0)
             ed.WriteMessage($"\n  Atenção: sobrepõe o trecho {string.Join(", ", sobre.Select(o => o.Id + " (" + o.Solucao + ")"))} na mesma faixa.");
+        // o Alargamento prevalece: os trechos de faixa inteira no mesmo lugar ficam so com a parte existente
+        if (t.Modo == PavTrecho.Fatia)
+        {
+            List<PavTrecho> dep = s.Dependentes(new[] { t });
+            if (dep.Count > 0)
+                Redesenhar(doc, s, dep, $"\n  Alargamento descontado do trecho {string.Join(", ", dep.Select(o => o.Id + " (" + o.Solucao + ")"))}.");
+        }
         PluginLog.Info(Modulo, $"Trecho {t.Id} criado: {t.Solucao}, {t.AlvoTexto}, {Estaca.N(t.Inicio, "0.00")}-{Estaca.N(t.Fim, "0.00")}, {Estaca.N(t.Area, "0.00")} m2, modo {t.Modo}");
         return true;
     }
@@ -515,6 +524,8 @@ public sealed class PavimentoCommands
         Editor ed = doc.Editor;
         if (lista.Count == 0) { ed.WriteMessage("\n  Nenhum trecho escolhido."); return; }
         if (confirmar && !ConfirmarApagar(lista)) return;
+        // trechos de faixa inteira que tinham a area descontada por um Alargamento apagado: voltam a ter a area toda
+        List<PavTrecho> dep = s.Modelo != null ? s.Dependentes(lista) : new List<PavTrecho>();
         using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
         {
             foreach (PavTrecho t in lista) { PavimentoHatch.Apagar(doc.Database, tr, t); s.Dados.Trechos.Remove(t); }
@@ -522,6 +533,7 @@ public sealed class PavimentoCommands
             tr.Commit();
         }
         ed.WriteMessage($"\n  {lista.Count} trecho(s) apagado(s).");
+        if (dep.Count > 0) Redesenhar(doc, s, dep, $"\n  Trecho {string.Join(", ", dep.Select(o => o.Id))} redesenhado sem o desconto do Alargamento.");
         PluginLog.Info(Modulo, $"{lista.Count} trecho(s) apagado(s)");
     }
 
@@ -695,7 +707,8 @@ public sealed class PavimentoCommands
         return true;
     }
 
-    internal static void Redesenhar(Document doc, PavSessao s, IEnumerable<PavTrecho> trechos)
+    /// <summary>Redesenha as hachuras dos trechos. "aviso" troca a mensagem padrao da linha de comando.</summary>
+    internal static void Redesenhar(Document doc, PavSessao s, IEnumerable<PavTrecho> trechos, string? aviso = null)
     {
         Editor ed = doc.Editor;
         int feitos = 0; var semArea = new List<int>();
@@ -717,7 +730,7 @@ public sealed class PavimentoCommands
             PavimentoStore.Gravar(doc.Database, tr, s.Dados);
             tr.Commit();
         }
-        ed.WriteMessage($"\n  {feitos} hachura(s) redesenhada(s).");
+        ed.WriteMessage(aviso ?? $"\n  {feitos} hachura(s) redesenhada(s).");
         if (semArea.Count > 0)
             ed.WriteMessage($"\n  Atenção: trecho(s) {string.Join(", ", semArea)} sem área na geometria atual (faixa ou área não existe mais).");
     }
