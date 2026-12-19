@@ -45,6 +45,13 @@ public sealed class OpcoesModelo
     public double Passo { get; set; } = 1.0;
     /// <summary>Fresta entre pedacos de pavimento fechada na uniao, por lado (m).</summary>
     public double FechamentoFresta { get; set; } = 0.15;
+    /// <summary>
+    /// Fresta transversal do pavimento fechada sozinha (m, ao longo da estaca): Region de centimetros que fica sem secao
+    /// na troca de um tipo de meio-fio por outro.
+    /// </summary>
+    public double DenteMax { get; set; } = 1.0;
+    /// <summary>Largura media minima de um pedaco novo para contar como alargamento (m).</summary>
+    public double AlargamentoMin { get; set; } = 0.10;
     /// <summary>Vao ligado sozinho sem virar pendencia (m).</summary>
     public double ToleranciaVao { get; set; } = 1.0;
     /// <summary>Divisa (depois de emendada) mais curta que isto nao divide faixa (m).</summary>
@@ -179,7 +186,45 @@ public sealed class ModeloPavimento
         uni = Clipper.InflatePaths(uni, f, JoinType.Miter, EndType.Polygon);
         uni = Clipper.InflatePaths(uni, -f, JoinType.Miter, EndType.Polygon);
         uni = Clipper.SimplifyPaths(uni, 2);
-        return R(uni);
+        return R(FecharDentes(uni));
+    }
+
+    /// <summary>
+    /// Fecha os "dentes" do pavimento: frestas transversais curtas, mais fundas que compridas. Canteiro estreito, ponta de
+    /// ilha e canto do contorno nao sao dente (compridos ao longo da via, ou pequenos demais) e ficam como estao.
+    /// </summary>
+    private Paths64 FecharDentes(Paths64 uni)
+    {
+        double max = Opcoes.DenteMax;
+        if (max < 0.31 || uni.Count == 0) return uni;
+        double r = 0.5 * max * Regiao.Escala;
+        var fechado = Clipper.InflatePaths(Clipper.InflatePaths(uni, r, JoinType.Miter, EndType.Polygon), -r, JoinType.Miter, EndType.Polygon);
+        var dentes = new Paths64();
+        var falta = Clipper.Difference(fechado, uni, FillRule.NonZero);
+        // o fechamento tambem deixa fiapos de centimetros ao longo do bordo, que ligariam um dente ao outro: saem antes
+        const double fiapo = 30;
+        var grossa = Clipper.InflatePaths(Clipper.InflatePaths(falta, -fiapo, JoinType.Miter, EndType.Polygon), fiapo, JoinType.Miter, EndType.Polygon);
+        foreach (var parte in R(grossa).Partes())
+        {
+            if (parte.Area < 0.05) continue;
+            double sMin = double.MaxValue, sMax = double.MinValue, oMin = double.MaxValue, oMax = double.MinValue;
+            foreach (var anel in parte.Aneis())
+                foreach (var p in anel)
+                {
+                    var ea = Eixo.Projetar(p);
+                    sMin = Math.Min(sMin, ea.Estaca); sMax = Math.Max(sMax, ea.Estaca);
+                    oMin = Math.Min(oMin, ea.Afast); oMax = Math.Max(oMax, ea.Afast);
+                }
+            double comp = sMax - sMin, fundo = oMax - oMin;
+            if (comp > max + 0.05 || fundo < 2 * comp) continue;
+            // o dente inteiro, ate a ponta fina dele
+            dentes.AddRange(Clipper.Intersect(Clipper.InflatePaths(parte.Caminhos, 2 * fiapo, JoinType.Miter, EndType.Polygon), falta, FillRule.NonZero));
+        }
+        if (dentes.Count == 0) return uni;
+        var soma = new Paths64(uni); soma.AddRange(dentes);
+        soma = Clipper.Union(soma, FillRule.NonZero);
+        soma = Clipper.InflatePaths(Clipper.InflatePaths(soma, 2, JoinType.Miter, EndType.Polygon), -2, JoinType.Miter, EndType.Polygon);
+        return Clipper.SimplifyPaths(soma, 2);
     }
 
     private void AjustarVaosDasGuias(List<Cadeia> guias, List<Cadeia> divisas)
@@ -476,7 +521,7 @@ public sealed class ModeloPavimento
     public Regiao FatiaNova(Regiao regiao, IEnumerable<Pt> sementes)
     {
         var sem = sementes.ToList();
-        return Fatia(regiao, parte => sem.Any(parte.Contem));
+        return Fatia(regiao, parte => sem.Any(parte.Contem), parte => sem.Any(parte.Contem));
     }
 
     /// <summary>Fatia nova da faixa entre duas estacas (do asfalto existente ate o bordo do pavimento).</summary>
@@ -490,64 +535,96 @@ public sealed class ModeloPavimento
         return FatiaNova(reg, sem);
     }
 
-    /// <summary>Fatia nova de uma area a parte (isolada): os pedacos, depois do corte pelo bordo existente, que nao encostam em faixa.</summary>
+    /// <summary>
+    /// Fatia nova de uma area a parte (isolada): o que fica do lado de fora do bordo existente. O lado de dentro e o que
+    /// continua ligado ao asfalto existente das faixas vizinhas (junto das divisas) depois do corte pelo bordo existente.
+    /// Ex.: esquina com raio aumentado = o pedaco entre a curva nova e o meio-fio antigo; a rua existente fica fora.
+    /// </summary>
     public Regiao FatiaNovaArea(AreaAParte a, double? s1 = null, double? s2 = null)
     {
         var reg = RegiaoArea(a, s1, s2);
         if (reg.Vazia) return reg;
-        var faixas = new Paths64();
-        foreach (var t in Faixas.Where(t => t.De <= a.Ate + 1 && t.Ate >= a.De - 1)) faixas.AddRange(t.Area.Caminhos);
+        var existente = ExistenteJuntoDa(a);
         return Fatia(reg, parte =>
+            Math.Abs(Clipper.Area(Clipper.Intersect(parte.Caminhos, existente, FillRule.NonZero))) > 0.5 * Math.Abs(Clipper.Area(parte.Caminhos)), null);
+    }
+
+    private readonly Dictionary<int, Paths64> _existenteDaArea = new();
+
+    // asfalto existente na vizinhanca da area: a area mais as faixas ao lado, cortadas pelo bordo existente; ficam os
+    // pedacos que tem o lado de dentro de alguma faixa
+    private Paths64 ExistenteJuntoDa(AreaAParte a)
+    {
+        if (_existenteDaArea.TryGetValue(a.Id, out var pronto)) return pronto;
+        var r = new Paths64();
+        _corteExistente ??= Corte(Abertas(_existente));
+        if (_corteExistente.Count > 0)
         {
-            var gorda = Clipper.InflatePaths(parte.Caminhos, 0.10 * Regiao.Escala, JoinType.Miter, EndType.Polygon);
-            return Math.Abs(Clipper.Area(Clipper.Intersect(gorda, faixas, FillRule.NonZero))) > 0.05 * Regiao.Escala * Regiao.Escala;
-        });
+            const double margem = 5;
+            double de = Math.Max(Eixo.Inicio, a.De - margem), ate = Math.Min(Eixo.Fim, a.Ate + margem);
+            var soma = new Paths64(a.Area.Caminhos);
+            var sem = new List<Pt>();
+            var jan = Janela(de, ate, -Opcoes.LarguraBusca, Opcoes.LarguraBusca);
+            foreach (var t in Faixas.Where(t => t.De < ate && t.Ate > de))
+            {
+                soma.AddRange(Clipper.Intersect(t.Area.Caminhos, jan, FillRule.NonZero));
+                sem.AddRange(Sementes(t, Math.Max(de, t.De), Math.Min(ate, t.Ate), soDivisa: true));
+            }
+            var uni = Clipper.Union(soma, FillRule.NonZero);
+            uni = Clipper.InflatePaths(Clipper.InflatePaths(uni, 2, JoinType.Miter, EndType.Polygon), -2, JoinType.Miter, EndType.Polygon);
+            foreach (var parte in R(Clipper.Difference(uni, _corteExistente, FillRule.NonZero)).Partes())
+                if (sem.Any(parte.Contem)) r.AddRange(parte.Caminhos);
+        }
+        _existenteDaArea[a.Id] = r;
+        return r;
     }
 
     /// <summary>
     /// Parte nova de uma regiao. O bordo existente (linha do cadastro junto do meio-fio) corta a regiao; os pedacos "de dentro"
-    /// sao o pavimento existente e saem. A sarjeta existente, que fica entre essa linha e o asfalto, e demolida no alargamento e
-    /// entra na parte nova: vale o contorno dela no cadastro (a primeira linha a partir do bordo existente, no sentido da pista)
-    /// ou, onde o cadastro nao tem o contorno, a largura das opcoes.
+    /// sao o pavimento existente e saem. A sarjeta existente, que fica entre essa linha e o asfalto, e demolida onde o bordo
+    /// muda de lugar e entra na parte nova: vale o contorno dela no cadastro (a primeira linha a partir do bordo existente, no
+    /// sentido da pista) ou, onde o cadastro nao tem o contorno, a largura das opcoes. Sem pedaco novo ao lado, a sarjeta
+    /// existente fica como esta e nao conta.
     /// </summary>
-    private Regiao Fatia(Regiao regiao, Func<Regiao, bool> dentro)
+    private Regiao Fatia(Regiao regiao, Func<Regiao, bool> dentro, Func<Regiao, bool>? corpo)
     {
         if (regiao.Vazia) return regiao;
         _corteExistente ??= Corte(Abertas(_existente));
         if (_corteExistente.Count == 0) return Vazia();
         var resto = R(Clipper.Difference(regiao.Caminhos, _corteExistente, FillRule.NonZero));
-        var fora = new List<Regiao>();
+        var fora = new Paths64();
         var internas = new Paths64();
+        double min = Math.Max(Opcoes.LarguraMinFatia, Opcoes.AlargamentoMin);
         foreach (var parte in resto.Partes())
         {
             if (dentro(parte)) internas.AddRange(parte.Caminhos);
-            else fora.Add(parte);
+            else if (2 * parte.Area / Math.Max(1e-6, parte.Perimetro()) >= min) fora.AddRange(parte.Caminhos);
         }
+        if (fora.Count == 0) return Vazia();
 
-        var sarjeta = SarjetaExistente(internas, dentro);
-        var fica = new Paths64();
-        if (sarjeta.Count == 0)
+        var sarjeta = new Paths64();
+        foreach (var parte in SarjetaExistente(internas, corpo)) sarjeta.AddRange(parte.Caminhos);
+        if (sarjeta.Count > 0)
         {
-            foreach (var parte in fora)
-                if (2 * parte.Area / Math.Max(1e-6, parte.Perimetro()) >= Opcoes.LarguraMinFatia) fica.AddRange(parte.Caminhos);
-            return R(fica);
+            var perto = Clipper.InflatePaths(fora, (Opcoes.LarguraMaxSarjeta + 0.05) * Regiao.Escala, JoinType.Round, EndType.Polygon);
+            sarjeta = Clipper.Intersect(sarjeta, perto, FillRule.NonZero);
         }
+        if (sarjeta.Count == 0) return R(fora);
 
         // junta a sarjeta com o que fica alem dela (fecha o corte de 6 mm entre os pedacos) e tira os fiapos com menos de 10 cm
-        var junta = new Paths64();
-        foreach (var parte in fora) junta.AddRange(parte.Caminhos);
-        foreach (var parte in sarjeta) junta.AddRange(parte.Caminhos);
+        var junta = new Paths64(fora); junta.AddRange(sarjeta);
         var cheia = Clipper.Intersect(Clipper.InflatePaths(junta, 0.004 * Regiao.Escala, JoinType.Miter, EndType.Polygon), regiao.Caminhos, FillRule.NonZero);
         const double fiapo = 0.05;
         var aberta = Clipper.InflatePaths(Clipper.InflatePaths(cheia, -fiapo * Regiao.Escala, JoinType.Miter, EndType.Polygon),
             fiapo * Regiao.Escala, JoinType.Miter, EndType.Polygon);
+        var fica = new Paths64();
         foreach (var parte in R(Clipper.Intersect(aberta, cheia, FillRule.NonZero)).Partes())
             if (2 * parte.Area / Math.Max(1e-6, parte.Perimetro()) >= Opcoes.LarguraMinFatia) fica.AddRange(parte.Caminhos);
         return R(fica);
     }
 
     /// <summary>Pedacos do pavimento existente que sao sarjeta: colados no bordo existente, do lado da pista.</summary>
-    private List<Regiao> SarjetaExistente(Paths64 internas, Func<Regiao, bool> dentro)
+    private List<Regiao> SarjetaExistente(Paths64 internas, Func<Regiao, bool>? corpo)
     {
         var r = new List<Regiao>();
         if (internas.Count == 0) return r;
@@ -561,7 +638,7 @@ public sealed class ModeloPavimento
             foreach (var parte in R(Clipper.Difference(internas, _corteSarjeta, FillRule.NonZero)).Partes())
             {
                 if (2 * parte.Area / Math.Max(1e-6, parte.Perimetro()) > Opcoes.LarguraMaxSarjeta) continue;
-                if (!Colado(parte) || dentro(parte)) continue;
+                if (!Colado(parte) || (corpo != null && corpo(parte))) continue;
                 r.Add(parte);
             }
         if (r.Count > 0 || Opcoes.LarguraSarjetaExistente < 0.01) return r;
@@ -638,6 +715,48 @@ public sealed class ModeloPavimento
                 r.Add((t, Eixo.Ponto(s, 0.5 * (t.AfastEsq(s) + t.AfastDir(s))), s));
             }
         }
+        return r;
+    }
+
+    /// <summary>
+    /// Linhas transversais nas pontas de um trecho: as arestas da regiao que ficam sobre a estaca inicial e sobre a final
+    /// (os cantos sao os da propria hachura). Area inteira, sem corte por estaca, nao tem pontas.
+    /// </summary>
+    public List<(Pt A, Pt B)> Pontas(Regiao regiao, double s1, double s2)
+    {
+        var r = new List<(Pt A, Pt B)>();
+        if (regiao.Vazia) return r;
+        const double tol = 0.004;
+        foreach (var anel in regiao.Aneis())
+        {
+            int n = anel.Count;
+            if (n < 3) continue;
+            var est = new double[n];
+            for (int i = 0; i < n; i++) est[i] = Eixo.Projetar(anel[i]).Estaca;
+            foreach (double s in Math.Abs(s2 - s1) < tol ? new[] { s1 } : new[] { s1, s2 })
+                for (int i = 0; i < n; i++)
+                {
+                    int j = (i + 1) % n;
+                    if (Math.Abs(est[i] - s) > tol || Math.Abs(est[j] - s) > tol) continue;
+                    r.Add((anel[i], anel[j]));
+                }
+        }
+        // a ponta pode vir partida em arestas seguidas: emenda
+        static bool Igual(Pt a, Pt b) => Math.Abs(a.X - b.X) < 1e-6 && Math.Abs(a.Y - b.Y) < 1e-6;
+        bool juntou = true;
+        while (juntou)
+        {
+            juntou = false;
+            for (int i = 0; i < r.Count && !juntou; i++)
+                for (int j = 0; j < r.Count && !juntou; j++)
+                {
+                    if (i == j || !Igual(r[i].B, r[j].A)) continue;
+                    r[i] = (r[i].A, r[j].B);
+                    r.RemoveAt(j);
+                    juntou = true;
+                }
+        }
+        r.RemoveAll(l => Math.Sqrt((l.A.X - l.B.X) * (l.A.X - l.B.X) + (l.A.Y - l.B.Y) * (l.A.Y - l.B.Y)) < 0.01);
         return r;
     }
 

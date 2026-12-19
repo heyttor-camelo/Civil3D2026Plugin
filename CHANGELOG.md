@@ -1,3 +1,20 @@
+## 2.189.0 - PAVIMENTO v0.4.0: Planilha com exportacao para Excel, diagrama linear como nas pranchas, esquina alargada e visor mais leve
+
+- Pedidos de 19/12/2026, do teste da 2.188.0 na tela (VR742-PB-SL15-PAV-PLA-001-R00).
+- Categoria Planilha: nota de servico dos trechos (faixa, estaca inicial e final, extensao, largura media, area, solucao, descricao, limite) e quantidades por camada (area e volume). "Exportar para Excel" grava um .xlsx ja com as formulas (extensao pelas estacas, largura media, volume = area x espessura, somas por solucao e por camada); "Copiar" (ou Ctrl+C) leva as tabelas para colar no Excel.
+- Solucao: Camadas (material e espessura em cm), na janela Camadas (botao direito na solucao, ou na Planilha). As solucoes iniciais ja vem com as camadas tiradas da descricao da nota de referencia; o volume sai delas.
+- Diagrama linear refeito no formato das pranchas e da LISP antiga: uma linha por faixa (e por area), titulo da linha a esquerda, regua de ESTACAS em cima e embaixo, barras dos trechos na cor e no padrao da solucao com nome, extensao e area. Passar o cursor ou marcar um trecho traca os limites e escreve a estaca inicial e a final nas reguas. Linhas por pista (PD/PE), segmentos, corte das camadas, IGG/IRI e sondagens entram numa etapa seguinte.
+- Planta: as ligacoes que mantem a continuidade das faixas (vaos da sinalizacao) saem no estilo das divisas, tracejadas, sem o magenta. "Exibir > Bordo existente: Transparency" (0 a 90 %) e botao direito no simbolo da legenda.
+- Alargamento em esquina com raio aumentado: a area unida a faixa conta so a parte nova (antes somava pedacos do pavimento existente). Exemplo (area da Rua Olaria do Barreiro, dados do KM 01): de 9,9 para 114,9 m2. O meio-fio e a sarjeta existentes so contam onde ha alargamento ao lado: faixa sem alargamento da 0 (antes dava a tira da sarjeta). Alargamento com menos de 10 cm de largura nao conta.
+- No comando de trecho com o limite Alargamento, o cursor acende so a parte nova (o contorno da faixa fica fino) e a dica mostra a area nova na vista. Area unida a uma faixa responde como a faixa.
+- Dente na hachura na troca de tipo de meio-fio (inicio de Region do Corridor): duas causas corrigidas. Na leitura, os links do topo do pavimento de secoes vizinhas passam a ser casados pelo mais proximo (na primeira secao de uma Region a ordem vem trocada); no modelo, fendas transversais de ate 1 m no pavimento sao fechadas.
+- Hachura do trecho: uma linha no inicio e outra no fim (transversais, no layer da solucao, ByLayer), para o osnap. Sao apagadas e redesenhadas junto com a hachura.
+- Destaque no desenho: o realce passa a aparecer na hora com o foco no painel (antes so depois de clicar no Civil). Contornos longos sao simplificados conforme o zoom.
+- Visor mais leve: fundo desenhado uma vez e realce numa camada propria (mover o cursor nao redesenha a planta); bordo existente em blocos de 80 m, so os visiveis, com versao simplificada de longe; o realce no desenho espera o cursor parar (45 ms).
+- Botao direito no visor: abre sempre (a janela e ativada antes); sobre um trecho abre o menu daquele trecho, mesmo sem estar marcado; em vazio abre Enquadrar e Exibir.
+- Janelas do modulo (Solucao, Trecho, Numero da faixa, Camadas, Apagar) nas diretrizes de 19/12 (`docs/DIRETRIZES-JANELAS.md`): Esc nao fecha, dicas em todos os campos, falhas no log.
+- Testes da logica: 26 (nota de servico, planilha, esquina, dente, casamento dos links, linhas de ponta).
+
 ## 2.188.1 - LAYOUTS v1.44.1, UTILITARIOS v1.14.1, IFC v1.7.1: Esc nao fecha nenhuma janela de dialogo
 
 - Decisao do Heyvid em 19/12/2026: vale nos dialogos a mesma regra dos paineis. Esc nao fecha nem cancela; so o botao Cancelar (ou Fechar) e o X. Enter continua no botao da acao.

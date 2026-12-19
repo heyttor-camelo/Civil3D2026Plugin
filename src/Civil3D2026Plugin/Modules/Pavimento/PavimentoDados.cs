@@ -56,6 +56,10 @@ internal sealed class PavSolucao
     public double Angulo { get; set; }
     /// <summary>Lineweight do layer da solucao em centesimos de mm (valores do AutoCAD); -3 = Default.</summary>
     public int Espessura { get; set; } = -3;
+    /// <summary>Camadas (material e espessura em cm) para o calculo dos volumes; nulo = ainda nao definidas (desenho anterior a 2.189.0).</summary>
+    public List<PavCamada>? Camadas { get; set; }
+
+    public List<PavCamada> ListaCamadas() => Camadas ??= new();
 
     /// <summary>Lineweights que o AutoCAD aceita (centesimos de mm); -3 = Default.</summary>
     public static readonly int[] Espessuras = { -3, 0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211 };
@@ -111,7 +115,7 @@ internal sealed class PavDados
     public int ProximoId { get; set; } = 1;
 
     /// <summary>Solucoes da nota de servico de referencia (Av. Waldyr Soeiro), ja com a descricao do tratamento.</summary>
-    public static List<PavSolucao> SolucoesPadrao() => new()
+    public static List<PavSolucao> SolucoesPadrao() => new List<PavSolucao>
     {
         new PavSolucao { Nome = "A", Cor = 3, Descricao = "Fresagem descontínua 5 cm + CBUQ 5 cm (correção funcional)" },
         new PavSolucao { Nome = "B", Cor = 4, Descricao = "Fresagem contínua 5 cm + CBUQ 5 cm (renovação)" },
@@ -120,7 +124,7 @@ internal sealed class PavDados
         new PavSolucao { Nome = "D", Cor = 6, Descricao = "Reconstrução parcial: remoção do revestimento e da base + nova estrutura" },
         new PavSolucao { Nome = "PED", Cor = 5, Descricao = "Pavimento de concreto armado em placas (parada de ônibus)" },
         new PavSolucao { Nome = "Implantação", Cor = 1, Descricao = "Pavimento novo: alargamento, baia, aumento de raio" },
-    };
+    }.Select(x => { x.Camadas = PavCamada.Padrao(x.Nome); return x; }).ToList();
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
 
@@ -144,6 +148,8 @@ internal sealed class PavDados
             foreach (PavSolucao x in d.Solucoes.Where(x => string.IsNullOrWhiteSpace(x.Descricao)))
                 x.Descricao = padrao.FirstOrDefault(p => p.Nome.Equals(x.Nome, StringComparison.CurrentCultureIgnoreCase))?.Descricao ?? "";
         }
+        // desenhos gravados antes de as solucoes terem camadas: as da nota de referencia, pelo nome
+        foreach (PavSolucao x in d.Solucoes) x.Camadas ??= PavCamada.Padrao(x.Nome);
         return d;
     }
 

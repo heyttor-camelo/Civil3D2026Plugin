@@ -164,9 +164,8 @@ internal static class PavimentoReader
             r.Secoes++;
             if (anterior != null)
                 for (int j = 0; j < Math.Min(anterior.Count, secao.Count); j++)
-                    for (int k = 0; k < Math.Min(anterior[j].Count, secao[j].Count); k++)
+                    foreach (var (a, d) in SecaoLinks.Casar(anterior[j], secao[j]))
                     {
-                        var a = anterior[j][k]; var d = secao[j][k];
                         if (Dist(a.A, d.A) < 0.0015 && Dist(a.B, d.B) < 0.0015) continue;
                         r.Entrada.Quads.Add(new[] { a.A, a.B, d.B, d.A });
                     }

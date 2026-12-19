@@ -168,6 +168,7 @@ public sealed class PavimentoCommands
             while (ReferenceEquals(m, s.Modelo))
             {
                 PavSolucao sol = s.Solucao()!;
+                tela.SoParteNova = s.ModoAtual == PavTrecho.Fatia;
                 tela.Modo = PavimentoTela.Fase.Escolha;
                 tela.LimparPrevia();
                 // alvo ja escolhido no painel (botao direito na faixa ou na area): vai direto para as estacas
@@ -201,7 +202,9 @@ public sealed class PavimentoCommands
                     ed.WriteMessage("\n  Nenhuma faixa nem área de pavimento neste ponto.");
                     continue;
                 }
-                if (faixa != null) { if (!TrechoDeFaixa(doc, s, tela, faixa.Numero, sol)) continue; }
+                // area unida a uma faixa: o clique nela vale como clique na faixa
+                int numero = faixa?.Numero ?? (area!.UnidaAFaixa > 0 && m.NumerosDeFaixa.Contains(area.UnidaAFaixa) ? area.UnidaAFaixa : 0);
+                if (numero > 0) { if (!TrechoDeFaixa(doc, s, tela, numero, sol)) continue; }
                 else if (!TrechoDeArea(doc, s, tela, area!, sol)) continue;
                 PavSessao.Avisar();
             }
@@ -329,7 +332,7 @@ public sealed class PavimentoCommands
         t.Id = s.Dados.ProximoId++;
         using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
         {
-            PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg);
+            PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim));
             s.Dados.Trechos.Add(t);
             PavimentoStore.Gravar(doc.Database, tr, s.Dados);
             tr.Commit();
@@ -708,7 +711,7 @@ public sealed class PavimentoCommands
                     semArea.Add(t.Id);
                     continue;
                 }
-                PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg);
+                PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim));
                 feitos++;
             }
             PavimentoStore.Gravar(doc.Database, tr, s.Dados);

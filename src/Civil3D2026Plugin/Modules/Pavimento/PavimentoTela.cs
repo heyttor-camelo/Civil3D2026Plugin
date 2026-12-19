@@ -46,6 +46,8 @@ internal sealed class PavimentoTela : IDisposable
     /// <summary>Cor da solucao (indice ou True Color) da area ao vivo; nula = usa <see cref="CorPrevia"/>.</summary>
     public Autodesk.AutoCAD.Colors.Color? CorSolucao { get; set; }
     public string Titulo { get; set; } = "";
+    /// <summary>Limite Alargamento: na escolha, o destaque e a dica mostram so a parte nova da faixa ou da area.</summary>
+    public bool SoParteNova { get; set; }
 
     public PavimentoTela(Document doc, ModeloPavimento modelo)
     {
@@ -157,25 +159,34 @@ internal sealed class PavimentoTela : IDisposable
     {
         Tira? t = _m.FaixaEm(p);
         AreaAParte? a = t == null ? _m.AreaEm(p) : null;
-        int nf = t?.Numero ?? 0, na = a?.Id ?? 0;
-        if (nf != _hoverFaixa || na != _hoverArea)
+        // area unida a uma faixa faz parte dela: o destaque e o clique valem para a faixa
+        int unida = a?.UnidaAFaixa ?? 0;
+        int nf = t?.Numero ?? unida, na = a != null && unida == 0 ? a.Id : 0;
+        if (nf != _hoverFaixa || na != _hoverArea || SoParteNova != _hoverNova)
         {
-            _hoverFaixa = nf; _hoverArea = na;
+            _hoverFaixa = nf; _hoverArea = na; _hoverNova = SoParteNova;
             RefazerHover();
         }
+        string nova = SoParteNova && !double.IsNaN(_areaNova) ? $"\nAlargamento na vista {Estaca.N(_areaNova, "0.0")} m²" : "";
         if (t != null)
         {
             EstAf ea = _m.Eixo.Projetar(p);
-            e.AppendToolTipText($"Faixa {t.Numero}\nEstaca {Estaca.Texto(ea.Estaca)}\nLargura {Estaca.N(t.AfastDir(ea.Estaca) - t.AfastEsq(ea.Estaca), "0.00")} m");
+            e.AppendToolTipText($"Faixa {t.Numero}\nEstaca {Estaca.Texto(ea.Estaca)}\nLargura {Estaca.N(t.AfastDir(ea.Estaca) - t.AfastEsq(ea.Estaca), "0.00")} m" + nova);
         }
+        else if (a != null && unida > 0)
+            e.AppendToolTipText($"Faixa {unida}\nÁrea {a.Codigo} unida\n{Estaca.N(a.Area.Area, "0.0")} m²" + nova);
         else if (a != null)
             e.AppendToolTipText($"Área {a.Codigo}\nEstaca {Estaca.Texto(a.De)} a {Estaca.Texto(a.Ate)}\n{Estaca.N(a.Area.Area, "0.0")} m²" +
-                (a.UnidaAFaixa > 0 ? $"\nUnida à faixa {a.UnidaAFaixa}" : ""));
+                (SoParteNova && !double.IsNaN(_areaNova) ? $"\nAlargamento {Estaca.N(_areaNova, "0.0")} m²" : ""));
     }
+
+    private bool _hoverNova;
+    private double _areaNova = double.NaN;
 
     private void RefazerHover()
     {
         Limpar(_hover);
+        _areaNova = double.NaN;
         foreach (Rotulo r in _rotulos)
         {
             bool dest = (r.Faixa > 0 && r.Faixa == _hoverFaixa) || (r.Area > 0 && r.Area == _hoverArea);
@@ -187,14 +198,34 @@ internal sealed class PavimentoTela : IDisposable
         }
         if (Modo != Fase.Escolha) return;
         double esp = _vSize / 350.0;
+        // Alargamento: o contorno inteiro fica fino (so para situar) e a parte nova, que e o que vai ser hachurado, grossa
+        double inteiro = SoParteNova ? esp * 0.35 : esp;
         if (_hoverFaixa > 0)
+        {
             foreach (Tira t in _m.Faixas.Where(t => t.Numero == _hoverFaixa && t.De < _sMax && t.Ate > _sMin))
-                Contorno(_m.ContornoTira(t, _sMin, _sMax), 1, esp, _hover);
+                Contorno(_m.ContornoTira(t, _sMin, _sMax), 1, inteiro, _hover);
+            foreach (AreaAParte u in _m.Areas.Where(u => u.UnidaAFaixa == _hoverFaixa && u.De < _sMax && u.Ate > _sMin))
+                foreach (var anel in u.Area.Aneis()) Contorno(anel, 1, inteiro, _hover);
+            if (SoParteNova) Nova(() => _m.FatiaNovaFaixa(_hoverFaixa, Math.Max(_sMin, _m.Eixo.Inicio), Math.Min(_sMax, _m.Eixo.Fim)), esp);
+        }
         else if (_hoverArea > 0)
         {
             AreaAParte? a = _m.Areas.FirstOrDefault(x => x.Id == _hoverArea);
-            if (a != null) foreach (var anel in a.Area.Aneis()) Contorno(anel, 1, esp, _hover);
+            if (a == null) return;
+            foreach (var anel in a.Area.Aneis()) Contorno(anel, 1, inteiro, _hover);
+            if (SoParteNova) Nova(() => _m.FatiaNovaArea(a), esp);
         }
+    }
+
+    private void Nova(Func<Regiao> calcular, double esp)
+    {
+        try
+        {
+            Regiao r = calcular();
+            _areaNova = r.Area;
+            foreach (var anel in r.Aneis()) Contorno(anel, 1, esp, _hover);
+        }
+        catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Destaque da parte nova: " + ex.Message); }
     }
 
     private void Estaca_(Pt p, PointMonitorEventArgs e)

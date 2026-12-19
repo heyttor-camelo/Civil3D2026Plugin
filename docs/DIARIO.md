@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - nuvem (Claude) - 2.189.0 Pavimento 0.4.0: Planilha, diagrama das pranchas, esquina, dente, visor leve
+
+- Escrito na nuvem a partir do teste do Heyvid na tela com a 2.188.0 (VR742-PB-SL15-PAV-PLA-001-R00). Lista completa no CHANGELOG; decisoes em `docs/PAVIMENTO-PLANO.md` 7.6.
+- Conferido na nuvem: compilacao do plugin contra as referencias do NuGet (0 erros, nenhum aviso novo), 26 testes da logica, exportacao do Excel aberta no LibreOffice (formulas batem com os valores). Com os dados do KM 01: area da esquina da Olaria do Barreiro em Alargamento = 114,9 m2 (era 9,9); faixa 1, 27+15,40 a 29+04,00 = 33,2 m2 (igual); faixas sem alargamento = 0; pavimento continuo na estaca 12+05.
+- **Nada de tela foi executado**: visor em camadas, diagrama novo, menus, transparencia, realce com foco no painel, linhas de ponta no DWG e a leitura corrigida do Corridor dependem do build no notebook e do teste do Heyvid.
+- A conferir no notebook: areas A5 e A7 em Alargamento (5,1 e 10,7 m2 na nuvem, sem conferencia visual).
+- Proxima: 2.190.0 com o PED lancado com juntas e cotas; depois abas de propriedades, filtro por coluna e caixas de marcar.
+
 ## 19/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.188.1 Esc nao fecha nenhuma janela
 
 - Decisao do Heyvid (cartao): Esc nao fecha nenhuma janela. CancelButton retirado do DialogoNativo, IfcExportWindow e LayerCopyWindow; Escape retirado do mapa-chave (janela e previa). DEVELOPMENT 8.1 item 8 e DIRETRIZES-JANELAS (repo e Drive) corrigidos.

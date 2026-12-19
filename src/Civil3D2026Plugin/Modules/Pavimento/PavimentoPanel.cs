@@ -23,7 +23,7 @@ namespace Civil3D2026Plugin.Modules.Pavimento;
 /// </summary>
 internal sealed class PavimentoPanel : SW.Window
 {
-    public const string Trechos = "trechos", Faixas = "faixas", Solucoes = "solucoes", Pendencias = "pendencias", Config = "config";
+    public const string Trechos = "trechos", Faixas = "faixas", Solucoes = "solucoes", Planilha = "planilha", Pendencias = "pendencias", Config = "config";
     private const string Modulo = "PAVIMENTO";
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
     private static PavimentoPanel? _instance;
@@ -33,6 +33,8 @@ internal sealed class PavimentoPanel : SW.Window
     private readonly Dictionary<string, WC.Button> _abas = new();
     private readonly Dictionary<string, SW.FrameworkElement> _barras = new();
     private readonly Dictionary<string, WC.ListView> _listas = new();
+    /// <summary>O que aparece na area das listas em cada categoria (a propria lista; na Planilha, as duas tabelas lado a lado).</summary>
+    private readonly Dictionary<string, SW.FrameworkElement> _vistas = new();
     private readonly Dictionary<string, WM.ImageSource> _icones = new();
     private string _categoria = Trechos;
     private Document? _doc;
@@ -59,7 +61,7 @@ internal sealed class PavimentoPanel : SW.Window
     private WC.Button _btPlanta = null!, _btLinear = null!;
     private Dictionary<string, VisorItem> _porChave = new();
 
-    private readonly WC.ListView _lvTrechos = new(), _lvFaixas = new(), _lvSolucoes = new(), _lvPend = new();
+    private readonly WC.ListView _lvTrechos = new(), _lvFaixas = new(), _lvSolucoes = new(), _lvPend = new(), _lvNota = new(), _lvQuant = new();
     private readonly WC.ComboBox _cbSolucao = new();
     private readonly WC.ComboBox _cbLimite = new();
     // Configuracao
@@ -73,7 +75,13 @@ internal sealed class PavimentoPanel : SW.Window
     private sealed record LinhaFaixa(string Chave, int Faixa, AreaAParte? AreaObj, string Tipo, string Nome, string Inicio, string Fim, string Largura,
         string Area, string Trechos, string Unida) : ILinha;
     private sealed record LinhaSolucao(string Chave, PavSolucao Sol, WM.Brush Pincel, string Nome, string Descricao, string Cor, string Padrao,
-        string Trechos, string Area, string Layer, string Espessura) : ILinha;
+        string Trechos, string Area, string Layer, string Espessura, string Camadas) : ILinha;
+    /// <summary>Linha da nota de servico (Trecho nulo = linha do total).</summary>
+    private sealed record LinhaNota(string Chave, PavTrecho? Trecho, WM.Brush Pincel, string Faixa, string Inicio, string Fim, string Extensao, string Solucao,
+        string Area, string Largura, string Limite, string InicioM, string FimM, string Descricao) : ILinha;
+    /// <summary>Quantidade de uma camada de uma solucao, ou o total de um material (Sol nulo, varias solucoes).</summary>
+    private sealed record LinhaQuant(string Chave, PavSolucao? Sol, List<string> Solucoes, WM.Brush Pincel, string Solucao, string Camada, string Espessura,
+        string Area, string Volume) : ILinha;
     private sealed record LinhaPend(string Chave, Pendencia P, string Tipo, string Inicio, string Fim, string Comprimento, string Texto) : ILinha;
 
     private PavimentoPanel()
@@ -89,7 +97,17 @@ internal sealed class PavimentoPanel : SW.Window
         WindowStartupLocation = SW.WindowStartupLocation.CenterScreen;
         Content = Montar();
         PreviewKeyDown += (_, e) => { if (e.Key == WI.Key.F1) { Ajuda(); e.Handled = true; } };
+        // o highlight no desenho espera o cursor parar um instante: passar por varias linhas nao redesenha o Civil a cada uma
+        _relogioRealce.Tick += (_, _) =>
+        {
+            _relogioRealce.Stop();
+            PavimentoDestaque.Mostrar(PavimentoDestaque.Cursor, _doc, Contornos(_realcePendente));
+        };
+        Closed += (_, _) => _relogioRealce.Stop();
     }
+
+    private readonly SW.Threading.DispatcherTimer _relogioRealce = new() { Interval = TimeSpan.FromMilliseconds(45) };
+    private List<string> _realcePendente = new();
 
     public static void ShowPanel(string? categoria = null)
     {
@@ -244,7 +262,8 @@ internal sealed class PavimentoPanel : SW.Window
         {
             (Trechos, "Trechos", "hachura", "Trechos com solução: faixa ou área, estaca inicial e final."),
             (Faixas, "Faixas", "via", "Faixas numeradas e áreas fora das faixas, lidas do Corridor e dos XREFs."),
-            (Solucoes, "Soluções", "camadas", "Tipos de tratamento: descrição, layer, cor e Hatch pattern."),
+            (Solucoes, "Soluções", "camadas", "Tipos de tratamento: descrição, camadas, layer, cor e Hatch pattern."),
+            (Planilha, "Planilha", "tabela", "Nota de serviço dos trechos e quantidades por camada, com exportação para Excel já com as fórmulas."),
             (Pendencias, "Pendências", "aviso", "Vãos de divisa e de bordo ligados na leitura, para conferência."),
             (Config, "Configuração", "config", "Corridor, Alignment de referência, codes e layers dos XREFs."),
         })
@@ -287,6 +306,7 @@ internal sealed class PavimentoPanel : SW.Window
         _barras[Trechos] = BarraTrechos();
         _barras[Faixas] = BarraFaixas();
         _barras[Solucoes] = BarraSolucoes();
+        _barras[Planilha] = BarraPlanilha();
         _barras[Pendencias] = BarraPendencias();
         _barras[Config] = BarraConfig();
         foreach (SW.FrameworkElement b in _barras.Values) bandeja.Children.Add(b);
@@ -316,7 +336,7 @@ internal sealed class PavimentoPanel : SW.Window
         _centro.Children.Add(divisor);
         var listas = new WC.Grid();
         MontarListas();
-        foreach (WC.ListView lv in _listas.Values) listas.Children.Add(lv);
+        foreach (SW.FrameworkElement v in _vistas.Values) listas.Children.Add(v);
         WC.Grid.SetRow(listas, 2);
         _areaListas = listas;
         _centro.Children.Add(listas);
@@ -373,11 +393,28 @@ internal sealed class PavimentoPanel : SW.Window
         b.Children.Add(Icone("editar", "Editar solução", "Nome, descrição, cor e Hatch pattern da solução marcada.", null, () => EditarSolucao(SolucaoMarcada())));
         b.Children.Add(Icone("cor", "Color", "Cor do layer da solução marcada: Index Color ou True Color. As hachuras são ByLayer.", null,
             () => { if (SolucaoMarcada() is PavSolucao x) EscolherCor(x); }));
+        b.Children.Add(Icone("tabela", "Camadas", "Material e espessura das camadas da solução marcada, para o volume na Planilha.", null,
+            () => { if (SolucaoMarcada() is PavSolucao x) EditarCamadas(x); else Status("Nenhuma solução marcada."); }));
         b.Children.Add(Icone("excluir", "Remover", "Remove a solução marcada. Só sem trechos.", null, RemoverSolucao));
         b.Children.Add(Separador());
         b.Children.Add(Icone("hachura", "Selecionar hachuras", "Seleciona no desenho as hachuras dos trechos da solução marcada.", null,
             () => { if (SolucaoMarcada() is PavSolucao x) SelecionarNoDesenho(TrechosDa(x.Nome)); }));
         b.Children.Add(Icone("zoom", "Zoom", "Mostra no desenho os trechos da solução marcada.", null, ZoomMarcados));
+        return b;
+    }
+
+    private SW.FrameworkElement BarraPlanilha()
+    {
+        WC.StackPanel b = Bandeja();
+        b.Children.Add(Icone("excel", "Exportar para Excel", "Grava a nota de serviço em .xlsx com as fórmulas: estacas, extensão, largura média, " +
+            "área por solução e volume por camada. Abre o arquivo ao terminar.", null, ExportarExcel));
+        b.Children.Add(Icone("copiar", "Copiar", "Copia as duas tabelas, com os valores, para colar no Excel.", null, CopiarPlanilha));
+        b.Children.Add(Separador());
+        b.Children.Add(Icone("camadas", "Camadas", "Material e espessura das camadas da solução da linha marcada: é o que dá o volume.", null, EditarCamadasDaMarcada));
+        b.Children.Add(Icone("editar", "Editar trecho", "Solução, limite e estacas do trecho marcado.", null, EditarTrechoMarcado));
+        b.Children.Add(Separador());
+        b.Children.Add(Icone("hachura", "Selecionar hachuras", "Seleciona no desenho as hachuras das linhas marcadas.", null, () => SelecionarNoDesenho(TrechosDaSelecao())));
+        b.Children.Add(Icone("zoom", "Zoom", "Mostra no desenho os trechos das linhas marcadas.", null, ZoomMarcados));
         return b;
     }
 
@@ -407,7 +444,7 @@ internal sealed class PavimentoPanel : SW.Window
         var faixa = new WC.DockPanel { Background = T.Pane, LastChildFill = true };
         var direita = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, Margin = new SW.Thickness(4, 1, 2, 1) };
         _btPlanta = Botao("Planta", "Mostra ou oculta a planta, na posição do desenho.");
-        _btLinear = Botao("Diagrama linear", "Mostra ou oculta o diagrama linear: estaca na horizontal, faixas em linhas com a largura ampliada. Lado esquerdo em cima.");
+        _btLinear = Botao("Diagrama linear", "Mostra ou oculta o diagrama linear: uma linha por faixa, com a barra de cada trecho da estaca inicial à final e a régua de estacas.");
         foreach (WC.Button b in new[] { _btPlanta, _btLinear }) { b.Margin = new SW.Thickness(0, 0, 2, 0); b.Padding = new SW.Thickness(7, 1, 7, 1); b.MinHeight = 20; }
         _btPlanta.Click += (_, _) => AlternarVista(planta: true);
         _btLinear.Click += (_, _) => AlternarVista(planta: false);
@@ -486,6 +523,10 @@ internal sealed class PavimentoPanel : SW.Window
                 finally { _origem = null; }
             };
             v.EstacaSobre += estaca => MarcarEstaca(v, estaca);
+            v.MenuSimbolo += nome =>
+            {
+                if (nome == PavimentoVisor.SimboloExistente) AbrirMenu(ItensTransparencia(), v, WC.Primitives.PlacementMode.MousePoint);
+            };
         }
         AplicarVistas();
         return caixa;
@@ -525,7 +566,8 @@ internal sealed class PavimentoPanel : SW.Window
         _btLinear.Background = _verLinear ? T.Selected : T.Hover;
         // a legenda fica na planta; com a planta oculta, no diagrama
         _visor.VerLegenda = _verLegenda;
-        _linear.VerLegenda = _verLegenda && !_verPlanta;
+        _linear.VerLegenda = false;
+        foreach (PavimentoVisor v in Visores) v.TransparenciaExistente = TransparenciaExistente;
         _cursorPlanta.Visibility = _cursorLinear.Visibility = SW.Visibility.Collapsed;
         foreach (PavimentoVisor v in Visores) v.InvalidateVisual();
     }
@@ -577,6 +619,10 @@ internal sealed class PavimentoPanel : SW.Window
     }
 
     private void Lista(string categoria, WC.ListView lv, bool varios, Func<List<object>> menu, params WC.GridViewColumn[] colunas)
+        => Lista(categoria, lv, varios, true, menu, colunas);
+
+    /// <summary><paramref name="principal"/> = a lista da categoria (a que guarda a selecao e aparece sozinha na area das listas).</summary>
+    private void Lista(string categoria, WC.ListView lv, bool varios, bool principal, Func<List<object>> menu, params WC.GridViewColumn[] colunas)
     {
         var gv = new WC.GridView();
         foreach (WC.GridViewColumn c in colunas) gv.Columns.Add(c);
@@ -593,7 +639,9 @@ internal sealed class PavimentoPanel : SW.Window
             lv.ContextMenu.Items.Clear();
             foreach (object i in itens) lv.ContextMenu.Items.Add(i);
         };
+        if (!principal) return;
         _listas[categoria] = lv;
+        _vistas[categoria] = lv;
     }
 
     private void MontarListas()
@@ -614,8 +662,8 @@ internal sealed class PavimentoPanel : SW.Window
         _lvFaixas.MouseDoubleClick += (_, _) => ZoomMarcados();
 
         Lista(Solucoes, _lvSolucoes, false, MenuSolucoes, ColunaCor(true), Coluna("Solução", "Nome", 100), Coluna("Descrição", "Descricao", 330),
-            Coluna("Color", "Cor", 85), Coluna("Lineweight", "Espessura", 80), Coluna("Hatch pattern", "Padrao", 95), Coluna("Trechos", "Trechos", 65, true), Coluna("Área (m²)", "Area", 90, true),
-            Coluna("Layer", "Layer", 130));
+            Coluna("Camadas (cm)", "Camadas", 230), Coluna("Color", "Cor", 85), Coluna("Lineweight", "Espessura", 80), Coluna("Hatch pattern", "Padrao", 95),
+            Coluna("Trechos", "Trechos", 65, true), Coluna("Área (m²)", "Area", 90, true), Coluna("Layer", "Layer", 130));
         _lvSolucoes.MouseDoubleClick += (_, e) =>
         {
             if (e.OriginalSource is System.Windows.Shapes.Rectangle) return;
@@ -626,6 +674,44 @@ internal sealed class PavimentoPanel : SW.Window
         Lista(Pendencias, _lvPend, false, MenuPendencias, Coluna("Tipo", "Tipo", 70), Coluna("Estaca inicial", "Inicio", 95, true),
             Coluna("Estaca final", "Fim", 95, true), Coluna("Vão (m)", "Comprimento", 75, true), Coluna("Descrição", "Texto", 420));
         _lvPend.MouseDoubleClick += (_, _) => ZoomMarcados();
+
+        // Planilha: a nota de servico a esquerda e as quantidades por camada a direita
+        Lista(Planilha, _lvNota, true, MenuNota, ColunaCor(false), Coluna("Faixa", "Faixa", 50), Coluna("Estaca inicial", "Inicio", 90, true),
+            Coluna("Estaca final", "Fim", 90, true), Coluna("Extensão (m)", "Extensao", 90, true), Coluna("Solução", "Solucao", 90),
+            Coluna("Área (m²)", "Area", 85, true), Coluna("Largura média (m)", "Largura", 115, true), Coluna("Limite", "Limite", 95),
+            Coluna("Início (m)", "InicioM", 80, true), Coluna("Fim (m)", "FimM", 80, true), Coluna("Descrição da solução", "Descricao", 330));
+        _lvNota.MouseDoubleClick += (_, _) => ZoomMarcados();
+        _lvNota.KeyDown += (_, e) =>
+        {
+            if (e.Key is WI.Key.F2 or WI.Key.Enter) { EditarTrechoMarcado(); e.Handled = true; }
+            else if (e.Key == WI.Key.C && WI.Keyboard.Modifiers == WI.ModifierKeys.Control) { CopiarPlanilha(); e.Handled = true; }
+        };
+        Lista(Planilha, _lvQuant, false, false, MenuQuantidades, ColunaCor(false), Coluna("Solução", "Solucao", 80), Coluna("Camada", "Camada", 150),
+            Coluna("Espessura (cm)", "Espessura", 95, true), Coluna("Área (m²)", "Area", 85, true), Coluna("Volume (m³)", "Volume", 90, true));
+        _lvQuant.MouseDoubleClick += (_, _) => EditarCamadasDaMarcada();
+        _lvQuant.KeyDown += (_, e) =>
+        {
+            if (e.Key is WI.Key.F2 or WI.Key.Enter) { EditarCamadasDaMarcada(); e.Handled = true; }
+            else if (e.Key == WI.Key.C && WI.Keyboard.Modifiers == WI.ModifierKeys.Control) { CopiarPlanilha(); e.Handled = true; }
+        };
+        // marcar numa tabela desmarca a outra: o realce no visor e o Zoom valem para a ultima marcada
+        _lvNota.SelectionChanged += (_, e) => { if (!_carregando && e.AddedItems.Count > 0 && _lvQuant.SelectedItem != null) _lvQuant.SelectedItem = null; };
+        _lvQuant.SelectionChanged += (_, e) => { if (!_carregando && e.AddedItems.Count > 0 && _lvNota.SelectedItems.Count > 0) _lvNota.SelectedItems.Clear(); };
+        var planilha = new WC.Grid();
+        planilha.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(3, SW.GridUnitType.Star), MinWidth = 160 });
+        planilha.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = SW.GridLength.Auto });
+        planilha.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(2, SW.GridUnitType.Star), MinWidth = 120 });
+        planilha.Children.Add(_lvNota);
+        var divisor = new WC.GridSplitter
+        {
+            Width = 5, HorizontalAlignment = SW.HorizontalAlignment.Center, VerticalAlignment = SW.VerticalAlignment.Stretch, Background = T.Back,
+            ResizeDirection = WC.GridResizeDirection.Columns, ResizeBehavior = WC.GridResizeBehavior.PreviousAndNext,
+        };
+        WC.Grid.SetColumn(divisor, 1);
+        planilha.Children.Add(divisor);
+        WC.Grid.SetColumn(_lvQuant, 2);
+        planilha.Children.Add(_lvQuant);
+        _vistas[Planilha] = planilha;
     }
 
     private SW.FrameworkElement VistaConfig()
@@ -676,10 +762,10 @@ internal sealed class PavimentoPanel : SW.Window
         _categoria = categoria;
         bool config = categoria == Config;
         foreach (var (k, v) in _barras) v.Visibility = k == categoria ? SW.Visibility.Visible : SW.Visibility.Collapsed;
-        foreach (var (k, v) in _listas) v.Visibility = k == categoria ? SW.Visibility.Visible : SW.Visibility.Collapsed;
+        foreach (var (k, v) in _vistas) v.Visibility = k == categoria ? SW.Visibility.Visible : SW.Visibility.Collapsed;
         _areaConfig.Visibility = config ? SW.Visibility.Visible : SW.Visibility.Collapsed;
         _areaVisor.Visibility = _divisor.Visibility = _areaListas.Visibility = config ? SW.Visibility.Collapsed : SW.Visibility.Visible;
-        _proximo.Visibility = config || categoria == Pendencias ? SW.Visibility.Collapsed : SW.Visibility.Visible;
+        _proximo.Visibility = config || categoria is Pendencias or Planilha ? SW.Visibility.Collapsed : SW.Visibility.Visible;
         foreach (var (k, b) in _abas)
         {
             b.Background = k == categoria ? T.Selected : T.Hover;
@@ -731,11 +817,13 @@ internal sealed class PavimentoPanel : SW.Window
         _carregando = true;
         try
         {
+            using var tempo = PluginLog.Medir(Modulo, "Painel: reler listas e visor");
             _doc = AcApp.DocumentManager.MdiActiveDocument;
             if (_doc == null)
             {
                 _s = null; _desenho.Text = "";
                 foreach (WC.ListView lv in _listas.Values) lv.ItemsSource = null;
+                _lvQuant.ItemsSource = null;
                 _porChave = new();
                 foreach (PavimentoVisor v in Visores) v.Definir(null, new(), new(), null);
                 Status("Nenhum desenho aberto.");
@@ -809,8 +897,32 @@ internal sealed class PavimentoPanel : SW.Window
             {
                 var ts = TrechosDa(x.Nome);
                 return new LinhaSolucao("S" + x.Nome, x, PincelDe(x), x.Nome, x.Descricao, x.CorTexto, x.Padrao, ts.Count > 0 ? ts.Count.ToString(Br) : "",
-                    ts.Count > 0 ? N(ts.Sum(t => t.Area), "#,##0.0") : "", PavimentoHatch.LayerDe(d.Config, x), x.EspessuraTexto);
+                    ts.Count > 0 ? N(ts.Sum(t => t.Area), "#,##0.0") : "", PavimentoHatch.LayerDe(d.Config, x), x.EspessuraTexto, PavCamada.Resumo(x.Camadas));
             }).ToList();
+
+            // planilha: nota de servico e quantidades por camada (os mesmos numeros que vao para o Excel)
+            NotaServico nota = MontarNota(s);
+            var porId = d.Trechos.ToDictionary(t => t.Id);
+            var linhasNota = nota.Linhas.Select(l =>
+            {
+                PavTrecho t = porId[l.Trecho.Id];
+                return new LinhaNota(VisorItens.ChaveTrecho(t), t, PincelDe(d.Solucao(t.Solucao)), l.Alvo, NotaServico.Estaca(l.Trecho.Inicio), NotaServico.Estaca(l.Trecho.Fim),
+                    N(l.Extensao, "0.00"), t.Solucao, N(l.Trecho.Area, "#,##0.00"), N(l.Largura, "0.00"), l.Trecho.Limite, N(l.Trecho.Inicio, "0.00"), N(l.Trecho.Fim, "0.00"), l.Descricao);
+            }).ToList();
+            if (linhasNota.Count > 0)
+                linhasNota.Add(new LinhaNota("", null, WM.Brushes.Transparent, "Total", "", "", N(nota.Extensao, "#,##0.00"), "", N(nota.Area, "#,##0.00"), "", "", "", "", ""));
+            _lvNota.ItemsSource = linhasNota;
+            var linhasQuant = nota.Quantidades.Select(q =>
+            {
+                PavSolucao? x = d.Solucao(q.Solucao);
+                return new LinhaQuant("Q" + q.Solucao + "|" + q.Material, x, new List<string> { q.Solucao }, PincelDe(x), q.Solucao, q.Material,
+                    q.Espessura > 0 ? N(q.Espessura, "0.##") : "", N(q.Area, "#,##0.00"), q.Espessura > 0 ? N(q.Volume, "#,##0.00") : "");
+            }).ToList();
+            foreach (NotaQuantidade q in nota.Materiais)
+                linhasQuant.Add(new LinhaQuant("M" + q.Material, null,
+                    nota.Solucoes.Where(x => x.Camadas.Any(c => NotaServico.Mesma(c.Material, q.Material))).Select(x => x.Nome).ToList(),
+                    WM.Brushes.Transparent, "Total", q.Material, "", N(q.Area, "#,##0.00"), q.Volume > 0 ? N(q.Volume, "#,##0.00") : ""));
+            _lvQuant.ItemsSource = linhasQuant;
 
             // pendencias
             _lvPend.ItemsSource = m == null ? null : m.Pendencias.Select((p, i) => new LinhaPend(VisorItens.ChavePendencia(i), p, VisorItens.TipoDe(p),
@@ -869,12 +981,19 @@ internal sealed class PavimentoPanel : SW.Window
     private IEnumerable<string> ChavesDe(object? linha) => linha switch
     {
         LinhaSolucao l => TrechosDa(l.Sol.Nome).Select(VisorItens.ChaveTrecho),
+        LinhaQuant l => l.Solucoes.SelectMany(TrechosDa).Select(VisorItens.ChaveTrecho),
+        LinhaNota { Trecho: null } => Array.Empty<string>(),
         ILinha l => new[] { l.Chave },
         _ => Array.Empty<string>(),
     };
 
     private List<string> ChavesMarcadas()
-        => _listas.TryGetValue(_categoria, out WC.ListView? lv) ? lv.SelectedItems.Cast<object>().SelectMany(ChavesDe).ToList() : new();
+    {
+        if (!_listas.TryGetValue(_categoria, out WC.ListView? lv)) return new();
+        IEnumerable<object> linhas = lv.SelectedItems.Cast<object>();
+        if (_categoria == Planilha) linhas = linhas.Concat(_lvQuant.SelectedItems.Cast<object>());
+        return linhas.SelectMany(ChavesDe).Distinct().ToList();
+    }
 
     private IEnumerable<(IReadOnlyList<Pt>, bool)> Contornos(IEnumerable<string> chaves)
     {
@@ -909,10 +1028,12 @@ internal sealed class PavimentoPanel : SW.Window
             igual = false;
             v.Realce.Clear();
             foreach (string k in chaves) v.Realce.Add(k);
-            v.InvalidateVisual();
+            v.AtualizarRealce();
         }
         if (igual && noVisor) return;
-        PavimentoDestaque.Mostrar(PavimentoDestaque.Cursor, _doc, Contornos(chaves));
+        _realcePendente = chaves.ToList();
+        _relogioRealce.Stop();
+        _relogioRealce.Start();
     }
 
     private void LinhaEntrou(object sender, WI.MouseEventArgs e)
@@ -938,6 +1059,8 @@ internal sealed class PavimentoPanel : SW.Window
                 return;
             }
             string cat = it.Tipo switch { VisorTipo.Trecho => Trechos, VisorTipo.Pendencia => Pendencias, _ => Faixas };
+            // na Planilha o clique num trecho marca a linha dele na nota, sem trocar de categoria
+            if (_categoria == Planilha && it.Tipo == VisorTipo.Trecho) cat = Planilha;
             if (cat != _categoria) Abrir(cat);
             WC.ListView lv = _listas[cat];
             ILinha? linha = lv.Items.Cast<ILinha>().FirstOrDefault(l => l.Chave == it.Chave);
@@ -953,7 +1076,18 @@ internal sealed class PavimentoPanel : SW.Window
         finally { _doVisor = false; }
     }
 
-    private List<PavTrecho> TrechosMarcados() => _lvTrechos.SelectedItems.Cast<LinhaTrecho>().Select(l => l.Trecho).ToList();
+    /// <summary>Trechos marcados na lista de trechos; na Planilha, os das linhas marcadas na nota.</summary>
+    private List<PavTrecho> TrechosMarcados() => _categoria == Planilha
+        ? _lvNota.SelectedItems.Cast<LinhaNota>().Where(l => l.Trecho != null).Select(l => l.Trecho!).ToList()
+        : _lvTrechos.SelectedItems.Cast<LinhaTrecho>().Select(l => l.Trecho).ToList();
+
+    /// <summary>Planilha: trechos das linhas marcadas na nota, ou os das solucoes da linha marcada nas quantidades.</summary>
+    private List<PavTrecho> TrechosDaSelecao()
+    {
+        List<PavTrecho> ts = TrechosMarcados();
+        if (ts.Count == 0 && _lvQuant.SelectedItem is LinhaQuant q) ts = q.Solucoes.SelectMany(TrechosDa).ToList();
+        return ts;
+    }
     private PavSolucao? SolucaoMarcada() => (_lvSolucoes.SelectedItem as LinhaSolucao)?.Sol;
 
     // ------------------------------------------------------------------ menus
@@ -976,6 +1110,8 @@ internal sealed class PavimentoPanel : SW.Window
     private void AbrirMenu(List<object> itens, SW.UIElement alvo, WC.Primitives.PlacementMode onde)
     {
         if (itens.Count == 0) return;
+        // com o Civil ativo (depois de um comando ou de um zoom) o menu abria e fechava em seguida: o painel fica ativo antes
+        if (!IsActive) Activate();
         var menu = new WC.ContextMenu { PlacementTarget = alvo, Placement = onde };
         foreach (object i in itens) menu.Items.Add(i);
         menu.IsOpen = true;
@@ -993,17 +1129,20 @@ internal sealed class PavimentoPanel : SW.Window
         return sub;
     }
 
-    private List<object> MenuTrechos()
+    private List<object> MenuTrechos() => MenuTrechos(null);
+
+    /// <summary>Menu dos trechos marcados na lista ou, com <paramref name="clicados"/>, dos trechos dados (botao direito no visor).</summary>
+    private List<object> MenuTrechos(List<PavTrecho>? clicados)
     {
-        List<PavTrecho> ts = TrechosMarcados();
+        List<PavTrecho> ts = clicados ?? TrechosMarcados();
         var r = new List<object>();
         if (ts.Count == 0) return r;
         string? sol = ts.Select(t => t.Solucao).Distinct(StringComparer.CurrentCultureIgnoreCase).Count() == 1 ? ts[0].Solucao : null;
         string? modo = ts.Select(t => t.Modo).Distinct().Count() == 1 ? ts[0].Modo : null;
-        r.Add(Item("Zoom", ZoomMarcados, forte: true));
+        r.Add(Item("Zoom", clicados == null ? ZoomMarcados : () => ZoomChaves(ts.Select(VisorItens.ChaveTrecho).ToList()), forte: true));
         r.Add(Item("Selecionar hachuras", () => SelecionarNoDesenho(ts)));
         r.Add(new WC.Separator());
-        r.Add(Item("Editar...", EditarTrechoMarcado, ligado: ts.Count == 1));
+        r.Add(Item("Editar...", () => EditarTrecho(clicados == null ? null : ts[0]), ligado: ts.Count == 1));
         r.Add(SubmenuSolucoes("Solução", sol, nome => AlterarTrechos(ts, t => t.Solucao = nome)));
         var limite = new WC.MenuItem { Header = "Limite" };
         limite.Items.Add(Marca("Faixa inteira", modo == PavTrecho.Inteira, () => AlterarTrechos(ts, t => t.Modo = PavTrecho.Inteira)));
@@ -1015,11 +1154,14 @@ internal sealed class PavimentoPanel : SW.Window
         return r;
     }
 
-    private List<object> MenuFaixas()
+    private List<object> MenuFaixas() => MenuFaixas(null);
+
+    /// <summary>Menu da faixa ou area marcada na lista ou, com <paramref name="clicada"/>, da linha dada (botao direito no visor).</summary>
+    private List<object> MenuFaixas(LinhaFaixa? clicada)
     {
         var r = new List<object>();
-        if (_lvFaixas.SelectedItem is not LinhaFaixa l || _s?.Modelo == null) return r;
-        r.Add(Item("Zoom", ZoomMarcados, forte: true));
+        if ((clicada ?? _lvFaixas.SelectedItem as LinhaFaixa) is not LinhaFaixa l || _s?.Modelo == null) return r;
+        r.Add(Item("Zoom", clicada == null ? ZoomMarcados : () => ZoomChaves(new[] { l.Chave }), forte: true));
         r.Add(new WC.Separator());
         bool unida = l.AreaObj is { UnidaAFaixa: > 0 };
         r.Add(Item("Novo trecho", () => NovoTrecho(l), ligado: !unida));
@@ -1050,6 +1192,7 @@ internal sealed class PavimentoPanel : SW.Window
         r.Add(Item("Solução corrente", () => _cbSolucao.SelectedItem = x.Nome));
         r.Add(new WC.Separator());
         r.Add(Item("Editar...", () => EditarSolucao(x)));
+        r.Add(Item("Camadas...", () => EditarCamadas(x)));
         r.Add(Item("Color...", () => EscolherCor(x)));
         string nome = x.Nome;
         var pesos = new WC.MenuItem { Header = "Lineweight" };
@@ -1076,6 +1219,38 @@ internal sealed class PavimentoPanel : SW.Window
         return r;
     }
 
+    private List<object> ItensPlanilha() => new()
+    {
+        Item("Copiar", CopiarPlanilha),
+        Item("Exportar para Excel...", ExportarExcel),
+    };
+
+    private List<object> MenuNota()
+    {
+        List<object> r = MenuTrechos();
+        if (r.Count > 0)
+        {
+            r.Add(new WC.Separator());
+            r.Add(Item("Camadas da solução...", EditarCamadasDaMarcada, ligado: SolucaoDaPlanilha() != null));
+            r.Add(new WC.Separator());
+        }
+        if (_lvNota.Items.Count > 0) r.AddRange(ItensPlanilha());
+        return r;
+    }
+
+    private List<object> MenuQuantidades()
+    {
+        var r = new List<object>();
+        if (_lvQuant.SelectedItem is not LinhaQuant q) return r;
+        List<PavTrecho> ts = q.Solucoes.SelectMany(TrechosDa).ToList();
+        if (q.Sol != null) r.Add(Item("Camadas...", EditarCamadasDaMarcada, forte: true));
+        r.Add(Item("Zoom", ZoomMarcados, forte: q.Sol == null, ligado: ts.Count > 0));
+        r.Add(Item("Selecionar hachuras", () => SelecionarNoDesenho(ts), ligado: ts.Count > 0));
+        r.Add(new WC.Separator());
+        r.AddRange(ItensPlanilha());
+        return r;
+    }
+
     private List<object> MenuPendencias()
     {
         var r = new List<object>();
@@ -1099,6 +1274,57 @@ internal sealed class PavimentoPanel : SW.Window
         Op("Pendências", _visor.VerPendencias, v => Todos(x => x.VerPendencias = v));
         Op("Estaqueamento", _visor.VerEstacas, v => Todos(x => x.VerEstacas = v));
         Op("Bordo existente", _visor.VerExistente, v => Todos(x => x.VerExistente = v));
+        var transparencia = new WC.MenuItem { Header = "Bordo existente: Transparency" };
+        foreach (object i in ItensTransparencia()) transparencia.Items.Add(i);
+        r.Add(transparencia);
+        return r;
+    }
+
+    // Transparency do bordo existente na planta do visor (0 a 90, como no AutoCAD); lembrada entre aberturas do Civil
+    private static int? _transparenciaExistente;
+
+    private static string ArquivoDoVisor()
+        => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Civil3D2026Plugin", "pavimento_visor.txt");
+
+    private static int TransparenciaExistente
+    {
+        get
+        {
+            if (_transparenciaExistente is int v) return v;
+            int lido = 0;
+            try
+            {
+                string arq = ArquivoDoVisor();
+                if (System.IO.File.Exists(arq))
+                    foreach (string linha in System.IO.File.ReadAllLines(arq))
+                        if (linha.StartsWith("transparencia_existente=", StringComparison.OrdinalIgnoreCase)
+                            && int.TryParse(linha[(linha.IndexOf('=') + 1)..].Trim(), out int n)) lido = Math.Clamp(n, 0, 90);
+            }
+            catch (System.Exception ex) { PluginLog.Diag(Modulo, "Preferências do visor não lidas: " + ex.Message); }
+            _transparenciaExistente = lido;
+            return lido;
+        }
+        set
+        {
+            _transparenciaExistente = Math.Clamp(value, 0, 90);
+            try
+            {
+                string arq = ArquivoDoVisor();
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(arq)!);
+                System.IO.File.WriteAllText(arq, "transparencia_existente=" + _transparenciaExistente.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n");
+            }
+            catch (System.Exception ex) { PluginLog.Diag(Modulo, "Preferências do visor não gravadas: " + ex.Message); }
+        }
+    }
+
+    private List<object> ItensTransparencia()
+    {
+        var r = new List<object>();
+        foreach (int t in new[] { 0, 25, 50, 75, 90 })
+        {
+            int valor = t;
+            r.Add(Marca(valor.ToString(Br) + " %", TransparenciaExistente == valor, () => { TransparenciaExistente = valor; AplicarVistas(); }));
+        }
         return r;
     }
 
@@ -1110,16 +1336,31 @@ internal sealed class PavimentoPanel : SW.Window
             _lvSolucoes.SelectedItem = _lvSolucoes.Items.Cast<LinhaSolucao>().FirstOrDefault(l => ReferenceEquals(l.Sol, x));
             itens = MenuSolucoes();
         }
+        else if (_categoria == Solucoes && it is { Tipo: VisorTipo.Trecho, Dado: PavTrecho clicado })
+        {
+            // em Solucoes a lista e de solucoes: o menu e o do trecho clicado, e nao o de um trecho marcado em outra categoria
+            AoClicarNoVisor(it, false);
+            itens = MenuTrechos(new List<PavTrecho> { clicado });
+        }
         else if (it != null)
         {
             // o menu e o da linha: marca a linha (se ainda nao esta entre as marcadas) e abre o menu dela
             string cat = it.Tipo switch { VisorTipo.Trecho => Trechos, VisorTipo.Pendencia => Pendencias, _ => Faixas };
+            if (_categoria == Planilha && it.Tipo == VisorTipo.Trecho) cat = Planilha;
             bool jaMarcada = cat == _categoria && _listas[cat].SelectedItems.Cast<ILinha>().Any(l => l.Chave == it.Chave);
             if (!jaMarcada) AoClicarNoVisor(it, false);
-            itens = cat == Trechos ? MenuTrechos() : cat == Pendencias ? MenuPendencias() : MenuFaixas();
+            itens = cat == Trechos ? MenuTrechos() : cat == Planilha ? MenuNota() : cat == Pendencias ? MenuPendencias()
+                : MenuFaixas(_lvFaixas.Items.Cast<LinhaFaixa>().FirstOrDefault(l => l.Chave == it.Chave));
         }
         else
         {
+            itens = new List<object> { Item("Enquadrar", EnquadrarVisores, forte: true), new WC.Separator() };
+            itens.AddRange(MenuExibir());
+        }
+        if (itens.Count == 0)
+        {
+            // nunca fica sem menu: sem opcoes para o item, abre o da vista
+            PluginLog.Diag(Modulo, "Painel: botão direito sem menu para " + (it?.Chave ?? legenda ?? "a vista") + " em " + _categoria);
             itens = new List<object> { Item("Enquadrar", EnquadrarVisores, forte: true), new WC.Separator() };
             itens.AddRange(MenuExibir());
         }
@@ -1244,7 +1485,7 @@ internal sealed class PavimentoPanel : SW.Window
             bool corMudou = !nova && (e.Cor != atual.Cor || e.Rgb != atual.Rgb);
             bool pesoMudou = !nova && e.Espessura != atual.Espessura;
             bool aparencia = !nova && (atual.Padrao != e.Padrao || atual.Escala != e.Escala || atual.Angulo != e.Angulo || atual.Nome != e.Nome);
-            if (nova) { d.Solucoes.Add(atual); atual.Cor = e.Cor; atual.Rgb = e.Rgb; atual.Espessura = e.Espessura; }
+            if (nova) { d.Solucoes.Add(atual); atual.Cor = e.Cor; atual.Rgb = e.Rgb; atual.Espessura = e.Espessura; atual.Camadas = PavCamada.Padrao(e.Nome); }
             else if (atual.Nome != e.Nome)
             {
                 foreach (PavTrecho t in TrechosDa(atual.Nome)) t.Solucao = e.Nome;
@@ -1279,6 +1520,106 @@ internal sealed class PavimentoPanel : SW.Window
                 WF.MessageBoxDefaultButton.Button2) != WF.DialogResult.Yes) return;
         _s.Dados.Solucoes.Remove(x);
         if (Salvar()) { Recarregar(); Status("Solução " + x.Nome + " removida."); }
+    }
+
+    // ------------------------------------------------------------------ planilha
+
+    private NotaServico MontarNota(PavSessao s)
+    {
+        PavDados d = s.Dados;
+        string sub = System.IO.Path.GetFileName(_doc?.Name ?? "") + (d.Config.Alignment.Length > 0 ? "   ·   Alignment " + d.Config.Alignment : "") +
+            "   ·   " + DateTime.Now.ToString("dd/MM/yyyy", Br);
+        return new NotaServico("Nota de serviço - Soluções de pavimentação", sub,
+            d.Solucoes.Select(x => new NotaSolucao(x.Nome, x.Descricao, x.ListaCamadas())),
+            d.Trechos.Select(t => new NotaTrecho(t.Id, t.DeArea ? 0 : t.Faixa, t.AreaCodigo.Length > 0 ? t.AreaCodigo : "A", t.Inicio, t.Fim, t.Area, t.Solucao,
+                t.Modo == PavTrecho.Fatia ? "Alargamento" : "Faixa inteira")));
+    }
+
+    /// <summary>Solucao da linha marcada na Planilha: a da linha das quantidades, ou a (unica) dos trechos marcados na nota.</summary>
+    private PavSolucao? SolucaoDaPlanilha()
+    {
+        if (_s == null) return null;
+        if (_lvQuant.SelectedItem is LinhaQuant { Sol: { } x }) return x;
+        var nomes = TrechosMarcados().Select(t => t.Solucao).Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
+        return nomes.Count == 1 ? _s.Dados.Solucao(nomes[0]) : null;
+    }
+
+    private void EditarCamadasDaMarcada()
+    {
+        if (SolucaoDaPlanilha() is PavSolucao x) EditarCamadas(x);
+        else Status("Marque uma linha de uma solução.");
+    }
+
+    /// <summary>Camadas da solucao (material e espessura): so dados do modulo, nada muda no desenho alem do registro.</summary>
+    private void EditarCamadas(PavSolucao x)
+    {
+        if (_s == null) return;
+        var (janela, resultado) = PavimentoDialogos.CriarCamadas(x.Nome, x.ListaCamadas(), PavCamada.Padrao(x.Nome));
+        using (janela)
+        {
+            if (AcApp.ShowModalDialog(janela) != WF.DialogResult.OK || resultado() is not { } camadas) return;
+            x.Camadas = camadas;
+            if (!Salvar()) return;
+            Recarregar();
+            Status("Camadas da solução " + x.Nome + " gravadas.");
+        }
+    }
+
+    private void CopiarPlanilha()
+    {
+        if (_s == null || _s.Dados.Trechos.Count == 0) { Status("Sem trechos para copiar."); return; }
+        try
+        {
+            SW.Clipboard.SetText(MontarNota(_s).Tsv());
+            Status("Nota de serviço e quantidades copiadas: cole no Excel.");
+        }
+        catch (System.Exception ex)
+        {
+            PluginLog.Aviso(Modulo, "Painel: copiar a planilha: " + ex.Message);
+            Status("Área de transferência ocupada por outro programa: copie de novo.");
+        }
+    }
+
+    private void ExportarExcel()
+    {
+        if (_s == null || _doc == null) return;
+        if (_s.Dados.Trechos.Count == 0) { Status("Sem trechos para exportar."); return; }
+        string dwg = _doc.Name;
+        string pasta = "";
+        try { pasta = System.IO.Path.IsPathRooted(dwg) ? System.IO.Path.GetDirectoryName(dwg) ?? "" : ""; } catch (System.ArgumentException) { }
+        using var dlg = new WF.SaveFileDialog
+        {
+            Title = "Exportar para Excel",
+            Filter = "Excel (*.xlsx)|*.xlsx",
+            DefaultExt = "xlsx",
+            AddExtension = true,
+            OverwritePrompt = true,
+            FileName = System.IO.Path.GetFileNameWithoutExtension(dwg) + "-nota-de-servico.xlsx",
+        };
+        if (pasta.Length > 0 && System.IO.Directory.Exists(pasta)) dlg.InitialDirectory = pasta;
+        if (dlg.ShowDialog() != WF.DialogResult.OK) return;
+        string arquivo = dlg.FileName;
+        try
+        {
+            NotaServico nota = MontarNota(_s);
+            NotaXlsx.Gravar(arquivo, nota);
+            PluginLog.Info(Modulo, $"Planilha exportada: {arquivo} ({nota.Linhas.Count} trechos, {N(nota.Area, "0.00")} m2).");
+            Status("Exportado: " + arquivo);
+        }
+        catch (System.IO.IOException ex)
+        {
+            PluginLog.Aviso(Modulo, "Painel: exportar para Excel: " + ex.Message);
+            Status("Arquivo em uso: feche-o no Excel e exporte de novo.");
+            return;
+        }
+        catch (System.Exception ex)
+        {
+            PluginLog.Erro(Modulo, "Painel: falha ao exportar para Excel", ex);
+            Status("Falha ao exportar. Log: Ctrl+Shift+L.");
+            return;
+        }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(arquivo) { UseShellExecute = true }); }
+        catch (System.Exception ex) { PluginLog.Aviso(Modulo, "Painel: abrir a planilha exportada: " + ex.Message); }
     }
 
     // ------------------------------------------------------------------ acoes no desenho
@@ -1318,11 +1659,16 @@ internal sealed class PavimentoPanel : SW.Window
 
     private void NovoTrechoNaMarcada() => NovoTrecho(_lvFaixas.SelectedItem as LinhaFaixa);
 
-    private void EditarTrechoMarcado()
+    private void EditarTrechoMarcado() => EditarTrecho(null);
+
+    /// <summary>Edita o trecho dado ou, sem ele, o unico marcado na lista.</summary>
+    private void EditarTrecho(PavTrecho? dado)
     {
-        if (_s == null || TrechosMarcados() is not { Count: 1 } ts) { Status("Marque um trecho."); return; }
+        List<PavTrecho> marcados = dado == null ? TrechosMarcados() : new List<PavTrecho>();
+        PavTrecho? unico = dado ?? (marcados.Count == 1 ? marcados[0] : null);
+        if (_s == null || unico == null) { Status("Marque um trecho."); return; }
         if (!ComModelo()) return;
-        PavTrecho t = ts[0];
+        PavTrecho t = unico;
         ModeloPavimento m = _s.Modelo!;
         double de, ate;
         if (!t.DeArea)
@@ -1341,7 +1687,7 @@ internal sealed class PavimentoPanel : SW.Window
         using (janela)
         {
             if (AcApp.ShowModalDialog(janela) != WF.DialogResult.OK || resultado() is not { } e) return;
-            AlterarTrechos(ts, x => { x.Solucao = e.Solucao; x.Modo = e.Modo; x.Inicio = e.Inicio; x.Fim = e.Fim; });
+            AlterarTrechos(new List<PavTrecho> { t }, x => { x.Solucao = e.Solucao; x.Modo = e.Modo; x.Inicio = e.Inicio; x.Fim = e.Fim; });
         }
     }
 
@@ -1472,10 +1818,11 @@ internal sealed class PavimentoPanel : SW.Window
             (l.Avisos.Count > 0 ? "\n" + string.Join("\n", l.Avisos) : "");
         const string visor =
             "\n\nVISOR\n" +
-            "Roda do mouse = zoom (no diagrama linear aproxima ao longo da via; Ctrl + roda muda a altura das faixas); arrastar = pan; clique = marca na lista; duplo clique = zoom no desenho; botão direito = menu do item.\n" +
-            "Planta mostra a via na posição do desenho; o Diagrama linear, embaixo, põe a estaca na horizontal e as faixas em linhas, com a largura ampliada. " +
+            "Roda do mouse = zoom (no diagrama linear aproxima ao longo da via; Ctrl + roda muda a altura das linhas); arrastar = pan; clique = marca na lista; duplo clique = zoom no desenho; botão direito = menu do item.\n" +
+            "Planta mostra a via na posição do desenho. O Diagrama linear, embaixo, é o das pranchas: uma linha por faixa, a barra de cada trecho da estaca inicial à final com a hachura da solução, e a régua de estacas em cima e embaixo; o trecho sob o cursor mostra as estacas inicial e final nas réguas. " +
             "Os botões Planta e Diagrama linear ocultam um ou outro. O cursor num deles marca a mesma estaca no outro.\n" +
-            "Legenda: clique no nome = solução corrente; clique no quadro da cor = Color do layer da solução; botão direito = Color, Lineweight e Hatch pattern.\n" +
+            "Legenda: clique no nome = solução corrente; clique no quadro da cor = Color do layer da solução; botão direito = Color, Lineweight e Hatch pattern. " +
+            "Bordo existente: Transparency em Exibir ou no botão direito sobre ele na legenda. Linha tracejada cinza = ligação da divisa ou do bordo onde falta linha no desenho.\n" +
             "Passar o cursor numa linha da lista, num objeto do visor ou numa solução da legenda destaca o item no desenho.";
         string texto = _categoria switch
         {
@@ -1507,7 +1854,18 @@ internal sealed class PavimentoPanel : SW.Window
                 "Trocar aqui (quadro da cor, ou botão direito na lista ou na legenda: Color, Lineweight, Hatch pattern) muda o layer; " +
                 "trocar no Layer Properties muda aqui.\n\n" +
                 "Duplo clique, F2 ou Enter = editar. Mudou o Hatch pattern de uma solução em uso: as hachuras dela são redesenhadas.\n" +
+                "Camadas: material e espessura (cm) de cada camada da solução; dão o volume na Planilha.\n" +
                 "As soluções iniciais são as da nota de serviço de referência; edite ou remova as que não usar." + visor,
+            Planilha =>
+                "PLANILHA\n\n" +
+                "À esquerda a nota de serviço: um trecho por linha, em ordem de faixa e estaca, com extensão, área e largura média (área / extensão). " +
+                "À direita as quantidades: área de cada solução e volume de cada camada (área x espessura), com o total por material.\n\n" +
+                "Exportar para Excel: grava um .xlsx com as fórmulas. Na aba Nota de serviço, as estacas, a extensão e a largura saem de Início, Fim e Área; " +
+                "a aba Quantidades soma a área por solução (SUMIFS) e calcula o volume; a aba Resumo dá extensão e área por solução e faixa. " +
+                "Alterou um valor no Excel, o resto recalcula.\n" +
+                "Copiar (Ctrl+C): as duas tabelas com os valores, para colar no Excel.\n" +
+                "Camadas: material e espessura da solução da linha marcada. Linha sem espessura é serviço medido só por área.\n\n" +
+                "Duplo clique na nota = zoom; F2 ou Enter = editar o trecho; duplo clique nas quantidades = camadas; botão direito = menu." + visor,
             Pendencias =>
                 "PENDÊNCIAS\n\n" +
                 "Onde uma divisa ou o bordo não tem linha (travessia de pedestres, cruzamento, boca de rua), a leitura liga as pontas: " +

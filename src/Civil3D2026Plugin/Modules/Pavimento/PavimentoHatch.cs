@@ -161,8 +161,13 @@ internal static class PavimentoHatch
         t.Hachuras.Clear();
     }
 
-    /// <summary>Redesenha a hachura do trecho e atualiza area/perimetro nele. Devolve quantas hachuras criou.</summary>
-    public static int Desenhar(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados, PavTrecho t, Regiao regiao)
+    /// <summary>
+    /// Redesenha a hachura do trecho e atualiza area/perimetro nele. Devolve quantas hachuras criou. Com
+    /// <paramref name="pontas"/>, desenha tambem uma Line em cada ponta do trecho (estaca inicial e final), no layer da
+    /// solucao, para o Osnap; elas sao apagadas e redesenhadas junto com a hachura.
+    /// </summary>
+    public static int Desenhar(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados, PavTrecho t, Regiao regiao,
+        IReadOnlyList<(Pt A, Pt B)>? pontas = null)
     {
         Apagar(db, tr, t);
         t.Area = regiao.Area; t.Perimetro = regiao.Perimetro();
@@ -210,6 +215,22 @@ internal static class PavimentoHatch
             criadas.Add(h.ObjectId);
             t.Hachuras.Add(h.Handle.Value.ToString("X"));
         }
+        if (pontas != null && criadas.Count > 0)
+            foreach (var (a, b) in pontas)
+            {
+                var linha = new AcadDb.Line(new Point3d(a.X, a.Y, 0), new Point3d(b.X, b.Y, 0));
+                linha.SetDatabaseDefaults(db);
+                linha.LayerId = layer;
+                linha.Color = PorLayer;
+                linha.LineWeight = AcadDb.LineWeight.ByLayer;
+                ms.AppendEntity(linha);
+                tr.AddNewlyCreatedDBObject(linha, true);
+                linha.XData = new AcadDb.ResultBuffer(
+                    new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataRegAppName, RegApp),
+                    new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataAsciiString, Marca),
+                    new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataInteger32, t.Id));
+                t.Hachuras.Add(linha.Handle.Value.ToString("X"));
+            }
         if (criadas.Count > 0)
         {
             try

@@ -36,10 +36,31 @@ internal static class PavimentoDestaque
 
     public static void Limpar()
     {
-        Limpar(Selecao); Limpar(Cursor);
+        bool havia = Linhas[Selecao].Count > 0 || Linhas[Cursor].Count > 0;
+        Document? doc = _doc;
+        Tirar(Selecao); Tirar(Cursor);
+        if (havia) Atualizar(doc);
     }
 
     public static void Limpar(int camada)
+    {
+        bool havia = Linhas[camada].Count > 0;
+        Document? doc = _doc;
+        Tirar(camada);
+        if (havia) Atualizar(doc);
+    }
+
+    /// <summary>
+    /// Com o foco no painel o AutoCAD nao redesenha sozinho: sem isto o highlight so aparecia (ou sumia) depois de um clique
+    /// no desenho.
+    /// </summary>
+    private static void Atualizar(Document? doc)
+    {
+        try { (doc ?? AcApp.DocumentManager.MdiActiveDocument)?.Editor.UpdateScreen(); }
+        catch (System.Exception) { /* so visual */ }
+    }
+
+    private static void Tirar(int camada)
     {
         foreach (AcadDb.Polyline pl in Linhas[camada])
         {
@@ -57,9 +78,17 @@ internal static class PavimentoDestaque
     /// <summary>Troca o contorno da camada. Durante um comando nao mostra nada (o comando tem os graficos dele).</summary>
     public static void Mostrar(int camada, Document? doc, IEnumerable<(IReadOnlyList<Pt> Pontos, bool Fechada)> linhas)
     {
-        Limpar(camada);
-        if (doc == null || !ReferenceEquals(doc, AcApp.DocumentManager.MdiActiveDocument) || EmComando()) return;
+        bool havia = Linhas[camada].Count > 0;
+        Document? antes = _doc;
+        Tirar(camada);
+        if (doc == null || !ReferenceEquals(doc, AcApp.DocumentManager.MdiActiveDocument) || EmComando())
+        {
+            if (havia) Atualizar(antes);
+            return;
+        }
         double largura = Largura();
+        // ponto a menos de 1/4 da espessura do traco do anterior nao muda o desenho: contorno de faixa inteira tem milhares
+        double passo = largura * 0.25;
         try
         {
             foreach (var (pontos, fechada) in linhas)
@@ -68,10 +97,12 @@ internal static class PavimentoDestaque
                 if (Linhas[camada].Count >= MaxLinhas) break;
                 var pl = new AcadDb.Polyline();
                 int n = 0;
-                Pt? ultimo = null;
-                foreach (Pt p in pontos)
+                Pt ultimo = default;
+                for (int i = 0; i < pontos.Count; i++)
                 {
-                    if (ultimo is Pt u && Math.Abs(u.X - p.X) + Math.Abs(u.Y - p.Y) < 1e-4) continue;
+                    Pt p = pontos[i];
+                    // o primeiro e o ultimo ficam sempre; os do meio, so os que andam mais que o passo
+                    if (n > 0 && Math.Abs(ultimo.X - p.X) + Math.Abs(ultimo.Y - p.Y) < (i == pontos.Count - 1 ? 1e-4 : passo)) continue;
                     pl.AddVertexAt(n++, new Point2d(p.X, p.Y), 0, 0, 0);
                     ultimo = p;
                 }
@@ -92,6 +123,7 @@ internal static class PavimentoDestaque
         {
             PluginLog.Aviso("PAVIMENTO", "Highlight no desenho não mostrado: " + ex.Message);
         }
+        if (havia || Linhas[camada].Count > 0) Atualizar(doc);
     }
 
     private static double Largura()

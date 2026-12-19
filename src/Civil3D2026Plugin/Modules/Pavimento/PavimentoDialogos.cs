@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using Civil3D2026Plugin.Modules.Pavimento.Calc;
 using Civil3D2026Plugin.UI.Common;
 
 using SD = System.Drawing;
@@ -30,7 +31,7 @@ internal static class PavimentoDialogos
     internal static (WF.Form Janela, Func<SolucaoEditada?> Resultado) CriarSolucao(PavSolucao atual, bool nova, IEnumerable<string> outrosNomes,
         Func<PavSolucao, bool>? escolherCor, Func<PavSolucao, SD.Color> corDe)
     {
-        var d = new DialogoNativo(nova ? "Nova solução" : "Solução " + atual.Nome,
+        var d = new DialogoNativo(nova ? "Nova solução" : "Editar solução - " + atual.Nome,
             "Solução: tipo de tratamento do pavimento aplicado aos trechos.\n\n" +
             "Nome: como aparece na nota de serviço (A, B, Tipo 1, PED...).\n" +
             "Color e Lineweight: os do layer da solução (cor Index Color ou True Color). As hachuras são ByLayer.\n" +
@@ -48,9 +49,17 @@ internal static class PavimentoDialogos
         corBtn.AutoSize = false; corBtn.Width = 30; corBtn.Height = 22;
         void Cor()
         {
-            if (escolherCor == null || !escolherCor(copia)) return;
-            quadro.BackColor = corDe(copia);
-            corTxt.Text = copia.CorTexto;
+            try
+            {
+                if (escolherCor == null || !escolherCor(copia)) return;
+                quadro.BackColor = corDe(copia);
+                corTxt.Text = copia.CorTexto;
+            }
+            catch (System.Exception ex)
+            {
+                DialogoNativo.Registrar("PAVIMENTO", "Janela da solução: escolha da cor", ex);
+                d.Aviso("A cor não foi trocada. Log: Ctrl+Shift+L.");
+            }
         }
         quadro.Click += (_, _) => Cor();
         corBtn.Click += (_, _) => Cor();
@@ -69,13 +78,14 @@ internal static class PavimentoDialogos
 
         WF.FlowLayoutPanel linhaCor = DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight, quadro, corTxt, corBtn);
         WF.TableLayoutPanel campos = DialogoNativo.Campos(
-            (d.Rotulo("Nome"), nome),
-            (d.Rotulo("Descrição"), desc),
-            (d.Rotulo("Color"), linhaCor),
-            (d.Rotulo("Lineweight"), peso),
-            (d.Rotulo("Hatch pattern"), padrao),
-            (d.Rotulo("Scale"), escala),
-            (d.Rotulo("Angle"), angulo));
+            (d.Rotulo("Nome", "Nome curto, como na nota de serviço."), nome),
+            (d.Rotulo("Descrição", "Descrição do tratamento."), desc),
+            (d.Rotulo("Color", "Color do layer da solução: Index Color ou True Color."), linhaCor),
+            (d.Rotulo("Lineweight", "Lineweight do layer da solução."), peso),
+            (d.Rotulo("Hatch pattern", "Hatch pattern da solução em planta."), padrao),
+            (d.Rotulo("Scale", "Pattern scale. Não vale para SOLID."), escala),
+            (d.Rotulo("Angle", "Pattern angle, em graus. Não vale para SOLID."), angulo));
+        d.Dica(corTxt, "Color do layer: número do Index Color ou R,G,B do True Color.");
         // so a descricao estica com a janela
         foreach (WF.Control c in new WF.Control[] { nome, linhaCor, peso, padrao, escala, angulo }) c.Anchor = WF.AnchorStyles.Left;
         d.Adicionar(campos);
@@ -104,7 +114,7 @@ internal static class PavimentoDialogos
     /// <summary>Trecho: solucao, limite e estacas. <paramref name="de"/> e <paramref name="ate"/> sao as pontas do alvo (faixa ou area).</summary>
     internal static (WF.Form Janela, Func<TrechoEditado?> Resultado) CriarTrecho(PavTrecho t, IReadOnlyList<string> solucoes, double de, double ate)
     {
-        var d = new DialogoNativo("Trecho " + t.Id.ToString(Br) + " - " + t.AlvoTexto,
+        var d = new DialogoNativo("Editar trecho - " + t.Id.ToString(Br) + ", " + t.AlvoTexto,
             "Trecho: uma solução aplicada a uma faixa (ou área) entre duas estacas.\n\n" +
             "Limite: Faixa inteira vai da divisa ao bordo do pavimento. Alargamento pega só a parte nova, entre o bordo existente " +
             "do cadastro e o bordo do pavimento.\n" +
@@ -123,10 +133,10 @@ internal static class PavimentoDialogos
         var ini = d.Dica(new WF.TextBox { Text = Estaca.Texto(t.Inicio), Width = 110 }, "Estaca inicial. " + faixaDe);
         var fim = d.Dica(new WF.TextBox { Text = Estaca.Texto(t.Fim), Width = 110 }, "Estaca final. " + faixaDe);
         WF.TableLayoutPanel campos = DialogoNativo.Campos(
-            (d.Rotulo("Solução"), sol),
-            (d.Rotulo("Limite"), limite),
-            (d.Rotulo("Estaca inicial"), ini),
-            (d.Rotulo("Estaca final"), fim));
+            (d.Rotulo("Solução", "Solução do trecho."), sol),
+            (d.Rotulo("Limite", "Faixa inteira, ou só o alargamento além do bordo existente."), limite),
+            (d.Rotulo("Estaca inicial", "Estaca inicial. " + faixaDe), ini),
+            (d.Rotulo("Estaca final", "Estaca final. " + faixaDe), fim));
         foreach (WF.Control c in new WF.Control[] { sol, limite, ini, fim }) c.Anchor = WF.AnchorStyles.Left;
         d.Adicionar(campos);
         d.LarguraMinima = 260;
@@ -146,14 +156,85 @@ internal static class PavimentoDialogos
         return (d.Form, () => resultado);
     }
 
+    /// <summary>
+    /// Camadas da solucao: material (ou servico) e espessura em cm, na ordem de execucao. Linha sem espessura = servico
+    /// medido so por area. <paramref name="padrao"/> sao as camadas da nota de referencia para o nome (vazio = sem botao).
+    /// </summary>
+    internal static (WF.Form Janela, Func<List<PavCamada>?> Resultado) CriarCamadas(string solucao, IReadOnlyList<PavCamada> atuais, IReadOnlyList<PavCamada> padrao)
+    {
+        var d = new DialogoNativo("Camadas - " + solucao,
+            "Camadas da solução, para o cálculo dos volumes na Planilha.\n\n" +
+            "Camada: material ou serviço (Fresagem, CBUQ binder, CBUQ capa...).\n" +
+            "Espessura (cm): volume = área dos trechos da solução x espessura. Em branco = serviço medido só por área.\n\n" +
+            "Nova linha: digite na última linha. Apagar: selecione a linha pelo cabeçalho à esquerda e tecle Delete.",
+            "Gravar", "Grava as camadas da solução no desenho.");
+        var grade = new WF.DataGridView
+        {
+            AllowUserToAddRows = true, AllowUserToDeleteRows = true, AllowUserToResizeRows = false, AllowUserToOrderColumns = false,
+            RowHeadersWidth = 26, RowHeadersWidthSizeMode = WF.DataGridViewRowHeadersWidthSizeMode.DisableResizing,
+            ColumnHeadersHeightSizeMode = WF.DataGridViewColumnHeadersHeightSizeMode.AutoSize,
+            BackgroundColor = SD.SystemColors.Window, BorderStyle = WF.BorderStyle.Fixed3D,
+            SelectionMode = WF.DataGridViewSelectionMode.CellSelect, EditMode = WF.DataGridViewEditMode.EditOnKeystrokeOrF2,
+            MinimumSize = new SD.Size(360, 170), Margin = new WF.Padding(0),
+        };
+        grade.Columns.Add(new WF.DataGridViewTextBoxColumn
+        {
+            Name = "camada", HeaderText = "Camada", AutoSizeMode = WF.DataGridViewAutoSizeColumnMode.Fill, SortMode = WF.DataGridViewColumnSortMode.NotSortable,
+            ToolTipText = "Material ou serviço.",
+        });
+        var colEsp = new WF.DataGridViewTextBoxColumn
+        {
+            Name = "espessura", HeaderText = "Espessura (cm)", Width = 110, SortMode = WF.DataGridViewColumnSortMode.NotSortable,
+            ToolTipText = "Em branco = serviço medido só por área.",
+        };
+        colEsp.DefaultCellStyle.Alignment = WF.DataGridViewContentAlignment.MiddleRight;
+        grade.Columns.Add(colEsp);
+        void Preencher(IEnumerable<PavCamada> camadas)
+        {
+            grade.Rows.Clear();
+            foreach (PavCamada c in camadas) grade.Rows.Add(c.Material, c.Espessura > 0 ? c.Espessura.ToString("0.##", Br) : "");
+        }
+        Preencher(atuais);
+        grade.DataError += (_, e) => { e.ThrowException = false; DialogoNativo.Registrar("PAVIMENTO", "Janela de camadas: " + e.Exception?.Message, null); };
+        d.Dica(grade, "Camadas na ordem de execução. Nova linha: digite na última. Delete apaga a linha selecionada pelo cabeçalho à esquerda.");
+        d.Esticar(grade);
+        d.LarguraMinima = 360;
+        if (padrao.Count > 0)
+        {
+            WF.Button b = d.NoRodape(d.Botao("Padrão", "Volta às camadas da nota de serviço de referência: " + PavCamada.Resumo(padrao) + "."));
+            b.Click += (_, _) => Preencher(padrao);
+        }
+
+        List<PavCamada>? resultado = null;
+        d.Validar = () =>
+        {
+            grade.EndEdit();
+            var lista = new List<PavCamada>();
+            foreach (WF.DataGridViewRow r in grade.Rows)
+            {
+                if (r.IsNewRow) continue;
+                string material = (r.Cells[0].Value as string ?? "").Trim();
+                string esp = (r.Cells[1].Value as string ?? "").Trim();
+                if (material.Length == 0 && esp.Length == 0) continue;
+                if (material.Length == 0) { d.Aviso("Informe o nome da camada."); grade.CurrentCell = r.Cells[0]; return false; }
+                double e = 0;
+                if (esp.Length > 0 && (!Num(esp, out e) || e < 0 || e > 300)) { d.Aviso("Espessura inválida: de 0 a 300 cm."); grade.CurrentCell = r.Cells[1]; return false; }
+                lista.Add(new PavCamada { Material = material, Espessura = e });
+            }
+            resultado = lista;
+            return true;
+        };
+        return (d.Form, () => resultado);
+    }
+
     /// <summary>Numero novo de uma faixa.</summary>
     internal static (WF.Form Janela, Func<int?> Resultado) CriarNumero(int atual)
     {
-        var d = new DialogoNativo("Número da faixa " + atual.ToString(Br),
+        var d = new DialogoNativo("Numerar - Faixa " + atual.ToString(Br),
             "Troca o número da faixa em toda a extensão dela. Os trechos já lançados na faixa acompanham o número novo. U desfaz.",
             "Aplicar", "Troca o número da faixa.");
         var n = d.Dica(new WF.NumericUpDown { Minimum = 1, Maximum = 99, Value = Math.Clamp(atual, 1, 99), Width = 70 }, "Número novo, de 1 a 99.");
-        WF.TableLayoutPanel campos = DialogoNativo.Campos((d.Rotulo("Número"), n));
+        WF.TableLayoutPanel campos = DialogoNativo.Campos((d.Rotulo("Número", "Número novo, de 1 a 99."), n));
         n.Anchor = WF.AnchorStyles.Left;
         d.Adicionar(campos);
         d.LarguraMinima = 220;

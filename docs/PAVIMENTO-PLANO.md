@@ -266,3 +266,34 @@ Decisoes do Heyvid em 19/12/2026 (tarde), depois das fotos do visor da 2.187.0.
 - **Lineweight e Hatch pattern** da solucao trocados na legenda, como a cor. O Lineweight e do layer.
 - Ficou para depois, com o aval dele ("sim, faca depois"): abas de propriedades do item, filtro por coluna e caixas de marcar
   na lista.
+
+## 7.6 Planilha, diagrama das pranchas e acertos do teste em tela (plugin 2.189.0, Pavimento 0.4.0)
+
+Pedidos do Heyvid em 19/12/2026, das 15:07 as 15:53, testando a 2.188.0 no VR742-PB-SL15-PAV-PLA-001-R00.
+
+- **Planilha** ("aba com planilha de excel, com formula ja, para o calculo dos volumes, estacas, areas"). `Calc/NotaServico`
+  monta a nota (uma linha por trecho) e as quantidades por camada; `Calc/NotaXlsx` grava o .xlsx com formulas, sem biblioteca
+  de fora. Volume = area x espessura da camada; as camadas ficam na solucao (`PavSolucao.Camadas`) e as iniciais saem da
+  descricao da nota de referencia (o Heyvid ajusta).
+- **Diagrama linear** ("e outra coisa, e parecido com o que uma antiga lisp nossa fazia"). Referencia: LISP DIAGLIN e as
+  pranchas PAV-PLA (linhas ESTACAS, SEGMENTOS PD/PE, CORTE PD/PE, IGG/IRI, SONDAGENS, SOLUCAO SUGERIDA PD/PE, ESTACAS).
+  Nesta versao: linhas com titulo a esquerda, reguas de estacas em cima e embaixo e as barras da solucao, uma linha por FAIXA
+  (leitura minha; nas pranchas e por pista). Segmentos, corte, IGG/IRI, sondagens e o diagrama desenhado no DWG ficam para as
+  etapas seguintes.
+- **Ligacoes de continuidade das faixas**: mesmo estilo das divisas, tracejadas ("para nao se destacar tanto").
+- **Esquina com raio aumentado.** A area unida a faixa era cortada pelo bordo existente e os pedacos eram classificados pelas
+  sementes da faixa, que nao servem para a area. Agora (`FatiaNovaArea`): existente = o que esta dentro do pavimento
+  existente junto da area (uniao da area com as faixas vizinhas, cortada pelo bordo existente, do lado das divisas); o resto
+  e parte nova. A sarjeta existente so entra onde encosta numa parte nova; parte nova com menos de 10 cm de largura
+  (`AlargamentoMin`) sai. Faixa sem alargamento da 0.
+- **Dente na troca de meio-fio** (PED da faixa 1, 11+06,89 a 12+05,88). Na primeira secao de uma Region os links do topo do
+  pavimento vem em ordem trocada e os quadrilateros cruzavam: `SecaoLinks.Casar` casa pelo mais proximo. Alem disso
+  `FecharDentes` fecha fendas transversais de ate `DenteMax` (1 m) no pavimento unido.
+- **Linhas de ponta** ("so no inicio e fim eu acho"): `ModeloPavimento.Pontas` da as arestas do contorno nas estacas de
+  inicio e fim; viram `Line` no layer da solucao, com o mesmo XData da hachura.
+- **Desempenho e foco.** Visor em duas camadas (fundo e realce); bordo existente (83 mil vertices no arquivo dele, 113 a
+  139 ms por pintura) em blocos de 80 m com versao leve; realce no desenho com atraso de 45 ms e `Editor.UpdateScreen()`
+  (sem isso o transiente so aparecia depois de clicar no Civil). Menu do botao direito ativa a janela antes de abrir.
+- **Transparencia do bordo existente** no visor (Exibir e legenda), gravada em `%APPDATA%\Civil3D2026Plugin\pavimento_visor.txt`.
+- **Proxima versao (2.190.0):** PED lancado com as juntas e cotado ("pavimento rigido"), pelas pranchas e pela LISP PED
+  (placas de 5,00 m, layers PAV_PED_CONCRETO_ARMADO, PAV_PED_JUNTAS, PAV_PED_COTAS).

@@ -84,6 +84,7 @@ internal sealed class DialogoNativo
         Acao = new WF.Button { Text = acao, AutoSize = true, MinimumSize = new SD.Size(80, 0), FlatStyle = WF.FlatStyle.System, Anchor = WF.AnchorStyles.Right };
         Cancelar = new WF.Button { Text = cancelar, AutoSize = true, MinimumSize = new SD.Size(80, 0), FlatStyle = WF.FlatStyle.System, Anchor = WF.AnchorStyles.Right, DialogResult = WF.DialogResult.Cancel };
         Dicas.SetToolTip(Acao, dicaAcao);
+        Dicas.SetToolTip(Cancelar, "Fecha a janela sem aplicar nada.");
 
         _rodape = new WF.TableLayoutPanel { ColumnCount = 3, AutoSize = true, AutoSizeMode = WF.AutoSizeMode.GrowAndShrink, Dock = WF.DockStyle.Fill, Margin = new WF.Padding(0, 10, 0, 0) };
         _rodape.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));
@@ -126,12 +127,32 @@ internal sealed class DialogoNativo
             }
             catch (Exception ex)
             {
+                // erro dentro da janela nao derruba nada: vai para o log e o usuario ve so o aviso (§8.1, regra 13)
+                Registrar("JANELA", "Falha ao validar a janela \"" + titulo + "\"", ex);
                 Aviso(ex.Message);
                 return;
             }
             Form.DialogResult = WF.DialogResult.OK;
             Form.Close();
         };
+    }
+
+    /// <summary>
+    /// Manda uma falha de evento da janela para o log do plugin. Fora do Civil (janela montada so para fotografar) o
+    /// log nao existe: por isso a chamada fica isolada em dois metodos e qualquer erro dela e ignorado.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static void Registrar(string modulo, string texto, Exception? ex)
+    {
+        try { NoLog(modulo, texto, ex); }
+        catch (Exception) { /* sem AutoCAD carregado nao ha log */ }
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void NoLog(string modulo, string texto, Exception? ex)
+    {
+        if (ex != null) Infrastructure.PluginLog.Erro(modulo, texto, ex);
+        else Infrastructure.PluginLog.Aviso(modulo, texto);
     }
 
     /// <summary>Mensagem de aviso sobre a janela (validacao).</summary>

@@ -93,9 +93,12 @@ internal static class VisorItens
         for (int i = 0; i < m.Pendencias.Count; i++)
         {
             Pendencia p = m.Pendencias[i];
+            // a linha da pendencia e a propria ligacao: segue a divisa ou o bordo que foi ligado naquele vao
+            Cadeia? c = m.Cadeias.FirstOrDefault(c => c.Tipo == p.Tipo && c.Vaos.Any(v => Math.Abs(v.De - p.De) < 1e-6 && Math.Abs(v.Ate - p.Ate) < 1e-6));
+            double Af(double x) => c != null && c.Cobre(x) ? c.Afast(x) : p.Afast;
             var linha = new List<Pt>();
-            for (double x = p.De; x < p.Ate; x += 2) linha.Add(m.Eixo.Ponto(x, p.Afast));
-            linha.Add(m.Eixo.Ponto(p.Ate, p.Afast));
+            for (double x = p.De; x < p.Ate; x += 2) linha.Add(m.Eixo.Ponto(x, Af(x)));
+            linha.Add(m.Eixo.Ponto(p.Ate, Af(p.Ate)));
             if (linha.Count < 2) linha.Add(m.Eixo.Ponto(p.Ate + 0.5, p.Afast));
             itens.Add(new VisorItem
             {
@@ -120,8 +123,10 @@ internal static class VisorItens
 internal sealed record VisorLegenda(string Nome, string Descricao, WM.Color Cor, double Area, int Trechos, string Padrao = "SOLID");
 
 /// <summary>
-/// Vista grafica do painel: planta do pavimento ou diagrama linear (a via retificada, estaca x afastamento) com as faixas numeradas,
-/// as areas, os trechos na cor da solucao, as pendencias, o estaqueamento e a legenda das solucoes.
+/// Vista grafica do painel. Planta: o pavimento com as faixas numeradas, as areas, os trechos na cor da solucao, o
+/// estaqueamento e a legenda. Diagrama linear (<see cref="Retificada"/>): o diagrama das pranchas de pavimentacao e da
+/// antiga QHPE: linhas de altura fixa com o titulo a esquerda (FAIXA 1, FAIXA 2..., AREAS, PENDENCIAS), uma barra na cor da
+/// solucao da estaca inicial a final de cada trecho, e a regua de estacas em cima e embaixo, na escala horizontal real.
 /// Roda = zoom, arrastar = pan. So depende da logica pura (Calc) e do WPF: pode ser desenhada fora do Civil.
 /// </summary>
 internal sealed class PavimentoVisor : SW.FrameworkElement
@@ -139,8 +144,6 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     private static readonly WM.Brush Laranja = ToolTheme.Brush(255, 160, 70);
     private static readonly WM.Brush LaranjaFraco = ToolTheme.Brush(255, 160, 70, 34);
     private static readonly WM.Brush Vermelho = ToolTheme.Brush(235, 80, 80);
-    // pendencia em magenta: o amarelo e do realce (objeto sob o cursor)
-    private static readonly WM.Brush Magenta = ToolTheme.Brush(236, 92, 214);
 
     private static WM.Pen Caneta(WM.Brush b, double esp, params double[] traco)
     {
@@ -154,9 +157,28 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     private static readonly WM.Pen PPav = Caneta(Ciano, 1.2);
     private static readonly WM.Pen PArea = Caneta(Laranja, 1.4, 4, 3);
     private static readonly WM.Pen PEixo = Caneta(Vermelho, 1, 10, 3, 2, 3);
-    // continua (sem traco): sao milhares de segmentos e o tracejado do WPF pesa no pan
-    private static readonly WM.Pen PExistente = Caneta(ToolTheme.Brush(235, 80, 80, 210), 1);
-    private static readonly WM.Pen PPend = Caneta(Magenta, 3);
+    // ligacao que mantem a continuidade da faixa onde a divisa ou o bordo nao tem linha: como a divisa, mas tracejada
+    // (pedido de 19/12/2026: nao e para se destacar)
+    private static readonly WM.Pen PLigacao = Caneta(ToolTheme.GraphicLine, 1, 5, 4);
+    private static readonly WM.Pen PEstreita = Caneta(Laranja, 1.6);
+    private static readonly WM.Pen PGrade = Caneta(ToolTheme.Brush(120, 122, 127, 70), 1);
+    private static readonly WM.Pen PRegua = Caneta(ToolTheme.GraphicText, 1);
+    private static readonly WM.Pen PLimite = Caneta(ToolTheme.Brush(245, 245, 245, 170), 1, 3, 3);
+    private static readonly WM.Brush FundoLinha = ToolTheme.Brush(47, 49, 53);
+    private static readonly WM.Brush FundoRegua = ToolTheme.Brush(42, 43, 47);
+    private static readonly WM.Brush SobreTitulo = ToolTheme.Brush(255, 221, 60, 46);
+    private static readonly WM.Brush SobreLinhaLegenda = ToolTheme.Brush(255, 255, 255, 28);
+
+    // bordo existente: continuo (sem traco: sao milhares de segmentos e o tracejado do WPF pesa no pan), com a
+    // Transparency escolhida no painel
+    private static readonly Dictionary<int, WM.Pen> CanetasExistente = new();
+    private static WM.Pen CanetaExistente(int transparencia)
+    {
+        int t = Math.Clamp(transparencia, 0, 90);
+        if (!CanetasExistente.TryGetValue(t, out WM.Pen? c))
+            CanetasExistente[t] = c = Caneta(ToolTheme.Brush(235, 80, 80, (byte)Math.Round(255 * (100 - t) / 100.0)), 1);
+        return c;
+    }
     private static readonly WM.Pen PSobre = Caneta(Amarelo, 2.4);
     private static readonly WM.Pen PSel = Caneta(Branco, 2);
     private static readonly WM.Pen PTrecho = Caneta(ToolTheme.Brush(20, 20, 20, 160), 0.8);
@@ -208,8 +230,26 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     private List<VisorItem> _itens = new();
     private List<VisorLegenda> _legenda = new();
     private IReadOnlyList<IReadOnlyList<Pt>> _existente = Array.Empty<IReadOnlyList<Pt>>();
-    private readonly WM.Geometry?[] _geoExistente = new WM.Geometry?[2];
     private readonly WM.Geometry?[] _geoPav = new WM.Geometry?[2];
+    /// <summary>Linhas que limitam as faixas (planta): onde ha linha no desenho e, tracejadas, as ligacoes nos vaos.</summary>
+    private WM.Geometry? _geoDivisas, _geoLigacoes;
+    /// <summary>Bordo existente (planta) em blocos de 80 m, para desenhar so o que aparece, e uma versao leve para a vista de longe.</summary>
+    private sealed record Bloco(WM.Geometry Geo, SW.Rect Lim);
+    private List<Bloco>? _blocosExistente;
+    private WM.Geometry? _existenteLeve;
+    /// <summary>Realces (cursor e selecao) numa camada por cima: mudam a cada movimento do cursor sem redesenhar a vista.</summary>
+    private readonly WM.DrawingVisual _camada = new();
+    private SW.Rect? _retLegenda;
+    private readonly List<(SW.Rect Area, string Nome)> _simbolosLegenda = new();
+    // diagrama linear: titulo de cada linha, chave da faixa da linha (ou ""), linha de cada faixa e de cada area
+    private readonly List<string> _linhas = new();
+    private readonly List<string> _linhaChave = new();
+    private readonly Dictionary<int, int> _linhaFaixa = new();
+    private readonly Dictionary<string, int> _linhaArea = new();
+    private int _linhaPend = -1;
+    private bool _linhasOk;
+    /// <summary>Largura da coluna dos titulos e altura de cada regua de estacas do diagrama (px).</summary>
+    private const double DiagCab = 82, DiagRegua = 17;
     private readonly SW.Rect[] _limPav = new SW.Rect[2];
     private double _ox, _oy;
 
@@ -237,6 +277,8 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     public bool VerEstacas { get; set; } = true;
     public bool VerExistente { get; set; } = true;
     public bool VerLegenda { get; set; } = true;
+    /// <summary>Transparency do bordo existente na planta (0 a 90, como no AutoCAD).</summary>
+    public int TransparenciaExistente { get; set; }
 
     public bool Retificada
     {
@@ -254,6 +296,8 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     public event Action<string, bool>? CliqueLegenda;
     /// <summary>Botao direito: objeto (ou null) e solucao da legenda (ou null).</summary>
     public event Action<VisorItem?, string?>? Menu;
+    /// <summary>Botao direito num simbolo da legenda (ex.: "Bordo existente").</summary>
+    public event Action<string>? MenuSimbolo;
     /// <summary>Texto da barra de informacao (estaca e afastamento do cursor, objeto sob ele).</summary>
     public event Action<string>? Informar;
     /// <summary>Estaca sob o cursor (null = cursor fora da via ou do visor).</summary>
@@ -264,6 +308,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         ClipToBounds = true;
         Focusable = false;
         MinHeight = 60;
+        AddVisualChild(_camada);
         SizeChanged += (_, _) =>
         {
             if (_enquadrarAoMedir && ActualWidth > 20 && ActualHeight > 20) Enquadrar();
@@ -272,6 +317,10 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     }
 
     private int Modo => _retificada ? 1 : 0;
+
+    protected override int VisualChildrenCount => 1;
+    protected override WM.Visual GetVisualChild(int index) => _camada;
+    protected override WM.HitTestResult HitTestCore(WM.PointHitTestParameters p) => new WM.PointHitTestResult(this, p.HitPoint);
 
     // ------------------------------------------------------------------ dados
 
@@ -285,7 +334,8 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         _sobre = null; _sobreLegenda = null;
         if (novo)
         {
-            _geoPav[0] = _geoPav[1] = null; _geoExistente[0] = _geoExistente[1] = null;
+            _geoPav[0] = _geoPav[1] = null; _blocosExistente = null; _existenteLeve = null;
+            _geoDivisas = _geoLigacoes = null; _linhasOk = false;
             if (m != null && outraVia) { Pt o = m.Eixo.Ponto(m.Eixo.Inicio, 0); _ox = o.X; _oy = o.Y; }
         }
         if (m == null) { _temVista = false; InvalidateVisual(); return; }
@@ -306,22 +356,27 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     private (WM.Geometry Geo, List<List<SW.Point>> Local, SW.Rect Lim) Montar(IEnumerable<IReadOnlyList<Pt>> aneis, bool aberto, int modo)
     {
         var local = new List<List<SW.Point>>();
+        foreach (IReadOnlyList<Pt> anel in aneis)
+        {
+            if (anel.Count < 2) continue;
+            var l = new List<SW.Point>(anel.Count);
+            foreach (Pt p in anel) l.Add(Local(p, modo));
+            local.Add(l);
+        }
+        return Geometria(local, aberto);
+    }
+
+    /// <summary>Geometria do WPF de aneis (ou linhas abertas) ja em coordenadas locais.</summary>
+    private static (WM.Geometry Geo, List<List<SW.Point>> Local, SW.Rect Lim) Geometria(List<List<SW.Point>> local, bool aberto)
+    {
         var g = new WM.StreamGeometry { FillRule = WM.FillRule.EvenOdd };
         double x1 = double.MaxValue, y1 = double.MaxValue, x2 = double.MinValue, y2 = double.MinValue;
         using (WM.StreamGeometryContext c = g.Open())
-            foreach (IReadOnlyList<Pt> anel in aneis)
+            foreach (List<SW.Point> l in local)
             {
-                if (anel.Count < 2) continue;
-                var l = new List<SW.Point>(anel.Count);
-                foreach (Pt p in anel)
-                {
-                    SW.Point q = Local(p, modo);
-                    l.Add(q);
-                    x1 = Math.Min(x1, q.X); x2 = Math.Max(x2, q.X); y1 = Math.Min(y1, q.Y); y2 = Math.Max(y2, q.Y);
-                }
+                foreach (SW.Point q in l) { x1 = Math.Min(x1, q.X); x2 = Math.Max(x2, q.X); y1 = Math.Min(y1, q.Y); y2 = Math.Max(y2, q.Y); }
                 c.BeginFigure(l[0], !aberto, !aberto);
                 c.PolyLineTo(l.GetRange(1, l.Count - 1), true, true);
-                local.Add(l);
             }
         g.Freeze();
         SW.Rect lim = local.Count == 0 ? SW.Rect.Empty : new SW.Rect(x1, y1, Math.Max(1e-6, x2 - x1), Math.Max(1e-6, y2 - y1));
@@ -332,21 +387,194 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     {
         int modo = Modo;
         if (it.Geo[modo] != null) return;
+        if (modo == 1)
+        {
+            // diagrama linear: o objeto vira um retangulo (estaca inicial a final) na linha dele
+            var (gd, ld, limd) = Geometria(NoDiagrama(it), it.Aberto);
+            it.Geo[1] = gd; it.Local[1] = ld; it.Lim[1] = limd;
+            it.Pos[1] = limd.IsEmpty ? default : new SW.Point(limd.X + limd.Width / 2, limd.Y + limd.Height / 2);
+            return;
+        }
         var (g, local, lim) = Montar(it.Aneis, it.Aberto, modo);
         it.Geo[modo] = g; it.Local[modo] = local; it.Lim[modo] = lim; it.Pos[modo] = Local(it.PosRotulo, modo);
+    }
+
+    // ------------------------------------------------------------------ diagrama linear: linhas
+
+    /// <summary>
+    /// Linhas do diagrama, de cima para baixo: uma por faixa (em ordem de numero), as das areas fora das faixas (areas que
+    /// se sobrepoem em estaca vao para linhas diferentes) e a das pendencias. Em coordenadas locais a linha i vai de
+    /// y = -(i + 1) a y = -i e o x e a estaca em metros.
+    /// </summary>
+    private void GarantirLinhas()
+    {
+        if (_linhasOk || _m == null) return;
+        _linhasOk = true;
+        _linhas.Clear(); _linhaChave.Clear(); _linhaFaixa.Clear(); _linhaArea.Clear(); _linhaPend = -1;
+        foreach (int n in _m.NumerosDeFaixa.OrderBy(x => x))
+        {
+            _linhaFaixa[n] = _linhas.Count;
+            _linhas.Add("FAIXA " + n.ToString(Br));
+            _linhaChave.Add(VisorItens.ChaveFaixa(n));
+        }
+        int primeira = _linhas.Count;
+        var fim = new List<double>();
+        foreach (AreaAParte a in _m.Areas.OrderBy(a => a.De))
+        {
+            int k = fim.FindIndex(f => f <= a.De + 0.01);
+            if (k < 0) { k = fim.Count; fim.Add(a.Ate); } else fim[k] = a.Ate;
+            _linhaArea[a.Codigo] = primeira + k;
+        }
+        for (int k = 0; k < fim.Count; k++) { _linhas.Add(k == 0 ? "ÁREAS" : ""); _linhaChave.Add(""); }
+        if (_m.Pendencias.Count > 0) { _linhaPend = _linhas.Count; _linhas.Add("PENDÊNCIAS"); _linhaChave.Add(""); }
+    }
+
+    /// <summary>Objeto no diagrama linear, em coordenadas locais (estaca, -linha).</summary>
+    private List<List<SW.Point>> NoDiagrama(VisorItem it)
+    {
+        GarantirLinhas();
+        var r = new List<List<SW.Point>>();
+        if (_m == null) return r;
+        static List<SW.Point> Ret(double s1, double s2, double cima, double baixo)
+            => new() { new SW.Point(s1, -cima), new SW.Point(s2, -cima), new SW.Point(s2, -baixo), new SW.Point(s1, -baixo) };
+        int i;
+        switch (it.Tipo)
+        {
+            case VisorTipo.Faixa when it.Dado is int n && _linhaFaixa.TryGetValue(n, out i):
+                foreach (Tira t in _m.Faixas.Where(t => t.Numero == n)) r.Add(Ret(t.De, t.Ate, i, i + 1));
+                break;
+            case VisorTipo.Area when it.Dado is AreaAParte a && _linhaArea.TryGetValue(a.Codigo, out i):
+                r.Add(Ret(a.De, Math.Max(a.Ate, a.De + 0.5), i + 0.10, i + 0.90));
+                break;
+            case VisorTipo.Trecho when it.Dado is PavTrecho t:
+                if (t.DeArea ? _linhaArea.TryGetValue(t.AreaCodigo, out i) : _linhaFaixa.TryGetValue(t.Faixa, out i))
+                    r.Add(Ret(t.Inicio, Math.Max(t.Fim, t.Inicio + 0.05), i + 0.18, i + 0.82));
+                break;
+            case VisorTipo.Pendencia when it.Dado is Pendencia p && _linhaPend >= 0:
+                r.Add(new List<SW.Point> { new(p.De, -(_linhaPend + 0.5)), new(Math.Max(p.Ate, p.De + 0.5), -(_linhaPend + 0.5)) });
+                break;
+        }
+        return r;
     }
 
     private void GarantirBase()
     {
         int modo = Modo;
         if (_m == null) return;
-        if (_geoPav[modo] == null)
+        if (modo == 1)
         {
-            var (g, _, lim) = Montar(_m.Pavimento.Aneis(), false, modo);
-            _geoPav[modo] = g; _limPav[modo] = lim;
+            // diagrama linear: o "pavimento" e o quadro das linhas, do inicio ao fim do eixo
+            GarantirLinhas();
+            _limPav[1] = new SW.Rect(_m.Eixo.Inicio, -Math.Max(1, _linhas.Count), Math.Max(1, _m.Eixo.Fim - _m.Eixo.Inicio), Math.Max(1, _linhas.Count));
+            return;
         }
-        if (VerExistente && _geoExistente[modo] == null)
-            _geoExistente[modo] = Montar(_existente, true, modo).Geo;
+        if (_geoPav[0] == null)
+        {
+            var (g, _, lim) = Montar(_m.Pavimento.Aneis(), false, 0);
+            _geoPav[0] = g; _limPav[0] = lim;
+        }
+        if (VerExistente && _blocosExistente == null) MontarExistente();
+        if (_geoLigacoes == null)
+        {
+            var (cheias, ligacoes) = LinhasDasFaixas();
+            _geoDivisas = Montar(cheias, true, 0).Geo;
+            _geoLigacoes = Montar(ligacoes, true, 0).Geo;
+        }
+    }
+
+    private void MontarExistente()
+    {
+        const double celula = 80, tolerancia = 0.4;
+        var porCelula = new Dictionary<(int, int), List<List<SW.Point>>>();
+        var leves = new List<List<SW.Point>>();
+        foreach (IReadOnlyList<Pt> linha in _existente)
+        {
+            if (linha.Count < 2) continue;
+            var l = new List<SW.Point>(linha.Count);
+            double x1 = double.MaxValue, y1 = double.MaxValue, x2 = double.MinValue, y2 = double.MinValue;
+            foreach (Pt p in linha)
+            {
+                SW.Point q = Local(p, 0);
+                l.Add(q);
+                x1 = Math.Min(x1, q.X); x2 = Math.Max(x2, q.X); y1 = Math.Min(y1, q.Y); y2 = Math.Max(y2, q.Y);
+            }
+            var chave = ((int)Math.Floor((x1 + x2) / 2 / celula), (int)Math.Floor((y1 + y2) / 2 / celula));
+            if (!porCelula.TryGetValue(chave, out var lista)) porCelula[chave] = lista = new();
+            lista.Add(l);
+            // vista de longe: pontos a menos de 40 cm do anterior nao aparecem
+            var leve = new List<SW.Point>(Math.Min(l.Count, 64)) { l[0] };
+            for (int i = 1; i < l.Count - 1; i++)
+                if (Math.Abs(l[i].X - leve[^1].X) + Math.Abs(l[i].Y - leve[^1].Y) >= tolerancia) leve.Add(l[i]);
+            leve.Add(l[^1]);
+            leves.Add(leve);
+        }
+        _blocosExistente = new List<Bloco>(porCelula.Count);
+        foreach (var lista in porCelula.Values)
+        {
+            var (g, _, lim) = Geometria(lista, true);
+            _blocosExistente.Add(new Bloco(g, lim));
+        }
+        _existenteLeve = Geometria(leves, true).Geo;
+    }
+
+    /// <summary>
+    /// Linhas que limitam as faixas, seguindo a divisa ou o bordo de cada uma: "cheias" onde ha linha no desenho e
+    /// "ligacoes" nos vaos em que a linha foi ligada para a faixa continuar (travessia de pedestres, cruzamento, boca de rua).
+    /// </summary>
+    private (List<List<Pt>> Cheias, List<List<Pt>> Ligacoes) LinhasDasFaixas()
+    {
+        var cheias = new List<List<Pt>>();
+        var ligacoes = new List<List<Pt>>();
+        if (_m == null) return (cheias, ligacoes);
+        var porCadeia = new Dictionary<Cadeia, List<(double A, double B)>>();
+        foreach (Tira t in _m.Faixas)
+            foreach (Cadeia? c in new[] { t.Esq, t.Dir })
+            {
+                if (c == null) continue;
+                double a = Math.Max(t.De, c.Inicio), b = Math.Min(t.Ate, c.Fim);
+                if (b - a < 0.05) continue;
+                if (!porCadeia.TryGetValue(c, out var l)) porCadeia[c] = l = new();
+                l.Add((a, b));
+            }
+        foreach (var (c, intervalos) in porCadeia)
+        {
+            // a mesma linha limita duas faixas vizinhas: junta os intervalos para nao desenhar duas vezes
+            intervalos.Sort();
+            var juntos = new List<(double A, double B)>();
+            foreach (var i in intervalos)
+            {
+                if (juntos.Count > 0 && i.A <= juntos[^1].B + 0.01) juntos[^1] = (juntos[^1].A, Math.Max(juntos[^1].B, i.B));
+                else juntos.Add(i);
+            }
+            foreach (var (a, b) in juntos)
+            {
+                var cortes = new SortedSet<double> { a, b };
+                foreach (var v in c.Vaos)
+                {
+                    if (v.Ate - v.De < 0.3) continue;
+                    if (v.De > a && v.De < b) cortes.Add(v.De);
+                    if (v.Ate > a && v.Ate < b) cortes.Add(v.Ate);
+                }
+                double x0 = double.NaN;
+                foreach (double x1 in cortes)
+                {
+                    if (!double.IsNaN(x0) && x1 - x0 > 0.01)
+                    {
+                        double meio = 0.5 * (x0 + x1);
+                        bool vao = c.Vaos.Any(v => v.Ate - v.De >= 0.3 && meio > v.De && meio < v.Ate);
+                        var est = new SortedSet<double> { x0, x1 };
+                        foreach (EstAf p in c.Pontos) if (p.Estaca > x0 && p.Estaca < x1) est.Add(p.Estaca);
+                        // no vao a linha so tem as duas pontas: amostra para acompanhar a curva do eixo
+                        if (vao) for (double x = x0 + 2; x < x1; x += 2) est.Add(x);
+                        var linha = new List<Pt>(est.Count);
+                        foreach (double x in est) linha.Add(_m.Eixo.Ponto(x, c.Afast(x)));
+                        (vao ? ligacoes : cheias).Add(linha);
+                    }
+                    x0 = x1;
+                }
+            }
+        }
+        return (cheias, ligacoes);
     }
 
     // ------------------------------------------------------------------ vista
@@ -361,6 +589,8 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     private SW.Rect Util()
     {
         double w = ActualWidth, h = ActualHeight;
+        // diagrama linear: fora a coluna dos titulos e as duas reguas de estacas
+        if (_retificada) return w > DiagCab + 40 && h > 2 * DiagRegua + 20 ? new SW.Rect(DiagCab, DiagRegua, w - DiagCab, h - 2 * DiagRegua) : new SW.Rect(0, 0, w, h);
         LayoutLegenda? l = MedirLegenda();
         if (l == null) return new SW.Rect(0, 0, w, h);
         double x = l.Ret.Right + 6;
@@ -379,19 +609,11 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         if (r.IsEmpty) { InvalidateVisual(); return; }
         if (_retificada)
         {
-            // na retificada a altura e a das faixas (com folga): as bocas das transversais sairiam achatando a via
-            SW.Rect f = SW.Rect.Empty;
-            foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Faixa))
-            {
-                Garantir(it);
-                if (!it.Lim[1].IsEmpty) f.Union(it.Lim[1]);
-            }
-            if (!f.IsEmpty)
-            {
-                double folga = 0.15 * f.Height;
-                double y1 = Math.Max(r.Top, f.Top - folga), y2 = Math.Min(r.Bottom, f.Bottom + folga);
-                if (y2 - y1 > 1) r = new SW.Rect(r.X, y1, r.Width, y2 - y1);
-            }
+            // diagrama linear: a via inteira na largura e as linhas a partir do topo, logo abaixo da regua
+            Ajustar(r, 0.985, true);
+            _cy = (Util().Top - ActualHeight / 2) / (_k * _e);
+            InvalidateVisual();
+            return;
         }
         Ajustar(r, 0.94, true);
     }
@@ -403,11 +625,11 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         bool centrarY = true;
         if (_retificada)
         {
-            // diagrama linear: a escala vertical (px por metro de afastamento) e independente da horizontal. Ir ate um objeto
-            // muda so a horizontal; as faixas continuam todas na altura do visor.
+            // diagrama linear: a altura das linhas (px) e independente da escala horizontal. Ir ate um objeto muda so a
+            // horizontal; ao enquadrar, as linhas dividem a altura do visor, entre 13 px (da para ler) e 30 px.
             double ky = _k * _e;
             _k = Math.Clamp(u.Width * folga / w, 1e-4, kMax);
-            if (recalcularExagero || !_temVista) ky = u.Height * 0.86 / h;
+            if (recalcularExagero || !_temVista) ky = Math.Clamp(u.Height / h, 13, 30);
             else centrarY = false;
             _e = Math.Clamp(ky / _k, 1e-3, 1e4);
         }
@@ -453,7 +675,8 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         if (_retificada)
         {
             double x = Tela(new SW.Point(s, 0)).X;
-            return x < 0 || x > ActualWidth ? null : (new SW.Point(x, 0), new SW.Point(x, ActualHeight));
+            SW.Rect u = Util();
+            return x < u.Left || x > u.Right ? null : (new SW.Point(x, u.Top), new SW.Point(x, u.Bottom));
         }
         // planta: transversal ao eixo, na largura das faixas daquela estaca
         double esq = -10, dir = 10;
@@ -492,19 +715,104 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         return grupo;
     }
 
+    private bool Realcado(VisorItem it) => ReferenceEquals(it, _sobre) || Realce.Contains(it.Chave)
+        || (_sobreLegenda != null && it.Tipo == VisorTipo.Trecho && it.Solucao.Equals(_sobreLegenda, StringComparison.CurrentCultureIgnoreCase));
+
+    /// <summary>
+    /// Vista fixa: tudo menos os realces. So e refeita quando a vista (zoom, pan, tamanho), os dados, a selecao ou o que se
+    /// exibe mudam; o cursor passando por cima dos objetos refaz so a camada dos realces (<see cref="Sobrepor"/>).
+    /// </summary>
     protected override void OnRender(WM.DrawingContext dc)
     {
         double w = ActualWidth, h = ActualHeight;
         dc.DrawRectangle(ToolTheme.GraphicBack, null, new SW.Rect(0, 0, w, h));
-        _areasLegenda.Clear();
+        _areasLegenda.Clear(); _simbolosLegenda.Clear(); _retLegenda = null;
+        if (_m != null && _temVista && w >= 20 && h >= 20)
+        {
+            GarantirBase();
+            if (_retificada) DesenharDiagrama(dc, w, h);
+            else DesenharPlanta(dc, w, h);
+        }
+        Sobrepor();
+    }
+
+    /// <summary>Refaz so os realces (objeto sob o cursor, linha da lista sob o cursor, selecao).</summary>
+    public void AtualizarRealce() => Sobrepor();
+
+    private void Sobrepor()
+    {
+        using WM.DrawingContext dc = _camada.RenderOpen();
+        double w = ActualWidth, h = ActualHeight;
         if (_m == null || !_temVista || w < 20 || h < 20) return;
         int modo = Modo;
-        GarantirBase();
+        var mt = new WM.MatrixTransform(Matriz());
+        mt.Freeze();
+        SW.Rect visivel = new(DaTela(new SW.Point(0, h)), DaTela(new SW.Point(w, 0)));
+        SW.Rect u = modo == 1 ? Util() : new SW.Rect(0, 0, w, h);
+        // os realces nao passam por cima da legenda (planta) nem da coluna dos titulos e das reguas (diagrama)
+        WM.Geometry recorte = new WM.RectangleGeometry(u);
+        if (modo == 0 && _retLegenda is SW.Rect leg)
+            recorte = WM.Geometry.Combine(recorte, new WM.RectangleGeometry(leg), WM.GeometryCombineMode.Exclude, null);
+        var limites = new List<PavTrecho>();
+        var linhasRealcadas = new HashSet<int>();
+        dc.PushClip(recorte);
+        foreach (VisorItem it in _itens)
+        {
+            bool sel = Selecionados.Contains(it.Chave), sobre = Realcado(it);
+            if (!sel && !sobre) continue;
+            if (it.Tipo == VisorTipo.Trecho && !VerTrechos) continue;
+            if (it.Tipo == VisorTipo.Area && !VerAreas) continue;
+            if (it.Tipo == VisorTipo.Pendencia && !VerPendencias) continue;
+            Garantir(it);
+            if (it.Geo[modo] == null || it.Lim[modo].IsEmpty || !it.Lim[modo].IntersectsWith(visivel)) continue;
+            if (sel) dc.DrawGeometry(null, PSel, Em(it.Geo[modo]!, mt));
+            if (sobre) dc.DrawGeometry(null, PSobre, Em(it.Geo[modo]!, mt));
+            if (modo != 1) continue;
+            if (it.Dado is PavTrecho t && limites.Count < 12) limites.Add(t);
+            if (sobre && it.Dado is int n && _linhaFaixa.TryGetValue(n, out int linha)) linhasRealcadas.Add(linha);
+        }
+        if (modo == 1)
+            foreach (PavTrecho t in limites)
+                foreach (double s in new[] { t.Inicio, t.Fim })
+                {
+                    double x = Tela(new SW.Point(s, 0)).X;
+                    dc.DrawLine(PLimite, new SW.Point(x, u.Top), new SW.Point(x, u.Bottom));
+                }
+        dc.Pop();
+
+        if (modo == 0)
+        {
+            if (_sobreLegenda != null)
+                foreach (var (area, _, nome) in _areasLegenda)
+                    if (nome == _sobreLegenda) dc.DrawRectangle(SobreLinhaLegenda, null, area);
+            return;
+        }
+        // diagrama: estaca inicial do trecho na regua de cima e final na de baixo; titulo da faixa sob o cursor aceso
+        var ocupado = new List<SW.Rect>();
+        foreach (PavTrecho t in limites)
+        {
+            double x1 = Tela(new SW.Point(t.Inicio, 0)).X, x2 = Tela(new SW.Point(t.Fim, 0)).X;
+            if (x1 >= u.Left && x1 <= u.Right) Rotular(dc, Texto(Estaca.Texto(t.Inicio), 10, Branco), new SW.Point(x1, u.Top - DiagRegua / 2), ocupado);
+            if (x2 >= u.Left && x2 <= u.Right) Rotular(dc, Texto(Estaca.Texto(t.Fim), 10, Branco), new SW.Point(x2, u.Bottom + DiagRegua / 2), ocupado);
+        }
+        foreach (int i in linhasRealcadas)
+        {
+            double y1 = Math.Max(u.Top, YLinha(i)), y2 = Math.Min(u.Bottom, YLinha(i + 1));
+            if (y2 > y1) dc.DrawRectangle(SobreTitulo, null, new SW.Rect(0, y1, u.Left, y2 - y1));
+        }
+    }
+
+    // ------------------------------------------------------------------ planta
+
+    private void DesenharPlanta(WM.DrawingContext dc, double w, double h)
+    {
+        if (_m == null) return;
+        const int modo = 0;
         var mt = new WM.MatrixTransform(Matriz());
         mt.Freeze();
         SW.Rect visivel = new(DaTela(new SW.Point(0, h)), DaTela(new SW.Point(w, 0)));
 
-        if (_geoPav[modo] != null) dc.DrawGeometry(FundoPav, null, Em(_geoPav[modo]!, mt));
+        if (_geoPav[0] != null) dc.DrawGeometry(FundoPav, null, Em(_geoPav[0]!, mt));
 
         bool Ve(VisorItem it)
         {
@@ -515,10 +823,19 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         if (VerTrechos)
             foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Trecho && Ve(i)))
                 dc.DrawGeometry(Hachura(it.Cor, it.Padrao), PTrecho, Em(it.Geo[modo]!, mt));
-        foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Faixa && Ve(i)))
-            dc.DrawGeometry(null, PFaixa, Em(it.Geo[modo]!, mt));
-        if (_geoPav[modo] != null) dc.DrawGeometry(null, PPav, Em(_geoPav[modo]!, mt));
-        if (VerExistente && _geoExistente[modo] != null) dc.DrawGeometry(null, PExistente, Em(_geoExistente[modo]!, mt));
+        // limites das faixas: linha cheia onde ha divisa no desenho, tracejada onde ela foi ligada
+        if (_geoDivisas != null) dc.DrawGeometry(null, PFaixa, Em(_geoDivisas, mt));
+        if (_geoLigacoes != null) dc.DrawGeometry(null, PLigacao, Em(_geoLigacoes, mt));
+        if (_geoPav[0] != null) dc.DrawGeometry(null, PPav, Em(_geoPav[0]!, mt));
+        if (VerExistente && _blocosExistente != null && TransparenciaExistente < 100)
+        {
+            WM.Pen caneta = CanetaExistente(TransparenciaExistente);
+            // de longe (menos de 2,5 px por metro) a versao leve inteira; de perto, so os blocos que aparecem
+            if (_k < 2.5 && _existenteLeve != null) dc.DrawGeometry(null, caneta, Em(_existenteLeve, mt));
+            else
+                foreach (Bloco b in _blocosExistente)
+                    if (!b.Lim.IsEmpty && b.Lim.IntersectsWith(visivel)) dc.DrawGeometry(null, caneta, Em(b.Geo, mt));
+        }
         // areas por cima do bordo: o tracejado delas corre junto dele
         if (VerAreas)
             foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Area && Ve(i)))
@@ -527,28 +844,16 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         (double sMin, double sMax) = EstacasVisiveis();
         var estacas = VerEstacas ? DesenharEixo(dc, sMin, sMax) : new List<(SW.Point, string)>();
 
+        // pendencia de bordo e de divisa ja aparece como ligacao tracejada; a de tira estreita ganha a linha dela
         if (VerPendencias)
-            foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Pendencia && Ve(i)))
-                dc.DrawGeometry(null, PPend, Em(it.Geo[modo]!, mt));
-
-        // realces: solucao da legenda, linha da lista, objeto sob o cursor e selecao
-        bool Realcado(VisorItem it) => ReferenceEquals(it, _sobre) || Realce.Contains(it.Chave)
-            || (_sobreLegenda != null && it.Tipo == VisorTipo.Trecho && it.Solucao.Equals(_sobreLegenda, StringComparison.CurrentCultureIgnoreCase));
-        foreach (VisorItem it in _itens)
-        {
-            bool sel = Selecionados.Contains(it.Chave);
-            bool sobre = Realcado(it);
-            if ((!sel && !sobre) || !Ve(it)) continue;
-            if (sel) dc.DrawGeometry(null, PSel, Em(it.Geo[modo]!, mt));
-            if (sobre) dc.DrawGeometry(null, PSobre, Em(it.Geo[modo]!, mt));
-        }
+            foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Pendencia && i.Dado is Pendencia { Tipo: "estreita" } && Ve(i)))
+                dc.DrawGeometry(null, PEstreita, Em(it.Geo[modo]!, mt));
 
         // textos: nenhum cobre outro, nem a legenda, nem a escala. Ordem de preferencia: trechos (marcados primeiro),
         // areas, estacas e numeros das faixas. O que nao cabe some e volta com o zoom.
         var ocupado = new List<SW.Rect> { DesenharEscala(dc) };
         LayoutLegenda? legenda = MedirLegenda();
-        if (legenda != null) ocupado.Add(legenda.Ret);
-        double transversal = modo == 1 ? _e : 1;
+        if (legenda != null) { ocupado.Add(legenda.Ret); _retLegenda = legenda.Ret; }
 
         var comRotulo = new List<VisorItem>();
         foreach (VisorItem it in _itens)
@@ -558,27 +863,28 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
             if (it.Tipo == VisorTipo.Trecho && !VerTrechos) continue;
             if (Ve(it)) comRotulo.Add(it);
         }
-        int Ordem(VisorItem it) => (it.Tipo == VisorTipo.Trecho ? 0 : 2) + (Selecionados.Contains(it.Chave) || Realcado(it) ? 0 : 1);
+        int Ordem(VisorItem it) => (it.Tipo == VisorTipo.Trecho ? 0 : 2) + (Selecionados.Contains(it.Chave) ? 0 : 1);
         foreach (VisorItem it in comRotulo.OrderBy(Ordem).ThenByDescending(i => i.AreaM2))
         {
             WM.FormattedText ft = Texto(it.Rotulo, 11, it.Tipo == VisorTipo.Area ? Laranja : Branco, it.Tipo == VisorTipo.Trecho);
             // so rotula o que e maior que a placa: objeto fino (faixa vista de longe) fica so com a cor
             double alturaPlaca = ft.Height + 2, areaPlaca = (ft.Width + 6) * alturaPlaca;
-            if (it.Espessura * _k * transversal < 0.6 * alturaPlaca || it.AreaM2 * _k * _k * transversal < 2 * areaPlaca) continue;
+            if (it.Espessura * _k < 0.6 * alturaPlaca || it.AreaM2 * _k * _k < 2 * areaPlaca) continue;
             SW.Point p = Tela(it.Pos[modo]);
             if (p.X < 0 || p.Y < 0 || p.X > w || p.Y > h) continue;
             Rotular(dc, ft, p, ocupado);
         }
         foreach (var (p, texto) in estacas)
             Rotular(dc, Texto(texto, 10, Vermelho), p, ocupado);
+
         if (VerNumeros && sMax > sMin)
         {
             double passo = Math.Max(150 / _k, (sMax - sMin) / 40);
             foreach (var (faixa, pos, s) in _m.Rotulos(sMin, sMax, passo))
             {
                 // numero so em faixa com largura na tela para ele
-                if ((faixa.AfastDir(s) - faixa.AfastEsq(s)) * _k * transversal < 11) continue;
-                SW.Point p = modo == 0 ? Tela(Local(pos, 0)) : Tela(new SW.Point(s, -0.5 * (faixa.AfastEsq(s) + faixa.AfastDir(s))));
+                if ((faixa.AfastDir(s) - faixa.AfastEsq(s)) * _k < 11) continue;
+                SW.Point p = Tela(Local(pos, 0));
                 if (p.X < 0 || p.Y < 0 || p.X > w || p.Y > h) continue;
                 Rotular(dc, Texto(faixa.Numero.ToString(Br), 11, Branco, true), p, ocupado);
             }
@@ -587,12 +893,177 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         if (legenda != null) DesenharLegenda(dc, legenda);
     }
 
+    // ------------------------------------------------------------------ diagrama linear
+
+    /// <summary>Posicao vertical, na tela, do topo da linha i do diagrama.</summary>
+    private double YLinha(double i) => Tela(new SW.Point(0, -i)).Y;
+
+    private string TituloDaLinha(int i)
+    {
+        if (i < 0 || i >= _linhas.Count) return "";
+        if (_linhas[i].Length > 0) return _linhas[i];
+        // linhas seguintes das areas nao repetem o titulo no desenho
+        for (int k = i - 1; k >= 0; k--) if (_linhas[k].Length > 0) return _linhas[k];
+        return "";
+    }
+
+    /// <summary>De quantas em quantas estacas sai o numero e a marca, conforme o zoom.</summary>
+    private (int Numero, int Marca) PassoDasEstacas()
+    {
+        double pxEstaca = 20 * _k;
+        int cada = 1;
+        foreach (int n in new[] { 1, 2, 5, 10, 20, 50, 100 }) { cada = n; if (pxEstaca * n >= 46) break; }
+        return (cada, pxEstaca >= 7 ? 1 : cada);
+    }
+
+    /// <summary>
+    /// Diagrama linear, como o das pranchas de pavimentacao: titulo de cada linha na coluna da esquerda, regua de estacas
+    /// em cima e embaixo, e em cada linha a barra de cada trecho, da estaca inicial a final, com a hachura da solucao.
+    /// </summary>
+    private void DesenharDiagrama(WM.DrawingContext dc, double w, double h)
+    {
+        if (_m == null) return;
+        GarantirLinhas();
+        SW.Rect u = Util();
+        int n = _linhas.Count;
+        double ky = _k * _e;
+        var mt = new WM.MatrixTransform(Matriz());
+        mt.Freeze();
+        SW.Rect visivel = new(DaTela(new SW.Point(u.Left, u.Bottom)), DaTela(new SW.Point(u.Right, u.Top)));
+        double xIni = Tela(new SW.Point(_m.Eixo.Inicio, 0)).X, xFim = Tela(new SW.Point(_m.Eixo.Fim, 0)).X;
+        double yTopo = YLinha(0), yBase = YLinha(n);
+        (double sMin, double sMax) = EstacasVisiveis();
+        (int cadaNumero, _) = PassoDasEstacas();
+
+        bool Ve(VisorItem it)
+        {
+            Garantir(it);
+            return it.Geo[1] != null && !it.Lim[1].IsEmpty && it.Lim[1].IntersectsWith(visivel);
+        }
+
+        dc.PushClip(new WM.RectangleGeometry(u));
+        if (xFim > xIni && yBase > yTopo)
+            dc.DrawRectangle(FundoLinha, null, new SW.Rect(xIni, yTopo, xFim - xIni, yBase - yTopo));
+        // a linha da faixa fica mais clara onde a faixa existe
+        foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Faixa && Ve(i)))
+            dc.DrawGeometry(FundoPav, null, Em(it.Geo[1]!, mt));
+        if (VerEstacas && sMax - sMin > 0.5)
+        {
+            int e0 = (int)Math.Ceiling(sMin / 20 - 1e-9), e1 = (int)Math.Floor(sMax / 20 + 1e-9);
+            for (int e = e0; e <= e1; e++)
+            {
+                if (e % cadaNumero != 0) continue;
+                double x = Tela(new SW.Point(e * 20.0, 0)).X;
+                dc.DrawLine(PGrade, new SW.Point(x, Math.Max(yTopo, u.Top)), new SW.Point(x, Math.Min(yBase, u.Bottom)));
+            }
+        }
+        if (VerAreas)
+            foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Area && Ve(i)))
+                dc.DrawGeometry(LaranjaFraco, PArea, Em(it.Geo[1]!, mt));
+        if (VerTrechos)
+            foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Trecho && Ve(i)))
+                dc.DrawGeometry(Hachura(it.Cor, it.Padrao), PTrecho, Em(it.Geo[1]!, mt));
+        if (VerPendencias)
+            foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Pendencia && Ve(i)))
+                dc.DrawGeometry(null, PEstreita, Em(it.Geo[1]!, mt));
+        for (int i = 0; i <= n; i++)
+        {
+            double y = YLinha(i);
+            dc.DrawLine(PMoldura, new SW.Point(Math.Max(xIni, u.Left), y), new SW.Point(Math.Min(xFim, u.Right), y));
+        }
+        dc.DrawLine(PMoldura, new SW.Point(xIni, yTopo), new SW.Point(xIni, yBase));
+        dc.DrawLine(PMoldura, new SW.Point(xFim, yTopo), new SW.Point(xFim, yBase));
+
+        // texto de cada barra: solucao, extensao e area quando cabem; so a solucao quando a barra e curta
+        if (ky >= 11)
+        {
+            var ocupado = new List<SW.Rect>();
+            void NaBarra(VisorItem it, string longo, string curto, WM.Brush cor, bool forte)
+            {
+                SW.Rect r = it.Lim[1];
+                double x1 = Math.Max(Tela(new SW.Point(r.Left, 0)).X, u.Left), x2 = Math.Min(Tela(new SW.Point(r.Right, 0)).X, u.Right);
+                double yc = Tela(new SW.Point(0, r.Y + r.Height / 2)).Y;
+                if (x2 - x1 < 12 || yc < u.Top || yc > u.Bottom) return;
+                WM.FormattedText ft = Texto(longo, 10, cor, forte);
+                if (ft.Width + 12 > x2 - x1) ft = Texto(curto, 10, cor, forte);
+                if (ft.Width + 8 > x2 - x1) return;
+                Rotular(dc, ft, new SW.Point((x1 + x2) / 2, yc), ocupado);
+            }
+            if (VerTrechos)
+                foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Trecho && Ve(i)).OrderBy(i => Selecionados.Contains(i.Chave) ? 0 : 1))
+                {
+                    string longo = it.Dado is PavTrecho t
+                        ? $"{it.Rotulo}   {(t.Fim - t.Inicio).ToString("0.00", Br)} m   {t.Area.ToString("#,##0.0", Br)} m²" : it.Rotulo;
+                    NaBarra(it, longo, it.Rotulo, Branco, true);
+                }
+            if (VerAreas)
+                foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Area && i.Rotulo.Length > 0 && Ve(i)))
+                    NaBarra(it, it.Rotulo, it.Rotulo, Laranja, false);
+        }
+        dc.Pop();
+
+        // coluna dos titulos
+        dc.DrawRectangle(ToolTheme.GraphicBack, null, new SW.Rect(0, 0, u.Left, h));
+        dc.PushClip(new WM.RectangleGeometry(new SW.Rect(0, u.Top, u.Left, u.Height)));
+        for (int i = 0; i < n; i++)
+        {
+            double y1 = YLinha(i), y2 = YLinha(i + 1);
+            if (y2 < u.Top || y1 > u.Bottom) continue;
+            dc.DrawLine(PMoldura, new SW.Point(0, y1), new SW.Point(u.Left, y1));
+            if (_linhas[i].Length == 0 || ky < 10) continue;
+            WM.FormattedText ft = Texto(_linhas[i], ky >= 14 ? 10 : 9, ToolTheme.GraphicText, true);
+            dc.DrawText(ft, new SW.Point(6, (y1 + y2) / 2 - ft.Height / 2));
+        }
+        dc.DrawLine(PMoldura, new SW.Point(0, yBase), new SW.Point(u.Left, yBase));
+        dc.Pop();
+
+        Regua(dc, 0, u, sMin, sMax, emCima: true);
+        Regua(dc, h - DiagRegua, u, sMin, sMax, emCima: false);
+        dc.DrawLine(PMoldura, new SW.Point(u.Left, 0), new SW.Point(u.Left, h));
+    }
+
+    /// <summary>Regua de estacas do diagrama: marca a cada estaca e numero de N em N, conforme o zoom.</summary>
+    private void Regua(WM.DrawingContext dc, double y, SW.Rect u, double sMin, double sMax, bool emCima)
+    {
+        double w = ActualWidth;
+        dc.DrawRectangle(FundoRegua, null, new SW.Rect(0, y, w, DiagRegua));
+        double borda = emCima ? y + DiagRegua : y;
+        dc.DrawLine(PMoldura, new SW.Point(0, borda), new SW.Point(w, borda));
+        WM.FormattedText titulo = Texto("ESTACAS", 9, ToolTheme.GraphicText, true);
+        dc.DrawText(titulo, new SW.Point(6, y + (DiagRegua - titulo.Height) / 2));
+        if (!VerEstacas || sMax - sMin < 0.5) return;
+        dc.PushClip(new WM.RectangleGeometry(new SW.Rect(u.Left, y, u.Width, DiagRegua)));
+        (int cadaNumero, int cadaMarca) = PassoDasEstacas();
+        int e0 = (int)Math.Ceiling(sMin / 20 - 1e-9), e1 = (int)Math.Floor(sMax / 20 + 1e-9);
+        double ultimo = double.MinValue;
+        for (int e = e0; e <= e1; e++)
+        {
+            if (e % cadaMarca != 0) continue;
+            double x = Tela(new SW.Point(e * 20.0, 0)).X;
+            bool numero = e % cadaNumero == 0;
+            double t = numero ? 5 : 3;
+            dc.DrawLine(PRegua, new SW.Point(x, borda), new SW.Point(x, emCima ? borda - t : borda + t));
+            if (!numero) continue;
+            WM.FormattedText ft = Texto(e.ToString(Br), 10, ToolTheme.GraphicText);
+            double tx = x + 3;
+            if (tx < ultimo + 6) continue;
+            dc.DrawText(ft, new SW.Point(tx, emCima ? y : y + DiagRegua - ft.Height));
+            ultimo = tx + ft.Width;
+        }
+        dc.Pop();
+    }
+
+    // ------------------------------------------------------------------ estacas e escala (planta)
+
     private (double, double) EstacasVisiveis()
     {
         if (_m == null) return (0, 0);
         double w = ActualWidth, h = ActualHeight;
         if (_retificada)
-            return (Math.Max(_m.Eixo.Inicio, DaTela(new SW.Point(0, 0)).X), Math.Min(_m.Eixo.Fim, DaTela(new SW.Point(w, 0)).X));
+        {
+            SW.Rect u = Util();
+            return (Math.Max(_m.Eixo.Inicio, DaTela(new SW.Point(u.Left, 0)).X), Math.Min(_m.Eixo.Fim, DaTela(new SW.Point(u.Right, 0)).X));
+        }
         double a = double.MaxValue, b = double.MinValue;
         // a vista em planta pode pegar so um pedaco da via: projeta uma malha de pontos da tela no eixo
         for (int i = 0; i <= 4; i++)
@@ -606,13 +1077,12 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         return (Math.Max(_m.Eixo.Inicio, a - folga), Math.Min(_m.Eixo.Fim, b + folga));
     }
 
-    /// <summary>Desenha o eixo e as marcas de estaca; devolve os numeros das estacas (posicao na tela e texto) para a fase dos textos.</summary>
+    /// <summary>Planta: desenha o eixo e as marcas de estaca; devolve os numeros das estacas (posicao na tela e texto) para a fase dos textos.</summary>
     private List<(SW.Point, string)> DesenharEixo(WM.DrawingContext dc, double sMin, double sMax)
     {
         var numeros = new List<(SW.Point, string)>();
         if (_m == null || sMax - sMin < 0.5) return numeros;
-        int modo = Modo;
-        SW.Point P(double s, double afast) => modo == 0 ? Tela(Local(_m.Eixo.Ponto(s, afast), 0)) : Tela(new SW.Point(s, -afast));
+        SW.Point P(double s, double afast) => Tela(Local(_m.Eixo.Ponto(s, afast), 0));
         double passoLinha = Math.Max(2, (sMax - sMin) / 300);
         var g = new WM.StreamGeometry();
         using (WM.StreamGeometryContext c = g.Open())
@@ -625,48 +1095,58 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         dc.DrawGeometry(null, PEixo, g);
 
         // marcas a cada estaca (20 m); o numero aparece de N em N estacas conforme o zoom
-        double pxEstaca = 20 * _k;
-        int cada = 1;
-        foreach (int n in new[] { 1, 2, 5, 10, 20, 50, 100 }) { cada = n; if (pxEstaca * n >= 46) break; }
-        int marcaCada = pxEstaca >= 7 ? 1 : cada;
+        (int cada, int marcaCada) = PassoDasEstacas();
         int e0 = (int)Math.Ceiling(sMin / 20 - 1e-9), e1 = (int)Math.Floor(sMax / 20 + 1e-9);
-        var caneta = Caneta(Vermelho, 1);
         for (int e = e0; e <= e1; e++)
         {
             if (e % marcaCada != 0) continue;
             double s = e * 20.0;
             bool comNumero = e % cada == 0;
-            double meia = (comNumero ? 5 : 3) / (_k * _e);
+            double meia = (comNumero ? 5 : 3) / _k;
             SW.Point a = P(s, -meia), b = P(s, meia);
-            dc.DrawLine(caneta, a, b);
+            dc.DrawLine(PMarca, a, b);
             if (!comNumero) continue;
-            if (modo == 1)
-            {
-                // diagrama linear: os numeros das estacas correm na base do visor, como numa regua
-                dc.DrawLine(caneta, new SW.Point(a.X, ActualHeight - 3), new SW.Point(a.X, ActualHeight));
-                numeros.Add((new SW.Point(a.X, ActualHeight - 10), e.ToString(Br)));
-                continue;
-            }
-            // planta: numero do lado esquerdo da via, afastado da marca
+            // numero do lado esquerdo, fora do pavimento (nao cobre faixa nem trecho), com uma marca no bordo
             SW.Point d = new(a.X - b.X, a.Y - b.Y);
             double l = Math.Max(1e-6, Math.Sqrt(d.X * d.X + d.Y * d.Y));
-            numeros.Add((new SW.Point(a.X + d.X / l * 11, a.Y + d.Y / l * 11), e.ToString(Br)));
+            double borda = BordaEsquerda(s);
+            SW.Point o = a;
+            if (!double.IsNaN(borda) && borda < -meia)
+            {
+                o = P(s, borda);
+                dc.DrawLine(PMarca, o, new SW.Point(o.X + d.X / l * 4, o.Y + d.Y / l * 4));
+            }
+            numeros.Add((new SW.Point(o.X + d.X / l * 12, o.Y + d.Y / l * 12), e.ToString(Br)));
         }
         return numeros;
     }
 
-    /// <summary>Barra de escala no canto inferior direito; devolve o retangulo que ela ocupa.</summary>
+    private static readonly WM.Pen PMarca = Caneta(Vermelho, 1);
+
+    /// <summary>Afastamento do limite esquerdo do pavimento numa estaca (o menor entre as faixas que passam ali); NaN sem faixa.</summary>
+    private double BordaEsquerda(double s)
+    {
+        double m = double.NaN;
+        if (_m == null) return m;
+        foreach (Tira t in _m.Faixas)
+        {
+            if (t.Esq == null || !t.Cobre(s)) continue;
+            double a = t.AfastEsq(s);
+            if (double.IsNaN(m) || a < m) m = a;
+        }
+        return m;
+    }
+
+    /// <summary>Barra de escala no canto inferior direito da planta; devolve o retangulo que ela ocupa.</summary>
     private SW.Rect DesenharEscala(WM.DrawingContext dc)
     {
         double alvo = 90 / _k, valor = 1;
         foreach (double v in new[] { 1.0, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000 }) { valor = v; if (v >= alvo) break; }
         double px = valor * _k, x2 = ActualWidth - 10, y = ActualHeight - 10;
-        var p = Caneta(ToolTheme.GraphicText, 1);
-        dc.DrawLine(p, new SW.Point(x2 - px, y), new SW.Point(x2, y));
-        dc.DrawLine(p, new SW.Point(x2 - px, y - 4), new SW.Point(x2 - px, y));
-        dc.DrawLine(p, new SW.Point(x2, y - 4), new SW.Point(x2, y));
-        string t = valor.ToString("0", Br) + " m" + (_retificada && Math.Abs(_e - 1) > 0.05 ? "   transversal " + _e.ToString(_e < 1 ? "0.##" : "0.#", Br) + "×" : "");
-        WM.FormattedText ft = Texto(t, 10, ToolTheme.GraphicText);
+        dc.DrawLine(PRegua, new SW.Point(x2 - px, y), new SW.Point(x2, y));
+        dc.DrawLine(PRegua, new SW.Point(x2 - px, y - 4), new SW.Point(x2 - px, y));
+        dc.DrawLine(PRegua, new SW.Point(x2, y - 4), new SW.Point(x2, y));
+        WM.FormattedText ft = Texto(valor.ToString("0", Br) + " m", 10, ToolTheme.GraphicText);
         dc.DrawText(ft, new SW.Point(x2 - ft.Width, y - 6 - ft.Height));
         double larg = Math.Max(px, ft.Width) + 8;
         return new SW.Rect(x2 - larg + 4, y - 10 - ft.Height, larg, ft.Height + 14);
@@ -675,18 +1155,23 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     /// <summary>Tamanho e textos da legenda (canto superior esquerdo); nulo quando ela esta desligada ou nao cabe no visor.</summary>
     private sealed record LayoutLegenda(SW.Rect Ret, List<WM.FormattedText> Nomes, List<WM.FormattedText> Areas, List<(WM.Pen Caneta, WM.FormattedText Texto)> Simbolos);
 
+    /// <summary>Nome do simbolo do bordo existente na legenda (o painel abre nele o menu da Transparency).</summary>
+    public const string SimboloExistente = "Bordo existente";
+
     private const double LegLinha = 17, LegMargem = 7, LegQuadro = 11;
 
     private LayoutLegenda? MedirLegenda()
     {
-        if (!VerLegenda || _legenda.Count == 0) return null;
+        // a legenda e da planta; o diagrama linear ja traz o nome da solucao em cada barra
+        if (!VerLegenda || _retificada || _legenda.Count == 0) return null;
         var nomes = _legenda.Select(l => Texto(l.Nome, 11, Branco, l.Nome.Equals(SolucaoAtual, StringComparison.CurrentCultureIgnoreCase))).ToList();
         var areas = _legenda.Select(l => Texto(l.Trechos > 0 ? l.Area.ToString("#,##0.0", Br) + " m²" : "", 11, ToolTheme.GraphicText)).ToList();
         double wNome = nomes.Max(t => t.Width), wArea = areas.Max(t => t.Width);
         var simbolos = new (string Nome, WM.Pen Caneta, bool Ligado)[]
         {
-            ("Eixo", PEixo, VerEstacas), ("Bordo do pavimento", PPav, true), ("Bordo existente", PExistente, VerExistente),
-            ("Área", PArea, VerAreas), ("Pendência", PPend, VerPendencias),
+            ("Eixo", PEixo, VerEstacas), ("Bordo do pavimento", PPav, true),
+            (SimboloExistente, CanetaExistente(TransparenciaExistente), VerExistente && _existente.Count > 0),
+            ("Área", PArea, VerAreas), ("Ligação de faixa", PLigacao, true),
         };
         var txtSimb = simbolos.Where(s => s.Ligado).Select(s => (s.Caneta, Texto: Texto(s.Nome, 10, ToolTheme.GraphicText))).ToList();
         double soSolucoes = LegMargem * 2 + LegQuadro + 6 + wNome + (wArea > 0 ? 12 + wArea : 0);
@@ -713,7 +1198,6 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
             VisorLegenda l = _legenda[i];
             var linha = new SW.Rect(x + 1, yy - 1, largura - 2, LegLinha);
             bool atual = l.Nome.Equals(SolucaoAtual, StringComparison.CurrentCultureIgnoreCase);
-            if (l.Nome == _sobreLegenda) dc.DrawRectangle(ToolTheme.Brush(255, 255, 255, 28), null, linha);
             var rq = new SW.Rect(x + LegMargem, yy + 2, LegQuadro, LegQuadro);
             dc.DrawRectangle(Hachura(l.Cor, l.Padrao, legenda: true), atual ? PSel : PMoldura, rq);
             dc.DrawText(lay.Nomes[i], new SW.Point(x + LegMargem + LegQuadro + 6, yy));
@@ -730,6 +1214,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
             {
                 dc.DrawLine(caneta, new SW.Point(x + LegMargem, yy + 7), new SW.Point(x + LegMargem + 20, yy + 7));
                 dc.DrawText(texto, new SW.Point(x + LegMargem + 26, yy));
+                _simbolosLegenda.Add((new SW.Rect(x + 1, yy, largura - 2, 14), texto.Text));
                 yy += 14;
             }
         }
@@ -779,6 +1264,19 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         if (_m == null || !_temVista) return null;
         int modo = Modo;
         SW.Point l = DaTela(tela);
+        if (modo == 1)
+        {
+            SW.Rect u = Util();
+            if (!u.Contains(tela))
+            {
+                // titulo da linha: vale pela faixa daquela linha
+                if (tela.X >= u.Left || tela.Y < u.Top || tela.Y > u.Bottom) return null;
+                int i = (int)Math.Floor(-l.Y);
+                if (i < 0 || i >= _linhaChave.Count || _linhaChave[i].Length == 0) return null;
+                string chave = _linhaChave[i];
+                return _itens.FirstOrDefault(x => x.Chave == chave);
+            }
+        }
         foreach (VisorTipo tipo in Prioridade)
         {
             if (tipo == VisorTipo.Trecho && !VerTrechos) continue;
@@ -805,7 +1303,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         bool mudou = false;
         if (leg != _sobreLegenda) { _sobreLegenda = leg; SobreLegenda?.Invoke(leg); mudou = true; }
         if (!ReferenceEquals(it, _sobre)) { _sobre = it; Sobre?.Invoke(it); mudou = true; }
-        if (mudou) InvalidateVisual();
+        if (mudou) Sobrepor();
         if (_m == null || !_temVista) return;
         if (leg != null)
         {
@@ -817,7 +1315,17 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         }
         if (!_arrastando) Cursor = null;
         SW.Point loc = DaTela(tela);
-        EstAf ea = _retificada ? new EstAf(loc.X, -loc.Y) : _m.Eixo.Projetar(new Pt(loc.X + _ox, loc.Y + _oy));
+        if (_retificada)
+        {
+            // diagrama linear: estaca do cursor e a linha (faixa, areas, pendencias) em que ele esta
+            bool naVia = Util().Contains(tela) && loc.X >= _m.Eixo.Inicio && loc.X <= _m.Eixo.Fim;
+            int i = (int)Math.Floor(-loc.Y);
+            string linha = i >= 0 && i < _linhas.Count && tela.Y >= Util().Top && tela.Y <= Util().Bottom ? TituloDaLinha(i) : "";
+            EstacaSobre?.Invoke(naVia ? loc.X : null);
+            Informar?.Invoke((naVia ? Estaca.Texto(loc.X) : "") + (linha.Length > 0 ? "   " + linha : "") + (it != null ? "   ·   " + it.Info : ""));
+            return;
+        }
+        EstAf ea = _m.Eixo.Projetar(new Pt(loc.X + _ox, loc.Y + _oy));
         string lado = ea.Afast < -0.005 ? " E" : ea.Afast > 0.005 ? " D" : "";
         EstacaSobre?.Invoke(ea.Estaca >= _m.Eixo.Inicio && ea.Estaca <= _m.Eixo.Fim ? ea.Estaca : null);
         Informar?.Invoke($"{Estaca.Texto(ea.Estaca)}   {Math.Abs(ea.Afast).ToString("0.00", Br)} m{lado}" + (it != null ? "   ·   " + it.Info : ""));
@@ -846,7 +1354,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         if (_sobreLegenda != null) { _sobreLegenda = null; SobreLegenda?.Invoke(null); }
         Informar?.Invoke("");
         EstacaSobre?.Invoke(null);
-        InvalidateVisual();
+        Sobrepor();
     }
 
     protected override void OnMouseWheel(WI.MouseWheelEventArgs e)
@@ -903,8 +1411,10 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     protected override void OnMouseRightButtonUp(WI.MouseButtonEventArgs e)
     {
         SW.Point p = e.GetPosition(this);
+        e.Handled = true;
+        foreach (var (area, nome) in _simbolosLegenda)
+            if (area.Contains(p)) { MenuSimbolo?.Invoke(nome); return; }
         string? leg = VerLegenda ? LegendaEm(p) : null;
         Menu?.Invoke(leg == null ? ItemEm(p) : null, leg);
-        e.Handled = true;
     }
 }
