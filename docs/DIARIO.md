@@ -8,6 +8,15 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.190.2 Pavimento 0.5.2: fim da faixa estreita, trecho acompanha a faixa, testado sem tela e entregue
+
+- Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 44 de 44.
+- Copia nova do VR742-PLA-001, 2.190.1 x 2.190.2: 8 -> 7 faixas, 16 -> 13 tiras. A faixa estreita de 462 a 506 (29,50 m2) sumiu e foi para a faixa 4 (1965,92 -> 1995,42), agora uma tira so de 412,56 a 710,86. A faixa do canteiro passou de 8 para 7 com os mesmos 109,81 m2 (Alargamento 101,77). Areas a parte, pendencias (30) e pavimento (13441,79) iguais. Nenhum degrau novo na borda.
+- O desenho salvo nao tem trechos; lancei 6 com a 2.190.1 e abri com a 2.190.2: o da faixa 8 virou 7, mesma area e hachura no mesmo lugar; faixas 1, 2 e 6 iguais; faixa 4 de 450 a 520 ganhou a tira (186,92 -> 216,42). Redesenhar, salvar, reabrir, U e renumerar (4 -> 14) OK.
+- **Atencao:** trecho lancado na propria faixa estreita vai para a faixa 4 e, ao redesenhar, ocupa a largura toda (14,01 -> 62,16 m2), por cima de outro trecho que ja esteja ali, sem aviso no teste.
+- Entrega com o Civil fechado: a oficial passou a ser a 2.190.2. Saidas em `diag\pavimento\teste-2.190.2` no Drive.
+- **Nao testado** (precisa de tela): painel, menus, highlight.
+
 ## 19/12/2026 - nuvem (Claude) - 2.190.2 Pavimento 0.5.2: faixa estreita indevida junto do bordo
 
 - Do relatorio do notebook (degraus em 462 e 506 da faixa 4): a ligacao de um vao da linha de divisa criava uma "faixa 7" de
