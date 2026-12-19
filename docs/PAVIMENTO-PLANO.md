@@ -25,7 +25,7 @@ PED; e "implantação" que prevalece sobre a solução da faixa em alguns trecho
 |---|---|---|
 | Via | Corridor já modelado, com superfície de topo | No uso real chega por **data shortcut** no desenho de pavimentação. Só leitura: o plugin nunca altera nem reconstrói o Corridor. |
 | Referência de estacas | Alignment **do centro** da via | Existem também os Alignments de cada pista; usa-se o central para uniformizar. |
-| Limite externo da faixa | Feature line do Corridor, point code da **interface pavimento/sarjeta** | Ele chama de `BORDO_PAVIMENTO1`. É **sempre** o limite externo, em qualquer solução. |
+| Limite externo da faixa | Feature line do Corridor, point code da **interface pavimento/sarjeta** | `GUIA` (perfil Brasil) = `Flange` (Metric), ver §7.2. É **sempre** o limite externo, em qualquer solução. |
 | Bordo de projeto (para comparar com o existente) | Feature line de point code **Flowline** | No corredor lido chama-se `Flowline_Gutter`. |
 | Bordo existente | Layer do **xref do cadastro** (linha vermelha tracejada) | Na Waldyr: `TOP_SARJETA`. |
 | Divisas de faixa | Polilinhas do **xref da sinalização** | Na Waldyr: `LMS`, `LCO`, `sinC-SH_MFP(0.20)`. **Desconsiderar `LBO`.** |
@@ -42,6 +42,10 @@ Tudo é projetado sobre o Alignment de referência. Cada linha (bordo, divisa de
 vira uma função "na estaca X, afastamento Y do eixo". A faixa é o espaço entre duas dessas funções.
 Uma descontinuidade deixa de ser um problema de join em planta e vira **um vão de estacas sem dado**,
 que se detecta, mede, fecha por regra ou lista para o usuário decidir.
+
+**Limite dessa ideia (medido na Waldyr):** em esquinas, pontas de canteiro e ilhas a mesma linha cruza a
+mesma estaca duas ou mais vezes (baselines SARJETA 02, 08, 10, 15, 16, 17). Ali a função estaca→afastamento
+não vale: a lógica precisa de **polígonos em planta**. A função serve para a pista corrida e para as divisas.
 
 A área real de cada trecho é calculada no polígono em planta (não em largura × extensão). A extensão é
 medida no eixo de referência.
@@ -135,7 +139,7 @@ Relatório, CSV e JSON em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento` (comec
   (`Flange`) / 0,807 m (`Flowline_Gutter`): **1 m fecha todos**. Sobram 20 pontas abertas de 5 a 9 m
   (bocas de rua). Trechos sem Region nos cruzamentos: LD 272–362 m e 566–620 m; LE 305–343 m e
   584–626 m (reta falsa, §4.1).
-- **Códigos:** no corredor salvo em 10/12 **não existe `BORDO_PAVIMENTO1`**; a interface pavimento/sarjeta
+- **Códigos (corrigido no §7.2: era só o nome traduzido pelo perfil):** na primeira leitura parecia que no corredor salvo em 10/12 não existia `BORDO_PAVIMENTO1`; a interface pavimento/sarjeta
   é o `Flange`, a 0,50 m do `Flowline_Gutter`. O Heyvid vê `BORDO_PAVIMENTO1` na subassembly `PAV_DIR`
   v0.3 do desenho aberto (não salvo).
 - **Sinalização:** polilinhas contínuas com Linetype. 8 vãos no LD (maior 12,8 m) e 10 no LE (maior
