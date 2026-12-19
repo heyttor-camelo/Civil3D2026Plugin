@@ -1,0 +1,569 @@
+using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
+using Autodesk.AutoCAD.Runtime;
+
+using Civil3D2026Plugin.Infrastructure;
+using Civil3D2026Plugin.Modules.Pavimento.Calc;
+
+using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
+
+namespace Civil3D2026Plugin.Modules.Pavimento;
+
+/// <summary>
+/// Solucao de pavimentacao por faixas de rodagem (etapa 1): delimitacao das areas das solucoes.
+/// O usuario escolhe a solucao, clica na faixa (numeros na tela), marca inicio e fim; o plugin fecha a area
+/// pelas divisas da sinalizacao (xref) e pelo bordo do pavimento do Corridor (GUIA/Flange) e desenha a hachura.
+/// </summary>
+public sealed class PavimentoCommands
+{
+    private const string Modulo = "PAVIMENTO";
+
+    /// <summary>Acao pedida pelo painel, executada dentro de um comando (o jeito seguro de mexer no desenho).</summary>
+    internal static Action<Document, PavSessao>? AcaoDoPainel;
+
+    private static Document? Doc() => AcApp.DocumentManager.MdiActiveDocument;
+
+    [CommandMethod(C3DCommands.Pavimento.Painel, CommandFlags.Modal)]
+    public void Painel()
+    {
+        try { PavimentoPanel.ShowPanel(); }
+        catch (System.Exception ex) { Falha(ex, "abrir o painel"); }
+    }
+
+    [CommandMethod(C3DCommands.Pavimento.Executar, CommandFlags.Modal | CommandFlags.NoHistory)]
+    public void Executar()
+    {
+        Document? doc = Doc();
+        Action<Document, PavSessao>? acao = AcaoDoPainel;
+        AcaoDoPainel = null;
+        if (doc == null || acao == null) return;
+        try { acao(doc, PavSessao.De(doc)); }
+        catch (System.Exception ex) { Falha(ex, "executar a ação do painel"); }
+        PavSessao.Avisar();
+    }
+
+    [CommandMethod(C3DCommands.Pavimento.Reler, CommandFlags.Modal)]
+    public void Reler()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            if (!Garantir(s, doc.Editor, reler: true)) return;
+            int n = s.Dados.Trechos.Count;
+            if (n > 0)
+            {
+                var op = new PromptKeywordOptions($"\nRedesenhar as hachuras dos {n} trechos com a geometria lida agora?") { AllowNone = true };
+                op.Keywords.Add("Sim"); op.Keywords.Add("Nao", "Nao", "Não");
+                op.Keywords.Default = "Sim";
+                PromptResult r = doc.Editor.GetKeywords(op);
+                if (r.Status == PromptStatus.OK || r.Status == PromptStatus.None)
+                    if (r.Status == PromptStatus.None || r.StringResult == "Sim") Redesenhar(doc, s, s.Dados.Trechos);
+            }
+        }
+        catch (System.Exception ex) { Falha(ex, "ler o desenho"); }
+        PavSessao.Avisar();
+    }
+
+    [CommandMethod(C3DCommands.Pavimento.Hachuras, CommandFlags.Modal)]
+    public void Hachuras()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            if (!Garantir(s, doc.Editor)) return;
+            Redesenhar(doc, s, s.Dados.Trechos);
+        }
+        catch (System.Exception ex) { Falha(ex, "redesenhar as hachuras"); }
+        PavSessao.Avisar();
+    }
+
+    // ------------------------------------------------------------------ trecho novo
+
+    [CommandMethod(C3DCommands.Pavimento.Trecho, CommandFlags.Modal)]
+    public void Trecho()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        Editor ed = doc.Editor;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            if (!Garantir(s, ed)) return;
+            if (s.Solucao() == null) { ed.WriteMessage("\nCadastre uma solução em C3DPAVIMENTO > Soluções."); return; }
+            if (s.Dados.Solucao(s.SolucaoAtual) == null) s.SolucaoAtual = s.Solucao()!.Nome;
+            bool fim = false;
+            // o modelo e refeito quando uma area e unida a uma faixa: a tela e montada de novo com o modelo novo
+            while (!fim && s.Modelo != null)
+            {
+            ModeloPavimento m = s.Modelo;
+            using var tela = new PavimentoTela(doc, m);
+            tela.Ligar();
+            while (ReferenceEquals(m, s.Modelo))
+            {
+                PavSolucao sol = s.Solucao()!;
+                tela.Modo = PavimentoTela.Fase.Escolha;
+                tela.LimparPrevia();
+                string limite = s.ModoAtual == PavTrecho.Fatia ? "do bordo existente" : "inteira";
+                var op = new PromptPointOptions($"\nSolução {sol.Nome}, limite {limite}. Clique na faixa ou na área") { AllowNone = true };
+                op.Keywords.Add("Solucao", "Solucao", "Solução");
+                op.Keywords.Add("Limite");
+                PromptPointResult pr = ed.GetPoint(op);
+                if (pr.Status == PromptStatus.Keyword)
+                {
+                    if (pr.StringResult == "Solucao") EscolherSolucao(ed, s);
+                    else EscolherLimite(ed, s);
+                    continue;
+                }
+                if (pr.Status != PromptStatus.OK) { fim = true; break; }
+                Pt p = Wcs(ed, pr.Value);
+                Tira? faixa = m.FaixaEm(p);
+                AreaAParte? area = faixa == null ? m.AreaEm(p) : null;
+                if (faixa == null && area == null)
+                {
+                    ed.WriteMessage("\n  Nenhuma faixa nem área de pavimento neste ponto.");
+                    continue;
+                }
+                if (faixa != null) { if (!TrechoDeFaixa(doc, s, tela, faixa.Numero, sol)) continue; }
+                else if (!TrechoDeArea(doc, s, tela, area!, sol)) continue;
+                PavSessao.Avisar();
+            }
+            }
+        }
+        catch (System.Exception ex) { Falha(ex, "criar o trecho"); }
+        PavSessao.Avisar();
+    }
+
+    private static bool TrechoDeFaixa(Document doc, PavSessao s, PavimentoTela tela, int numero, PavSolucao sol)
+    {
+        Editor ed = doc.Editor;
+        ModeloPavimento m = s.Modelo!;
+        var tiras = m.Faixas.Where(t => t.Numero == numero).ToList();
+        double de = tiras.Min(t => t.De), ate = tiras.Max(t => t.Ate);
+        bool fatia = s.ModoAtual == PavTrecho.Fatia;
+        tela.Prender = x => Math.Clamp(x, de, ate);
+        tela.Transversal = x =>
+        {
+            Tira? t = tiras.FirstOrDefault(u => u.Cobre(x));
+            return t == null ? null : (m.Eixo.Ponto(x, t.AfastEsq(x)), m.Eixo.Ponto(x, t.AfastDir(x)));
+        };
+        tela.CorPrevia = Math.Clamp(sol.Cor, 1, 255);
+        tela.Titulo = "Faixa " + numero;
+
+        if (!PedirEstaca(ed, m, tela, PavimentoTela.Fase.Inicio, $"\nFaixa {numero}: início do trecho", de, ate, out double s1)) return false;
+        tela.Previa = x => Math.Abs(x - s1) < 0.01 ? null : fatia ? m.FatiaNovaFaixa(numero, s1, x) : m.RegiaoFaixa(numero, s1, x);
+        if (!PedirEstaca(ed, m, tela, PavimentoTela.Fase.Fim, "\nFim do trecho", de, ate, out double s2)) return false;
+        if (Math.Abs(s2 - s1) < 0.01) { ed.WriteMessage("\n  Início e fim na mesma estaca."); return false; }
+        if (s2 < s1) (s1, s2) = (s2, s1);
+
+        var t = new PavTrecho { Solucao = sol.Nome, Faixa = numero, Inicio = s1, Fim = s2, Modo = s.ModoAtual };
+        return Criar(doc, s, t);
+    }
+
+    private static bool TrechoDeArea(Document doc, PavSessao s, PavimentoTela tela, AreaAParte a, PavSolucao sol)
+    {
+        Editor ed = doc.Editor;
+        ModeloPavimento m = s.Modelo!;
+        if (a.UnidaAFaixa > 0)
+        {
+            ed.WriteMessage($"\n  A área {a.Codigo} está unida à faixa {a.UnidaAFaixa}: clique na faixa, ou isole a área (C3DPAVUNIR).");
+            return false;
+        }
+        var op = new PromptKeywordOptions($"\nÁrea {a.Codigo} ({a.Area.Area:0.0} m²)") { AllowNone = true };
+        op.Keywords.Add("Inteira"); op.Keywords.Add("Trecho"); op.Keywords.Add("Unir");
+        op.Keywords.Default = "Inteira";
+        PromptResult r = ed.GetKeywords(op);
+        if (r.Status != PromptStatus.OK && r.Status != PromptStatus.None) return false;
+        string esc = r.Status == PromptStatus.None ? "Inteira" : r.StringResult;
+        if (esc == "Unir") { UnirArea(doc, s, a); return false; }
+
+        var t = new PavTrecho
+        {
+            Solucao = sol.Nome, Faixa = 0, AreaCodigo = a.Codigo,
+            AreaEstaca = a.Referencia.Estaca, AreaAfast = a.Referencia.Afast,
+            Inicio = a.De, Fim = a.Ate, Modo = s.ModoAtual,
+        };
+        if (esc == "Trecho")
+        {
+            bool fatia = s.ModoAtual == PavTrecho.Fatia;
+            tela.Prender = x => Math.Clamp(x, a.De, a.Ate);
+            tela.Transversal = x => (m.Eixo.Ponto(x, a.AfastMin), m.Eixo.Ponto(x, a.AfastMax));
+            tela.CorPrevia = Math.Clamp(sol.Cor, 1, 255);
+            tela.Titulo = "Área " + a.Codigo;
+            if (!PedirEstaca(ed, m, tela, PavimentoTela.Fase.Inicio, $"\nÁrea {a.Codigo}: início do trecho", a.De, a.Ate, out double s1)) return false;
+            tela.Previa = x => Math.Abs(x - s1) < 0.01 ? null : fatia ? m.FatiaNovaArea(a, s1, x) : m.RegiaoArea(a, s1, x);
+            if (!PedirEstaca(ed, m, tela, PavimentoTela.Fase.Fim, "\nFim do trecho", a.De, a.Ate, out double s2)) return false;
+            if (Math.Abs(s2 - s1) < 0.01) { ed.WriteMessage("\n  Início e fim na mesma estaca."); return false; }
+            t.Inicio = Math.Min(s1, s2); t.Fim = Math.Max(s1, s2);
+        }
+        return Criar(doc, s, t);
+    }
+
+    /// <summary>Pede uma estaca: clique no desenho (a tela mostra a marca / a area ao vivo) ou digitada (opcao Estaca).</summary>
+    private static bool PedirEstaca(Editor ed, ModeloPavimento m, PavimentoTela tela, PavimentoTela.Fase fase, string texto,
+        double de, double ate, out double s)
+    {
+        s = 0;
+        while (true)
+        {
+            tela.Modo = fase;
+            var op = new PromptPointOptions(texto) { AllowNone = false, AllowArbitraryInput = true };
+            op.Keywords.Add("Estaca");
+            PromptPointResult pr = ed.GetPoint(op);
+            if (pr.Status == PromptStatus.OK)
+            {
+                s = Math.Clamp(m.Eixo.Projetar(Wcs(ed, pr.Value)).Estaca, de, ate);
+                ed.WriteMessage("\n  Estaca " + Estaca.Texto(s));
+                return true;
+            }
+            if (pr.Status != PromptStatus.Keyword) { tela.Modo = PavimentoTela.Fase.Escolha; return false; }
+            // estaca digitada direto no pedido do ponto (27+15,40 ou 555,40m)
+            if (pr.StringResult != "Estaca")
+            {
+                if (!Estaca.Ler(pr.StringResult, out double dig)) { ed.WriteMessage("\n  Não entendi a estaca."); continue; }
+                s = Math.Clamp(dig, de, ate);
+                ed.WriteMessage("\n  Estaca " + Estaca.Texto(s));
+                return true;
+            }
+            var os = new PromptStringOptions($"\nEstaca (ex.: 27+15,40; ou em metros: 555,40m), entre {Estaca.Texto(de)} e {Estaca.Texto(ate)}: ") { AllowSpaces = false };
+            PromptResult rs = ed.GetString(os);
+            if (rs.Status != PromptStatus.OK) continue;
+            if (!Estaca.Ler(rs.StringResult, out double v)) { ed.WriteMessage("\n  Não entendi a estaca."); continue; }
+            if (v < de - 0.005 || v > ate + 0.005) ed.WriteMessage($"\n  Fora do alvo: ajustada para o limite.");
+            s = Math.Clamp(v, de, ate);
+            return true;
+        }
+    }
+
+    private static bool Criar(Document doc, PavSessao s, PavTrecho t)
+    {
+        Editor ed = doc.Editor;
+        Regiao? reg = s.RegiaoDoTrecho(t);
+        if (reg == null || reg.Vazia || reg.Area < 0.01)
+        {
+            ed.WriteMessage(t.Modo == PavTrecho.Fatia
+                ? "\n  Sem área nova entre o bordo existente e o bordo do pavimento neste trecho."
+                : "\n  Sem área de pavimento neste trecho.");
+            return false;
+        }
+        var sobre = s.Dados.Trechos.Where(o => !o.DeArea && !t.DeArea && o.Faixa == t.Faixa && o.Inicio < t.Fim - 0.01 && o.Fim > t.Inicio + 0.01).ToList();
+        t.Id = s.Dados.ProximoId++;
+        using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+        {
+            PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg);
+            s.Dados.Trechos.Add(t);
+            PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+            tr.Commit();
+        }
+        ed.WriteMessage($"\n  Trecho {t.Id}: {t.Solucao}, {t.AlvoTexto}, {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}, " +
+            $"{t.Fim - t.Inicio:0.00} m, {t.Area:0.0} m².");
+        if (sobre.Count > 0)
+            ed.WriteMessage($"\n  Atenção: sobrepõe o trecho {string.Join(", ", sobre.Select(o => o.Id + " (" + o.Solucao + ")"))} na mesma faixa.");
+        PluginLog.Info(Modulo, $"Trecho {t.Id} criado: {t.Solucao}, {t.AlvoTexto}, {t.Inicio:0.00}-{t.Fim:0.00}, {t.Area:0.00} m2, modo {t.Modo}");
+        return true;
+    }
+
+    private static void EscolherSolucao(Editor ed, PavSessao s)
+    {
+        ed.WriteMessage("\n  Soluções: " + string.Join(", ", s.Dados.Solucoes.Select(x => x.Nome)));
+        var op = new PromptStringOptions($"\nSolução <{s.Solucao()?.Nome}>: ") { AllowSpaces = true };
+        PromptResult r = ed.GetString(op);
+        if (r.Status != PromptStatus.OK || string.IsNullOrWhiteSpace(r.StringResult)) return;
+        string nome = r.StringResult.Trim();
+        PavSolucao? sol = s.Dados.Solucao(nome)
+            ?? s.Dados.Solucoes.FirstOrDefault(x => x.Nome.StartsWith(nome, StringComparison.CurrentCultureIgnoreCase));
+        if (sol == null) { ed.WriteMessage("\n  Solução não cadastrada (cadastre em C3DPAVIMENTO > Soluções)."); return; }
+        s.SolucaoAtual = sol.Nome;
+    }
+
+    private static void EscolherLimite(Editor ed, PavSessao s)
+    {
+        var op = new PromptKeywordOptions("\nLimite da área: faixa Inteira, ou só do bordo Existente até o bordo do pavimento") { AllowNone = true };
+        op.Keywords.Add("Inteira"); op.Keywords.Add("Existente");
+        op.Keywords.Default = s.ModoAtual == PavTrecho.Fatia ? "Existente" : "Inteira";
+        PromptResult r = ed.GetKeywords(op);
+        if (r.Status != PromptStatus.OK) return;
+        s.ModoAtual = r.StringResult == "Existente" ? PavTrecho.Fatia : PavTrecho.Inteira;
+        if (s.ModoAtual == PavTrecho.Fatia && (s.Leitura?.Existente ?? 0) == 0)
+            ed.WriteMessage("\n  Atenção: nenhuma linha de bordo existente foi lida (confira o layer em C3DPAVIMENTO > Configuração).");
+    }
+
+    // ------------------------------------------------------------------ numerar / unir / apagar
+
+    [CommandMethod(C3DCommands.Pavimento.Numerar, CommandFlags.Modal)]
+    public void Numerar()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        Editor ed = doc.Editor;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            if (!Garantir(s, ed)) return;
+            while (true)
+            {
+                ModeloPavimento m = s.Modelo!;
+                Tira? faixa;
+                using (var tela = new PavimentoTela(doc, m))
+                {
+                    tela.Ligar(); tela.Modo = PavimentoTela.Fase.Escolha;
+                    PromptPointResult pr = ed.GetPoint(new PromptPointOptions("\nClique na faixa para trocar o número") { AllowNone = true });
+                    if (pr.Status != PromptStatus.OK) break;
+                    Pt p = Wcs(ed, pr.Value);
+                    faixa = m.FaixaEm(p);
+                    if (faixa == null) { ed.WriteMessage("\n  Nenhuma faixa neste ponto."); continue; }
+                }
+                var oi = new PromptIntegerOptions($"\nNúmero novo da faixa {faixa.Numero}") { AllowNone = true, LowerLimit = 1, UpperLimit = 99, DefaultValue = faixa.Numero, UseDefaultValue = true };
+                PromptIntegerResult ri = ed.GetInteger(oi);
+                if (ri.Status != PromptStatus.OK || ri.Value == faixa.Numero) continue;
+                int antigo = faixa.Numero, novo = ri.Value, seq = faixa.Sequencia;
+                var daSeq = m.Faixas.Where(t => t.Sequencia == seq).ToList();
+                double meio = 0.5 * (faixa.De + faixa.Ate);
+                // os trechos ja lancados nesta faixa acompanham o numero novo
+                var levam = s.Dados.Trechos.Where(t => !t.DeArea && t.Faixa == antigo
+                    && daSeq.Any(u => u.Cobre(0.5 * (t.Inicio + t.Fim)))).ToList();
+                s.Dados.Numeros.RemoveAll(a => { Tira? u = m.FaixaEm(a.Estaca, a.Afast); return u != null && u.Sequencia == seq; });
+                s.Dados.Numeros.Add(new AjusteFaixa(meio, 0.5 * (faixa.AfastEsq(meio) + faixa.AfastDir(meio)), novo));
+                foreach (PavTrecho t in levam) t.Faixa = novo;
+                s.MontarModelo();
+                s.Gravar();
+                ed.WriteMessage($"\n  Faixa {antigo} agora é {novo}" + (levam.Count > 0 ? $" ({levam.Count} trechos acompanharam)." : "."));
+                PavSessao.Avisar();
+                if (s.Modelo == null) break;
+            }
+        }
+        catch (System.Exception ex) { Falha(ex, "numerar as faixas"); }
+        PavSessao.Avisar();
+    }
+
+    [CommandMethod(C3DCommands.Pavimento.Unir, CommandFlags.Modal)]
+    public void Unir()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        Editor ed = doc.Editor;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            if (!Garantir(s, ed)) return;
+            while (s.Modelo != null)
+            {
+                ModeloPavimento m = s.Modelo;
+                AreaAParte? a;
+                using (var tela = new PavimentoTela(doc, m))
+                {
+                    tela.Ligar(); tela.Modo = PavimentoTela.Fase.Escolha;
+                    PromptPointResult pr = ed.GetPoint(new PromptPointOptions("\nClique na área para unir a uma faixa ou isolar") { AllowNone = true });
+                    if (pr.Status != PromptStatus.OK) break;
+                    a = m.AreaEm(Wcs(ed, pr.Value));
+                    if (a == null) { ed.WriteMessage("\n  Nenhuma área à parte neste ponto."); continue; }
+                }
+                UnirArea(doc, s, a);
+            }
+        }
+        catch (System.Exception ex) { Falha(ex, "unir a área"); }
+        PavSessao.Avisar();
+    }
+
+    private static void UnirArea(Document doc, PavSessao s, AreaAParte a)
+    {
+        Editor ed = doc.Editor;
+        ModeloPavimento m = s.Modelo!;
+        int padrao = a.UnidaAFaixa > 0 ? 0 : a.FaixaVizinha;
+        var oi = new PromptIntegerOptions($"\nÁrea {a.Codigo}: número da faixa que abrange a área (0 = isolada)")
+        { AllowNone = true, LowerLimit = 0, UpperLimit = 99, DefaultValue = padrao, UseDefaultValue = true };
+        PromptIntegerResult ri = ed.GetInteger(oi);
+        if (ri.Status != PromptStatus.OK) return;
+        int faixa = ri.Value;
+        if (faixa > 0 && !m.NumerosDeFaixa.Contains(faixa)) { ed.WriteMessage("\n  Não existe faixa com esse número."); return; }
+        s.Dados.Unioes.RemoveAll(u => { AreaAParte? x = m.AreaEm(m.Eixo.Ponto(u.Estaca, u.Afast)); return x != null && x.Id == a.Id; });
+        if (faixa > 0) s.Dados.Unioes.Add(new AjusteArea(a.Referencia.Estaca, a.Referencia.Afast, faixa));
+        s.MontarModelo();
+        s.Gravar();
+        ed.WriteMessage(faixa > 0 ? $"\n  Área {a.Codigo} unida à faixa {faixa}." : $"\n  Área {a.Codigo} isolada.");
+        // trechos da faixa que passam por ali mudam de area: redesenha so esses
+        var afetados = s.Dados.Trechos.Where(t => !t.DeArea && t.Inicio < a.Ate && t.Fim > a.De).ToList();
+        if (afetados.Count > 0 && s.Modelo != null) Redesenhar(doc, s, afetados);
+        PavSessao.Avisar();
+    }
+
+    [CommandMethod(C3DCommands.Pavimento.Apagar, CommandFlags.Modal | CommandFlags.UsePickSet)]
+    public void Apagar()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        Editor ed = doc.Editor;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            var filtro = new SelectionFilter(new[]
+            {
+                new AcadDb.TypedValue((int)AcadDb.DxfCode.Start, "HATCH"),
+                new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataRegAppName, PavimentoHatch.RegApp),
+            });
+            PromptSelectionResult sel = ed.GetSelection(new PromptSelectionOptions { MessageForAdding = "\nSelecione as hachuras dos trechos a apagar: " }, filtro);
+            if (sel.Status != PromptStatus.OK) return;
+            var ids = new HashSet<int>();
+            using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartOpenCloseTransaction())
+                foreach (AcadDb.ObjectId id in sel.Value.GetObjectIds())
+                    if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is AcadDb.Entity e) ids.Add(PavimentoHatch.TrechoDe(e));
+            ApagarTrechos(doc, s, s.Dados.Trechos.Where(t => ids.Contains(t.Id)).ToList(), confirmar: true);
+        }
+        catch (System.Exception ex) { Falha(ex, "apagar trechos"); }
+        PavSessao.Avisar();
+    }
+
+    internal static void ApagarTrechos(Document doc, PavSessao s, List<PavTrecho> lista, bool confirmar)
+    {
+        Editor ed = doc.Editor;
+        if (lista.Count == 0) { ed.WriteMessage("\n  Nenhum trecho escolhido."); return; }
+        if (confirmar)
+        {
+            ed.WriteMessage("\n  " + string.Join("; ", lista.Take(12).Select(t => $"{t.Id}: {t.Solucao} {t.AlvoTexto} {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}"))
+                + (lista.Count > 12 ? "; ..." : ""));
+            var op = new PromptKeywordOptions($"\nApagar {lista.Count} trecho(s) e as hachuras? (U desfaz)") { AllowNone = true };
+            op.Keywords.Add("Sim"); op.Keywords.Add("Nao", "Nao", "Não");
+            op.Keywords.Default = "Nao";
+            PromptResult r = ed.GetKeywords(op);
+            if (r.Status != PromptStatus.OK || r.StringResult != "Sim") return;
+        }
+        using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+        {
+            foreach (PavTrecho t in lista) { PavimentoHatch.Apagar(doc.Database, tr, t); s.Dados.Trechos.Remove(t); }
+            PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+            tr.Commit();
+        }
+        ed.WriteMessage($"\n  {lista.Count} trecho(s) apagado(s).");
+        PluginLog.Info(Modulo, $"{lista.Count} trecho(s) apagado(s)");
+    }
+
+    // ------------------------------------------------------------------ layers dos xrefs
+
+    [CommandMethod(C3DCommands.Pavimento.Layer, CommandFlags.Modal)]
+    public void Layer()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        Editor ed = doc.Editor;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            PavConfig cfg = s.Dados.Config;
+            string alvo = AlvoLayer ?? "Divisa";
+            AlvoLayer = null;
+            bool mudou = false;
+            while (true)
+            {
+                var op = new PromptNestedEntityOptions($"\nClique numa linha do xref para usar o layer dela como {NomeAlvo(alvo)}") { AllowNone = true };
+                op.Keywords.Add("Divisa"); op.Keywords.Add("Existente"); op.Keywords.Add("Ignorar");
+                PromptNestedEntityResult r = ed.GetNestedEntity(op);
+                if (r.Status == PromptStatus.Keyword) { alvo = r.StringResult; continue; }
+                if (r.Status != PromptStatus.OK) break;
+                string layer;
+                using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartOpenCloseTransaction())
+                {
+                    if (tr.GetObject(r.ObjectId, AcadDb.OpenMode.ForRead) is not AcadDb.Entity e) continue;
+                    layer = e.Layer.Split('|')[^1];
+                }
+                List<string> lista = alvo == "Existente" ? cfg.LayersExistente : alvo == "Ignorar" ? cfg.LayersIgnorar : cfg.LayersDivisa;
+                if (PavConfig.Casa(layer, lista)) { ed.WriteMessage($"\n  {layer}: já está na lista."); continue; }
+                lista.Add(layer);
+                mudou = true;
+                ed.WriteMessage($"\n  {layer}: {NomeAlvo(alvo)}.");
+            }
+            if (mudou)
+            {
+                s.Gravar();
+                ed.WriteMessage("\n  Layers gravados. Use \"Ler o desenho\" no painel (C3DPAVRELER) para valer.");
+            }
+        }
+        catch (System.Exception ex) { Falha(ex, "escolher o layer"); }
+        PavSessao.Avisar();
+    }
+
+    /// <summary>Lista que o proximo C3DPAVLAYER preenche (Divisa, Existente ou Ignorar), escolhida no painel.</summary>
+    internal static string? AlvoLayer;
+
+    private static string NomeAlvo(string alvo)
+        => alvo == "Existente" ? "bordo existente" : alvo == "Ignorar" ? "layer ignorado" : "divisa de faixa";
+
+    // ------------------------------------------------------------------ apoio
+
+    internal static Pt Wcs(Editor ed, Point3d ucs)
+    {
+        Point3d w = ucs.TransformBy(ed.CurrentUserCoordinateSystem);
+        return new Pt(w.X, w.Y);
+    }
+
+    /// <summary>Garante configuracao, leitura do desenho e modelo montado; explica na linha de comando o que faltar.</summary>
+    internal static bool Garantir(PavSessao s, Editor ed, bool reler = false)
+    {
+        if (s.SugerirConfig()) s.Gravar();
+        if (!s.Configurado)
+        {
+            ed.WriteMessage("\nEscolha o Corridor e o Alignment de referência em C3DPAVIMENTO > Configuração.");
+            try { PavimentoPanel.ShowPanel(PavimentoPanel.Config); } catch (System.Exception) { }
+            return false;
+        }
+        if (s.Modelo != null && !reler) return true;
+        bool ler = reler || s.Leitura == null;
+        if (ler) ed.WriteMessage($"\nLendo o Corridor {s.Dados.Config.Corridor} e os xrefs (só leitura)...");
+        bool ok = s.Montar(ler);
+        PavLeitura? l = s.Leitura;
+        if (l != null)
+        {
+            if (ler)
+                ed.WriteMessage($"\n  {l.Secoes} seções, {l.Guias} linhas de bordo, {l.Divisas} divisas, {l.Existente} linhas de bordo existente" +
+                    (l.CorridorPorReferencia ? " (Corridor por data shortcut)." : "."));
+            foreach (string a in l.Avisos) ed.WriteMessage("\n  Atenção: " + a);
+        }
+        if (!ok || s.Modelo == null)
+        {
+            ed.WriteMessage("\n  Não foi possível montar as faixas. Confira C3DPAVIMENTO > Configuração (detalhe no log, C3DLOG).");
+            return false;
+        }
+        ModeloPavimento m = s.Modelo;
+        if (ler)
+            ed.WriteMessage($"\n  Faixas {string.Join(", ", m.NumerosDeFaixa)}; {m.Areas.Count} áreas à parte; {m.Pendencias.Count} pendências; " +
+                $"pavimento {m.Pavimento.Area:0} m².");
+        return true;
+    }
+
+    internal static void Redesenhar(Document doc, PavSessao s, IEnumerable<PavTrecho> trechos)
+    {
+        Editor ed = doc.Editor;
+        int feitos = 0; var semArea = new List<int>();
+        using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+        {
+            foreach (PavTrecho t in trechos.ToList())
+            {
+                Regiao? reg = s.RegiaoDoTrecho(t);
+                if (reg == null || reg.Vazia)
+                {
+                    PavimentoHatch.Apagar(doc.Database, tr, t);
+                    t.Area = 0; t.Perimetro = 0;
+                    semArea.Add(t.Id);
+                    continue;
+                }
+                PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg);
+                feitos++;
+            }
+            PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+            tr.Commit();
+        }
+        ed.WriteMessage($"\n  {feitos} hachura(s) redesenhada(s).");
+        if (semArea.Count > 0)
+            ed.WriteMessage($"\n  Atenção: trecho(s) {string.Join(", ", semArea)} sem área na geometria atual (faixa ou área não existe mais).");
+    }
+
+    private static void Falha(System.Exception ex, string oque)
+    {
+        PluginLog.Erro(Modulo, "Falha ao " + oque, ex);
+        try { Doc()?.Editor.WriteMessage($"\nPAVIMENTO: não foi possível {oque}: {ex.Message} (detalhe no log, C3DLOG)."); }
+        catch (System.Exception) { }
+    }
+}

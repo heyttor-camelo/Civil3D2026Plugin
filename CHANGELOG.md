@@ -1,3 +1,14 @@
+## 2.186.0 - PAVIMENTO v0.1.0: solucao de pavimentacao por faixa (C3DPAVIMENTO), etapa 1, e MFREBAIXO v1.40.1
+
+- Modulo novo, pedido de 19/12/2026. Etapa 1 = delimitar as areas das solucoes. Painel `C3DPAVIMENTO` (Trechos, Faixas, Solucoes, Pendencias, Configuracao; "?" e F1).
+- `C3DPAVTRECHO`: os numeros das faixas aparecem em pe na vista atual; a faixa acende ao passar o cursor; clique nela, depois inicio e fim (ou digite a estaca: 27+15,40 ou 555,40m). A area fecha ao vivo enquanto o cursor anda e vira hachura na cor e no Hatch pattern da solucao, num layer por solucao.
+- As faixas saem do desenho, sem alterar nada: topo do pavimento (link Pave1/PAVIMENTO1) e bordo (feature line Flange/GUIA) do Corridor, inclusive por data shortcut, e divisas da sinalizacao e bordo existente nos xrefs. Canteiros e ilhas ficam fora. Onde a divisa ou o bordo nao tem linha (travessia, cruzamento, boca de rua) as pontas sao ligadas e o vao entra em Pendencias.
+- Bocas de rua, aberturas de canteiro e esquinas viram areas a parte (A1, A2...): solucao propria, ou unidas a faixa vizinha (`C3DPAVUNIR`). Limite "Do bordo existente": so a parte nova, entre o bordo existente e o bordo do pavimento.
+- `C3DPAVNUMERAR` troca o numero de uma faixa; `C3DPAVAPAGAR`, `C3DPAVHACHURA`, `C3DPAVRELER`, `C3DPAVLAYER` (layer do xref por clique). Tudo gravado no proprio DWG.
+- Os nomes de code mudam com o perfil do Civil (Metric x Brasil): a configuracao guarda a lista de equivalentes.
+- MFREBAIXO v1.40.1: o calculo reserva da altura livre procurava os pontos so pelos nomes em ingles (Flowline_Gutter, Back_Curb); agora aceita FLUXO_SARJETA e FIM_GUIA (Corridor reconstruido no Civil 3D Brasil).
+- Logica em `Modules/Pavimento/Calc` (sem AutoCAD) com testes em `tests/Pavimento.Calc.Tests`, incluindo a geometria real do KM 01 da Av. Waldyr Soeiro. Poligonos com a biblioteca Clipper2 (codigo em `Vendor/Clipper2`, licenca Boost).
+
 ## 2.185.0 - LAYOUTS v1.44.0: mapa-chave no padrao das janelas Windows e protecao contra erro em janela
 
 - Pedido de 19/12/2026: a janela da previa do mapa-chave e a "Corredor no mapa-chave" seguem o padrao dos dialogos (DEVELOPMENT 8.1): Windows Forms nativo, abre do tamanho do conteudo, "?" na barra de titulo e F1, botoes no rodape a direita. A previa interativa e a mesma (arrastar, roda, titulo, north arrow, numeros), hospedada na janela nova (`KeyMapDialogos.cs`).

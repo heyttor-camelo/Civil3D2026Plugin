@@ -6,13 +6,13 @@ namespace Civil3D2026Plugin.Infrastructure;
 /// </summary>
 public static class PluginVersions
 {
-    public const string Plugin = "2.185.0";
+    public const string Plugin = "2.186.0";
 
     public const string Hydro = "0.19.7";
     public const string DrenExcel = "5.2";
     public const string DrenNum = "3.1";
     public const string Qto = "0.18.1";
-    public const string MfRebaixo = "1.40.0";
+    public const string MfRebaixo = "1.40.1";
     public const string SolidArray = "1.3.0";
     public const string SolidLink = "1.4.0";
     public const string QuadroRuas = "1.0.0";
@@ -27,6 +27,7 @@ public static class PluginVersions
     public const string Utilitarios = "1.14.0";
     public const string Layouts = "1.44.0";
     public const string Secao = "0.4.0";
+    public const string Pavimento = "0.1.0";
     public const string Ifc = "1.7.0";
     public const string Peds = "1.4.0";
     /// <summary>Alinhamentos e perfis (C3DCOPIARPERFIL).</summary>

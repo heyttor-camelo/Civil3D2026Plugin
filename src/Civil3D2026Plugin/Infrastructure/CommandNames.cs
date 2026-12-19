@@ -86,6 +86,19 @@ public static class CommandNames
         public const string Teste = "TESTEQTO";
     }
 
+    public static class Pavimento
+    {
+        public const string Painel = "C3DPAVIMENTO";
+        public const string Trecho = "C3DPAVTRECHO";
+        public const string Numerar = "C3DPAVNUMERAR";
+        public const string Unir = "C3DPAVUNIR";
+        public const string Apagar = "C3DPAVAPAGAR";
+        public const string Hachuras = "C3DPAVHACHURA";
+        public const string Reler = "C3DPAVRELER";
+        public const string Layer = "C3DPAVLAYER";
+        public const string Executar = "C3DPAVEXEC";
+    }
+
     public static class Corridor
     {
         public const string Split = "CORRSPLIT";

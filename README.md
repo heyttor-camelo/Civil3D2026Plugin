@@ -335,6 +335,21 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.1.0)
+
+Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
+Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
+
+- `C3DPAVIMENTO`: painel (Trechos, Faixas, Solucoes, Pendencias, Configuracao). Em Configuracao: Corridor (pode ser por data
+  shortcut, so e lido), Alignment de referencia (o do centro), Link code do topo do pavimento (Pave1; PAVIMENTO1), Feature line
+  code do bordo (Flange; GUIA), layers das divisas e do bordo existente dentro dos xrefs.
+- `C3DPAVTRECHO`: clique na faixa (numeros na tela, a faixa acende sob o cursor), marque inicio e fim; a area fecha ao vivo.
+  Estaca digitada: `27+15,40` ou `555,40m`. Opcoes Solucao e Limite (faixa inteira, ou so do bordo existente ao bordo do pavimento).
+- `C3DPAVNUMERAR` (numero da faixa), `C3DPAVUNIR` (faixa abrange uma area a parte, ou isola), `C3DPAVAPAGAR`,
+  `C3DPAVHACHURA` (redesenha), `C3DPAVRELER` (le o desenho de novo), `C3DPAVLAYER` (layer do xref por clique).
+- Dados no proprio DWG; hachuras nos layers `PAV-SOL-<solucao>`. Nada no Corridor nem nos xrefs e alterado.
+- Testes da logica (sem Civil): `dotnet test tests/Pavimento.Calc.Tests`.
+
 ## Modulos na Ribbon (C3DMODULOS)
 
 `C3DMODULOS` (ou o botao Modulos no painel Plugin) abre a lista dos modulos por categoria; so os marcados aparecem na Ribbon e na arvore do `C3DHELP`, e so eles iniciam seus servicos de fundo na proxima carga da DLL (reatores do viario, tooltip dos estais, solidos so no 3D, autoload das LISPs). A escolha fica em `%APPDATA%\Civil3D2026Plugin\modulos.txt`. Os comandos continuam registrados (digitar o nome funciona): a DLL .NET nao descarrega por partes.

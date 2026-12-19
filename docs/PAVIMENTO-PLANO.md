@@ -208,6 +208,17 @@ Outros esclarecimentos dele:
   outra. Duas opções, caso a caso: **ligar as duas pontas no começo da esquina** (isola a região do
   limpa-rodas, que vira área à parte) ou **abranger o limpa-rodas** (a faixa engole a área).
 
+## 7.3 Como ficou no codigo (etapa 1, plugin 2.186.0)
+
+- **Pavimento P** = uniao (Clipper2) dos quadros do link de topo (`Pave1`/`PAVIMENTO1`) entre secoes vizinhas de cada Region. Nao depende de emendar feature lines; fecha frestas de ate 15 cm.
+- **Cadeias**: linhas longitudinais em estaca/afastamento. Bordo = feature line `Flange`/`GUIA` (curvas de esquina saem sozinhas por nao serem longitudinais); divisa = polilinhas dos layers escolhidos nos xrefs. Pedacos sao emendados; o vao fica anotado (pendencia acima da tolerancia).
+- No vao do **bordo** (boca de rua, abertura de canteiro, cruzamento sem Region) ele atravessa **paralelo a divisa vizinha** (largura da faixa interpolada), nao em reta pelo eixo: na Waldyr a faixa 4 continua com 3 m na frente das bocas de rua.
+- Linha pintada a menos da largura minima de faixa do bordo (linha de continuidade, bordo em outro layer) nao divide faixa. Divisa com menos de 15 m tambem nao. Bordo que acaba e continua como linha pintada vira uma linha so.
+- **Faixa** = tira entre duas cadeias vizinhas com pavimento. Tiras seguidas que dividem uma linha sao a mesma faixa (sequencia). Sequencias longas sao numeradas da esquerda para a direita; as curtas (conversao, baia) recebem os numeros seguintes. O usuario troca qualquer numero.
+- **Area a parte** = P menos as faixas (boca de rua, abertura de canteiro, esquina, rotatoria). Solucao propria ou unida a uma faixa.
+- **So a parte nova**: a regiao e cortada pelas linhas do bordo existente; fica o que nao encosta no lado de dentro.
+- Conferido com a geometria real do KM 01 (teste `WaldyrTests`): faixas 1 a 4 continuas da estaca 3+1 a 35+10, adicionais 5 (conversao a esquerda, 16+1 a 19+15), 6 (baia, 18+2 a 20+1) e 7 (28+7 a 30+5), 7 areas a parte, faixas + areas = 99,97% do pavimento.
+
 ## 8. Em aberto
 
 1. Nome do comando e do módulo (sugestão: `C3DPAVIMENTO`, módulo Pavimento).

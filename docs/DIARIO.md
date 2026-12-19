@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - nuvem (Claude, projeto) - 2.186.0 modulo Pavimento, etapa 1 (C3DPAVIMENTO)
+
+- Modulo novo: solucao de pavimentacao por faixa. Modelagem discutida e fechada com o Heyvid antes do codigo (docs/PAVIMENTO-PLANO.md; como ficou no codigo: §7.3).
+- Escrito na nuvem: Modules/Pavimento (Calc = logica pura; Reader, Sessao, Store, Hatch, Tela, Commands, Panel) + Vendor/Clipper2 + tests/Pavimento.Calc.Tests (12 testes, 4 deles com a geometria real do KM 01 da Waldyr em tests/Pavimento.Calc.Tests/dados).
+- A nuvem so confere a COMPILACAO (referencias do NuGet, sem Civil): 0 erros, nenhum aviso novo. Nada do que desenha na tela (numeros, destaque, area ao vivo), le o Corridor/xrefs ou cria hachura foi executado ainda: primeiro teste e no notebook (accoreconsole na copia da Waldyr) e depois o Heyvid na tela.
+- MFREBAIXO 1.40.1: calculo reserva aceita FLUXO_SARJETA/FIM_GUIA (perfil Brasil).
+- Pendente: compilar, testar sem tela, entregar; teste do Heyvid. Etapas seguintes: nota de servico em Excel com segmentos/FWD, diagrama unifilar, camadas e solidos.
 ## 19/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.185.0 mapa-chave em Windows Forms e protecao contra erro em janela
 
 - Pedido do Heyvid: a janela da previa do mapa-chave no padrao dos dialogos (8.1). KeyMapForm e KeyMapCorredorDialogo em KeyMapDialogos.cs (sem tipos do AutoCAD, fotografaveis); previa WPF intacta num ElementHost. Continua sem modo e fecha/reabre nas perguntas no desenho.

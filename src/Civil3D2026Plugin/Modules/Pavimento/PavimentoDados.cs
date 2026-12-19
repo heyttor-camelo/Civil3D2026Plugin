@@ -1,0 +1,155 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+using Civil3D2026Plugin.Modules.Pavimento.Calc;
+
+namespace Civil3D2026Plugin.Modules.Pavimento;
+
+/// <summary>De onde o painel le a geometria: Corridor, Alignment de referencia, codes e layers dos xrefs.</summary>
+internal sealed class PavConfig
+{
+    public string Corridor { get; set; } = "";
+    public string Alignment { get; set; } = "";
+    /// <summary>Link code do topo do pavimento. O nome muda com o perfil do Civil (Metric x Brasil): lista de equivalentes.</summary>
+    public List<string> CodesPavimento { get; set; } = new() { "Pave1", "PAVIMENTO1" };
+    /// <summary>Point code da feature line que limita o pavimento.</summary>
+    public List<string> CodesGuia { get; set; } = new() { "Flange", "GUIA" };
+    /// <summary>Layers (dentro dos xrefs) das divisas de faixa; aceita * e ?.</summary>
+    public List<string> LayersDivisa { get; set; } = new() { "*SH_LMS*", "*SH_LCO*", "*SH_MFP*" };
+    public List<string> LayersIgnorar { get; set; } = new() { "*SH_LBO*", "*SH_LRE*", "*SH_LCA*" };
+    /// <summary>Layers do bordo existente (xref do cadastro).</summary>
+    public List<string> LayersExistente { get; set; } = new() { "TOP_SARJETA" };
+    public double ToleranciaVao { get; set; } = 1.0;
+    public double LarguraMinFaixa { get; set; } = 1.8;
+    public double DivisaMin { get; set; } = 15;
+    public string LayerHachura { get; set; } = "PAV-SOL";
+    public int Transparencia { get; set; } = 40;
+
+    public static bool Casa(string layer, IEnumerable<string> padroes)
+    {
+        foreach (string p in padroes)
+        {
+            if (string.IsNullOrWhiteSpace(p)) continue;
+            string rx = "^" + Regex.Escape(p.Trim()).Replace("\\*", ".*").Replace("\\?", ".") + "$";
+            if (Regex.IsMatch(layer, rx, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) return true;
+        }
+        return false;
+    }
+}
+
+/// <summary>Tipo de tratamento (A, B, Tipo 1, PED, Implantacao...) com a aparencia da hachura.</summary>
+internal sealed class PavSolucao
+{
+    public string Nome { get; set; } = "";
+    public string Descricao { get; set; } = "";
+    public int Cor { get; set; } = 1;
+    public string Padrao { get; set; } = "SOLID";
+    public double Escala { get; set; } = 1.0;
+    public double Angulo { get; set; }
+}
+
+/// <summary>Um trecho com solucao: faixa (ou area a parte) + estaca inicial e final.</summary>
+internal sealed class PavTrecho
+{
+    public const string Inteira = "inteira";
+    public const string Fatia = "fatia";
+
+    public int Id { get; set; }
+    public string Solucao { get; set; } = "";
+    /// <summary>Numero da faixa; 0 quando o trecho e de uma area a parte.</summary>
+    public int Faixa { get; set; }
+    /// <summary>Ponto dentro da area a parte (estaca e afastamento), para acha-la de novo depois de reler o desenho.</summary>
+    public double AreaEstaca { get; set; }
+    public double AreaAfast { get; set; }
+    public string AreaCodigo { get; set; } = "";
+    public double Inicio { get; set; }
+    public double Fim { get; set; }
+    /// <summary>"inteira" ou "fatia" (so do bordo existente ate o bordo do pavimento).</summary>
+    public string Modo { get; set; } = Inteira;
+    public double Area { get; set; }
+    public double Perimetro { get; set; }
+    /// <summary>Handles das hachuras deste trecho no desenho.</summary>
+    public List<string> Hachuras { get; set; } = new();
+
+    public bool DeArea => Faixa <= 0;
+    public string AlvoTexto => DeArea ? "Área " + AreaCodigo : "Faixa " + Faixa.ToString(CultureInfo.InvariantCulture);
+}
+
+/// <summary>Tudo o que o modulo grava no DWG.</summary>
+internal sealed class PavDados
+{
+    public int Versao { get; set; } = 1;
+    public PavConfig Config { get; set; } = new();
+    public List<PavSolucao> Solucoes { get; set; } = new();
+    public List<PavTrecho> Trechos { get; set; } = new();
+    public List<AjusteFaixa> Numeros { get; set; } = new();
+    public List<AjusteArea> Unioes { get; set; } = new();
+    public int ProximoId { get; set; } = 1;
+
+    public static List<PavSolucao> SolucoesPadrao() => new()
+    {
+        new PavSolucao { Nome = "A", Cor = 3 },
+        new PavSolucao { Nome = "B", Cor = 4 },
+        new PavSolucao { Nome = "D", Cor = 6 },
+        new PavSolucao { Nome = "Tipo 1", Cor = 30 },
+        new PavSolucao { Nome = "Tipo 2", Cor = 40 },
+        new PavSolucao { Nome = "PED", Cor = 5 },
+        new PavSolucao { Nome = "Implantação", Cor = 1 },
+    };
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
+
+    public string ParaJson() => JsonSerializer.Serialize(this, Json);
+
+    public static PavDados DeJson(string? texto)
+    {
+        PavDados? d = null;
+        if (!string.IsNullOrWhiteSpace(texto))
+        {
+            try { d = JsonSerializer.Deserialize<PavDados>(texto, Json); }
+            catch (JsonException) { d = null; }
+        }
+        d ??= new PavDados();
+        if (d.Solucoes.Count == 0) d.Solucoes = SolucoesPadrao();
+        return d;
+    }
+
+    public PavSolucao? Solucao(string nome)
+        => Solucoes.FirstOrDefault(s => s.Nome.Equals(nome, StringComparison.CurrentCultureIgnoreCase));
+}
+
+/// <summary>Texto de estaca (20 m) no jeito do projeto: "27+15,40".</summary>
+internal static class Estaca
+{
+    private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
+
+    public static string Texto(double s)
+    {
+        s = Math.Round(s, 2);
+        int e = (int)Math.Floor(s / 20.0 + 1e-9);
+        double r = s - 20.0 * e;
+        return e.ToString(Br) + "+" + r.ToString("00.00", Br);
+    }
+
+    /// <summary>Aceita "27+15,40", "27+15.4", "27" (estaca inteira) e "555,40m" / "555.4 m" (metros).</summary>
+    public static bool Ler(string? texto, out double s)
+    {
+        s = 0;
+        if (string.IsNullOrWhiteSpace(texto)) return false;
+        string t = texto.Trim().ToLowerInvariant().Replace(" ", "");
+        bool metros = t.EndsWith('m');
+        if (metros) t = t[..^1];
+        static bool Num(string x, out double v)
+            => double.TryParse(x.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
+        int i = t.IndexOf('+');
+        if (i > 0)
+        {
+            if (!Num(t[..i], out double e) || !Num(t[(i + 1)..], out double r)) return false;
+            s = e * 20.0 + r; return true;
+        }
+        if (!Num(t, out double v)) return false;
+        s = metros ? v : v * 20.0;
+        return true;
+    }
+}

@@ -115,6 +115,31 @@ public sealed partial class MFRebaixoCommands
     private const string BackCurbPointCode =
         "Back_Curb";
 
+    // O nome do point code depende do perfil do Civil em que o Corridor foi reconstruido
+    // (Civil 3D Metric x Civil 3D Brasil): o mesmo ponto sai como Flowline_Gutter ou FLUXO_SARJETA,
+    // Back_Curb ou FIM_GUIA. A busca aceita os dois.
+    private static readonly string[] FlowlinePointCodes =
+        { FlowlinePointCode, "FLUXO_SARJETA" };
+
+    private static readonly string[] BackCurbPointCodes =
+        { BackCurbPointCode, "FIM_GUIA" };
+
+    private static bool HasAnyCorridorCode(
+        IEnumerable<string> codes,
+        string[] wanted)
+    {
+        foreach (string code in codes)
+        {
+            foreach (string name in wanted)
+            {
+                if (string.Equals(code, name, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
     private const double StationTolerance =
         1e-6;
 
@@ -922,7 +947,7 @@ public sealed partial class MFRebaixoCommands
                 $"S0={previousStation.Value:0.000}. " +
                 $"Use o PKT com saída '{EffectiveOutputParameterName}' " +
                 $"ou mantenha os point codes '{FlowlinePointCode}' e " +
-                $"'{BackCurbPointCode}'.");
+                $"'{BackCurbPointCode}' (FLUXO_SARJETA e FIM_GUIA no Civil 3D Brasil).");
         }
 
         return new FirstPointInfo
@@ -1321,18 +1346,18 @@ public sealed partial class MFRebaixoCommands
                 in appliedSubassembly.Points)
             {
                 if (
-                    HasCorridorCode(
-                        calculatedPoint.CorridorCodes,
-                        FlowlinePointCode))
+                    HasAnyCorridorCode(
+                        calculatedPoint.CorridorCodes.Cast<string>(),
+                        FlowlinePointCodes))
                 {
                     flowlinePoint =
                         calculatedPoint;
                 }
 
                 if (
-                    HasCorridorCode(
-                        calculatedPoint.CorridorCodes,
-                        BackCurbPointCode))
+                    HasAnyCorridorCode(
+                        calculatedPoint.CorridorCodes.Cast<string>(),
+                        BackCurbPointCodes))
                 {
                     backCurbPoint =
                         calculatedPoint;
@@ -1367,33 +1392,45 @@ public sealed partial class MFRebaixoCommands
             CalculatedPoint? assemblyBackCurbPoint =
                 null;
 
-            foreach (
-                CalculatedPoint calculatedPoint
-                in appliedAssembly.GetPointsByCode(
-                    FlowlinePointCode))
+            foreach (string codeName in FlowlinePointCodes)
             {
-                if (
-                    calculatedPoint.SubassemblyBelongedTo.SubassemblyId ==
-                    subassemblyId)
-                {
-                    assemblyFlowlinePoint =
-                        calculatedPoint;
+                if (assemblyFlowlinePoint is not null)
                     break;
+
+                foreach (
+                    CalculatedPoint calculatedPoint
+                    in appliedAssembly.GetPointsByCode(
+                        codeName))
+                {
+                    if (
+                        calculatedPoint.SubassemblyBelongedTo.SubassemblyId ==
+                        subassemblyId)
+                    {
+                        assemblyFlowlinePoint =
+                            calculatedPoint;
+                        break;
+                    }
                 }
             }
 
-            foreach (
-                CalculatedPoint calculatedPoint
-                in appliedAssembly.GetPointsByCode(
-                    BackCurbPointCode))
+            foreach (string codeName in BackCurbPointCodes)
             {
-                if (
-                    calculatedPoint.SubassemblyBelongedTo.SubassemblyId ==
-                    subassemblyId)
-                {
-                    assemblyBackCurbPoint =
-                        calculatedPoint;
+                if (assemblyBackCurbPoint is not null)
                     break;
+
+                foreach (
+                    CalculatedPoint calculatedPoint
+                    in appliedAssembly.GetPointsByCode(
+                        codeName))
+                {
+                    if (
+                        calculatedPoint.SubassemblyBelongedTo.SubassemblyId ==
+                        subassemblyId)
+                    {
+                        assemblyBackCurbPoint =
+                            calculatedPoint;
+                        break;
+                    }
                 }
             }
 
