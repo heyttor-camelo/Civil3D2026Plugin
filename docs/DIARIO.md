@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.190.1 Pavimento 0.5.1: medida das placas do PED, testado sem tela e entregue
+
+- Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `Pavimento.Calc.Tests` 43 de 43.
+- PED da faixa 1 (11+06,89 a 12+05,88) na copia do VR742-PLA-001: 4 placas, cotas 4,88 x4, largura 2,92; a linha de comando agora diz "4 placa(s) de 4,88 m no bordo externo". 24 entidades; apagar e U OK.
+- Degraus antigos da borda das faixas (so leitura): F3 604,9, F2 321,3 e F3 57,0 sao onde a divisa comeca ou acaba no DWG. F3 549,7, F2 404, F4 412,6, 462 e 506 (0,51 a 0,53 m) sao do programa: a divisa e cortada quando chega a menos de 0,50 m da guia, que e a Largura minima da faixa gravada neste desenho (o padrao e 1,80). Em 462 a 506 nao ha divisa desenhada: e a ligacao de um vao, e dela sai uma "faixa 7" de 0,5 a 0,7 m.
+- Entrega com o Civil fechado: a oficial passou a ser a 2.190.1. Saidas em `diag\pavimento\teste-2.190.1` no Drive.
+- **Nao testado** (precisa de tela): painel, menus, highlight.
+
 ## 19/12/2026 - nuvem (Claude) - 2.190.1 Pavimento 0.5.1: comprimento da placa do PED em curva
 
 - Teste do notebook na 2.190.0: o PED desenhou certo (24 entidades, salvar, alterar, apagar, U), mas em curva a cota mostrava
