@@ -1043,23 +1043,46 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         if (ky >= 13)
         {
             var ocupado = new List<SW.Rect>();
-            void NaBarra(VisorItem it, string longo, string curto, WM.Brush cor, bool forte)
+            // barras de Alargamento, que ficam por cima das de faixa inteira na mesma linha: o texto da barra de baixo vai
+            // para o maior pedaco dela que continua a vista
+            var porCima = VerTrechos
+                ? _itens.Where(i => i.Tipo == VisorTipo.Trecho && i.Dado is PavTrecho { Modo: PavTrecho.Fatia } && Ve(i)).Select(i => i.Lim[1]).ToList()
+                : new List<SW.Rect>();
+            void NaBarra(VisorItem it, string longo, string curto, WM.Brush cor, bool forte, bool embaixo = false)
             {
                 SW.Rect r = it.Lim[1];
-                double x1 = Math.Max(Tela(new SW.Point(r.Left, 0)).X, u.Left), x2 = Math.Min(Tela(new SW.Point(r.Right, 0)).X, u.Right);
+                double e1 = r.Left, e2 = r.Right;
+                if (embaixo)
+                {
+                    // tira da barra os intervalos cobertos e fica com o maior que sobra
+                    var cortes = porCima.Where(o => o.Left < r.Right && o.Right > r.Left && o.Top < r.Bottom && o.Bottom > r.Top)
+                        .OrderBy(o => o.Left).ToList();
+                    double ini = r.Left, melhor = -1;
+                    foreach (SW.Rect o in cortes)
+                    {
+                        if (o.Left - ini > melhor) { melhor = o.Left - ini; e1 = ini; e2 = o.Left; }
+                        ini = Math.Max(ini, o.Right);
+                    }
+                    if (r.Right - ini > melhor) { melhor = r.Right - ini; e1 = ini; e2 = r.Right; }
+                    if (melhor <= 0) return;
+                }
+                double x1 = Math.Max(Tela(new SW.Point(e1, 0)).X, u.Left), x2 = Math.Min(Tela(new SW.Point(e2, 0)).X, u.Right);
                 double yc = Tela(new SW.Point(0, r.Y + r.Height / 2)).Y;
-                if (x2 - x1 < 12 || yc < u.Top + 6 || yc > u.Bottom - 6) return;
+                if (x2 - x1 < 12) return;
                 WM.FormattedText ft = Texto(longo, 10, cor, forte);
                 if (ft.Width + 12 > x2 - x1) ft = Texto(curto, 10, cor, forte);
                 if (ft.Width + 8 > x2 - x1) return;
+                // so quando o texto cabe inteiro na altura do visor
+                if (yc - ft.Height / 2 - 1 < u.Top || yc + ft.Height / 2 + 1 > u.Bottom) return;
                 Rotular(dc, ft, new SW.Point((x1 + x2) / 2, yc), ocupado);
             }
             if (VerTrechos)
-                foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Trecho && Ve(i)).OrderBy(i => Selecionados.Contains(i.Chave) ? 0 : 1))
+                foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Trecho && Ve(i))
+                    .OrderBy(i => i.Dado is PavTrecho { Modo: PavTrecho.Fatia } ? 0 : 1).ThenBy(i => Selecionados.Contains(i.Chave) ? 0 : 1))
                 {
                     string longo = it.Dado is PavTrecho t
                         ? $"{it.Rotulo}   {(t.Fim - t.Inicio).ToString("0.00", Br)} m   {t.Area.ToString("#,##0.0", Br)} m²" : it.Rotulo;
-                    NaBarra(it, longo, it.Rotulo, Branco, true);
+                    NaBarra(it, longo, it.Rotulo, Branco, true, embaixo: it.Dado is PavTrecho { Modo: PavTrecho.Inteira });
                 }
             if (VerAreas)
                 foreach (VisorItem it in _itens.Where(i => i.Tipo == VisorTipo.Area && i.Rotulo.Length > 0 && Ve(i)))

@@ -329,8 +329,7 @@ public sealed class PavimentoCommands
             return false;
         }
         // mesmo limite na mesma faixa = area contada duas vezes; limites diferentes nao: o Alargamento prevalece
-        var sobre = s.Dados.Trechos.Where(o => !o.DeArea && !t.DeArea && o.Faixa == t.Faixa && o.Modo == t.Modo
-            && o.Inicio < t.Fim - 0.01 && o.Fim > t.Inicio + 0.01).ToList();
+        List<PavTrecho> sobre = Sobrepostos(s, t);
         t.Id = s.Dados.ProximoId++;
         using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
         {
@@ -341,8 +340,7 @@ public sealed class PavimentoCommands
         }
         ed.WriteMessage($"\n  Trecho {t.Id}: {t.Solucao}, {t.AlvoTexto}, {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}, " +
             $"{Estaca.N(t.Fim - t.Inicio, "0.00")} m, {Estaca.N(t.Area, "0.0")} m².");
-        if (sobre.Count > 0)
-            ed.WriteMessage($"\n  Atenção: sobrepõe o trecho {string.Join(", ", sobre.Select(o => o.Id + " (" + o.Solucao + ")"))} na mesma faixa.");
+        AvisarSobrepostos(ed, t, sobre);
         // o Alargamento prevalece: os trechos de faixa inteira no mesmo lugar ficam so com a parte existente
         if (t.Modo == PavTrecho.Fatia)
         {
@@ -352,6 +350,20 @@ public sealed class PavimentoCommands
         }
         PluginLog.Info(Modulo, $"Trecho {t.Id} criado: {t.Solucao}, {t.AlvoTexto}, {Estaca.N(t.Inicio, "0.00")}-{Estaca.N(t.Fim, "0.00")}, {Estaca.N(t.Area, "0.00")} m2, modo {t.Modo}");
         return true;
+    }
+
+    /// <summary>Trechos do mesmo limite no mesmo lugar da mesma faixa (ou area): a area conta duas vezes.</summary>
+    internal static List<PavTrecho> Sobrepostos(PavSessao s, PavTrecho t)
+        => s.Dados.Trechos.Where(o => !ReferenceEquals(o, t) && o.Id != t.Id && o.Modo == t.Modo && o.DeArea == t.DeArea
+            && (t.DeArea ? o.AreaCodigo == t.AreaCodigo : o.Faixa == t.Faixa)
+            && o.Inicio < t.Fim - 0.01 && o.Fim > t.Inicio + 0.01).ToList();
+
+    internal static void AvisarSobrepostos(Editor ed, PavTrecho t, List<PavTrecho> sobre)
+    {
+        if (sobre.Count == 0) return;
+        ed.WriteMessage($"\n  Atenção: o trecho {t.Id} ({t.Solucao}) sobrepõe o trecho {string.Join(", ", sobre.Select(o => o.Id + " (" + o.Solucao + ")"))} " +
+            $"em {t.AlvoTexto}, com o mesmo limite: a área conta duas vezes.");
+        PluginLog.Aviso(Modulo, $"Trecho {t.Id} sobrepõe {string.Join(", ", sobre.Select(o => o.Id))} em {t.AlvoTexto} (mesmo limite)");
     }
 
     private static void EscolherSolucao(Editor ed, PavSessao s)

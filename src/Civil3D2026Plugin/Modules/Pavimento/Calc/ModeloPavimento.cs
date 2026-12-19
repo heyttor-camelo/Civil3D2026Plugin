@@ -57,6 +57,11 @@ public sealed class OpcoesModelo
     /// area de esquina (0 = nunca). Vale so com o contorno da sarjeta no cadastro.
     /// </summary>
     public double SarjetaSozinhaMin { get; set; } = 0.5;
+    /// <summary>
+    /// A sarjeta existente so conta sozinha em curva de esquina: raio do pedaco ate este valor (m). Borda reta, ou curva
+    /// aberta da propria via, fica fora.
+    /// </summary>
+    public double RaioMaxEsquina { get; set; } = 30;
     /// <summary>Vao ligado sozinho sem virar pendencia (m).</summary>
     public double ToleranciaVao { get; set; } = 1.0;
     /// <summary>Divisa (depois de emendada) mais curta que isto nao divide faixa (m).</summary>
@@ -667,7 +672,7 @@ public sealed class ModeloPavimento
         foreach (var (parte, contorno) in SarjetaExistente(internas, corpo))
         {
             sarjeta.AddRange(parte.Caminhos);
-            if (contorno && sarjetaSozinhaMin > 0 && parte.Area >= sarjetaSozinhaMin) sozinha.AddRange(parte.Caminhos);
+            if (contorno && sarjetaSozinhaMin > 0 && parte.Area >= sarjetaSozinhaMin && EmCurvaDeEsquina(parte)) sozinha.AddRange(parte.Caminhos);
         }
         if (sarjeta.Count > 0 && fora.Count > 0)
         {
@@ -688,6 +693,42 @@ public sealed class ModeloPavimento
         foreach (var parte in R(Clipper.Intersect(aberta, cheia, FillRule.NonZero)).Partes())
             if (2 * parte.Area / Math.Max(1e-6, parte.Perimetro()) >= Opcoes.LarguraMinFatia) fica.AddRange(parte.Caminhos);
         return R(fica);
+    }
+
+    private bool EmCurvaDeEsquina(Regiao tira)
+    {
+        var aneis = tira.Aneis();
+        if (aneis.Count == 0) return false;
+        return RaioDaTira(aneis[0], 2 * tira.Area / Math.Max(1e-6, tira.Perimetro())) <= Opcoes.RaioMaxEsquina;
+    }
+
+    /// <summary>
+    /// Raio aproximado de uma tira estreita (pedaco de sarjeta), pelo contorno dela. A menor espessura da tira, medida na
+    /// direcao de cada aresta, e a largura quando ela e reta e a largura mais a flecha quando e curva; o comprimento nessa
+    /// direcao e a corda. Tira reta, ou com flecha de menos de 10 cm (variacao da largura da sarjeta no cadastro), da infinito.
+    /// </summary>
+    public static double RaioDaTira(IReadOnlyList<Pt> anel, double largura)
+    {
+        int n = anel.Count;
+        if (n < 3) return double.PositiveInfinity;
+        double espessura = double.MaxValue, corda = 0;
+        for (int i = 0; i < n; i++)
+        {
+            Pt a = anel[i], b = anel[(i + 1) % n];
+            double dx = b.X - a.X, dy = b.Y - a.Y, c = Math.Sqrt(dx * dx + dy * dy);
+            if (c < 0.01) continue;
+            dx /= c; dy /= c;
+            double tMin = double.MaxValue, tMax = double.MinValue, lMin = double.MaxValue, lMax = double.MinValue;
+            foreach (Pt p in anel)
+            {
+                double l = (p.X - a.X) * dx + (p.Y - a.Y) * dy, t = (p.Y - a.Y) * dx - (p.X - a.X) * dy;
+                tMin = Math.Min(tMin, t); tMax = Math.Max(tMax, t); lMin = Math.Min(lMin, l); lMax = Math.Max(lMax, l);
+            }
+            if (tMax - tMin < espessura) { espessura = tMax - tMin; corda = lMax - lMin; }
+        }
+        if (espessura == double.MaxValue) return double.PositiveInfinity;
+        double flecha = espessura - largura;
+        return flecha < 0.10 ? double.PositiveInfinity : corda * corda / (8 * flecha) + flecha / 2;
     }
 
     /// <summary>Pedacos do pavimento existente que sao sarjeta: colados no bordo existente, do lado da pista.</summary>

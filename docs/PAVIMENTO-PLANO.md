@@ -314,3 +314,7 @@ Pedidos do Heyvid em 19/12/2026, das 15:07 as 15:53, testando a 2.188.0 no VR742
   19/12/2026 16:21): **contar nas esquinas**. Plugin 2.189.2: na area de esquina (`FatiaNovaArea`, e na faixa com a area
   unida) o pedaco de sarjeta existente do contorno `TOP_BORDO` coberto pelo pavimento novo conta sozinho a partir de 0,5 m2
   (`OpcoesModelo.SarjetaSozinhaMin`). Ao longo da via nao muda; a largura fixa da Configuracao nao conta sozinha.
+- Plugin 2.189.3: a sarjeta so conta sozinha em CURVA de esquina (`OpcoesModelo.RaioMaxEsquina` = 30 m, raio estimado do
+  pedaco por `ModeloPavimento.RaioDaTira`). Motivo: na 2.189.2 a regra pegou 5,9 m2 na borda reta do canteiro triangular
+  da area A2, onde o bordo novo coincide com o existente e nao ha aumento de raio (leitura minha do pedido: "regioes de
+  aumento de raio"; o Heyvid foi avisado na thread).

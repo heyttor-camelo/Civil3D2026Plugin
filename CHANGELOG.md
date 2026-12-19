@@ -1,3 +1,11 @@
+## 2.189.3 - PAVIMENTO v0.4.3: sarjeta sozinha so em curva de esquina, rotulos do diagrama e aviso de sobreposicao
+
+- Do teste da 2.189.2 no notebook.
+- A sarjeta existente coberta pelo pavimento novo so conta sozinha em curva de esquina (raio do pedaco ate 30 m). Borda reta fica fora: na area A2 do VR742-PLA-001 a regra da 2.189.2 tinha pego 5,9 m2 ao longo da borda reta do canteiro triangular, sem aumento de raio.
+- Diagrama linear com faixa inteira e Alargamento no mesmo lugar: cada barra com o seu texto. O da faixa vai para o maior pedaco dela que continua a vista (antes caia sobre a barra do Alargamento, que ficava sem texto). Texto da barra so quando cabe inteiro na altura.
+- Aviso na linha de comando (e no log) quando uma mudanca de limite ou de estacas deixa dois trechos do mesmo limite sobrepostos na mesma faixa ou area (area em dobro); antes so ao criar.
+- Testes da logica: 30.
+
 ## 2.189.2 - PAVIMENTO v0.4.2: na esquina, a sarjeta existente coberta pelo pavimento novo conta como Alargamento
 
 - Decisao do Heyvid em 19/12/2026 (cartao, "Contar nas esquinas"): canto em que o bordo novo quase coincide com o existente e o asfalto so toma o lugar da sarjeta antiga.

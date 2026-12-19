@@ -8,6 +8,11 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - nuvem (Claude) - 2.189.3 Pavimento 0.4.3: sarjeta sozinha so em curva, rotulos do diagrama, aviso de sobreposicao
+
+- Acertos dos tres pontos do relatorio do notebook da 2.189.2 (A: borda reta da A2; B: rotulo do diagrama; C: aviso de dois trechos de faixa inteira sobrepostos). CHANGELOG e `docs/PAVIMENTO-PLANO.md` 7.7.
+- Conferido na nuvem: 0 erros, nenhum aviso novo, 30 testes. A conferir no notebook com o `TOP_BORDO` real: A2 volta a 0 e o canto esquerdo da A5 continua saindo (1,2 m2).
+
 ## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.189.2 Pavimento 0.4.2: compilado, testado sem tela e entregue (inclui a 2.189.1)
 
 - Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 29 de 29.

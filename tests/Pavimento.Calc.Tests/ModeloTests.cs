@@ -181,6 +181,7 @@ public class ModeloTests
     /// <summary>
     /// Esquina em que o bordo novo coincide com o existente e o pavimento novo cobre a sarjeta existente (decisao do Heyvid,
     /// 19/12/2026): na area da esquina a sarjeta do contorno do cadastro conta sozinha; ao longo da via, nao.
+    /// Aqui a borda da boca e reta: o raio maximo da esquina fica solto para testar o resto da regra.
     /// </summary>
     [Fact]
     public void NaEsquinaASarjetaExistenteCobertaContaSozinha()
@@ -196,7 +197,7 @@ public class ModeloTests
             e.Sarjeta.Add(new[] { P(49.85, 10), P(50.35, 10), P(50.35, 30), P(49.85, 30), P(49.85, 10) });
             return e;
         }
-        var m = ModeloPavimento.Montar(Entrada(), new OpcoesModelo { LarguraSarjetaExistente = 0.35 });
+        var m = ModeloPavimento.Montar(Entrada(), new OpcoesModelo { LarguraSarjetaExistente = 0.35, RaioMaxEsquina = double.PositiveInfinity });
         var boca = m.Areas.Single(a => a.AfastMax > 20);
         Regiao f = m.FatiaNovaArea(boca);
         // 0,35 x 20 m no lado que tem o contorno; o outro lado (sem contorno, so a largura das opcoes) nao conta sozinho
@@ -208,12 +209,36 @@ public class ModeloTests
         // area unida a faixa: o alargamento da faixa leva a sarjeta da esquina
         var e2 = Entrada();
         e2.Unioes.Add(new AjusteArea(55, 20, 4));
-        var m2 = ModeloPavimento.Montar(e2, new OpcoesModelo { LarguraSarjetaExistente = 0.35 });
+        var m2 = ModeloPavimento.Montar(e2, new OpcoesModelo { LarguraSarjetaExistente = 0.35, RaioMaxEsquina = double.PositiveInfinity });
         Assert.InRange(m2.FatiaNovaFaixa(4, 0, 200).Area, 6.6, 7.2);
         Assert.InRange(m2.FatiaNovaFaixa(4, 0, 50.1).Area + m2.FatiaNovaFaixa(4, 50.1, 200).Area, 6.6, 7.2);
 
         // desligado nas opcoes: como antes
-        var m3 = ModeloPavimento.Montar(Entrada(), new OpcoesModelo { LarguraSarjetaExistente = 0.35, SarjetaSozinhaMin = 0 });
+        var m3 = ModeloPavimento.Montar(Entrada(), new OpcoesModelo { LarguraSarjetaExistente = 0.35, SarjetaSozinhaMin = 0, RaioMaxEsquina = double.PositiveInfinity });
         Assert.True(m3.FatiaNovaArea(m3.Areas.Single(a => a.AfastMax > 20)).Vazia);
+        // borda reta com o raio padrao (30 m): nao e curva de esquina, nao conta (achado do notebook na area A2)
+        var m4 = ModeloPavimento.Montar(Entrada(), new OpcoesModelo { LarguraSarjetaExistente = 0.35 });
+        Assert.True(m4.FatiaNovaArea(m4.Areas.Single(a => a.AfastMax > 20)).Vazia);
+    }
+
+    /// <summary>Raio do pedaco de sarjeta: curva de esquina tem raio pequeno; tira reta ou de largura variavel, infinito.</summary>
+    [Fact]
+    public void RaioDaTiraDeSarjeta()
+    {
+        static List<Pt> Arco(double raio, double comprimento, double largura)
+        {
+            var r = new List<Pt>(); int n = 24; double ang = comprimento / raio;
+            for (int i = 0; i <= n; i++) { double a = ang * i / n; r.Add(new Pt(raio * Math.Sin(a), raio - raio * Math.Cos(a))); }
+            for (int i = n; i >= 0; i--) { double a = ang * i / n; r.Add(new Pt((raio - largura) * Math.Sin(a), raio - (raio - largura) * Math.Cos(a))); }
+            return r;
+        }
+        // canto da esquina: 4 m de sarjeta de 0,30 m com raio 6 m e com raio 12 m
+        Assert.InRange(ModeloPavimento.RaioDaTira(Arco(6, 4, 0.30), 0.30), 4, 9);
+        Assert.InRange(ModeloPavimento.RaioDaTira(Arco(12, 5, 0.30), 0.30), 8, 18);
+        // borda reta de 18 m e de 3 m; a de 3 m com a largura variando de 0,30 a 0,37 (cadastro)
+        Assert.True(double.IsPositiveInfinity(ModeloPavimento.RaioDaTira(new[] { new Pt(0, 0), new Pt(18, 0), new Pt(18, 0.3), new Pt(0, 0.3) }, 0.30)));
+        Assert.True(double.IsPositiveInfinity(ModeloPavimento.RaioDaTira(new[] { new Pt(0, 0), new Pt(3, 0), new Pt(3, 0.37), new Pt(0, 0.30) }, 0.335)));
+        // curva aberta da propria via (raio 150 m, 18 m de comprimento): fora do limite de 30 m
+        Assert.True(ModeloPavimento.RaioDaTira(Arco(150, 18, 0.30), 0.30) > 30);
     }
 }

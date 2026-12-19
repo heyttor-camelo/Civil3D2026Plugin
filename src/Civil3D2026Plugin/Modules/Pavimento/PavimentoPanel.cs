@@ -1706,6 +1706,7 @@ internal sealed class PavimentoPanel : SW.Window
             foreach (PavTrecho t in alvo) mudar(t);
             foreach (PavTrecho t in s.Dependentes(alvo)) if (!dep.Contains(t)) dep.Add(t);
             PavimentoCommands.Redesenhar(doc, s, alvo.Concat(dep));
+            foreach (PavTrecho t in alvo) PavimentoCommands.AvisarSobrepostos(doc.Editor, t, PavimentoCommands.Sobrepostos(s, t));
         });
     }
 
