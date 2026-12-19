@@ -140,12 +140,18 @@ Relatório, CSV e JSON em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento` (comec
   v0.3 do desenho aberto (não salvo).
 - **Sinalização:** polilinhas contínuas com Linetype. 8 vãos no LD (maior 12,8 m) e 10 no LE (maior
   36,7 m); típico 7 m.
-- **Cadastro:** `TOP_SARJETA` tem 22 polilinhas, a ~5 cm da `TOP_MF-EXISTENTE`; o bordo existente vai
-  até a estaca 59+0. Fora das áreas de obra, projeto e existente coincidem (87 a 90% das estacas dentro
+- **Cadastro:** `TOP_SARJETA` tem 266 polilinhas, a ~5 cm da `TOP_MF-EXISTENTE`, e cobre a avenida
+  toda (medido até 95+0, fim do corredor KM 02; a primeira leitura pegou só 22 e parou em 59+0 por engano). Fora das áreas de obra, projeto e existente coincidem (87 a 90% das estacas dentro
   de 5 cm).
 - **Implantação × nota de serviço:** com limite fixo de 0,45 m as Faixas 4 e 2 começariam 11 a 14 m
   antes do que a nota diz (na nota o afastamento no início é ~1,0 a 1,3 m). Entre 30+0 e 30+13 o
-  canteiro é removido e não há Flowline para medir, mas é implantação. Sugestão do levantamento: decidir
+  canteiro é removido e não há Flowline para medir, mas é implantação.
+  Trechos com mais de 5 m que a regra acha (abertura contada a partir de 5 cm; começa a abrir / passa de
+  45 cm / termina): LE externo 26+13,30 / 27+4,40 / 29+14,30 (esquina); canteiro LD 26+13,60 / 27+4,50 /
+  30+0,20 (canteiro abre); canteiro LE 31+18,70 / 32+4,80 / 33+16,00; canteiro LD 33+10,90 / 33+18,50 /
+  35+8,30; canteiro LD 50+3,90 / 50+11,70 / 51+16,70. Maior distância entre a primeira abertura e os
+  45 cm: 11,1 m. Os dois trechos da Faixa 1 na estaca 28 (esquina) têm 3 a 5 m e estão na nota: o mínimo
+  de 5 m não deve valer em esquina. Sugestão do levantamento: decidir
   por **área** (dentro do bordo de projeto e fora do existente), não só por afastamento. **Em aberto.**
 - **Data shortcut:** as feature lines lidas pela referência são idênticas às da origem (613 no KM 02).
   A referência **não traz a superfície de topo nem o Assembly**; a superfície precisa do data shortcut
