@@ -160,6 +160,30 @@ Relatório, CSV e JSON em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento` (comec
 - **Desenho de pavimentação R02:** o Corridor KM 01 dele é uma cópia antiga (não é data shortcut) e a
   sinalização nova (15/12) está inserida ~5 km ao lado.
 
+## 7.1 Mudança de rumo (19/12/2026, 11h18): delimitação manual, sem detecção automática
+
+O Heyvid simplificou: **o plugin não precisa achar a implantação sozinho.** A regra de 45 cm / recuo /
+comprimento mínimo do §4.5 deixa de ser detecção automática (no máximo vira um aviso visual, a confirmar).
+O fluxo é:
+
+1. O usuário escolhe a solução (inclusive "Implantação", que é uma função como as outras).
+2. **Escolhe a faixa clicando nela:** os números das faixas aparecem no desenho, legíveis na vista em que
+   ele está; ao passar o cursor, o número da faixa dá highlight; ele clica.
+3. Define **início e fim de forma linear** (estaca digitada ou clicada), com a prévia ao vivo.
+4. **O plugin resolve toda a geometria complicada** para fechar o perímetro e a área: divisas, bordo do
+   pavimento, bordo existente, canteiros e ilhas de canalização (ficam fora), entradas de rua.
+
+Outros esclarecimentos dele:
+- A feature line do bordo compõe **todo o corredor**, inclusive onde o canteiro é aberto (30+0 a 30+13).
+- A estaca 59 é só uma interseção (descontinuidade entre quadras); o cadastro do resto da via fica em
+  outro arquivo, e ele trabalha em arquivos separados.
+- `PAV_ESQ` e `PAV_DIR` usam as mesmas subassemblies (`LANE_BRT_v0.3_SAIDAS.pkt` e `MFSARJETA_v1.27.pkt`).
+- **O nome do point code muda conforme o Civil** (Civil 3D Brasil × Civil 3D Metric). O `LANE_BRT` usa os
+  códigos padrão (`ETW`, `Pave1`...), que o Civil traduz pelo arquivo de códigos do perfil: o
+  `ETW_Pave1` lido no arquivo salvo e o `BORDO_PAVIMENTO1` que ele vê na tela são, muito provavelmente,
+  o mesmo ponto com nome traduzido (a confirmar). O painel deve guardar **uma lista de nomes
+  equivalentes** para cada papel (bordo do pavimento, flowline) e nunca depender de um nome só.
+
 ## 8. Em aberto (perguntar ao Heyvid)
 
 1. Onde está o `BORDO_PAVIMENTO1` (versão nova do corredor ainda não salva?).
