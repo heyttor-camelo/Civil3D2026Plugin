@@ -184,16 +184,31 @@ Outros esclarecimentos dele:
   o mesmo ponto com nome traduzido (a confirmar). O painel deve guardar **uma lista de nomes
   equivalentes** para cada papel (bordo do pavimento, flowline) e nunca depender de um nome só.
 
-## 8. Em aberto (perguntar ao Heyvid)
+## 7.2 Fechamento da modelagem (19/12/2026, 11h30)
 
-1. Onde está o `BORDO_PAVIMENTO1` (versão nova do corredor ainda não salva?).
-2. Como ele escolheu o início das Faixas 4 e 2 na nota (largura mínima perto de 1 m, ou marcou no desenho).
-   Define se a regra de implantação é por afastamento, por área, ou as duas.
-3. Onde o canteiro existente é removido (não há bordo de projeto para comparar): tratar como implantação.
-4. Como funciona a seleção na prévia ao vivo: uma faixa por vez, ou todas as faixas entre o primeiro
-   ponto e o cursor.
-5. O que mais entra em "ilhas".
-6. Nome do comando e do módulo.
+- **Nomes de point code por perfil do Civil** (mesmo ponto, nome traduzido; confirmado abrindo a mesma
+  cópia nos dois perfis): Metric `ETW_Pave1` = Brasil `BORDO_PAVIMENTO1`; `Flange` = `GUIA`;
+  `Flowline_Gutter` = `FLUXO_SARJETA`; `Back_Curb` = `FIM_GUIA`. O painel aceita os dois nomes de cada
+  papel. (O MFREBAIXO tem um cálculo reserva que procura `Flowline_Gutter`/`Back_Curb` só em inglês:
+  corrigir junto, com o aval dele.)
+- **Limite do pavimento = `GUIA`/`Flange`** (ponto da subassembly do meio-fio) em todo o Corridor. Na pista
+  coincide com o `BORDO_PAVIMENTO1`/`ETW_Pave1` (ponto da subassembly do pavimento); em esquinas e pontas
+  de canteiro o `BORDO_PAVIMENTO1` cai no meio da pista, por isso não serve como limite.
+- **Implantação, limite interno:** duas opções. (a) a faixa inteira, da divisa até o limite do pavimento;
+  (b) só a fatia nova, usando o **bordo existente** (cadastro) como limite interno, por exemplo no aumento
+  de raio de uma esquina.
+- **Sem aviso dos 45 cm.** Nenhuma detecção nem pintura automática de implantação.
+- **Numeração na tela:** os números são os definitivos da faixa (os da nota), desenhados sempre em pé e
+  legíveis na vista atual, mesmo girada.
+- **Abertura de canteiro e esquinas (limpa-rodas):** as linhas do canteiro param numa ponta e recomeçam na
+  outra. Duas opções, caso a caso: **ligar as duas pontas no começo da esquina** (isola a região do
+  limpa-rodas, que vira área à parte) ou **abranger o limpa-rodas** (a faixa engole a área).
+
+## 8. Em aberto
+
+1. Nome do comando e do módulo (sugestão: `C3DPAVIMENTO`, módulo Pavimento).
+2. A leitura do Corridor por data shortcut e a leitura direta do DWG de origem só foram testadas sem
+   tela; a superfície de topo por data shortcut não foi testada.
 
 ## 9. Ordem de trabalho proposta
 
