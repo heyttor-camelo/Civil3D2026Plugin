@@ -8,6 +8,16 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.189.4 e 2.189.5 Pavimento: vao da sarjeta e boca da rua, testado sem tela e entregue
+
+- **2.189.4** (feita aqui): `FecharVao` leva o Alargamento ate a faixa vizinha quando o que sobra tem menos de 0,50 m. Faixa 8 81,53 -> 101,77 m2, faixa 4 6,34 -> 7,33, A3 86,55 -> 90,31, A4 65,47 -> 68,04, A5 6,34 -> 7,32, A7 10,17 -> 10,64. Nao mudaram: faixa 1 178,10 (27+15,40 a 29+04 = 33,23), A1 e A2 0, A6 114,28.
+- **Correcao da entrada da 2.189.2:** la eu disse que 81,53 na faixa 8 estava certo e a conta antiga errada. Estava errado: faltava a sarjeta do lado da faixa 3.
+- **2.189.5** (nuvem), na copia do VR742-PLA-001: na boca da A5 a borda da faixa 4 ficou a 0,00-0,03 m da linha de continuidade (antes 0,17). Faixa 4 de 27+15,40 a 30+4: 143,03 -> 146,54 m2; Alargamento da A5 7,32 -> 6,54. Pavimento fora de faixa e de area, via inteira: 3,78 -> 0,80 m2.
+- Numeros que mudaram um pouco: Alargamento da faixa 1 178,10 -> 178,39; A6 114,28 -> 113,82; A3 +0,04; A4 +0,10.
+- **Pendente (nuvem):** onde a borda larga o meio-fio fica um dente: faixa 1 em 29+07 (0,47 m), faixa 5 em 16+14 (0,52) e 16+19,75 (0,27). Nas pontas da boca da A5 sobram duas cunhas de 0,07 e 0,09 m2, e uma de 0,39 m2 em 13+18 a 14+1.
+- Entrega: no build da 2.189.4 o Civil estava fechado, entao o build trocou a DLL oficial (era a 2.184.0, guardada em `versoes\2.184.0`) pela 2.189.4 e tirou as numeradas antigas da pasta da FDX e de `C:\Temp\hydro-build` (todas em `versoes`). A 2.189.5 saiu so numerada.
+- **Nao testado** (precisa de tela): painel, menus, highlight. Saidas em `diag\pavimento\teste-2.189.4` e `teste-2.189.5` no Drive.
+
 ## 19/12/2026 - nuvem (Claude) - 2.189.5 Pavimento 0.4.5: faixa ate a linha de continuidade na boca da rua
 
 - Pedido do Heyvid (16:49, "vao da sarjeta, se repete em mais casos", duas imagens). A primeira (tira entre o Alargamento da
