@@ -335,7 +335,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.5.0)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.5.1)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -363,7 +363,8 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
   O Alargamento prevalece: o trecho de faixa inteira no mesmo lugar fica so com a parte existente (a area nao conta em dobro).
 - Pavimento rigido (PED): a solucao com "Placa (m)" maior que zero (PED = 5 m) lanca o trecho dividido em placas iguais, com o
   contorno e as juntas transversais no layer `PAV-SOL-<solucao>-JUNTAS` e as cotas (Dimension, medida real) e as etiquetas de
-  junta (II, IV, V) no layer `PAV-SOL-<solucao>-COTAS`. Ex.: trecho de 19 m = 4 placas de 4,75 m. Altura do texto na
+  junta (II, IV, V) no layer `PAV-SOL-<solucao>-COTAS`. Ex.: trecho reto de 19 m = 4 placas de 4,75 m; em curva o numero de
+  placas vem do comprimento pelo meio da faixa e a cota mostra a medida real no bordo externo. Altura do texto na
   Configuracao (Text height, 0,30 m = 2 mm em 1:150). Juntas e cotas sao refeitas com a hachura.
 - `C3DPAVSELECIONAR`: clique nos trechos, faixas ou areas no desenho (ou selecione as hachuras antes) para marca-los no painel.
 - `C3DPAVNUMERAR` (numero da faixa), `C3DPAVUNIR` (faixa abrange uma area, ou isola), `C3DPAVAPAGAR`,

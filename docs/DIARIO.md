@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - nuvem (Claude) - 2.190.1 Pavimento 0.5.1: comprimento da placa do PED em curva
+
+- Teste do notebook na 2.190.0: o PED desenhou certo (24 entidades, salvar, alterar, apagar, U), mas em curva a cota mostrava
+  4,88 m e a mensagem dizia 4,75 m. Numero de placas agora pelo meio da faixa; comprimento informado = o das cotas.
+- Conferido na nuvem: 0 erros de compilacao, 43 testes. Pendente: build e entrega pelo notebook; teste em tela do Heyvid.
+- Degraus antigos nas bordas, iguais na 2.189.5 e na 2.190.0, que o notebook listou e ninguem investigou: F3 esq 549,5 e
+  604,75; F2 dir 321 e 403,5; F3 dir 56,75; F4 dir 412,5, 462 e 505,5.
+
 ## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.190.0 Pavimento 0.5.0: PED com juntas e cotas, testado sem tela e entregue
 
 - Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 42 de 42.

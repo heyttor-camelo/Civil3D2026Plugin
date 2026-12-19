@@ -25,7 +25,8 @@ public class PlacasTests
         Regiao reg = m.RegiaoFaixa(4, 100, 119);
         var p = PlacasPed.Calcular(m.Eixo, reg, 100, 119, new OpcoesPlacas { Placa = 5.0 })!;
         Assert.Equal(4, p.Placas);
-        Assert.Equal(4.75, p.Comprimento, 6);
+        Assert.Equal(4.75, p.Comprimento, 3);
+        Assert.Equal(4.75, p.ComprimentoEixo, 6);
         Assert.Equal(1, p.Lado);
         // 3 juntas internas, da divisa ao bordo
         Assert.Equal(3, p.Juntas.Count);
@@ -41,7 +42,7 @@ public class PlacasTests
         Assert.Equal(5, p.Cotas.Count);
         foreach (CotaPed c in p.Cotas.Take(4))
         {
-            Assert.InRange(D(c.A, c.B), 4.748, 4.751);
+            Assert.InRange(D(c.A, c.B), 4.7495, 4.7505);
             Assert.Equal(5000 - 10.0, c.A.Y, 3);
             Assert.Equal(5000 - 10.55, c.Linha.Y, 3);
         }
@@ -72,5 +73,47 @@ public class PlacasTests
         Assert.Equal(20, q.Inicio, 2); Assert.Equal(40, q.Fim, 2);
         // sem placa definida, nada
         Assert.Null(PlacasPed.Calcular(m.Eixo, m.RegiaoFaixa(1, 20, 40), 20, 40, new OpcoesPlacas { Placa = 0 }));
+    }
+
+    // faixa de 3 m numa curva de raio 100 m no eixo, do afastamento "o1" ao "o2", da estaca s1 a s2
+    private static (EixoRef Eixo, Regiao Regiao) Curva(double s1, double s2, double o1, double o2)
+    {
+        var am = new List<(double, double, double)>();
+        for (int i = 0; i <= 600; i++) { double s = i * 0.1, a = s / 100.0; am.Add((s, 100 * Math.Sin(a), 100 - 100 * Math.Cos(a))); }
+        var eixo = new EixoRef(am);
+        var anel = new Clipper2Lib.Path64();
+        void P(double s, double o) { Pt p = eixo.Ponto(s, o); anel.Add(new Clipper2Lib.Point64((long)Math.Round(p.X * 1000), (long)Math.Round(p.Y * 1000))); }
+        int n = (int)Math.Round((s2 - s1) / 0.25);
+        for (int i = 0; i <= n; i++) P(s1 + (s2 - s1) * i / n, o1);
+        for (int i = n; i >= 0; i--) P(s1 + (s2 - s1) * i / n, o2);
+        if (Clipper2Lib.Clipper.Area(anel) < 0) anel.Reverse();
+        return (eixo, new Regiao(new Clipper2Lib.Paths64 { anel }, 0, 0));
+    }
+
+    /// <summary>
+    /// Em curva a placa nao mede o mesmo que no eixo. Teste do notebook na 2.190.0: PED de 19,00 m em estaca, faixa 11,4 m
+    /// por fora da curva, cotas de 4,88 m e mensagem dizendo 4,75 m. O comprimento informado e o das cotas (bordo externo) e
+    /// o numero de placas vem do comprimento pelo meio da faixa.
+    /// </summary>
+    [Fact]
+    public void EmCurvaOComprimentoEODaCotaNoBordoExterno()
+    {
+        // lado de fora da curva: o eixo vira para a esquerda (Y cresce), afastamento + e a direita
+        Pt c0 = Curva(0, 1, 0, 1).Eixo.Ponto(10, 10);
+        double rExt = Math.Sqrt(c0.X * c0.X + (c0.Y - 100) * (c0.Y - 100));
+        int sinal = rExt > 100 ? 1 : -1;
+        var (eixo, reg) = Curva(10, 29, sinal * 10, sinal * 13);
+        var p = PlacasPed.Calcular(eixo, reg, 10, 29, new OpcoesPlacas { Placa = 5 })!;
+        Assert.Equal(sinal, p.Lado);
+        Assert.Equal(4, p.Placas);
+        Assert.Equal(4.75, p.ComprimentoEixo, 6);
+        // meio da faixa no raio 111,5: 19 x 1,115 = 21,19 m; bordo externo no raio 113: 4,75 x 1,13 = 5,37 m por placa
+        Assert.InRange(p.ComprimentoFaixa, 21.15, 21.22);
+        Assert.InRange(p.Comprimento, 5.36, 5.37);
+        Assert.All(p.Cotas.Take(4), c => Assert.InRange(D(c.A, c.B), p.Comprimento - 0.002, p.Comprimento + 0.002));
+        // 22 m no eixo seriam 4 placas; pelo meio da faixa sao 24,5 m = 5 placas
+        var (eixo2, reg2) = Curva(10, 32, sinal * 10, sinal * 13);
+        Assert.Equal(5, PlacasPed.Calcular(eixo2, reg2, 10, 32, new OpcoesPlacas { Placa = 5 })!.Placas);
+        Assert.Equal(4, PlacasPed.Dividir(22, 5));
     }
 }

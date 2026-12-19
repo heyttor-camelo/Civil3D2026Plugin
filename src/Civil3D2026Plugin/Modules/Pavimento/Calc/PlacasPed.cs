@@ -39,8 +39,15 @@ public sealed class PlacasPed
     public const string Construcao = "V";
 
     public int Placas { get; private set; }
-    /// <summary>Comprimento de cada placa ao longo do eixo (m).</summary>
+    /// <summary>
+    /// Comprimento de cada placa (m) medido no bordo externo, onde ficam as cotas: e o numero que as cotas mostram. Em
+    /// curva e diferente do comprimento no eixo (a faixa fica por fora ou por dentro da curva).
+    /// </summary>
     public double Comprimento { get; private set; }
+    /// <summary>Comprimento de cada placa em estaca, ao longo do eixo (m).</summary>
+    public double ComprimentoEixo { get; private set; }
+    /// <summary>Comprimento do trecho ao longo do meio da faixa (m): e o que define o numero de placas.</summary>
+    public double ComprimentoFaixa { get; private set; }
     public double Inicio { get; private set; }
     public double Fim { get; private set; }
     /// <summary>+1 = lado externo no afastamento maior; -1 = no menor.</summary>
@@ -72,11 +79,8 @@ public sealed class PlacasPed
             }
         s1 = Math.Max(s1, sMin); s2 = Math.Min(s2, sMax);
         double comp = s2 - s1;
-        int n = Dividir(comp, op.Placa);
-        if (n < 1 || comp < 0.5) return null;
+        if (comp < 0.5) return null;
         int lado = op.LadoExterno != 0 ? Math.Sign(op.LadoExterno) : (oMin + oMax >= 0 ? 1 : -1);
-        var r = new PlacasPed { Placas = n, Comprimento = comp / n, Inicio = s1, Fim = s2, Lado = lado };
-        r.Contorno.AddRange(regiao.Aneis());
 
         // secao da regiao numa estaca: pedacos do lado interno para o externo
         List<(Pt Int, Pt Ext)> Secao(double s)
@@ -102,12 +106,38 @@ public sealed class PlacasPed
 
         // as pontas do trecho ficam sobre o contorno da regiao: a secao e tirada 1 mm para dentro
         const double dentro = 0.001;
+        // o numero de placas vem do comprimento da propria faixa (pelo meio dela), nao do eixo: em curva os dois diferem
+        double compFaixa = 0;
+        {
+            int m = Math.Max(2, (int)Math.Ceiling(comp));
+            Pt? ant = null;
+            for (int k = 0; k <= m; k++)
+            {
+                var c = Secao(k == 0 ? s1 + dentro : k == m ? s2 - dentro : s1 + comp * k / m);
+                if (c.Count == 0) { compFaixa = 0; break; }
+                var meio = new Pt(0.5 * (c[0].Int.X + c[^1].Ext.X), 0.5 * (c[0].Int.Y + c[^1].Ext.Y));
+                if (ant is Pt a) compFaixa += Dist(a, meio);
+                ant = meio;
+            }
+            if (compFaixa < 0.5) compFaixa = comp;
+        }
+        int n = Dividir(compFaixa, op.Placa);
+        if (n < 1) return null;
+        var r = new PlacasPed { Placas = n, Comprimento = compFaixa / n, ComprimentoEixo = comp / n, ComprimentoFaixa = compFaixa, Inicio = s1, Fim = s2, Lado = lado };
+        r.Contorno.AddRange(regiao.Aneis());
         var secoes = new List<(double S, List<(Pt Int, Pt Ext)> Cortes)>();
         for (int k = 0; k <= n; k++)
         {
             double s = s1 + comp * k / n;
             double sc = k == 0 ? s + dentro : k == n ? s - dentro : s;
-            secoes.Add((s, Secao(sc)));
+            var cortes = Secao(sc);
+            if (sc != s)
+            {
+                // de volta para a estaca da ponta: as cotas medem ate o canto da placa
+                double d = eixo.Direcao(s), dx = Math.Cos(d) * (s - sc), dy = Math.Sin(d) * (s - sc);
+                cortes = cortes.Select(c => (new Pt(c.Int.X + dx, c.Int.Y + dy), new Pt(c.Ext.X + dx, c.Ext.Y + dy))).ToList();
+            }
+            secoes.Add((s, cortes));
         }
         for (int k = 1; k < n; k++)
             foreach (var c in secoes[k].Cortes) r.Juntas.Add(new JuntaPed(c.Int, c.Ext, Transversal));
@@ -124,6 +154,8 @@ public sealed class PlacasPed
             if (nx * f.X + ny * f.Y < 0) { nx = -nx; ny = -ny; }
             r.Cotas.Add(new CotaPed(a, b, new Pt(0.5 * (a.X + b.X) + nx * op.DistCota, 0.5 * (a.Y + b.Y) + ny * op.DistCota)));
         }
+        // o comprimento informado e o que as cotas das placas mostram
+        if (r.Cotas.Count > 0) r.Comprimento = r.Cotas.Average(c => Dist(c.A, c.B));
         // cota da largura, antes do inicio
         if (secoes[0].Cortes.Count > 0)
         {

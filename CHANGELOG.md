@@ -1,3 +1,10 @@
+## 2.190.1 - PAVIMENTO v0.5.1: comprimento da placa do PED em curva
+
+- Do teste da 2.190.0 no notebook (PED da faixa 1, 11+06,89 a 12+05,88, 11,4 m por fora da curva): as cotas mostravam 4,88 m, que e a medida real no bordo externo, e a linha de comando dizia "4 placa(s) de 4,75 m", que e a divisao em estaca no eixo.
+- As juntas continuam igualmente espacadas (placas iguais). O numero de placas passa a vir do comprimento pelo meio da faixa, nao do eixo, e o comprimento informado e o que as cotas mostram ("4 placa(s) de 4,88 m no bordo externo").
+- As cotas das duas pontas medem ate o canto da placa (ficavam 1 mm aquem).
+- Testes da logica: 43.
+
 ## 2.190.0 - PAVIMENTO v0.5.0: PED lancado com juntas, cotas e etiquetas; borda da faixa sem dente no vao do bordo
 
 - Pedido do Heyvid de 19/12/2026 (15:42): "o PED ja tem que ser lancado com as juntas de dilatacao, ja que e pavimento rigido, como estava naqueles projetos que te mandei, ja podia lancar ate cotado".

@@ -352,3 +352,7 @@ naqueles projetos" (pranchas PAV-PLA, geradas pela LISP LOTE_PED do escritorio).
   `PavSessao.PlacasDoTrecho`, `PavimentoHatch.DesenharPlacas` (Polyline, Line, AlignedDimension com overrides e sem escala
   anotativa, Circle + MText). Tudo com o XData do trecho e os handles em `PavTrecho.Hachuras`.
 - Ainda nao: barras de transferencia e detalhes de junta, juntas no visor do painel, quantidade de juntas na Planilha.
+- Plugin 2.190.1, placa em curva: as juntas ficam em estacas igualmente espacadas, entao as placas sao iguais, mas o comprimento
+  delas depende de onde se mede. Escolha minha (avisada ao Heyvid): o numero de placas vem do comprimento pelo meio da faixa
+  (`PlacasPed.ComprimentoFaixa`); a cota mede o bordo externo e a mensagem do comando usa o mesmo numero
+  (`PlacasPed.Comprimento`); o comprimento em estaca fica em `ComprimentoEixo`.
