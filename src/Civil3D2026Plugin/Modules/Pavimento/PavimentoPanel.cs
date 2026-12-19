@@ -67,7 +67,7 @@ internal sealed class PavimentoPanel : SW.Window
     // Configuracao
     private readonly WC.ComboBox _cfgCorridor = new(), _cfgAlignment = new();
     private readonly WC.TextBox _cfgLink = new(), _cfgGuia = new(), _cfgDivisa = new(), _cfgIgnorar = new(), _cfgExistente = new(), _cfgSarjeta = new(), _cfgLargSarjeta = new(),
-        _cfgVao = new(), _cfgLargura = new(), _cfgDivisaMin = new(), _cfgLayer = new(), _cfgTransp = new();
+        _cfgVao = new(), _cfgLargura = new(), _cfgDivisaMin = new(), _cfgLayer = new(), _cfgTransp = new(), _cfgTexto = new();
 
     private interface ILinha { string Chave { get; } }
     private sealed record LinhaTrecho(string Chave, PavTrecho Trecho, WM.Brush Pincel, string Id, string Solucao, string Alvo, string Inicio, string Fim,
@@ -753,6 +753,7 @@ internal sealed class PavimentoPanel : SW.Window
         Campo("Comprimento mínimo da divisa (m)", _cfgDivisaMin, "Linha de sinalização mais curta que isto não divide faixa.");
         Campo("Layer das hachuras", _cfgLayer, "Prefixo do layer das hachuras; cada solução tem o seu (PAV-SOL-A...).");
         Campo("Transparency (%)", _cfgTransp, "Transparency das hachuras, de 0 a 90.");
+        Campo("Text height (m)", _cfgTexto, "Altura do texto das cotas e das etiquetas de junta das placas de concreto, em metros do desenho.\n0,30 = 2 mm na escala 1:150. Vale a partir do próximo Redesenhar hachuras.");
         return new WC.ScrollViewer { VerticalScrollBarVisibility = WC.ScrollBarVisibility.Auto, Content = g };
     }
 
@@ -1394,6 +1395,7 @@ internal sealed class PavimentoPanel : SW.Window
         _cfgSarjeta.Text = Juntar(c.LayersSarjeta); _cfgLargSarjeta.Text = c.LarguraSarjeta.ToString("0.##", Br);
         _cfgVao.Text = c.ToleranciaVao.ToString("0.##", Br); _cfgLargura.Text = c.LarguraMinFaixa.ToString("0.##", Br);
         _cfgDivisaMin.Text = c.DivisaMin.ToString("0.##", Br); _cfgLayer.Text = c.LayerHachura; _cfgTransp.Text = c.Transparencia.ToString(Br);
+        _cfgTexto.Text = c.TextoPlacas.ToString("0.###", Br);
     }
 
     private static bool Num(string t, out double v)
@@ -1408,6 +1410,7 @@ internal sealed class PavimentoPanel : SW.Window
         if (!Num(_cfgDivisaMin.Text, out double dmin) || dmin < 0 || dmin > 500) { Status("Comprimento mínimo da divisa: de 0 a 500 m."); _cfgDivisaMin.Focus(); return false; }
         if (!Num(_cfgLargSarjeta.Text, out double sarj) || sarj < 0 || sarj > 1.5) { Status("Sarjeta existente: de 0 a 1,5 m."); _cfgLargSarjeta.Focus(); return false; }
         if (!Num(_cfgTransp.Text, out double tr) || tr < 0 || tr > 90) { Status("Transparency: de 0 a 90."); _cfgTransp.Focus(); return false; }
+        if (!Num(_cfgTexto.Text, out double txt) || txt < 0.05 || txt > 5) { Status("Text height: de 0,05 a 5 m."); _cfgTexto.Focus(); return false; }
         if (Separar(_cfgLink.Text).Count == 0 || Separar(_cfgGuia.Text).Count == 0) { Status("Link code e Feature line code são obrigatórios."); return false; }
         PavConfig c = _s.Dados.Config;
         c.Corridor = _cfgCorridor.SelectedItem as string ?? "";
@@ -1416,6 +1419,7 @@ internal sealed class PavimentoPanel : SW.Window
         c.LayersDivisa = Separar(_cfgDivisa.Text); c.LayersIgnorar = Separar(_cfgIgnorar.Text); c.LayersExistente = Separar(_cfgExistente.Text);
         c.LayersSarjeta = Separar(_cfgSarjeta.Text); c.LarguraSarjeta = sarj;
         c.ToleranciaVao = vao; c.LarguraMinFaixa = larg; c.DivisaMin = dmin; c.Transparencia = (int)Math.Round(tr);
+        c.TextoPlacas = txt;
         c.LayerHachura = _cfgLayer.Text.Trim().Length == 0 ? "PAV-SOL" : _cfgLayer.Text.Trim();
         if (!Salvar()) return false;
         _cfgCorridor.Tag = null;
@@ -1484,7 +1488,8 @@ internal sealed class PavimentoPanel : SW.Window
             if (AcApp.ShowModalDialog(janela) != WF.DialogResult.OK || resultado() is not { } e) return;
             bool corMudou = !nova && (e.Cor != atual.Cor || e.Rgb != atual.Rgb);
             bool pesoMudou = !nova && e.Espessura != atual.Espessura;
-            bool aparencia = !nova && (atual.Padrao != e.Padrao || atual.Escala != e.Escala || atual.Angulo != e.Angulo || atual.Nome != e.Nome);
+            bool aparencia = !nova && (atual.Padrao != e.Padrao || atual.Escala != e.Escala || atual.Angulo != e.Angulo || atual.Nome != e.Nome
+                || Math.Abs(atual.PlacaM - e.Placa) > 1e-6);
             if (nova) { d.Solucoes.Add(atual); atual.Cor = e.Cor; atual.Rgb = e.Rgb; atual.Espessura = e.Espessura; atual.Camadas = PavCamada.Padrao(e.Nome); }
             else if (atual.Nome != e.Nome)
             {
@@ -1492,13 +1497,15 @@ internal sealed class PavimentoPanel : SW.Window
                 if (_s.SolucaoAtual == atual.Nome) _s.SolucaoAtual = e.Nome;
             }
             atual.Nome = e.Nome; atual.Descricao = e.Descricao; atual.Padrao = e.Padrao; atual.Escala = e.Escala; atual.Angulo = e.Angulo;
+            atual.Placa = e.Placa;
             if (!Salvar()) return;
             string nome = e.Nome;
             var usados = TrechosDa(nome).Select(t => t.Id).ToList();
             Recarregar();
             Status("Solução " + nome + " gravada.");
             if (!corMudou && !pesoMudou && !(aparencia && usados.Count > 0)) return;
-            // a cor e o Lineweight vao para o layer (dentro de comando); mudou o Hatch pattern ou o nome: as hachuras sao redesenhadas
+            // a cor e o Lineweight vao para o layer (dentro de comando); mudou o Hatch pattern, o nome ou a placa: as hachuras
+            // (com as juntas e cotas) sao redesenhadas
             var corNova = new PavSolucao { Cor = e.Cor, Rgb = e.Rgb };
             int pesoNovo = e.Espessura;
             Acao((doc, s) =>

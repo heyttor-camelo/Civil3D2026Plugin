@@ -331,15 +331,18 @@ public sealed class PavimentoCommands
         // mesmo limite na mesma faixa = area contada duas vezes; limites diferentes nao: o Alargamento prevalece
         List<PavTrecho> sobre = Sobrepostos(s, t);
         t.Id = s.Dados.ProximoId++;
+        PlacasPed? placas;
         using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
         {
-            PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim));
+            placas = s.PlacasDoTrecho(t, reg);
+            PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim), placas);
             s.Dados.Trechos.Add(t);
             PavimentoStore.Gravar(doc.Database, tr, s.Dados);
             tr.Commit();
         }
         ed.WriteMessage($"\n  Trecho {t.Id}: {t.Solucao}, {t.AlvoTexto}, {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}, " +
-            $"{Estaca.N(t.Fim - t.Inicio, "0.00")} m, {Estaca.N(t.Area, "0.0")} m².");
+            $"{Estaca.N(t.Fim - t.Inicio, "0.00")} m, {Estaca.N(t.Area, "0.0")} m²." +
+            (placas != null ? $" {placas.Placas} placa(s) de {Estaca.N(placas.Comprimento, "0.00")} m." : ""));
         AvisarSobrepostos(ed, t, sobre);
         // o Alargamento prevalece: os trechos de faixa inteira no mesmo lugar ficam so com a parte existente
         if (t.Modo == PavTrecho.Fatia)
@@ -736,7 +739,7 @@ public sealed class PavimentoCommands
                     semArea.Add(t.Id);
                     continue;
                 }
-                PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim));
+                PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim), s.PlacasDoTrecho(t, reg));
                 feitos++;
             }
             PavimentoStore.Gravar(doc.Database, tr, s.Dados);

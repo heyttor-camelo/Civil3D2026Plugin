@@ -161,13 +161,107 @@ internal static class PavimentoHatch
         t.Hachuras.Clear();
     }
 
+    /// <summary>Layer das juntas das placas de concreto da solucao.</summary>
+    public static string LayerJuntas(PavConfig cfg, PavSolucao s) => LayerDe(cfg, s) + "-JUNTAS";
+
+    /// <summary>Layer das cotas e das etiquetas de junta das placas de concreto da solucao.</summary>
+    public static string LayerCotas(PavConfig cfg, PavSolucao s) => LayerDe(cfg, s) + "-COTAS";
+
+    private static AcadDb.ObjectId GarantirLayerAuxiliar(AcadDb.Transaction tr, AcadDb.Database db, string nome)
+    {
+        var tab = (AcadDb.LayerTable)tr.GetObject(db.LayerTableId, AcadDb.OpenMode.ForRead);
+        if (tab.Has(nome)) return tab[nome];
+        tab.UpgradeOpen();
+        var l = new AcadDb.LayerTableRecord { Name = nome, Color = AcColor.FromColorIndex(ColorMethod.ByAci, 7) };
+        AcadDb.ObjectId id = tab.Add(l);
+        tr.AddNewlyCreatedDBObject(l, true);
+        return id;
+    }
+
+    // entidade do trecho: ByLayer, marcada com o id do trecho e guardada na lista dele (apagada e refeita com a hachura)
+    private static void Anexar(AcadDb.Database db, AcadDb.Transaction tr, AcadDb.BlockTableRecord ms, PavTrecho t, AcadDb.Entity e, AcadDb.ObjectId layer)
+    {
+        e.SetDatabaseDefaults(db);
+        e.LayerId = layer;
+        e.Color = PorLayer;
+        e.LineWeight = AcadDb.LineWeight.ByLayer;
+        ms.AppendEntity(e);
+        tr.AddNewlyCreatedDBObject(e, true);
+        e.XData = new AcadDb.ResultBuffer(
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataRegAppName, RegApp),
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataAsciiString, Marca),
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataInteger32, t.Id));
+        t.Hachuras.Add(e.Handle.Value.ToString("X"));
+    }
+
+    /// <summary>
+    /// Placas de concreto do trecho (pavimento rigido): contorno e juntas transversais no layer "-JUNTAS"; cotas (Dimension
+    /// alinhada, medida real) e etiquetas do tipo de junta (II, IV, V em circulo) no layer "-COTAS". Texto com a altura da
+    /// Config, sem escala anotativa. Tudo marcado com o trecho: e apagado e refeito junto com a hachura.
+    /// </summary>
+    private static void DesenharPlacas(AcadDb.Database db, AcadDb.Transaction tr, AcadDb.BlockTableRecord ms, PavDados dados, PavSolucao sol,
+        PavTrecho t, PlacasPed placas)
+    {
+        AcadDb.ObjectId juntas = GarantirLayerAuxiliar(tr, db, LayerJuntas(dados.Config, sol));
+        AcadDb.ObjectId cotas = GarantirLayerAuxiliar(tr, db, LayerCotas(dados.Config, sol));
+        double h = Math.Clamp(dados.Config.TextoPlacas, 0.05, 5), k = h / 0.30;
+        static Point3d P(Pt p) => new(p.X, p.Y, 0);
+
+        foreach (List<Pt> anel in placas.Contorno)
+        {
+            var (loop, _) = Laco(anel);
+            if (loop.Count < 4) continue;
+            var pl = new AcadDb.Polyline();
+            for (int i = 0; i < loop.Count - 1; i++) pl.AddVertexAt(i, loop[i], 0, 0, 0);
+            pl.Closed = true;
+            Anexar(db, tr, ms, t, pl, juntas);
+        }
+        foreach (JuntaPed j in placas.Juntas)
+            Anexar(db, tr, ms, t, new AcadDb.Line(P(j.A), P(j.B)), juntas);
+
+        foreach (CotaPed c in placas.Cotas)
+        {
+            try
+            {
+                var dim = new AcadDb.AlignedDimension(P(c.A), P(c.B), P(c.Linha), "", db.Dimstyle);
+                Anexar(db, tr, ms, t, dim, cotas);
+                // medidas das pranchas de referencia (texto de 0,30 m), por cima do Dimension style corrente
+                dim.Annotative = AcadDb.AnnotativeStates.False;
+                dim.Dimscale = 1; dim.Dimlfac = 1;
+                dim.Dimtxt = h; dim.Dimasz = 0.5 * h;
+                dim.Dimexo = 0.35 * k; dim.Dimexe = 0.20 * k; dim.Dimgap = 0.25 * h;
+                dim.Dimdec = 2; dim.Dimzin = 0; dim.Dimdsep = ',';
+                dim.Dimtad = 1; dim.Dimtih = false; dim.Dimtoh = false; dim.Dimtix = true;
+                dim.RecomputeDimensionBlock(true);
+            }
+            catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", $"Cota da placa do trecho {t.Id}: {ex.Message}"); }
+        }
+
+        foreach (EtiquetaPed e in placas.Etiquetas)
+        {
+            try
+            {
+                Anexar(db, tr, ms, t, new AcadDb.Circle(P(e.Centro), Vector3d.ZAxis, 0.32 * k), cotas);
+                var txt = new AcadDb.MText
+                {
+                    Contents = e.Texto, TextHeight = 0.9 * h, Location = P(e.Centro),
+                    Attachment = AcadDb.AttachmentPoint.MiddleCenter, Rotation = e.Direcao,
+                };
+                Anexar(db, tr, ms, t, txt, cotas);
+                txt.TextStyleId = db.Textstyle;
+            }
+            catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", $"Etiqueta de junta do trecho {t.Id}: {ex.Message}"); }
+        }
+    }
+
     /// <summary>
     /// Redesenha a hachura do trecho e atualiza area/perimetro nele. Devolve quantas hachuras criou. Com
     /// <paramref name="pontas"/>, desenha tambem uma Line em cada ponta do trecho (estaca inicial e final), no layer da
-    /// solucao, para o Osnap; elas sao apagadas e redesenhadas junto com a hachura.
+    /// solucao, para o Osnap; elas sao apagadas e redesenhadas junto com a hachura. Com <paramref name="placas"/>
+    /// (pavimento rigido), desenha o contorno, as juntas, as cotas e as etiquetas das placas no lugar das linhas das pontas.
     /// </summary>
     public static int Desenhar(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados, PavTrecho t, Regiao regiao,
-        IReadOnlyList<(Pt A, Pt B)>? pontas = null)
+        IReadOnlyList<(Pt A, Pt B)>? pontas = null, PlacasPed? placas = null)
     {
         Apagar(db, tr, t);
         t.Area = regiao.Area; t.Perimetro = regiao.Perimetro();
@@ -214,6 +308,13 @@ internal static class PavimentoHatch
                 new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataInteger32, t.Id));
             criadas.Add(h.ObjectId);
             t.Hachuras.Add(h.Handle.Value.ToString("X"));
+        }
+        if (placas != null && criadas.Count > 0)
+        {
+            // o contorno das placas ja tem as pontas
+            pontas = null;
+            try { DesenharPlacas(db, tr, ms, dados, sol, t, placas); }
+            catch (System.Exception ex) { PluginLog.Erro("PAVIMENTO", $"Placas do trecho {t.Id}", ex); }
         }
         if (pontas != null && criadas.Count > 0)
             foreach (var (a, b) in pontas)

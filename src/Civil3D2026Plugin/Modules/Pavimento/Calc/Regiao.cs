@@ -67,6 +67,32 @@ public sealed class Regiao
         return r;
     }
 
+    /// <summary>
+    /// Pedacos do segmento a-b que ficam dentro da area, na ordem de a para b (cada um com a ponta mais perto de a primeiro).
+    /// </summary>
+    public List<(Pt A, Pt B)> Corte(Pt a, Pt b)
+    {
+        var r = new List<(Pt A, Pt B)>();
+        if (Vazia) return r;
+        Point64 Q(Pt p) => new((long)Math.Round((p.X - Ox) * Escala), (long)Math.Round((p.Y - Oy) * Escala));
+        var c = new Clipper64();
+        c.AddOpenSubject(new Path64 { Q(a), Q(b) });
+        c.AddClip(Caminhos);
+        var fechados = new Paths64(); var abertos = new Paths64();
+        c.Execute(ClipType.Intersection, FillRule.NonZero, fechados, abertos);
+        double dx = b.X - a.X, dy = b.Y - a.Y;
+        double T(Pt p) => (p.X - a.X) * dx + (p.Y - a.Y) * dy;
+        foreach (var cam in abertos)
+        {
+            if (cam.Count < 2) continue;
+            var p0 = new Pt(cam[0].X / Escala + Ox, cam[0].Y / Escala + Oy);
+            var p1 = new Pt(cam[^1].X / Escala + Ox, cam[^1].Y / Escala + Oy);
+            r.Add(T(p0) <= T(p1) ? (p0, p1) : (p1, p0));
+        }
+        r.Sort((x, y) => T(x.A).CompareTo(T(y.A)));
+        return r;
+    }
+
     public bool Contem(Pt p)
     {
         var q = new Point64((long)Math.Round((p.X - Ox) * Escala), (long)Math.Round((p.Y - Oy) * Escala));

@@ -1,3 +1,12 @@
+## 2.190.0 - PAVIMENTO v0.5.0: PED lancado com juntas, cotas e etiquetas; borda da faixa sem dente no vao do bordo
+
+- Pedido do Heyvid de 19/12/2026 (15:42): "o PED ja tem que ser lancado com as juntas de dilatacao, ja que e pavimento rigido, como estava naqueles projetos que te mandei, ja podia lancar ate cotado".
+- Solucao com `Placa (m)` maior que zero (janela da solucao; PED nasce com 5 m, as outras com 0): o trecho e dividido em placas iguais ao longo do eixo, no numero mais proximo do comprimento pedido (19 m = 4 placas de 4,75 m; 20 m = 4 de 5,00 m).
+- No desenho, alem da hachura: contorno das placas e juntas transversais no layer `<layer da solucao>-JUNTAS`; no layer `<layer da solucao>-COTAS`, uma cota por placa por fora do bordo externo (a 0,55 m), a cota da largura antes do inicio (a 0,60 m) e as etiquetas do tipo de junta em circulo: II nas juntas internas, V nas duas pontas, IV nos bordos. Cotas sao Dimension de verdade (medida real, 2 casas, virgula). Medidas das pranchas PAV-PLA de referencia (LISP LOTE_PED), para texto de 0,30 m; acompanham o `Text height` novo da Configuracao.
+- Juntas, cotas e etiquetas pertencem ao trecho: sao apagadas e refeitas com a hachura (mudar estacas, Redesenhar hachuras, apagar o trecho). No trecho de PED o contorno substitui as duas linhas das pontas.
+- Borda da faixa no vao do bordo (do teste da 2.189.5 no notebook): a faixa seguia o meio-fio que vira a esquina ate ele sair da tolerancia de 0,60 m e voltava de uma vez (dente de 0,47 m na faixa 1 perto de 29+7). Agora cada linha vale num intervalo seguido e das pontas dele sai o pedaco que se afasta da ligacao a mais de 10 cm por metro (`OpcoesModelo.ColarDesvioMax`); buraco de ate 1,5 m entre duas linhas e ligado direto.
+- Nuvem: compilacao (0 erros) e 42 testes da logica. O desenho das placas no DWG ainda nao rodou no Civil.
+
 ## 2.189.5 - PAVIMENTO v0.4.5: na boca da rua a faixa vai ate a linha de continuidade
 
 - Segunda imagem do pedido do Heyvid de 19/12/2026 (16:49): na boca da rua lateral sobrava uma tira fina sem hachura entre a faixa e a linha branca de continuidade.

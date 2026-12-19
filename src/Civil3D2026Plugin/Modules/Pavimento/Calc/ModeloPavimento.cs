@@ -74,6 +74,11 @@ public sealed class OpcoesModelo
     /// segue a linha. 0 = so a ligacao.
     /// </summary>
     public double ColarNaLinha { get; set; } = 0.6;
+    /// <summary>
+    /// A faixa so segue a linha enquanto ela corre junto da ligacao do vao: maior variacao da distancia entre as duas, em
+    /// metro por metro de estaca. Acima disso a linha esta virando a esquina.
+    /// </summary>
+    public double ColarDesvioMax { get; set; } = 0.10;
     /// <summary>Divisa (depois de emendada) mais curta que isto nao divide faixa (m).</summary>
     public double DivisaMin { get; set; } = 15;
     /// <summary>Uma sequencia de faixas mais curta que esta fracao da maior e "faixa adicional": numerada depois das principais.</summary>
@@ -289,18 +294,48 @@ public sealed class ModeloPavimento
                 if (ref_ != null) foreach (var p in ref_.Pontos) est.Add(p.Estaca);
                 foreach (var c in perto) foreach (var p in c.Pontos) est.Add(p.Estaca);
                 est.RemoveWhere(s => s <= v.De + 0.05 || s >= v.Ate - 0.05);
+                // cada linha vale num intervalo seguido de estacas em que fica dentro da tolerancia; das pontas do intervalo
+                // sai o pedaco em que ela se afasta depressa da ligacao (o rabo da curva do meio-fio virando a esquina, que
+                // deixava um dente na borda da faixa). No meio do intervalo nao ha corte: a borda nao fica indo e voltando.
+                var lista = est.ToList();
+                var afast = lista.Select(Ligacao).ToArray();
+                var dist = Enumerable.Repeat(double.MaxValue, lista.Count).ToArray();
                 bool colou = false;
-                var novos = new List<EstAf>(est.Count);
-                foreach (double s in est)
+                foreach (var c in perto)
                 {
-                    double lig = Ligacao(s), o = lig, dist = op.ColarNaLinha;
-                    foreach (var c in perto)
+                    double Dif(double e) => c.Afast(e) - Ligacao(e);
+                    bool Vale(int k) => Desenhada(c, lista[k]) && Math.Abs(Dif(lista[k])) <= op.ColarNaLinha;
+                    // variacao da distancia a ligacao, por metro, de "de" para "ate" (dentro do intervalo)
+                    double Desvio(double de, double ate)
+                        => Math.Abs(ate - de) < 0.25 ? 0 : Math.Abs(Dif(ate) - Dif(de)) / Math.Abs(ate - de);
+                    for (int k = 0; k < lista.Count; k++)
                     {
-                        if (!Desenhada(c, s)) continue;
-                        double oc = c.Afast(s), d = Math.Abs(oc - lig);
-                        if (d <= dist) { dist = d; o = oc; colou = true; }
+                        if (!Vale(k)) continue;
+                        int i0 = k, i1 = k;
+                        while (i1 + 1 < lista.Count && Vale(i1 + 1)) i1++;
+                        k = i1;
+                        while (i0 < i1 && Desvio(lista[i0], Math.Min(lista[i0] + 1, lista[i1])) > op.ColarDesvioMax) i0++;
+                        while (i1 > i0 && Desvio(lista[i1], Math.Max(lista[i1] - 1, lista[i0])) > op.ColarDesvioMax) i1--;
+                        if (lista[i1] - lista[i0] < 1.0) continue;
+                        for (int q = i0; q <= i1; q++)
+                        {
+                            double d = Math.Abs(Dif(lista[q]));
+                            if (d >= dist[q]) continue;
+                            dist[q] = d; afast[q] = c.Afast(lista[q]); colou = true;
+                        }
                     }
-                    novos.Add(new EstAf(s, o));
+                }
+                // buraco curto entre duas linhas (fim da continuidade, comeco do bordo): liga direto de uma a outra
+                var novos = new List<EstAf>(lista.Count);
+                for (int k = 0; k < lista.Count; k++)
+                {
+                    if (dist[k] == double.MaxValue)
+                    {
+                        int a = k - 1, b = k;
+                        while (b < lista.Count && dist[b] == double.MaxValue) b++;
+                        if (a >= 0 && b < lista.Count && lista[b] - lista[a] <= 1.5) { k = b - 1; continue; }
+                    }
+                    novos.Add(new EstAf(lista[k], afast[k]));
                 }
                 if (ref_ == null && !colou) continue;
                 int i = g.Pontos.FindIndex(p => p.Estaca >= v.Ate - 1e-6);

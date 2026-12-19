@@ -8,6 +8,16 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - nuvem (Claude) - 2.190.0 Pavimento 0.5.0: PED com juntas e cotas; borda sem dente no vao
+
+- PED (pedido do Heyvid, 15:42): solucao com "Placa (m)" > 0 lanca o trecho em placas iguais, com contorno e juntas no layer
+  `-JUNTAS` e cotas (Dimension) e etiquetas II/IV/V no layer `-COTAS`. Logica em `Calc/PlacasPed.cs`, desenho em
+  `PavimentoHatch.DesenharPlacas`. Decisoes e leituras a confirmar em `docs/PAVIMENTO-PLANO.md` 7.8.
+- Dentes da 2.189.5 (relatorio do notebook): a borda da faixa no vao do bordo so segue a linha enquanto ela corre junto da
+  ligacao (`ColarDesvioMax`); teste novo com os dados do KM 01.
+- Conferido na nuvem: compilacao do plugin (0 erros, sem aviso novo) e 42 testes. NADA do desenho das placas rodou no Civil.
+- Pendente: build, teste sem tela do PED na copia do VR742-PLA-001 (faixa 1, 11+06,89 a 12+05,88) e entrega pelo notebook;
+  teste em tela do Heyvid; confirmar com ele as leituras do PED.
 ## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.189.4 e 2.189.5 Pavimento: vao da sarjeta e boca da rua, testado sem tela e entregue
 
 - **2.189.4** (feita aqui): `FecharVao` leva o Alargamento ate a faixa vizinha quando o que sobra tem menos de 0,50 m. Faixa 8 81,53 -> 101,77 m2, faixa 4 6,34 -> 7,33, A3 86,55 -> 90,31, A4 65,47 -> 68,04, A5 6,34 -> 7,32, A7 10,17 -> 10,64. Nao mudaram: faixa 1 178,10 (27+15,40 a 29+04 = 33,23), A1 e A2 0, A6 114,28.

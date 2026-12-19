@@ -176,4 +176,29 @@ public class AcertosTests
         var m0 = ModeloPavimento.Montar(e, new OpcoesModelo { ColarNaLinha = 0 });
         Assert.Equal(9.03, m0.Faixas.Single(f => f.Numero == 4 && f.Cobre(575)).AfastDir(575), 2);
     }
+
+    /// <summary>
+    /// Seguir o bordo desenhado no vao nao pode deixar dente: o rabo da curva do meio-fio (que se afasta da ligacao ate sair
+    /// da tolerancia) fica fora. Achado do notebook no teste da 2.189.5: faixa 1, borda esquerda, 584 a 587, degrau de 0,47 m.
+    /// </summary>
+    [Fact]
+    public void BordaNoVaoNaoSegueOMeioFioQueViraAEsquina()
+    {
+        var m = Modelo.Value;
+        if (m == null) return;
+        var m0 = ModeloPavimento.Montar(WaldyrTests.Carregar()!, new OpcoesModelo { ColarNaLinha = 0 });
+        Tira t = m.Faixas.Single(f => f.Numero == 1 && f.Cobre(586)), t0 = m0.Faixas.Single(f => f.Numero == 1 && f.Cobre(586));
+        double maior = 0;
+        for (double s = 584; s <= 588; s += 0.25) maior = Math.Max(maior, Math.Abs(t.AfastEsq(s) - t0.AfastEsq(s)));
+        _out.WriteLine($"faixa 1, borda esquerda de 584 a 588: maior desvio da ligacao {maior:0.00} m");
+        Assert.InRange(maior, 0, 0.15);
+        // nenhum degrau de mais de 25 cm em menos de meio metro nas bordas das faixas 1 a 4 (fora da ponta do canteiro, em 612 a 614)
+        foreach (Tira f in m.Faixas.Where(f => f.Numero <= 4))
+            for (double s = Math.Max(f.De, 80) + 0.5; s < Math.Min(f.Ate, 700); s += 0.25)
+            {
+                if (s > 611 && s < 615) continue;
+                Assert.InRange(Math.Abs(f.AfastEsq(s) - f.AfastEsq(s - 0.5)), 0, 0.25);
+                Assert.InRange(Math.Abs(f.AfastDir(s) - f.AfastDir(s - 0.5)), 0, 0.25);
+            }
+    }
 }

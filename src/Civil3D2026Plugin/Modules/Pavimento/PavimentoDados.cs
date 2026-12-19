@@ -29,6 +29,8 @@ internal sealed class PavConfig
     public double DivisaMin { get; set; } = 15;
     public string LayerHachura { get; set; } = "PAV-SOL";
     public int Transparencia { get; set; } = 40;
+    /// <summary>Altura do texto das cotas e das etiquetas de junta das placas de concreto (m do desenho; 0,30 = 2 mm em 1:150).</summary>
+    public double TextoPlacas { get; set; } = 0.30;
 
     public static bool Casa(string layer, IEnumerable<string> padroes)
     {
@@ -60,6 +62,16 @@ internal sealed class PavSolucao
     public List<PavCamada>? Camadas { get; set; }
 
     public List<PavCamada> ListaCamadas() => Camadas ??= new();
+
+    /// <summary>
+    /// Pavimento rigido: comprimento da placa de concreto (m). O trecho e dividido em placas iguais, com juntas e cotas.
+    /// 0 = sem juntas; nulo = ainda nao definido (desenho anterior a 2.190.0: 5 m na solucao PED, 0 nas outras).
+    /// </summary>
+    public double? Placa { get; set; }
+
+    public double PlacaM => Placa ?? PlacaPadrao(Nome);
+
+    public static double PlacaPadrao(string nome) => nome.Trim().Equals("PED", StringComparison.OrdinalIgnoreCase) ? 5.0 : 0;
 
     /// <summary>Lineweights que o AutoCAD aceita (centesimos de mm); -3 = Default.</summary>
     public static readonly int[] Espessuras = { -3, 0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211 };
@@ -124,7 +136,7 @@ internal sealed class PavDados
         new PavSolucao { Nome = "D", Cor = 6, Descricao = "Reconstrução parcial: remoção do revestimento e da base + nova estrutura" },
         new PavSolucao { Nome = "PED", Cor = 5, Descricao = "Pavimento de concreto armado em placas (parada de ônibus)" },
         new PavSolucao { Nome = "Implantação", Cor = 1, Descricao = "Pavimento novo: alargamento, baia, aumento de raio" },
-    }.Select(x => { x.Camadas = PavCamada.Padrao(x.Nome); return x; }).ToList();
+    }.Select(x => { x.Camadas = PavCamada.Padrao(x.Nome); x.Placa = PavSolucao.PlacaPadrao(x.Nome); return x; }).ToList();
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
 
@@ -149,7 +161,8 @@ internal sealed class PavDados
                 x.Descricao = padrao.FirstOrDefault(p => p.Nome.Equals(x.Nome, StringComparison.CurrentCultureIgnoreCase))?.Descricao ?? "";
         }
         // desenhos gravados antes de as solucoes terem camadas: as da nota de referencia, pelo nome
-        foreach (PavSolucao x in d.Solucoes) x.Camadas ??= PavCamada.Padrao(x.Nome);
+        foreach (PavSolucao x in d.Solucoes) { x.Camadas ??= PavCamada.Padrao(x.Nome); x.Placa ??= PavSolucao.PlacaPadrao(x.Nome); }
+        if (d.Config.TextoPlacas < 0.01) d.Config.TextoPlacas = 0.30;
         return d;
     }
 

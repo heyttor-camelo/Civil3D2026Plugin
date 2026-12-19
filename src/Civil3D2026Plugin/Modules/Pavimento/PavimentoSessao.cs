@@ -207,6 +207,41 @@ internal sealed class PavSessao
         return cima.Count == 0 ? r : m.Menos(r, cima);
     }
 
+    /// <summary>
+    /// Placas de concreto do trecho (juntas, cotas e etiquetas), quando a solucao dele e de pavimento rigido (Placa &gt; 0).
+    /// O lado externo (das cotas) e o do bordo do pavimento; entre duas divisas, o mais longe do eixo.
+    /// </summary>
+    public PlacasPed? PlacasDoTrecho(PavTrecho t, Regiao? regiao)
+    {
+        ModeloPavimento? m = Modelo;
+        if (m == null || regiao == null || regiao.Vazia) return null;
+        double placa = Dados.Solucao(t.Solucao)?.PlacaM ?? 0;
+        if (placa < 0.1) return null;
+        int lado = 0;
+        if (!t.DeArea)
+        {
+            double meio = 0.5 * (t.Inicio + t.Fim);
+            Tira? tira = m.Faixas.FirstOrDefault(f => f.Numero == t.Faixa && f.Cobre(meio)) ?? m.Faixas.FirstOrDefault(f => f.Numero == t.Faixa);
+            bool esq = tira?.Esq?.Tipo == Cadeia.Guia, dir = tira?.Dir?.Tipo == Cadeia.Guia;
+            if (esq != dir) lado = dir ? 1 : -1;
+        }
+        // as distancias das pranchas de referencia valem para texto de 0,30 m: acompanham a altura do texto
+        double k = Math.Clamp(Dados.Config.TextoPlacas, 0.05, 5) / 0.30;
+        try
+        {
+            return PlacasPed.Calcular(m.Eixo, regiao, t.Inicio, t.Fim, new OpcoesPlacas
+            {
+                Placa = placa, LadoExterno = lado,
+                DistCota = 0.55 * k, DistLargura = 0.60 * k, DistEtiqueta = 0.60 * k, DistEtiquetaExterna = 1.50 * k,
+            });
+        }
+        catch (System.Exception ex)
+        {
+            PluginLog.Erro(Modulo, $"Placas do trecho {t.Id}", ex);
+            return null;
+        }
+    }
+
     private static bool MesmoLugar(PavTrecho a, PavTrecho b) => a.Inicio < b.Fim - 0.01 && a.Fim > b.Inicio + 0.01;
 
     /// <summary>Trechos de Alargamento que podem tirar area do trecho dado (mesmas estacas).</summary>

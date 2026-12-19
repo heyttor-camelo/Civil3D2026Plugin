@@ -329,3 +329,26 @@ Pedidos do Heyvid em 19/12/2026, das 15:07 as 15:53, testando a 2.188.0 no VR742
   longitudinal de bordo descartado pela `FracaoLongitudinalMin` (polilinha que vira a esquina; `CadeiaBuilder.Montar` devolve
   esses pedacos em `soltas`). Vao da propria linha (ligado pelo eixo) nao vale. O limite de 0,60 m e escolha minha (igual a
   tolerancia de emenda das divisas; linha de faixa de verdade fica a mais de 1,80 m do bordo).
+- Plugin 2.190.0, borda sem dente: achado do notebook no teste da 2.189.5. Seguir a linha so pela distancia (0,60 m) fazia a
+  faixa acompanhar o rabo da curva do meio-fio e voltar de uma vez. Agora, por linha, vale o intervalo seguido de estacas dentro
+  da tolerancia, aparado nas duas pontas enquanto a distancia a ligacao varia mais de 0,10 m/m (`ColarDesvioMax`), com pelo
+  menos 1 m; no meio do intervalo nao ha corte (a borda nao fica indo e voltando). Buraco de ate 1,5 m entre duas linhas e
+  ligado direto. Fica um degrau de verdade na ponta do canteiro (o flanco da ilha comeca 0,6 m para dentro da ligacao).
+
+## 7.8 PED com juntas e cotas (plugin 2.190.0, Pavimento 0.5.0)
+
+Pedido do Heyvid em 19/12/2026 (15:42): o PED "ja tem que ser lancado com as juntas de dilatacao ... ate cotado", "como estava
+naqueles projetos" (pranchas PAV-PLA, geradas pela LISP LOTE_PED do escritorio).
+
+- Referencia (LISP): modulo de 20 m = 4 placas de 5,00 x 3,20 m; contorno e juntas no layer PAV_PED_JUNTAS, cotas em
+  PAV_PED_COTAS; linha de cota a 0,55 m por fora, linhas de chamada de 0,35 a 0,75 m, texto de 0,30 m; cota da largura 0,60 m
+  antes do inicio; etiquetas em circulo de raio 0,32 m: II (transversal de retracao serrada, com barras de transferencia) nas
+  juntas internas, V (transversal de construcao) nas pontas, IV (longitudinal de construcao) nos bordos.
+- Leituras minhas, a confirmar com ele: (1) trecho que nao e multiplo de 5 m (o PED dele tem 19,00 m) = placas IGUAIS, no
+  numero mais proximo de comprimento/placa (19 m = 4 x 4,75); (2) layers por solucao (`<layer da solucao>-JUNTAS` e `-COTAS`,
+  cor 7), em vez dos nomes fixos da LISP; (3) "Placa (m)" e campo da solucao (qualquer solucao pode ter placas), com 5 m no PED;
+  (4) lado das cotas = lado do bordo do pavimento (meio-fio); entre duas divisas, o mais longe do eixo.
+- Codigo: `Calc/PlacasPed.cs` (logica pura: divisao, secoes da regiao por estaca com `Regiao.Corte`, cotas, etiquetas),
+  `PavSessao.PlacasDoTrecho`, `PavimentoHatch.DesenharPlacas` (Polyline, Line, AlignedDimension com overrides e sem escala
+  anotativa, Circle + MText). Tudo com o XData do trecho e os handles em `PavTrecho.Hachuras`.
+- Ainda nao: barras de transferencia e detalhes de junta, juntas no visor do painel, quantidade de juntas na Planilha.
