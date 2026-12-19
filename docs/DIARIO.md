@@ -8,6 +8,17 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.186.0 Pavimento: compilado, testado sem tela e entregue
+
+- Build Release x64 net8 (contra `DeviceModeler\refs\acad2026`): 0 erros, 11 avisos antigos, nenhum em `Modules\Pavimento`. `ValidateProject` OK e `Pavimento.Calc.Tests` 12 de 12.
+- A DLL principal nao carrega no accoreconsole (cai em `HydroContextMenu.Initialize`, que precisa da janela do AutoCAD). Teste feito com DLL so do modulo: mesmos fontes, trocando o `Application` de tela pelo `Core.Application` e com o painel vazio. Tudo em copias em `C:\Temp\hydro-build\teste-pavimento` (`srcpav`, `binpav`, `km\t1..t3.dwg`).
+- **Leitura** (KM_01 nativo): 3071 secoes, 37 bordos, 94 divisas, 1425 linhas de bordo existente, faixas 1 a 7, 7 areas a parte, 30 pendencias, 13337 m2. Leitura 1,2 s + montagem 0,8 s. A copia tem dois Corridors (KM_02 por data shortcut), entao o modulo pede para escolher; com o Corridor escolhido, o Alignment 1_WALDIR_SOEIRO e sugerido sozinho.
+- **Trechos**: faixa 4, 27+15,40 a 30+04,00 = 48,60 m e 143,0 m2; area A5 inteira = 82,9 m2; hachuras no layer PAV-SOL-A com XData e area igual a do trecho. Salvar, reabrir e `C3DPAVHACHURA` devolvem os trechos do DWG. `U` desfaz trecho e hachura.
+- **Limite Existente**: faixa 4 no mesmo trecho = "sem area nova" (certo: ali o bordo coincide com o existente); faixa 1, 27+15,40 a 29+04,00 = 22,8 m2 (faixa inteira 86,6 m2). Duvida aberta: a `TOP_SARJETA` e a linha de fora da sarjeta existente e o limite de projeto e a GUIA (dentro da sarjeta nova); a fatia deixa de fora os 0,50 m da sarjeta existente que viram pavimento (cerca de 14 m2 nesse trecho).
+- **Data shortcut** (KM_01 visto pelo DWG do KM_02): 3093 secoes, 13428 m2, mesmo trecho com os mesmos 143,0 m2. A diferenca para o nativo esta toda na area A1 (0 a 61 m).
+- **Nao testado** (precisa de tela): numeros das faixas, destaque, area ao vivo, painel e a DLL completa carregada no Civil.
+- Entrega com o Civil aberto: so a `Civil3D2026Plugin-2.186.0.dll` (Drive `atual`, `versoes\2.186.0`, FDX e `C:\Temp\hydro-build`). A `atual\Civil3D2026Plugin.dll` sem numero continua a antiga; trocar na proxima entrega com o Civil fechado.
+
 ## 19/12/2026 - nuvem (Claude, projeto) - 2.186.0 modulo Pavimento, etapa 1 (C3DPAVIMENTO)
 
 - Modulo novo: solucao de pavimentacao por faixa. Modelagem discutida e fechada com o Heyvid antes do codigo (docs/PAVIMENTO-PLANO.md; como ficou no codigo: §7.3).
