@@ -18,6 +18,7 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 - **Data shortcut** (KM_01 visto pelo DWG do KM_02): 3093 secoes, 13428 m2, mesmo trecho com os mesmos 143,0 m2. A diferenca para o nativo esta toda na area A1 (0 a 61 m).
 - **Nao testado** (precisa de tela): numeros das faixas, destaque, area ao vivo, painel e a DLL completa carregada no Civil.
 - Entrega com o Civil aberto: so a `Civil3D2026Plugin-2.186.0.dll` (Drive `atual`, `versoes\2.186.0`, FDX e `C:\Temp\hydro-build`). A `atual\Civil3D2026Plugin.dll` sem numero continua a antiga; trocar na proxima entrega com o Civil fechado.
+- **2.186.1** (Pavimento 0.1.1): build e 12 testes OK; na copia do KM_01 sem configuracao o `C3DPAVRELER` escolheu sozinho WALDYR_SOEIRO_KM_01 e 1_WALDIR_SOEIRO, e o trecho da faixa 4 saiu "48,60 m, 143,0 m²". Entregue so com numero no nome (Civil aberto); a oficial sem numero nao foi trocada.
 
 ## 19/12/2026 - nuvem (Claude, projeto) - 2.186.0 modulo Pavimento, etapa 1 (C3DPAVIMENTO)
 
