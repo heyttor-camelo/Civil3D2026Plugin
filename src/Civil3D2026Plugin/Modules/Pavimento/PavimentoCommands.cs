@@ -120,7 +120,7 @@ public sealed class PavimentoCommands
                 op.Keywords.Default = "Sim";
                 PromptResult r = doc.Editor.GetKeywords(op);
                 if (r.Status == PromptStatus.OK || r.Status == PromptStatus.None)
-                    if (r.Status == PromptStatus.None || r.StringResult == "Sim") Redesenhar(doc, s, s.Dados.Trechos);
+                    if (r.Status == PromptStatus.None || r.StringResult == "Sim") { Redesenhar(doc, s, s.Dados.Trechos); AvisarSobrepostosTodos(doc.Editor, s); }
             }
         }
         catch (System.Exception ex) { Falha(ex, "ler o desenho"); }
@@ -137,6 +137,7 @@ public sealed class PavimentoCommands
             PavSessao s = PavSessao.De(doc);
             if (!Garantir(s, doc.Editor)) return;
             Redesenhar(doc, s, s.Dados.Trechos);
+            AvisarSobrepostosTodos(doc.Editor, s);
         }
         catch (System.Exception ex) { Falha(ex, "redesenhar as hachuras"); }
         PavSessao.Avisar();
@@ -699,7 +700,7 @@ public sealed class PavimentoCommands
             try { PavimentoPanel.ShowPanel(PavimentoPanel.Config); } catch (System.Exception) { }
             return false;
         }
-        if (s.Modelo != null && !reler) return true;
+        if (s.Modelo != null && !reler) { AvisarTrocas(ed, s); return true; }
         bool ler = reler || s.Leitura == null;
         if (ler) ed.WriteMessage($"\nLendo o Corridor {s.Dados.Config.Corridor} e os xrefs (só leitura)...");
         bool ok = s.Montar(ler);
@@ -720,7 +721,36 @@ public sealed class PavimentoCommands
         if (ler)
             ed.WriteMessage($"\n  Faixas {string.Join(", ", m.NumerosDeFaixa)}; {m.Areas.Count} áreas à parte; {m.Pendencias.Count} pendências; " +
                 $"pavimento {Estaca.N(m.Pavimento.Area, "0")} m².");
+        AvisarTrocas(ed, s);
         return true;
+    }
+
+    /// <summary>
+    /// Avisa, uma vez, os trechos que acompanharam a mudanca de numero da faixa (<see cref="PavSessao.Trocas"/>) e os que
+    /// com isso ficaram por cima de outro trecho da mesma faixa (a area contaria duas vezes).
+    /// </summary>
+    internal static void AvisarTrocas(Editor ed, PavSessao s)
+    {
+        if (s.Trocas.Count == 0) return;
+        var trocas = s.Trocas.ToList();
+        s.Trocas.Clear();
+        ed.WriteMessage("\n  Numeração das faixas mudou: " +
+            string.Join("; ", trocas.Select(x => $"trecho {x.Id} da Faixa {x.De} para a Faixa {x.Para}")) + ".");
+        var vistos = new HashSet<int>();
+        foreach (var x in trocas)
+        {
+            PavTrecho? t = s.Dados.Trechos.FirstOrDefault(o => o.Id == x.Id);
+            if (t == null) continue;
+            vistos.Add(t.Id);
+            AvisarSobrepostos(ed, t, Sobrepostos(s, t).Where(o => !vistos.Contains(o.Id)).ToList());
+        }
+    }
+
+    /// <summary>Depois de redesenhar tudo: avisa cada par de trechos do mesmo limite no mesmo lugar, uma vez por par.</summary>
+    internal static void AvisarSobrepostosTodos(Editor ed, PavSessao s)
+    {
+        foreach (PavTrecho t in s.Dados.Trechos.OrderBy(o => o.Id))
+            AvisarSobrepostos(ed, t, Sobrepostos(s, t).Where(o => o.Id > t.Id).ToList());
     }
 
     /// <summary>Redesenha as hachuras dos trechos. "aviso" troca a mensagem padrao da linha de comando.</summary>

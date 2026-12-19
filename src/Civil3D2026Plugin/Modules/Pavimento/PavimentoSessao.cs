@@ -225,12 +225,20 @@ internal sealed class PavSessao
             if (t.RefEstaca is double s && t.RefAfast is double o && m.FaixaEm(s, o)?.Numero is int n && n > 0 && n != t.Faixa)
             {
                 mudaram.Add($"{t.Id}: {t.Faixa} -> {n}");
+                Trocas.RemoveAll(x => x.Id == t.Id);
+                Trocas.Add((t.Id, t.Faixa, n));
                 t.Faixa = n;
             }
             Referenciar(t);
         }
         if (mudaram.Count > 0) PluginLog.Info(Modulo, "Trechos que acompanharam a renumeração da faixa (trecho: faixa antiga -> nova): " + string.Join("; ", mudaram));
     }
+
+    /// <summary>
+    /// Trechos que passaram para outro numero de faixa ao montar o modelo e ainda nao foram avisados na linha de comando
+    /// (<see cref="PavimentoCommands.AvisarTrocas"/>).
+    /// </summary>
+    public List<(int Id, int De, int Para)> Trocas { get; } = new();
 
     /// <summary>Atualiza o ponto de referencia do trecho de faixa (chamado sempre que o trecho e desenhado).</summary>
     public void Referenciar(PavTrecho t)

@@ -1,3 +1,9 @@
+## 2.190.3 - PAVIMENTO v0.5.3: aviso quando o trecho muda de faixa e fica por cima de outro
+
+- Do teste da 2.190.2 no notebook: um trecho lancado na faixa estreita que deixou de existir passa para a faixa 4 e, ao redesenhar, ocupa a largura toda; se ja havia trecho da faixa 4 ali, a area contava duas vezes sem aviso (62,16 m2 na copia de teste). O desenho salvo do Heyvid nao tem trecho nessa situacao.
+- A linha de comando agora diz, uma vez, quais trechos acompanharam a mudanca de numero ("Numeracao das faixas mudou: trecho 10 da Faixa 8 para a Faixa 7") e avisa os que com isso sobrepoem outro trecho do mesmo limite.
+- "Redesenhar hachuras" (e o redesenho depois de reler o desenho) avisa cada par de trechos do mesmo limite no mesmo lugar.
+
 ## 2.190.2 - PAVIMENTO v0.5.2: faixa estreita indevida junto do bordo; trecho acompanha a faixa quando o numero muda
 
 - Achado do notebook na copia do VR742-PLA-001 (Largura minima da faixa = 0,50 m na Configuracao): entre as estacas 23+2 e 25+6 aparecia uma "faixa 7" de 0,5 a 0,7 m de largura (29,5 m2), colada no bordo, tirada da faixa 4. Ali nao ha linha desenhada: era a ligacao de um vao da linha de divisa (a linha para e so volta adiante), que valia como divisa.

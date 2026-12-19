@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - nuvem (Claude) - 2.190.3 Pavimento 0.5.3: aviso de trecho que mudou de faixa e sobrepoe outro
+
+- Caso de borda achado pelo notebook na 2.190.2 (trecho da faixa estreita extinta vai para a faixa 4, por cima de outro, sem
+  aviso). Agora a linha de comando avisa a troca de faixa uma vez (`PavSessao.Trocas`, `PavimentoCommands.AvisarTrocas`) e a
+  sobreposicao; "Redesenhar hachuras" avisa todos os pares sobrepostos (`AvisarSobrepostosTodos`). Nao junta nem apaga nada.
+- Conferido na nuvem: 0 erros de compilacao; logica (44 testes) sem mudanca. Nada rodou no Civil. Pendente: build, teste na
+  copia (mensagens aparecem; nenhum numero muda) e entrega pelo notebook.
+
 ## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.190.2 Pavimento 0.5.2: fim da faixa estreita, trecho acompanha a faixa, testado sem tela e entregue
 
 - Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 44 de 44.
