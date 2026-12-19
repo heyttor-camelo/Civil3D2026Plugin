@@ -90,6 +90,7 @@ internal static class PluginLog
         {
             // Sem dispatcher WPF: segue sem esse gancho.
         }
+        System.Windows.Forms.Application.ThreadException += OnJanelaWinForms;
         try
         {
             AcApp.DocumentManager.DocumentCreated += (_, e) => LigarDocumento(e.Document);
@@ -108,6 +109,7 @@ internal static class PluginLog
         _iniciado = false;
         AppDomain.CurrentDomain.UnhandledException -= OnNaoTratada;
         AppDomain.CurrentDomain.FirstChanceException -= OnPrimeiraChance;
+        System.Windows.Forms.Application.ThreadException -= OnJanelaWinForms;
         lock (Trava)
         {
             try
@@ -448,6 +450,46 @@ internal static class PluginLog
         }
         catch (Exception)
         {
+        }
+    }
+
+    private static bool _avisando;
+    private static string _ultimoErro = "";
+    private static DateTime _quandoErro;
+
+    /// <summary>
+    /// Erro num evento de janela Windows Forms do plugin: vai para o log com a pilha e mostra um aviso curto,
+    /// em vez da caixa "Microsoft .NET". O mesmo erro repetido em seguida so vai para o log.
+    /// Erro que nao e do plugin continua com a caixa padrao do Windows Forms.
+    /// </summary>
+    private static void OnJanelaWinForms(object sender, System.Threading.ThreadExceptionEventArgs e)
+    {
+        if (!e.Exception.ToString().Contains("Civil3D2026Plugin", StringComparison.Ordinal))
+        {
+            using var padrao = new System.Windows.Forms.ThreadExceptionDialog(e.Exception);
+            if (padrao.ShowDialog() == System.Windows.Forms.DialogResult.Abort)
+            {
+                System.Windows.Forms.Application.Exit();
+                Environment.Exit(0);
+            }
+            return;
+        }
+        Erro(ModuloDaPilha(e.Exception.StackTrace ?? ""), "Erro nao tratado numa janela do plugin (a janela continua aberta)", e.Exception);
+        bool repetido = e.Exception.Message == _ultimoErro && DateTime.Now - _quandoErro < TimeSpan.FromSeconds(30);
+        _ultimoErro = e.Exception.Message;
+        _quandoErro = DateTime.Now;
+        if (_avisando || repetido)
+            return;
+        _avisando = true;
+        try
+        {
+            System.Windows.Forms.MessageBox.Show(System.Windows.Forms.Form.ActiveForm,
+                $"Esta acao falhou: {e.Exception.Message}\n\nA janela continua aberta. Detalhes no log ({C3DCommands.Core.Log}).",
+                "Civil3D2026Plugin", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            _avisando = false;
         }
     }
 

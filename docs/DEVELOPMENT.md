@@ -238,6 +238,9 @@ que seguem o §8). Pedido do Heyvid em 18/12/2026. Modelos: `Modules/Utilitarios
     (`DrawToBitmap`) antes de entregar: conferir cabecalho inteiro, nada cortado ou sobreposto, sem rolagem,
     com poucos e com muitos itens.
 11. Acao em lote continua pedindo confirmacao e tendo como desfazer (CLAUDE.md).
+12. **`ListView` com caixas:** ao abrir, o Windows dispara `ItemChecked` com a lista incompleta (linhas nulas). Ignore o
+    evento ate o `Shown` da janela e use `it?.Tag` (erro de 19/12/2026, `KeyMapForm._carregando`). Previa interativa em
+    WPF pode ficar num `ElementHost` (ver `KeyMapDialogos.cs`). Teste fora do Civil sempre com a janela invisivel.
 
 ## 9. Diario entre maquinas
 

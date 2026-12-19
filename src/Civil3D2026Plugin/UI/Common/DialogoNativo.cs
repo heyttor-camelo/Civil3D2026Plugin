@@ -252,7 +252,7 @@ internal sealed class DialogoNativo
             lv.Columns.Add(c);
         lv.ItemCheck += (_, e) =>
         {
-            if (lv.Items[e.Index].Tag is BloqueadoTag)
+            if (e.Index < lv.Items.Count && lv.Items[e.Index]?.Tag is BloqueadoTag)
                 e.NewValue = e.CurrentValue;
         };
         // Espaco marca/desmarca todas as linhas selecionadas.

@@ -1,3 +1,11 @@
+## 2.185.0 - LAYOUTS v1.44.0: mapa-chave no padrao das janelas Windows e protecao contra erro em janela
+
+- Pedido de 19/12/2026: a janela da previa do mapa-chave e a "Corredor no mapa-chave" seguem o padrao dos dialogos (DEVELOPMENT 8.1): Windows Forms nativo, abre do tamanho do conteudo, "?" na barra de titulo e F1, botoes no rodape a direita. A previa interativa e a mesma (arrastar, roda, titulo, north arrow, numeros), hospedada na janela nova (`KeyMapDialogos.cs`).
+- Cores por layer: lista com caixa de marcar (os botoes valem para as marcadas), colunas Transparency e Lineweight; clique no quadrado de cor ou botao direito para uma layer so. "Base toda" e "Total" viraram caixas de marcar.
+- Rotacao aceita angulo exato (antes arredondava para 0,5 grau); a numeracao das folhas aparece na previa na hora; a janela lembra tamanho e lugar ao fechar e reabrir.
+- Corredor: uma lista por tipo (Feature lines, Links, Shapes) com "Todos".
+- Erro em evento de janela do plugin (Windows Forms) vai para o log com a pilha e mostra um aviso curto, em vez da caixa "Microsoft .NET". Listas de marcar protegidas contra o aviso de marcacao que o Windows manda antes de a lista estar completa.
+
 ## 2.184.0 - LISPTOOLS v1.3.0: painel C3DLISP com ajuda no "?"
 
 - Pedido de 18/12/2026 (lote 5). Nenhum comando nem comportamento mudou.

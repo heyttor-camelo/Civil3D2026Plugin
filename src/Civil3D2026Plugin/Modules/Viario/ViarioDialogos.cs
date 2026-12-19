@@ -129,7 +129,7 @@ internal static class ViarioDialogos
         List<LinhaNome> linhas = new();
         previa.ItemChecked += (_, e) =>
         {
-            if (e.Item.Tag is LinhaNome l)
+            if (e.Item?.Tag is LinhaNome l)
                 l.Marcada = e.Item.Checked;
         };
         previa.DoubleClick += (_, _) =>

@@ -5,13 +5,11 @@ using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 using Civil3D2026Plugin.Infrastructure;
-using Civil3D2026Plugin.UI.Common;
 
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 using AcCor = Autodesk.AutoCAD.Colors.Color;
 using CivilEstilos = Autodesk.Civil.DatabaseServices.Styles;
-using SW = System.Windows;
-using WC = System.Windows.Controls;
+using WF = System.Windows.Forms;
 
 namespace Civil3D2026Plugin.Modules.Layouts;
 
@@ -723,139 +721,31 @@ internal static class KeyMapCorredor
             tr.Commit();
         }
 
-        // Janela de opcoes: sempre clara (pedido de 18/12/2026).
-        ToolTheme t = ToolTheme.Light;
-        var w = new SW.Window
-        {
-            Title = "Corredor no mapa-chave",
-            FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
-            FontSize = 12,
-            Width = 720,
-            Height = 560,
-            MinWidth = 520,
-            MinHeight = 360,
-            ShowInTaskbar = false,
-            Background = t.Back,
-            Foreground = t.Text,
-            WindowStartupLocation = SW.WindowStartupLocation.CenterScreen
-        };
-        ToolStyles.Aplicar(w.Resources, t);
-
-        var raiz = new WC.DockPanel { Margin = new SW.Thickness(12), LastChildFill = true };
-        var cab = new WC.TextBlock
-        {
-            Text = (nomes.Count == 1 ? "Corredor: " : "Corredores: ") + string.Join(", ", nomes),
-            TextWrapping = SW.TextWrapping.Wrap,
-            Foreground = t.Text,
-            Margin = new SW.Thickness(0, 0, 0, 8),
-            ToolTip = "A escolha vale para todos os corredores da base do mapa-chave. Cada code vai para uma layer propria (MAPA_CHAVE_FL_, MAPA_CHAVE_LINK_, MAPA_CHAVE_SHAPE_): cor e transparencia se ajustam pela layer."
-        };
-        WC.DockPanel.SetDock(cab, WC.Dock.Top);
-        raiz.Children.Add(cab);
-
-        var rodape = new WC.StackPanel { Margin = new SW.Thickness(0, 8, 0, 0) };
-        var botoes = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, HorizontalAlignment = SW.HorizontalAlignment.Right };
-        var ok = new WC.Button { Content = "Usar no mapa", Padding = new SW.Thickness(14, 4, 14, 4), Margin = new SW.Thickness(0, 0, 6, 0), IsDefault = true, ToolTip = "Guarda a escolha e desenha o corredor na base do mapa-chave." };
-        var cancelar = new WC.Button { Content = "Cancelar", Padding = new SW.Thickness(14, 4, 14, 4), IsCancel = true };
-        var ajuda = new WC.Button { Content = "?", Width = 26, Margin = new SW.Thickness(0, 0, 12, 0), FontWeight = SW.FontWeights.Bold, ToolTip = "Ajuda" };
-        ajuda.Click += (_, _) => SW.MessageBox.Show(w,
-            "Escolha os codes do corredor que entram no mapa-chave: feature lines pelos codes de ponto, hachura em planta pelos codes de link e de shape. " +
-            "A escolha vale para todos os corredores da base. Cada code vai para uma layer propria (MAPA_CHAVE_FL_, MAPA_CHAVE_LINK_, MAPA_CHAVE_SHAPE_): cor e transparencia se ajustam pela layer.",
-            "Corredor no mapa-chave", SW.MessageBoxButton.OK, SW.MessageBoxImage.Information);
-        botoes.Children.Add(ajuda);
-        botoes.Children.Add(ok);
-        botoes.Children.Add(cancelar);
-        rodape.Children.Add(botoes);
-        WC.DockPanel.SetDock(rodape, WC.Dock.Bottom);
-        raiz.Children.Add(rodape);
-
-        var grade = new WC.Grid();
-        for (int i = 0; i < 3; i++)
-            grade.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(1, SW.GridUnitType.Star) });
-
-        bool primeiraVez = !cfg.CorEscolhido;
-        List<WC.CheckBox> cPontos = Coluna(grade, 0, t, "Feature lines", "Linhas pelos codes de ponto (bordos, eixo, meio-fio...).", codes.Pontos, cfg.CorPontos);
-        List<WC.CheckBox> cLinks = Coluna(grade, 1, t, "Links", "Hachura em planta da largura de cada link do code (pista, calcada...).", codes.Links, cfg.CorLinks);
-        List<WC.CheckBox> cShapes = Coluna(grade, 2, t, "Shapes", "Hachura em planta da largura de cada shape do code.", codes.Shapes, cfg.CorShapes);
-        raiz.Children.Add(grade);
-        w.Content = raiz;
-
-        if (primeiraVez && cLinks.Count + cShapes.Count + cPontos.Count > 0)
-        {
-            // Sugestao inicial: o contorno do topo, se existir.
-            foreach (WC.CheckBox cb in cLinks)
-                if (string.Equals(cb.Tag as string, "Top", StringComparison.OrdinalIgnoreCase))
-                    cb.IsChecked = true;
-        }
-
-        bool confirmado = false;
-        ok.Click += (_, _) =>
-        {
-            confirmado = true;
-            w.DialogResult = true;
-        };
-        if (AcApp.ShowModalWindow(w) != true || !confirmado)
+        // Sugestao da primeira vez: o contorno do topo, se existir.
+        HashSet<string> links = cfg.CorEscolhido
+            ? cfg.CorLinks
+            : new HashSet<string>(cfg.CorLinks.Concat(codes.Links.Where(c => c.Equals("Top", StringComparison.OrdinalIgnoreCase))), StringComparer.OrdinalIgnoreCase);
+        var j = new KeyMapCorredorDialogo(nomes, codes.Pontos, codes.Links, codes.Shapes, cfg.CorPontos, links, cfg.CorShapes);
+        using WF.Form form = j.D.Form;
+        if (AcApp.ShowModalDialog(form) != WF.DialogResult.OK)
             return false;
 
-        Guardar(cPontos, cfg.CorPontos);
-        Guardar(cLinks, cfg.CorLinks);
-        Guardar(cShapes, cfg.CorShapes);
+        Guardar(j.Pontos, cfg.CorPontos);
+        Guardar(j.Links, cfg.CorLinks);
+        Guardar(j.Shapes, cfg.CorShapes);
         cfg.CorEscolhido = true;
         return true;
     }
 
-    private static void Guardar(List<WC.CheckBox> caixas, HashSet<string> alvo)
+    private static void Guardar(WF.ListView lista, HashSet<string> alvo)
     {
         // Codes que nao aparecem agora (corredor trocado) continuam guardados.
-        foreach (WC.CheckBox cb in caixas)
+        foreach (WF.ListViewItem it in lista.Items)
         {
-            if (cb.Tag is not string code)
-                continue;
-            if (cb.IsChecked == true)
-                alvo.Add(code);
+            if (it.Checked)
+                alvo.Add(it.Text);
             else
-                alvo.Remove(code);
+                alvo.Remove(it.Text);
         }
-    }
-
-    private static List<WC.CheckBox> Coluna(WC.Grid grade, int col, ToolTheme t, string titulo, string dica, List<string> codes, HashSet<string> marcados)
-    {
-        var painel = new WC.DockPanel { Margin = new SW.Thickness(col == 0 ? 0 : 6, 0, 0, 0), LastChildFill = true };
-        var tit = new WC.TextBlock { Text = titulo, FontWeight = SW.FontWeights.SemiBold, Foreground = t.Text, Margin = new SW.Thickness(0, 0, 0, 4), ToolTip = dica };
-        WC.DockPanel.SetDock(tit, WC.Dock.Top);
-        painel.Children.Add(tit);
-
-        var caixas = new List<WC.CheckBox>();
-        var barra = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, Margin = new SW.Thickness(0, 0, 0, 4) };
-        var bTodos = new WC.Button { Content = "Todos", Padding = new SW.Thickness(8, 1, 8, 1), Margin = new SW.Thickness(0, 0, 6, 0) };
-        var bNenhum = new WC.Button { Content = "Nenhum", Padding = new SW.Thickness(8, 1, 8, 1) };
-        bTodos.Click += (_, _) => caixas.ForEach(c => c.IsChecked = true);
-        bNenhum.Click += (_, _) => caixas.ForEach(c => c.IsChecked = false);
-        barra.Children.Add(bTodos);
-        barra.Children.Add(bNenhum);
-        WC.DockPanel.SetDock(barra, WC.Dock.Top);
-        painel.Children.Add(barra);
-
-        var lista = new WC.StackPanel();
-        foreach (string code in codes)
-        {
-            var cb = new WC.CheckBox
-            {
-                Content = code,
-                Tag = code,
-                IsChecked = marcados.Contains(code),
-                Foreground = t.Text,
-                Margin = new SW.Thickness(0, 1, 0, 1)
-            };
-            caixas.Add(cb);
-            lista.Children.Add(cb);
-        }
-        if (codes.Count == 0)
-            lista.Children.Add(new WC.TextBlock { Text = "Nenhum code no corredor.", Foreground = t.Muted });
-        painel.Children.Add(new WC.ScrollViewer { Content = lista, VerticalScrollBarVisibility = WC.ScrollBarVisibility.Auto, Background = t.Pane, Padding = new SW.Thickness(6) });
-
-        WC.Grid.SetColumn(painel, col);
-        grade.Children.Add(painel);
-        return caixas;
     }
 }
