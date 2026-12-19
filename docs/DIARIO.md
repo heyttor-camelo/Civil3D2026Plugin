@@ -8,6 +8,17 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.189.2 Pavimento 0.4.2: compilado, testado sem tela e entregue (inclui a 2.189.1)
+
+- Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 29 de 29.
+- Corte no meio da esquina corrigido: faixa 1, 27+15 a 32+0 = 171,95 m2 cortada em qualquer estaca (de 5 em 5 m); faixa 4 (A5) = 6,34 em todos os cortes. Faixas 1 a 4 de 5+0 a 7+0 = 0; faixa 1, 27+15,40 a 29+04,00 = 33,23.
+- Alargamento prevalece, com DWG: faixa inteira 532,58 m2 passa a 360,61 + 171,95, sem sobreposicao, nas duas ordens; apagar, mudar o limite, U (criar, apagar e mudar limite), salvar e reabrir certos. Dois trechos de faixa inteira no mesmo lugar, por mudanca de limite, ficam sobrepostos sem aviso.
+- Canto esquerdo da A5 agora sai (1,20 m2; A5 6,34). **A decidir:** a A2 ganhou 5,94 m2 de sarjeta numa borda RETA do canteiro triangular (estacas 316 a 337, 0,3 m de largura), sem aumento de raio.
+- Faixa do canteiro (29+0): 100,75 para 81,53 m2; a nova bate com o desenho, a antiga pegava rua existente.
+- Visor: fundo da planta inteira com bordo existente 47 ms (era 112), zoom intermediario 19 a 24, de perto 17. Diagrama ocupa a largura. Falha: no diagrama o rotulo do trecho de baixo cai em cima da barra do Alargamento, que fica sem rotulo.
+- Primeira conta de Alargamento por faixa: 0,6 a 1,4 s; seguintes ate 28 ms.
+- **Nao testado** (precisa de tela): painel, menus, highlight. Entrega com o Civil aberto: so a `Civil3D2026Plugin-2.189.2.dll`; a oficial nao foi trocada. Saidas em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento\teste-2.189.2`.
+
 ## 19/12/2026 - nuvem (Claude) - 2.189.2 Pavimento 0.4.2: sarjeta existente coberta conta sozinha na esquina
 
 - Decisao do Heyvid no cartao das 16:21 ("Contar nas esquinas"). Regra e detalhes no CHANGELOG e em `docs/PAVIMENTO-PLANO.md` 7.7.
