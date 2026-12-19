@@ -177,4 +177,43 @@ public class ModeloTests
         Assert.Equal(new[] { 1, 2, 3, 4 }, m.NumerosDeFaixa);
         Assert.Equal(2, m.Cadeias.Count(c => c.Tipo == Cadeia.Divisa));
     }
+
+    /// <summary>
+    /// Esquina em que o bordo novo coincide com o existente e o pavimento novo cobre a sarjeta existente (decisao do Heyvid,
+    /// 19/12/2026): na area da esquina a sarjeta do contorno do cadastro conta sozinha; ao longo da via, nao.
+    /// </summary>
+    [Fact]
+    public void NaEsquinaASarjetaExistenteCobertaContaSozinha()
+    {
+        EntradaPavimento Entrada()
+        {
+            var e = Via();
+            // bordo existente igual ao do projeto: ao longo da via e nos dois lados da boca de rua
+            e.Existente.Add(Linha(0, 50, 10)); e.Existente.Add(Linha(60, 200, 10));
+            e.Existente.Add(new[] { P(50, 10), P(50, 30) });
+            e.Existente.Add(new[] { P(60, 10), P(60, 30) });
+            // contorno do meio-fio + sarjeta existentes so no lado 50 da boca: sarjeta de 0,35 m dentro do pavimento novo
+            e.Sarjeta.Add(new[] { P(49.85, 10), P(50.35, 10), P(50.35, 30), P(49.85, 30), P(49.85, 10) });
+            return e;
+        }
+        var m = ModeloPavimento.Montar(Entrada(), new OpcoesModelo { LarguraSarjetaExistente = 0.35 });
+        var boca = m.Areas.Single(a => a.AfastMax > 20);
+        Regiao f = m.FatiaNovaArea(boca);
+        // 0,35 x 20 m no lado que tem o contorno; o outro lado (sem contorno, so a largura das opcoes) nao conta sozinho
+        Assert.InRange(f.Area, 6.6, 7.2);
+        Assert.Single(f.Partes());
+        // ao longo da via nada muda
+        Assert.InRange(m.FatiaNovaFaixa(4, 0, 200).Area, 0, 0.01);
+
+        // area unida a faixa: o alargamento da faixa leva a sarjeta da esquina
+        var e2 = Entrada();
+        e2.Unioes.Add(new AjusteArea(55, 20, 4));
+        var m2 = ModeloPavimento.Montar(e2, new OpcoesModelo { LarguraSarjetaExistente = 0.35 });
+        Assert.InRange(m2.FatiaNovaFaixa(4, 0, 200).Area, 6.6, 7.2);
+        Assert.InRange(m2.FatiaNovaFaixa(4, 0, 50.1).Area + m2.FatiaNovaFaixa(4, 50.1, 200).Area, 6.6, 7.2);
+
+        // desligado nas opcoes: como antes
+        var m3 = ModeloPavimento.Montar(Entrada(), new OpcoesModelo { LarguraSarjetaExistente = 0.35, SarjetaSozinhaMin = 0 });
+        Assert.True(m3.FatiaNovaArea(m3.Areas.Single(a => a.AfastMax > 20)).Vazia);
+    }
 }

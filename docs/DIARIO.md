@@ -8,6 +8,11 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - nuvem (Claude) - 2.189.2 Pavimento 0.4.2: sarjeta existente coberta conta sozinha na esquina
+
+- Decisao do Heyvid no cartao das 16:21 ("Contar nas esquinas"). Regra e detalhes no CHANGELOG e em `docs/PAVIMENTO-PLANO.md` 7.7.
+- Conferido na nuvem: 0 erros, nenhum aviso novo, 29 testes. O caso real (canto esquerdo da A5, cerca de 1,3 m2) so pode ser conferido no notebook: os dados de teste da nuvem nao tem o contorno `TOP_BORDO`.
+
 ## 19/12/2026 - nuvem (Claude) - 2.189.1 Pavimento 0.4.1: Alargamento prevalece, corte na esquina, planta mais leve
 
 - Correcoes do relatorio do notebook da 2.189.0 (soma do Alargamento cortado no meio da esquina, planta inteira pesada, enquadramento e altura pequena do diagrama, legenda com Transparency 90) e a regra nova do exemplo do Heyvid das 16:16: o Alargamento prevalece sobre a faixa inteira. Detalhes no CHANGELOG e em `docs/PAVIMENTO-PLANO.md` 7.7.

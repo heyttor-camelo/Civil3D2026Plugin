@@ -1,3 +1,9 @@
+## 2.189.2 - PAVIMENTO v0.4.2: na esquina, a sarjeta existente coberta pelo pavimento novo conta como Alargamento
+
+- Decisao do Heyvid em 19/12/2026 (cartao, "Contar nas esquinas"): canto em que o bordo novo quase coincide com o existente e o asfalto so toma o lugar da sarjeta antiga.
+- Nas areas de esquina (e nas faixas com a area unida), a sarjeta existente coberta pelo pavimento novo entra no Alargamento mesmo sem parte nova ao lado, a partir de 0,5 m2 por pedaco. Vale so onde o cadastro tem o contorno do meio-fio e sarjeta (`TOP_BORDO`); a largura fixa da Configuracao nao conta sozinha. Ao longo da via continua como antes: sem alargamento ao lado, a sarjeta existente nao conta.
+- Testes da logica: 29.
+
 ## 2.189.1 - PAVIMENTO v0.4.1: Alargamento prevalece sobre a faixa inteira, corte no meio da esquina e planta mais leve
 
 - Do teste da 2.189.0 no notebook e do exemplo do Heyvid de 19/12/2026 (16:16) para as regioes de aumento de raio.
