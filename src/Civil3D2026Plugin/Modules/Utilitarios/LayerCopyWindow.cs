@@ -246,7 +246,7 @@ internal static class LayerCopyWindow
             f.Location = new SD.Point(tela.Left + (tela.Width - f.Width) / 2, tela.Top + (tela.Height - f.Height) / 2);
         };
         f.AcceptButton = ok;
-        f.CancelButton = cancelar;
+        // Sem CancelButton: Esc nao fecha nenhuma janela (decisao do Heyvid, 19/12/2026); so Cancelar ou o X.
 
         // "?" da barra de titulo (e F1): a explicacao completa.
         void Ajuda() => WF.MessageBox.Show(f, ajuda, titulo, WF.MessageBoxButtons.OK, WF.MessageBoxIcon.Information);

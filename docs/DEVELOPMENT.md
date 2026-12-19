@@ -230,8 +230,9 @@ que seguem o §8). Pedido do Heyvid em 18/12/2026. Modelos: `Modules/Utilitarios
    escolha e lembrada enquanto o Civil esta aberto); quando ajuda a conferir, uma coluna curta de numero
    ("Comuns: 108 de 217").
 8. **Botoes no rodape, a direita.** O da acao diz o efeito ("Copiar", "Aplicar"), nunca "OK" ou "Atualizar";
-   depois "Cancelar". Enter = acao, Esc = cancelar (`AcceptButton`/`CancelButton`). Opcoes gerais (caixas de
-   marcar) no rodape, a esquerda.
+   depois "Cancelar". Enter = acao (`AcceptButton`). **Esc nao fecha nem cancela** (decisao do Heyvid, 19/12/2026,
+   a mesma regra dos paineis): sem `CancelButton`; so o botao Cancelar ou o X. O Cancelar leva
+   `DialogResult.Cancel` explicito. Opcoes gerais (caixas de marcar) no rodape, a esquerda.
 9. **Titulo = nome do comando na Ribbon/painel**, para o usuario saber onde esta.
 10. **Montagem separada da exibicao.** Um metodo `Criar(...)` monta o `Form` sem tocar em nada do AutoCAD e
     `Mostrar(...)` chama `AcApp.ShowModalDialog`. Assim a janela pode ser aberta e fotografada fora do Civil

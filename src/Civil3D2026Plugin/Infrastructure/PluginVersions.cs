@@ -6,7 +6,7 @@ namespace Civil3D2026Plugin.Infrastructure;
 /// </summary>
 public static class PluginVersions
 {
-    public const string Plugin = "2.188.0";
+    public const string Plugin = "2.188.1";
 
     public const string Hydro = "0.19.7";
     public const string DrenExcel = "5.2";
@@ -24,11 +24,11 @@ public static class PluginVersions
     public const string PassagemRampa = "1.37.0";
     public const string CorridorSplit = "1.8.0";
     public const string LispTools = "1.3.0";
-    public const string Utilitarios = "1.14.0";
-    public const string Layouts = "1.44.0";
+    public const string Utilitarios = "1.14.1";
+    public const string Layouts = "1.44.1";
     public const string Secao = "0.4.0";
     public const string Pavimento = "0.3.0";
-    public const string Ifc = "1.7.0";
+    public const string Ifc = "1.7.1";
     public const string Peds = "1.4.0";
     /// <summary>Alinhamentos e perfis (C3DCOPIARPERFIL).</summary>
     public const string Perfis = "1.0.0";

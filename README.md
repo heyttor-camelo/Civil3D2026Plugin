@@ -516,7 +516,7 @@ planta (um ou mais trechos) + profundidade a frente/atras + faixa de elevacao + 
 Convencao: o inicio da linha fica a esquerda da tela; "frente" e o lado esquerdo da
 linha (alem do plano), "atras" o direito. Inverter sentido troca os dois.
 
-## Explorador de layouts (C3DLAYOUT, Layouts v1.44.0)
+## Explorador de layouts (C3DLAYOUT, Layouts v1.44.1)
 
 Modulo em `Modules/Layouts`, no mesmo molde do explorador da rede viaria. Categorias: Layouts (abrir, renomear em lote, reordenar, ordenar pelo nome, copiar, excluir, replicar objetos nas pranchas), Viewports (travar, ligar, escala), Page setup (nomeado ou direto, importar de DWG/DWT), Numeracao de pranchas (ex-NP), Layer state nas viewports (ex-LSLAYOUTS; "Importar VP overrides de outro DWG" traz o VP Freeze e os VP overrides de uma viewport de outro DWG/DWT para as viewports marcadas, e "Importar propriedades de layer de outro DWG" chama o `C3DCOPIARLAYERS`, que muda as propriedades globais das layers; nos dois, xrefs de nomes diferentes sao casados na janela de correspondencia de xrefs), Carimbo em lote, Mapa-chave e Pranchas do eixo.
 
@@ -614,7 +614,7 @@ qualquer outro em que ela apareca).
 O comando volta para o ponto inicial para editar outro trecho; Enter encerra. `Undo` desfaz a ultima edicao dentro do comando
 e `U`, depois, desfaz tudo.
 
-## Utilitarios e LISPs (C3DLISP, LispTools v1.3.0, Utilitarios v1.14.0)
+## Utilitarios e LISPs (C3DLISP, LispTools v1.3.0, Utilitarios v1.14.1)
 
 `Modules/Utilitarios`: rotinas que eram LISP e foram convertidas para C#, com o mesmo comando (ALLTORGB, TLEN, JOBECOUNT, SMARTHATCH, LSLAYOUTS, MOFF/MOFFSET, SEPARA_CURVAS_RAIO, KB/PP), mais o `C3DOBJLAYERS` (copia so a aba Object Layers das Drawing Settings de outro DWG/DWT) o `C3DORDEMDESENHO` (copia a ordem de desenho de outro DWG/DWT, por layer ou por objeto, ou do Model/de um layout do proprio desenho para os layouts; no C3DLAYOUT vai para os layouts marcados) e o `C3DCOPIARLAYERS` (importa as propriedades globais das layers de outro DWG/DWT; numa janela, cada xref deste desenho escolhe de qual xref da origem vem a formatacao: o mesmo arquivo e sugerido, e xrefs de arquivos diferentes servem quando as layers tem o mesmo nome) e o `C3DUNIRHACHURAS` (remonta o contorno original de hachuras picadas, como as filled regions exportadas do Revit, e as troca por uma hachura associativa; geometria em `Utilitarios/Contorno`, testes em `tests/Contorno.Tests`). O `C3DBYBLOCK` passa o conteudo de blocos (inclusive os blocos de dentro, em todos os niveis) para ByBlock: numa janela escolhe-se quais propriedades (cor, tipo de linha, espessura, transparencia, estilo de plotagem), a layer (manter, 0 ou uma layer unica) e se os blocos de dentro sao explodidos; muda a definicao, entao todas as insercoes acompanham, e um UNDO desfaz. As maiores (QHPE, JPLUS, MAPACHAVE...) continuam como LISP embutida ate serem convertidas.
 

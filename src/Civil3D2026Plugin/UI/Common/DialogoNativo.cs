@@ -101,7 +101,7 @@ internal sealed class DialogoNativo
         raiz.Controls.Add(_rodape, 0, 1);
         Form.Controls.Add(raiz);
         Form.AcceptButton = Acao;
-        Form.CancelButton = Cancelar;
+        // Sem CancelButton: Esc nao fecha nenhuma janela (decisao do Heyvid, 19/12/2026); so Cancelar ou o X.
 
         Form.Load += (_, _) => AjustarTamanho();
 

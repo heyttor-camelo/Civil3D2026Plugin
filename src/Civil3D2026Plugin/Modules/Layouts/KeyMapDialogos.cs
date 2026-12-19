@@ -237,12 +237,12 @@ internal sealed class KeyMapForm : WF.Form
         LigarLista();
 
         // Sem AcceptButton: Enter confirma o numero digitado (a previa muda) e nao deve abrir o "Aplicar".
-        // Janela sem modo: Esc e F1 tratados no KeyDown (o laco de mensagens e o do AutoCAD).
+        // Janela sem modo: F1 tratado no KeyDown (o laco de mensagens e o do AutoCAD).
+        // Esc nao fecha (decisao do Heyvid, 19/12/2026): so Fechar ou o X.
         Fechar.Click += (_, _) => Close();
         KeyDown += (_, e) =>
         {
-            if (e.KeyCode == WF.Keys.Escape) { e.Handled = e.SuppressKeyPress = true; Close(); }
-            else if (e.KeyCode == WF.Keys.F1) { e.Handled = e.SuppressKeyPress = true; MostrarAjuda(); }
+            if (e.KeyCode == WF.Keys.F1) { e.Handled = e.SuppressKeyPress = true; MostrarAjuda(); }
         };
         HelpButtonClicked += (_, e) => { e.Cancel = true; MostrarAjuda(); };
         Load += (_, _) => AjustarTamanho();

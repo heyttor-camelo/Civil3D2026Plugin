@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.188.1 Esc nao fecha nenhuma janela
+
+- Decisao do Heyvid (cartao): Esc nao fecha nenhuma janela. CancelButton retirado do DialogoNativo, IfcExportWindow e LayerCopyWindow; Escape retirado do mapa-chave (janela e previa). DEVELOPMENT 8.1 item 8 e DIRETRIZES-JANELAS (repo e Drive) corrigidos.
+- Teste fora do Civil, janela invisivel: Esc enviado a todas as janelas fotografaveis nao fecha e Cancelar/Fechar fecha (janela de controle com CancelButton fecha). C3DIFC e copia de layers entre xrefs so por leitura do codigo.
+- Ficaram com Esc: FeatureLineWeedDialog (copia do nativo), HydroNumberWindow e HydroPrompt (Hydro fora do pedido).
+- Entrega: numeradas em atual, versoes\2.188.1, C:\Temp\hydro-build e dll da FDX. Nada apagado.
 ## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.188.0 Pavimento 0.3.0: compilado, testado sem tela e entregue
 
 - Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 15 de 15.

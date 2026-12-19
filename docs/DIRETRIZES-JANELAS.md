@@ -12,7 +12,7 @@ Resumo para criar telas novas ou ajustar as antigas. Detalhes de código em `doc
 | Tema | Escuro ou claro, conforme a preferência | Sempre claro |
 | Trava o Civil | Não | Sim |
 | Ajuda | Botão "?" ao lado de Localizar, e F1 | "?" na barra de título, e F1 |
-| Esc | Não fecha | Cancela |
+| Esc | Não fecha | Não fecha (só Cancelar ou o X) |
 
 O mapa-chave é um caso misto: segue o padrão de diálogo, mas não trava o Civil e tem uma prévia interativa dentro.
 
@@ -34,7 +34,7 @@ O mapa-chave é um caso misto: segue o padrão de diálogo, mas não trava o Civ
 5. Escolher o que entra é com uma caixa de marcar por linha. Marcada: entra na ação. Desmarcada: a lista da linha fica desabilitada e mostra `---`. Nunca uma opção "Não copiar" ou "Nenhum" dentro da lista.
 6. O plugin já preenche cada linha com a melhor sugestão e lembra a última escolha enquanto o Civil está aberto.
 7. Opções gerais no rodapé, à esquerda. Botão da ação e "Cancelar" no rodapé, à direita.
-8. Enter executa a ação e Esc cancela. Exceção: em janela com campos numéricos e prévia, Enter só confirma o número digitado.
+8. Enter executa a ação. Esc não fecha nem cancela: só o botão Cancelar ou o X. Exceção do Enter: em janela com campos numéricos e prévia, Enter só confirma o número digitado.
 9. O título é o nome do comando na Ribbon.
 
 ## Painéis
@@ -64,5 +64,5 @@ De cima para baixo:
 - [ ] Todo campo e botão tem dica
 - [ ] Nenhum parágrafo de explicação na tela
 - [ ] Termos do AutoCAD/Civil em inglês
-- [ ] Enter e Esc conforme o tipo de tela
+- [ ] Enter executa a ação; Esc não fecha
 - [ ] Ação em lote confirma e desfaz

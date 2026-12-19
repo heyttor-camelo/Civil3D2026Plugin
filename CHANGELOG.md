@@ -1,3 +1,9 @@
+## 2.188.1 - LAYOUTS v1.44.1, UTILITARIOS v1.14.1, IFC v1.7.1: Esc nao fecha nenhuma janela de dialogo
+
+- Decisao do Heyvid em 19/12/2026: vale nos dialogos a mesma regra dos paineis. Esc nao fecha nem cancela; so o botao Cancelar (ou Fechar) e o X. Enter continua no botao da acao.
+- Muda na base comum (`DialogoNativo`: Layouts, Viario, Pavimento, ByBlock, Modulos, Referencias, Classes IFC, corredor do mapa-chave), no C3DIFC, na copia de layers entre xrefs e no mapa-chave. Diretrizes corrigidas (DEVELOPMENT 8.1, DIRETRIZES-JANELAS).
+- Continuam fechando com Esc: C3DWEEDFEATURES (copia do comando nativo) e duas janelas do Hydro (numeracao e pergunta de valor), fora deste pedido.
+
 ## 2.188.0 - PAVIMENTO v0.3.0: diagrama linear, sarjeta existente no alargamento, Lineweight e acertos do visor
 
 - Pedidos de 19/12/2026, depois das fotos do visor da 2.187.0.

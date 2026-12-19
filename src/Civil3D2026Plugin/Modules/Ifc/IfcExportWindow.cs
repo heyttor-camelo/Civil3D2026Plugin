@@ -287,7 +287,7 @@ internal sealed class IfcExportWindow : WF.Form
         footer.Controls.Add(export, 1, 0);
         footer.Controls.Add(cancel, 2, 0);
         AcceptButton = export;
-        CancelButton = cancel;
+        // Sem CancelButton: Esc nao fecha nenhuma janela (decisao do Heyvid, 19/12/2026); so Cancelar ou o X.
 
         var root = new WF.TableLayoutPanel { ColumnCount = 1, Dock = WF.DockStyle.Fill, Margin = WF.Padding.Empty };
         root.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));

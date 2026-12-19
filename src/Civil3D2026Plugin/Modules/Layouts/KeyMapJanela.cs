@@ -474,9 +474,9 @@ internal static class KeyMapJanela
         // Teclado na previa (depois de clicar nela o foco fica no WPF, fora do KeyDown da janela).
         tela.KeyDown += (_, e) =>
         {
-            if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; w.BeginInvoke(new Action(w.Close)); }
-            else if (e.Key == System.Windows.Input.Key.F1) { e.Handled = true; w.MostrarAjuda(); }
-        };        tela.SizeChanged += (_, _) => Redesenhar();
+            if (e.Key == System.Windows.Input.Key.F1) { e.Handled = true; w.MostrarAjuda(); }
+        };
+        tela.SizeChanged += (_, _) => Redesenhar();
 
         // ---- Mouse na previa: arrastar o mapa, o titulo ou a seta; roda = zoom em torno do cursor.
         int alvo = 0; // 0 nada, 1 mapa, 2 titulo, 3 norte, 4 numero de folha
