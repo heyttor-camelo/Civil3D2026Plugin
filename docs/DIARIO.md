@@ -8,6 +8,15 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.190.3 Pavimento 0.5.3: avisos de troca de faixa e de sobreposicao, testado sem tela e entregue
+
+- Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 44 de 44.
+- Copia com 6 trechos gravados pela 2.190.1: `C3DPAVRELER` avisa uma vez que o trecho 10 foi da Faixa 8 para a 7 e o 15 da 7 para a 4, e que o 15 sobrepoe o 13; o segundo comando nao repete. `C3DPAVHACHURA` avisa o par de novo, uma vez por comando. Depois de U a troca volta a ser avisada.
+- Se `C3DPAVHACHURA` for o primeiro comando, o aviso do par sai duas vezes no mesmo comando (na troca e depois do redesenho).
+- Desenho sem troca de faixa e sem sobreposicao: nenhuma mensagem nova. Areas e bordas identicas as da 2.190.2; PED com 4 cotas de 4,88 e 24 entidades depois de redesenhado.
+- Entrega com o Civil fechado: a oficial passou a ser a 2.190.3. Saidas em `diag\pavimento\teste-2.190.3` no Drive.
+- **Nao testado** (precisa de tela): painel, menus, highlight.
+
 ## 19/12/2026 - nuvem (Claude) - 2.190.3 Pavimento 0.5.3: aviso de trecho que mudou de faixa e sobrepoe outro
 
 - Caso de borda achado pelo notebook na 2.190.2 (trecho da faixa estreita extinta vai para a faixa 4, por cima de outro, sem
