@@ -101,6 +101,12 @@ internal sealed class PavTrecho
     public double AreaEstaca { get; set; }
     public double AreaAfast { get; set; }
     public string AreaCodigo { get; set; } = "";
+    /// <summary>
+    /// Trecho de faixa: ponto no meio da faixa (estaca e afastamento). Se a numeracao das faixas mudar (faixa renumerada,
+    /// regra nova do modulo), o trecho continua na faixa em que foi lancado. Nulo em desenho anterior a 2.190.2.
+    /// </summary>
+    public double? RefEstaca { get; set; }
+    public double? RefAfast { get; set; }
     public double Inicio { get; set; }
     public double Fim { get; set; }
     /// <summary>"inteira" ou "fatia" (so do bordo existente ate o bordo do pavimento).</summary>

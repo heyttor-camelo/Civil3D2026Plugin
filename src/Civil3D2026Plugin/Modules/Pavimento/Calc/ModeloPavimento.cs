@@ -33,6 +33,11 @@ public sealed class OpcoesModelo
     /// <summary>Fracao minima coberta por pavimento para uma tira entre duas linhas contar como faixa.</summary>
     public double CoberturaFaixa { get; set; } = 0.6;
     public double LarguraMinFaixa { get; set; } = 1.8;
+    /// <summary>
+    /// No vao de uma divisa (sem linha desenhada, so a ligacao pelo eixo), a ligacao a menos disto do bordo nao divide faixa
+    /// (m), mesmo com <see cref="LarguraMinFaixa"/> menor. 0 = como ate a 2.190.1 (a ligacao vale como linha desenhada).
+    /// </summary>
+    public double LigacaoPertoDoBordo { get; set; } = 1.8;
     /// <summary>Area a parte menor que isto e ignorada (m2).</summary>
     public double AreaMinParte { get; set; } = 2.0;
     /// <summary>Largura media minima de uma area a parte ou fatia (m).</summary>
@@ -174,7 +179,7 @@ public sealed class ModeloPavimento
         // linha de continuidade ou bordo desenhado por perto, segue essa linha
         m.AjustarVaosDasGuias(guias, divisas, soltas);
         // linha de sinalizacao colada no bordo (continuidade, bordo em outro layer) nao divide faixa: a faixa vai ate o bordo
-        divisas = CadeiaBuilder.AfastarDe(divisas, guias, op.LarguraMinFaixa, op.Divisas.CompMin);
+        divisas = CadeiaBuilder.AfastarDe(divisas, guias, op.LarguraMinFaixa, op.Divisas.CompMin, op.LigacaoPertoDoBordo);
         divisas.RemoveAll(c => c.Fim - c.Inicio < op.DivisaMin);
         m.Cadeias.AddRange(guias); m.Cadeias.AddRange(divisas);
         // bordo que acaba e continua como linha de sinalizacao (ou o contrario) e uma linha so
@@ -549,6 +554,25 @@ public sealed class ModeloPavimento
 
     public Tira? FaixaEm(double estaca, double afast)
         => Faixas.FirstOrDefault(t => t.Cobre(estaca) && afast >= t.AfastEsq(estaca) && afast <= t.AfastDir(estaca));
+
+    /// <summary>
+    /// Ponto no meio da faixa (estaca e afastamento) para achar de novo a faixa de um trecho quando a numeracao muda:
+    /// no meio do pedaco do trecho que cai na faixa.
+    /// </summary>
+    public EstAf? ReferenciaDaFaixa(int numero, double s1, double s2)
+    {
+        if (s2 < s1) (s1, s2) = (s2, s1);
+        Tira? melhor = null; double maior = 0;
+        foreach (var t in Faixas.Where(t => t.Numero == numero))
+        {
+            double sobre = Math.Min(s2, t.Ate) - Math.Max(s1, t.De);
+            if (sobre > maior) { maior = sobre; melhor = t; }
+        }
+        melhor ??= Faixas.FirstOrDefault(t => t.Numero == numero);
+        if (melhor == null) return null;
+        double s = maior > 0 ? 0.5 * (Math.Max(s1, melhor.De) + Math.Min(s2, melhor.Ate)) : 0.5 * (melhor.De + melhor.Ate);
+        return new EstAf(s, 0.5 * (melhor.AfastEsq(s) + melhor.AfastDir(s)));
+    }
 
     public Tira? FaixaEm(Pt p)
     {

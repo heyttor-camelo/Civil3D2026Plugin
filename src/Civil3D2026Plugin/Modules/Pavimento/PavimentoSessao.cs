@@ -171,14 +171,21 @@ internal sealed class PavSessao
                 EntradaPavimento e = Leitura.Entrada;
                 e.Numeros = Dados.Numeros;
                 e.Unioes = Dados.Unioes;
-                var op = new OpcoesModelo
+                OpcoesModelo Opcoes() => new()
                 {
                     ToleranciaVao = cfg.ToleranciaVao,
                     LarguraMinFaixa = cfg.LarguraMinFaixa,
                     DivisaMin = cfg.DivisaMin,
                     LarguraSarjetaExistente = Math.Clamp(cfg.LarguraSarjeta, 0, 1.5),
                 };
-                Modelo = ModeloPavimento.Montar(e, op);
+                Modelo = ModeloPavimento.Montar(e, Opcoes());
+                SeguirFaixas(Modelo, () =>
+                {
+                    // faixas como eram ate a 2.190.1 (a ligacao de vao de divisa valia como linha desenhada)
+                    OpcoesModelo antigas = Opcoes();
+                    antigas.LigacaoPertoDoBordo = 0;
+                    return ModeloPavimento.Montar(e, antigas);
+                });
             }
             PluginLog.Info(Modulo, $"Modelo: {Modelo.NumerosDeFaixa.Count} faixas, {Modelo.Areas.Count} áreas à parte, " +
                 $"{Modelo.Pendencias.Count} pendências, pavimento {Modelo.Pavimento.Area:0} m2");
@@ -190,6 +197,46 @@ internal sealed class PavSessao
             Modelo = null;
             return false;
         }
+    }
+
+    /// <summary>
+    /// Mantem cada trecho na faixa em que foi lancado quando a numeracao muda (C3DPAVNUMERAR, regra nova do modulo): o
+    /// trecho guarda um ponto no meio da faixa e passa para o numero da faixa que esta nesse ponto. Trecho de desenho antigo,
+    /// sem o ponto, ganha o dele com as faixas montadas como eram (<paramref name="comoAntes"/>).
+    /// </summary>
+    private void SeguirFaixas(ModeloPavimento m, Func<ModeloPavimento> comoAntes)
+    {
+        List<PavTrecho> deFaixa = Dados.Trechos.Where(t => !t.DeArea).ToList();
+        if (deFaixa.Count == 0) return;
+        List<PavTrecho> semPonto = deFaixa.Where(t => t.RefEstaca == null || t.RefAfast == null).ToList();
+        if (semPonto.Count > 0)
+        {
+            try
+            {
+                ModeloPavimento antes = comoAntes();
+                foreach (PavTrecho t in semPonto)
+                    if (antes.ReferenciaDaFaixa(t.Faixa, t.Inicio, t.Fim) is EstAf r) { t.RefEstaca = r.Estaca; t.RefAfast = r.Afast; }
+            }
+            catch (System.Exception ex) { PluginLog.Erro(Modulo, "Ponto de referência dos trechos antigos", ex); }
+        }
+        var mudaram = new List<string>();
+        foreach (PavTrecho t in deFaixa)
+        {
+            if (t.RefEstaca is double s && t.RefAfast is double o && m.FaixaEm(s, o)?.Numero is int n && n > 0 && n != t.Faixa)
+            {
+                mudaram.Add($"{t.Id}: {t.Faixa} -> {n}");
+                t.Faixa = n;
+            }
+            Referenciar(t);
+        }
+        if (mudaram.Count > 0) PluginLog.Info(Modulo, "Trechos que acompanharam a renumeração da faixa (trecho: faixa antiga -> nova): " + string.Join("; ", mudaram));
+    }
+
+    /// <summary>Atualiza o ponto de referencia do trecho de faixa (chamado sempre que o trecho e desenhado).</summary>
+    public void Referenciar(PavTrecho t)
+    {
+        if (t.DeArea || Modelo?.ReferenciaDaFaixa(t.Faixa, t.Inicio, t.Fim) is not EstAf r) return;
+        t.RefEstaca = r.Estaca; t.RefAfast = r.Afast;
     }
 
     /// <summary>

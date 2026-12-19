@@ -334,6 +334,7 @@ public sealed class PavimentoCommands
         PlacasPed? placas;
         using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
         {
+            s.Referenciar(t);
             placas = s.PlacasDoTrecho(t, reg);
             PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim), placas);
             s.Dados.Trechos.Add(t);
@@ -739,6 +740,7 @@ public sealed class PavimentoCommands
                     semArea.Add(t.Id);
                     continue;
                 }
+                s.Referenciar(t);
                 PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim), s.PlacasDoTrecho(t, reg));
                 feitos++;
             }

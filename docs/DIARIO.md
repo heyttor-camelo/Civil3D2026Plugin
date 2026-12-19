@@ -8,6 +8,18 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - nuvem (Claude) - 2.190.2 Pavimento 0.5.2: faixa estreita indevida junto do bordo
+
+- Do relatorio do notebook (degraus em 462 e 506 da faixa 4): a ligacao de um vao da linha de divisa criava uma "faixa 7" de
+  0,5 a 0,7 m junto do bordo, porque o desenho do Heyvid esta com Largura minima da faixa = 0,50 m (nao sei se foi ele que pos).
+  Corrigido: ligacao de vao a menos de 1,80 m do bordo nao divide faixa (`LigacaoPertoDoBordo`, em `Cadeia.AfastarDe`).
+- Efeito no desenho dele: a faixa do canteiro deixa de ser a 8 e vira a 7. Os trechos acompanham sozinhos pelo ponto de
+  referencia novo (`PavTrecho.RefEstaca/RefAfast`, `PavSessao.SeguirFaixas`); a troca vai para o C3DLOG.
+- Conferido na nuvem: 0 erros de compilacao, 44 testes. Nada rodou no Civil. Pendente: build, teste na copia do DWG (faixa 7
+  some, faixa 4 ganha ~29,5 m2, trechos do canteiro passam de Faixa 8 para 7 sem mudar de area) e entrega pelo notebook.
+- Degraus que ficam, por desenho: F3 esq 549,7, F2 dir 404, F4 dir 412,6 (a divisa desenhada e cortada a menos da Largura
+  minima da faixa do bordo); F3 604,9, F2 321,3 e F3 57,0 (onde a linha comeca ou acaba no DWG).
+
 ## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.190.1 Pavimento 0.5.1: medida das placas do PED, testado sem tela e entregue
 
 - Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `Pavimento.Calc.Tests` 43 de 43.

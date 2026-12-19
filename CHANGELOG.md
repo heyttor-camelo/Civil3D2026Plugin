@@ -1,3 +1,11 @@
+## 2.190.2 - PAVIMENTO v0.5.2: faixa estreita indevida junto do bordo; trecho acompanha a faixa quando o numero muda
+
+- Achado do notebook na copia do VR742-PLA-001 (Largura minima da faixa = 0,50 m na Configuracao): entre as estacas 23+2 e 25+6 aparecia uma "faixa 7" de 0,5 a 0,7 m de largura (29,5 m2), colada no bordo, tirada da faixa 4. Ali nao ha linha desenhada: era a ligacao de um vao da linha de divisa (a linha para e so volta adiante), que valia como divisa.
+- A ligacao de um vao de divisa nao divide mais faixa quando passa a menos de 1,80 m do bordo (`OpcoesModelo.LigacaoPertoDoBordo`), nem quando a linha ja esta colada no bordo numa das pontas do vao. Linha desenhada continua valendo pela Largura minima da faixa da Configuracao, como antes. Com a largura padrao (1,80 m) nada muda.
+- Nos dados de teste com largura minima 0,50: 8 faixas viram 7; a faixa 4 volta a ir ate o bordo numa tira so (1962,8 -> 1992,3 m2); a faixa do canteiro, que era a 8, passa a ser a 7, com a mesma area.
+- Para a mudanca de numero nao tirar trecho do lugar: cada trecho de faixa guarda um ponto no meio da faixa em que foi lancado (`PavTrecho.RefEstaca`/`RefAfast`) e, ao montar o modelo, passa para o numero da faixa que esta nesse ponto. Em desenho gravado ate a 2.190.1 o ponto e calculado com as faixas como eram. A troca fica registrada no C3DLOG. As hachuras ja desenhadas nao mudam; "Redesenhar hachuras" refaz as da faixa 4 com a tira recuperada.
+- Testes da logica: 44.
+
 ## 2.190.1 - PAVIMENTO v0.5.1: comprimento da placa do PED em curva
 
 - Do teste da 2.190.0 no notebook (PED da faixa 1, 11+06,89 a 12+05,88, 11,4 m por fora da curva): as cotas mostravam 4,88 m, que e a medida real no bordo externo, e a linha de comando dizia "4 placa(s) de 4,75 m", que e a divisao em estaca no eixo.

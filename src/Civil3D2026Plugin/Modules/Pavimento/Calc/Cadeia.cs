@@ -102,8 +102,11 @@ public static class CadeiaBuilder
     /// <summary>
     /// Tira de cada cadeia os trechos em que ela corre a menos de "dist" de alguma das outras (ex.: divisa colada no bordo).
     /// O que sobra vira cadeias separadas; sobras mais curtas que compMin saem.
+    /// No vao de uma cadeia nao ha linha desenhada, so a ligacao pelo eixo: ali vale a distancia <paramref name="distVao"/>
+    /// (maior), e a ligacao inteira sai quando a linha desenhada numa das pontas dela ja esta perto. Sem isso a ligacao de uma
+    /// linha de continuidade, de uma boca de rua a outra, virava divisa e criava uma faixa de centimetros junto do bordo.
     /// </summary>
-    public static List<Cadeia> AfastarDe(List<Cadeia> cadeias, List<Cadeia> outras, double dist, double compMin)
+    public static List<Cadeia> AfastarDe(List<Cadeia> cadeias, List<Cadeia> outras, double dist, double compMin, double distVao = 0)
     {
         var saida = new List<Cadeia>();
         foreach (var c in cadeias)
@@ -112,10 +115,16 @@ public static class CadeiaBuilder
             for (double s = Math.Ceiling(c.Inicio); s < c.Fim; s += 1) est.Add(s);
             var atual = new List<EstAf>(); bool cortou = false;
             var pedacos = new List<List<EstAf>>();
+            bool Perto(double s, double d) { double o = c.Afast(s); return outras.Any(g => g.Cobre(s) && Math.Abs(g.Afast(s) - o) < d); }
+            var vaosFora = distVao > 0
+                ? c.Vaos.Where(x => x.Ate - x.De > 1e-6 && (Perto(x.De, dist) || Perto(x.Ate, dist))).ToList()
+                : new List<(double De, double Ate)>();
             foreach (double s in est)
             {
                 double o = c.Afast(s);
-                bool perto = outras.Any(g => g.Cobre(s) && Math.Abs(g.Afast(s) - o) < dist);
+                bool noVao = distVao > 0 && c.Vaos.Any(x => s > x.De + 1e-6 && s < x.Ate - 1e-6);
+                bool perto = Perto(s, noVao ? Math.Max(dist, distVao) : dist)
+                    || (noVao && vaosFora.Any(x => s > x.De + 1e-6 && s < x.Ate - 1e-6));
                 if (perto) { cortou = true; if (atual.Count >= 2) pedacos.Add(atual); atual = new List<EstAf>(); }
                 else atual.Add(new EstAf(s, o));
             }

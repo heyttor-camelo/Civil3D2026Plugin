@@ -201,4 +201,45 @@ public class AcertosTests
                 Assert.InRange(Math.Abs(f.AfastDir(s) - f.AfastDir(s - 0.5)), 0, 0.25);
             }
     }
+
+    /// <summary>
+    /// Com a largura minima da faixa em 0,50 m (como no desenho do Heyvid), a ligacao de vao de uma linha de continuidade
+    /// (de uma boca de rua a outra, sem linha desenhada) virava divisa: nascia uma "faixa 7" de 0,67 m junto do bordo, de
+    /// 462 a 506, tirada da faixa 4, e sobrava pavimento sem faixa de 522 a 564. Achado do notebook em 19/12/2026.
+    /// Os trechos ja lancados acompanham a faixa pelo ponto de referencia quando a numeracao muda.
+    /// </summary>
+    [Fact]
+    public void LigacaoDeVaoJuntoDoBordoNaoCriaFaixa()
+    {
+        var e = WaldyrTests.Carregar();
+        if (e == null) return;
+        var antes = ModeloPavimento.Montar(e, new OpcoesModelo { LarguraMinFaixa = 0.5, LigacaoPertoDoBordo = 0 });
+        var m = ModeloPavimento.Montar(WaldyrTests.Carregar()!, new OpcoesModelo { LarguraMinFaixa = 0.5 });
+        Assert.Equal(8, antes.NumerosDeFaixa.Count);
+        Assert.Contains(antes.Faixas, t => t.LarguraMedia < 1.0);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7 }, m.NumerosDeFaixa);
+        Assert.DoesNotContain(m.Faixas, t => t.LarguraMedia < 1.0);
+        // a faixa 4 vai ate o bordo de 420 a 700, numa tira so, e recupera a area
+        Assert.Single(m.Faixas, t => t.Numero == 4 && t.Ate > 420 && t.De < 700);
+        double a0 = antes.RegiaoFaixa(4, 440, 580).Area, a1 = m.RegiaoFaixa(4, 440, 580).Area;
+        _out.WriteLine($"faixa 4 de 440 a 580: {a0:0.0} -> {a1:0.0} m2");
+        Assert.InRange(a1 - a0, 28, 31);
+        // trecho lancado na faixa do canteiro (8 antes, 7 agora): o ponto de referencia leva ao numero novo
+        EstAf r = antes.ReferenciaDaFaixa(8, 555.4, 604.0)!.Value;
+        Assert.Equal(8, antes.FaixaEm(r.Estaca, r.Afast)!.Numero);
+        Assert.Equal(7, m.FaixaEm(r.Estaca, r.Afast)!.Numero);
+        Assert.Equal(antes.RegiaoFaixa(8, 555.4, 604.0).Area, m.RegiaoFaixa(7, 555.4, 604.0).Area, 2);
+        // quem estava nas faixas 1 a 4 continua nelas
+        foreach (int n in new[] { 1, 2, 3, 4 })
+        {
+            EstAf q = antes.ReferenciaDaFaixa(n, 100, 300)!.Value;
+            Assert.Equal(n, m.FaixaEm(q.Estaca, q.Afast)!.Numero);
+        }
+        // com a largura padrao (1,80 m) nada muda
+        var p0 = ModeloPavimento.Montar(WaldyrTests.Carregar()!, new OpcoesModelo { LigacaoPertoDoBordo = 0 });
+        var p1 = Modelo.Value!;
+        Assert.Equal(p0.NumerosDeFaixa, p1.NumerosDeFaixa);
+        foreach (int n in p1.NumerosDeFaixa)
+            Assert.Equal(p0.RegiaoFaixa(n, 0, 1000).Area, p1.RegiaoFaixa(n, 0, 1000).Area, 3);
+    }
 }

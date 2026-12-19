@@ -356,3 +356,13 @@ naqueles projetos" (pranchas PAV-PLA, geradas pela LISP LOTE_PED do escritorio).
   delas depende de onde se mede. Escolha minha (avisada ao Heyvid): o numero de placas vem do comprimento pelo meio da faixa
   (`PlacasPed.ComprimentoFaixa`); a cota mede o bordo externo e a mensagem do comando usa o mesmo numero
   (`PlacasPed.Comprimento`); o comprimento em estaca fica em `ComprimentoEixo`.
+
+## 7.9 Ligacao de vao de divisa junto do bordo; trecho segue a faixa (plugin 2.190.2, Pavimento 0.5.2)
+
+- Linha de divisa com vao (a pintura para e volta adiante) e ligada de ponta a ponta para a faixa nao se desfazer. Essa
+  ligacao nao e linha desenhada: quando passa a menos de 1,80 m do bordo (`OpcoesModelo.LigacaoPertoDoBordo`), ou quando a
+  linha ja esta colada no bordo numa das pontas do vao, ela nao divide faixa. A linha desenhada continua pela Largura minima
+  da faixa da Configuracao.
+- Trecho de faixa guarda um ponto no meio da faixa (`RefEstaca`, `RefAfast`). Se o numero da faixa nesse ponto mudar (regra
+  nova, Largura minima alterada, C3DPAVNUMERAR), o trecho passa para o numero novo e continua no mesmo lugar. O ponto e
+  atualizado sempre que o trecho e desenhado.
