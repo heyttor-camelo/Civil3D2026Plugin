@@ -164,10 +164,10 @@ internal sealed class PavimentoTela : IDisposable
         if (t != null)
         {
             EstAf ea = _m.Eixo.Projetar(p);
-            e.AppendToolTipText($"Faixa {t.Numero}\nEstaca {Estaca.Texto(ea.Estaca)}\nLargura {t.AfastDir(ea.Estaca) - t.AfastEsq(ea.Estaca):0.00} m");
+            e.AppendToolTipText($"Faixa {t.Numero}\nEstaca {Estaca.Texto(ea.Estaca)}\nLargura {Estaca.N(t.AfastDir(ea.Estaca) - t.AfastEsq(ea.Estaca), "0.00")} m");
         }
         else if (a != null)
-            e.AppendToolTipText($"Área {a.Codigo}\nEstaca {Estaca.Texto(a.De)} a {Estaca.Texto(a.Ate)}\n{a.Area.Area:0.0} m²" +
+            e.AppendToolTipText($"Área {a.Codigo}\nEstaca {Estaca.Texto(a.De)} a {Estaca.Texto(a.Ate)}\n{Estaca.N(a.Area.Area, "0.0")} m²" +
                 (a.UnidaAFaixa > 0 ? $"\nUnida à faixa {a.UnidaAFaixa}" : ""));
     }
 
@@ -212,7 +212,7 @@ internal sealed class PavimentoTela : IDisposable
         var aneis = r.Aneis();
         foreach (var anel in aneis) Contorno(anel, CorPrevia, esp, _previa);
         Preencher(r);
-        e.AppendToolTipText($"Área {r.Area:0.0} m²");
+        e.AppendToolTipText($"Área {Estaca.N(r.Area, "0.0")} m²");
     }
 
     // ------------------------------------------------------------------ desenho transiente

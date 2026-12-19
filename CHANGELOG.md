@@ -1,3 +1,8 @@
+## 2.186.1 - PAVIMENTO v0.1.1: escolha do Corridor e numeros com virgula
+
+- Com mais de um Corridor no desenho, o modulo ja propoe o unico que nao e data shortcut (antes pedia para escolher na Configuracao).
+- Extensao e area na linha de comando e nas dicas saem sempre com virgula decimal, qualquer que seja o idioma do Civil.
+
 ## 2.186.0 - PAVIMENTO v0.1.0: solucao de pavimentacao por faixa (C3DPAVIMENTO), etapa 1, e MFREBAIXO v1.40.1
 
 - Modulo novo, pedido de 19/12/2026. Etapa 1 = delimitar as areas das solucoes. Painel `C3DPAVIMENTO` (Trechos, Faixas, Solucoes, Pendencias, Configuracao; "?" e F1).

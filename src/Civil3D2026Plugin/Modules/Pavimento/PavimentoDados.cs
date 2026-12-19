@@ -124,6 +124,9 @@ internal static class Estaca
 {
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
+    /// <summary>Numero no formato brasileiro (virgula decimal), qualquer que seja o idioma do Civil.</summary>
+    public static string N(double v, string formato) => v.ToString(formato, Br);
+
     public static string Texto(double s)
     {
         s = Math.Round(s, 2);

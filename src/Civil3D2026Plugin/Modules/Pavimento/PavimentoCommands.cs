@@ -173,7 +173,7 @@ public sealed class PavimentoCommands
             ed.WriteMessage($"\n  A área {a.Codigo} está unida à faixa {a.UnidaAFaixa}: clique na faixa, ou isole a área (C3DPAVUNIR).");
             return false;
         }
-        var op = new PromptKeywordOptions($"\nÁrea {a.Codigo} ({a.Area.Area:0.0} m²)") { AllowNone = true };
+        var op = new PromptKeywordOptions($"\nÁrea {a.Codigo} ({Estaca.N(a.Area.Area, "0.0")} m²)") { AllowNone = true };
         op.Keywords.Add("Inteira"); op.Keywords.Add("Trecho"); op.Keywords.Add("Unir");
         op.Keywords.Default = "Inteira";
         PromptResult r = ed.GetKeywords(op);
@@ -260,10 +260,10 @@ public sealed class PavimentoCommands
             tr.Commit();
         }
         ed.WriteMessage($"\n  Trecho {t.Id}: {t.Solucao}, {t.AlvoTexto}, {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}, " +
-            $"{t.Fim - t.Inicio:0.00} m, {t.Area:0.0} m².");
+            $"{Estaca.N(t.Fim - t.Inicio, "0.00")} m, {Estaca.N(t.Area, "0.0")} m².");
         if (sobre.Count > 0)
             ed.WriteMessage($"\n  Atenção: sobrepõe o trecho {string.Join(", ", sobre.Select(o => o.Id + " (" + o.Solucao + ")"))} na mesma faixa.");
-        PluginLog.Info(Modulo, $"Trecho {t.Id} criado: {t.Solucao}, {t.AlvoTexto}, {t.Inicio:0.00}-{t.Fim:0.00}, {t.Area:0.00} m2, modo {t.Modo}");
+        PluginLog.Info(Modulo, $"Trecho {t.Id} criado: {t.Solucao}, {t.AlvoTexto}, {Estaca.N(t.Inicio, "0.00")}-{Estaca.N(t.Fim, "0.00")}, {Estaca.N(t.Area, "0.00")} m2, modo {t.Modo}");
         return true;
     }
 
@@ -529,7 +529,7 @@ public sealed class PavimentoCommands
         ModeloPavimento m = s.Modelo;
         if (ler)
             ed.WriteMessage($"\n  Faixas {string.Join(", ", m.NumerosDeFaixa)}; {m.Areas.Count} áreas à parte; {m.Pendencias.Count} pendências; " +
-                $"pavimento {m.Pavimento.Area:0} m².");
+                $"pavimento {Estaca.N(m.Pavimento.Area, "0")} m².");
         return true;
     }
 

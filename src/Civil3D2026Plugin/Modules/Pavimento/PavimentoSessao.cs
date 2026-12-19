@@ -88,7 +88,14 @@ internal sealed class PavSessao
             var corredores = new List<CivilDb.Corridor>();
             foreach (AcadDb.ObjectId id in civil.CorridorCollection)
                 if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is CivilDb.Corridor c) corredores.Add(c);
-            if (cfg.Corridor.Length == 0 && corredores.Count == 1) { cfg.Corridor = corredores[0].Name; mudou = true; }
+            if (cfg.Corridor.Length == 0)
+            {
+                // um so, ou um so que nao e data shortcut (o do proprio desenho)
+                static bool Ref(CivilDb.Corridor c) { try { return c.IsReferenceObject; } catch (System.Exception) { return false; } }
+                var proprios = corredores.Where(c => !Ref(c)).ToList();
+                CivilDb.Corridor? unico = corredores.Count == 1 ? corredores[0] : proprios.Count == 1 ? proprios[0] : null;
+                if (unico != null) { cfg.Corridor = unico.Name; mudou = true; }
+            }
             corredor = corredores.FirstOrDefault(c => c.Name.Equals(cfg.Corridor, StringComparison.CurrentCultureIgnoreCase));
 
             if (cfg.Alignment.Length == 0)
