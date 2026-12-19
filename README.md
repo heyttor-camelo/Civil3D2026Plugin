@@ -335,20 +335,28 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.1.1)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.2.0)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
 
-- `C3DPAVIMENTO`: painel (Trechos, Faixas, Solucoes, Pendencias, Configuracao). Em Configuracao: Corridor (pode ser por data
-  shortcut, so e lido), Alignment de referencia (o do centro), Link code do topo do pavimento (Pave1; PAVIMENTO1), Feature line
-  code do bordo (Flange; GUIA), layers das divisas e do bordo existente dentro dos xrefs.
+- `C3DPAVIMENTO`: painel no padrao do Viario (Trechos, Faixas, Solucoes, Pendencias, Configuracao). Visor com a planta (ou a via
+  retificada: estaca x afastamento), faixas numeradas, areas, trechos na cor da solucao, estaqueamento e legenda das solucoes.
+  Roda = zoom, arrastar = pan, clique marca na lista, duplo clique = zoom no desenho, botao direito = menu do item.
+  Passar o cursor numa linha, num objeto do visor ou numa solucao da legenda destaca o item no desenho.
+- Solucoes: nome, descricao, layer proprio (`PAV-SOL-<solucao>`) e Hatch pattern. A cor da solucao e a cor do layer (hachuras
+  ByLayer): clique no quadro da cor (lista ou legenda) abre a janela de cor do AutoCAD, Index Color ou True Color.
+- Configuracao: Corridor (pode ser por data shortcut, so e lido), Alignment de referencia (o do centro), Link code do topo do
+  pavimento (Pave1; PAVIMENTO1), Feature line code do bordo (Flange; GUIA), layers das divisas e do bordo existente nos XREFs.
 - `C3DPAVTRECHO`: clique na faixa (numeros na tela, a faixa acende sob o cursor), marque inicio e fim; a area fecha ao vivo.
-  Estaca digitada: `27+15,40` ou `555,40m`. Opcoes Solucao e Limite (faixa inteira, ou so do bordo existente ao bordo do pavimento).
-- `C3DPAVNUMERAR` (numero da faixa), `C3DPAVUNIR` (faixa abrange uma area a parte, ou isola), `C3DPAVAPAGAR`,
-  `C3DPAVHACHURA` (redesenha), `C3DPAVRELER` (le o desenho de novo), `C3DPAVLAYER` (layer do xref por clique).
-- Dados no proprio DWG; hachuras nos layers `PAV-SOL-<solucao>`. Nada no Corridor nem nos xrefs e alterado.
-- Testes da logica (sem Civil): `dotnet test tests/Pavimento.Calc.Tests`.
+  Estaca digitada: `27+15,40` ou `555,40m`. Opcoes Solucao e Limite (faixa inteira, ou so o alargamento alem do bordo existente).
+  Pelo botao direito numa faixa ou area do painel o comando ja comeca nas estacas dela.
+- `C3DPAVSELECIONAR`: clique nos trechos, faixas ou areas no desenho (ou selecione as hachuras antes) para marca-los no painel.
+- `C3DPAVNUMERAR` (numero da faixa), `C3DPAVUNIR` (faixa abrange uma area, ou isola), `C3DPAVAPAGAR`,
+  `C3DPAVHACHURA` (redesenha), `C3DPAVRELER` (le o Corridor e os XREFs de novo), `C3DPAVLAYER` (layer do XREF por clique).
+- Dados no proprio DWG. Nada no Corridor nem nos XREFs e alterado.
+- Testes da logica (sem Civil): `dotnet test tests/Pavimento.Calc.Tests`. Fotos do visor fora do Civil (Windows):
+  `dotnet run -c Release --project tests/Pavimento.Visor.Foto`.
 
 ## Modulos na Ribbon (C3DMODULOS)
 

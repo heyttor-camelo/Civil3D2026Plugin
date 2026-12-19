@@ -32,15 +32,92 @@ internal static class PavimentoHatch
         tr.AddNewlyCreatedDBObject(r, true);
     }
 
-    private static AcadDb.ObjectId GarantirLayer(AcadDb.Transaction tr, AcadDb.Database db, string nome, int cor)
+    private static readonly AcColor PorLayer = AcColor.FromColorIndex(ColorMethod.ByLayer, 256);
+
+    /// <summary>Layer da solucao. Criado na cor da solucao; se ja existe, a cor dele so muda com <paramref name="cor"/>.</summary>
+    private static AcadDb.ObjectId GarantirLayer(AcadDb.Transaction tr, AcadDb.Database db, string nome, PavSolucao sol, AcColor? cor = null)
     {
         var tab = (AcadDb.LayerTable)tr.GetObject(db.LayerTableId, AcadDb.OpenMode.ForRead);
-        if (tab.Has(nome)) return tab[nome];
+        if (tab.Has(nome))
+        {
+            AcadDb.ObjectId existente = tab[nome];
+            if (cor != null)
+            {
+                var reg = (AcadDb.LayerTableRecord)tr.GetObject(existente, AcadDb.OpenMode.ForWrite);
+                reg.Color = cor;
+            }
+            return existente;
+        }
         tab.UpgradeOpen();
-        var l = new AcadDb.LayerTableRecord { Name = nome, Color = AcColor.FromColorIndex(ColorMethod.ByAci, (short)Math.Clamp(cor, 1, 255)) };
+        var l = new AcadDb.LayerTableRecord { Name = nome, Color = cor ?? PavCor.De(sol) };
         AcadDb.ObjectId id = tab.Add(l);
         tr.AddNewlyCreatedDBObject(l, true);
         return id;
+    }
+
+    private static IEnumerable<AcadDb.Entity> HachurasDe(AcadDb.Database db, AcadDb.Transaction tr, PavTrecho t, AcadDb.OpenMode modo)
+    {
+        foreach (string h in t.Hachuras)
+        {
+            if (!long.TryParse(h, System.Globalization.NumberStyles.HexNumber, null, out long v)) continue;
+            if (!db.TryGetObjectId(new AcadDb.Handle(v), out AcadDb.ObjectId id) || id.IsErased) continue;
+            if (tr.GetObject(id, modo, false, true) is AcadDb.Entity e) yield return e;
+        }
+    }
+
+    /// <summary>ObjectIds das hachuras dos trechos (para selecionar no desenho).</summary>
+    public static List<AcadDb.ObjectId> Ids(AcadDb.Database db, IEnumerable<PavTrecho> trechos)
+    {
+        var r = new List<AcadDb.ObjectId>();
+        foreach (PavTrecho t in trechos)
+            foreach (string h in t.Hachuras)
+                if (long.TryParse(h, System.Globalization.NumberStyles.HexNumber, null, out long v)
+                    && db.TryGetObjectId(new AcadDb.Handle(v), out AcadDb.ObjectId id) && !id.IsErased) r.Add(id);
+        return r;
+    }
+
+    /// <summary>
+    /// A cor da solucao e a cor do LAYER dela (as hachuras sao ByLayer). Le a cor dos layers que ja existem para a
+    /// solucao acompanhar o que foi mudado no Layer Properties. So leitura do desenho. Devolve true se algo mudou.
+    /// </summary>
+    public static bool LerCoresDosLayers(AcadDb.Database db, PavDados dados)
+    {
+        bool mudou = false;
+        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        var tab = (AcadDb.LayerTable)tr.GetObject(db.LayerTableId, AcadDb.OpenMode.ForRead);
+        foreach (PavSolucao sol in dados.Solucoes)
+        {
+            string nome = LayerDe(dados.Config, sol);
+            if (!tab.Has(nome)) continue;
+            var reg = (AcadDb.LayerTableRecord)tr.GetObject(tab[nome], AcadDb.OpenMode.ForRead);
+            mudou |= PavCor.Por(sol, reg.Color);
+        }
+        return mudou;
+    }
+
+    /// <summary>Troca a cor da solucao: muda a cor do layer dela e deixa as hachuras ByLayer.</summary>
+    public static void DefinirCor(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados, PavSolucao sol, AcColor cor)
+    {
+        PavCor.Por(sol, cor);
+        GarantirLayer(tr, db, LayerDe(dados.Config, sol), sol, PavCor.De(sol));
+        PorLayerNasHachuras(db, tr, dados.Trechos.Where(t => t.Solucao.Equals(sol.Nome, StringComparison.CurrentCultureIgnoreCase)));
+    }
+
+    /// <summary>Hachuras de versoes antigas tinham a cor gravada nelas: passam a ByLayer. Devolve quantas mudaram.</summary>
+    public static int PorLayerNasHachuras(AcadDb.Database db, AcadDb.Transaction tr, IEnumerable<PavTrecho> trechos)
+    {
+        int n = 0;
+        foreach (PavTrecho t in trechos)
+            foreach (AcadDb.Entity e in HachurasDe(db, tr, t, AcadDb.OpenMode.ForWrite))
+            {
+                try
+                {
+                    if (!e.Color.IsByLayer) { e.Color = PorLayer; n++; }
+                    e.RecordGraphicsModified(true);
+                }
+                catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Hachura não passou a ByLayer: " + ex.Message); }
+            }
+        return n;
     }
 
     /// <summary>Apaga as hachuras antigas do trecho (as que ainda existirem).</summary>
@@ -67,7 +144,7 @@ internal static class PavimentoHatch
         if (regiao.Vazia) return 0;
         PavSolucao sol = dados.Solucao(t.Solucao) ?? new PavSolucao { Nome = t.Solucao, Cor = 7 };
         GarantirRegApp(tr, db);
-        AcadDb.ObjectId layer = GarantirLayer(tr, db, LayerDe(dados.Config, sol), sol.Cor);
+        AcadDb.ObjectId layer = GarantirLayer(tr, db, LayerDe(dados.Config, sol), sol);
         var ms = (AcadDb.BlockTableRecord)tr.GetObject(AcadDb.SymbolUtilityServices.GetBlockModelSpaceId(db), AcadDb.OpenMode.ForWrite);
         var criadas = new AcadDb.ObjectIdCollection();
         foreach (Regiao parte in regiao.Partes())
@@ -77,7 +154,7 @@ internal static class PavimentoHatch
             var h = new AcadDb.Hatch();
             h.SetDatabaseDefaults(db);
             h.LayerId = layer;
-            h.Color = AcColor.FromColorIndex(ColorMethod.ByAci, (short)Math.Clamp(sol.Cor, 1, 255));
+            h.Color = PorLayer;
             ms.AppendEntity(h);
             tr.AddNewlyCreatedDBObject(h, true);
             string padrao = string.IsNullOrWhiteSpace(sol.Padrao) ? "SOLID" : sol.Padrao.Trim().ToUpperInvariant();
@@ -141,5 +218,44 @@ internal static class PavimentoHatch
         foreach (AcadDb.TypedValue v in rb)
             if (v.TypeCode == (short)AcadDb.DxfCode.ExtendedDataInteger32 && v.Value is int i) return i;
         return 0;
+    }
+}
+
+/// <summary>Cor da solucao (ACI ou True Color) de e para a cor do AutoCAD.</summary>
+internal static class PavCor
+{
+    public static AcColor De(PavSolucao s)
+        => s.Rgb is int v
+            ? AcColor.FromRgb((byte)((v >> 16) & 255), (byte)((v >> 8) & 255), (byte)(v & 255))
+            : AcColor.FromColorIndex(ColorMethod.ByAci, (short)Math.Clamp(s.Cor, 1, 255));
+
+    /// <summary>Grava a cor na solucao (indice quando for ACI, RGB nos outros casos). Devolve true se mudou.</summary>
+    public static bool Por(PavSolucao s, AcColor c)
+    {
+        if (c.IsByLayer || c.IsByBlock || c.IsNone) return false;
+        if (c.IsByAci)
+        {
+            int i = Math.Clamp((int)c.ColorIndex, 1, 255);
+            if (s.Rgb == null && s.Cor == i) return false;
+            s.Cor = i; s.Rgb = null;
+            return true;
+        }
+        System.Drawing.Color v = c.ColorValue;
+        int rgb = (v.R << 16) | (v.G << 8) | v.B;
+        if (s.Rgb == rgb) return false;
+        s.Rgb = rgb;
+        return true;
+    }
+
+    /// <summary>Componentes R, G, B para desenhar a cor fora do AutoCAD (legenda, lista, janelas).</summary>
+    public static (byte R, byte G, byte B) Rgb(PavSolucao s)
+    {
+        if (s.Rgb is int v) return ((byte)((v >> 16) & 255), (byte)((v >> 8) & 255), (byte)(v & 255));
+        try
+        {
+            System.Drawing.Color c = AcColor.FromColorIndex(ColorMethod.ByAci, (short)Math.Clamp(s.Cor, 1, 255)).ColorValue;
+            return (c.R, c.G, c.B);
+        }
+        catch (System.Exception) { return (200, 200, 200); }
     }
 }

@@ -219,6 +219,19 @@ Outros esclarecimentos dele:
 - **So a parte nova**: a regiao e cortada pelas linhas do bordo existente; fica o que nao encosta no lado de dentro.
 - Conferido com a geometria real do KM 01 (teste `WaldyrTests`): faixas 1 a 4 continuas da estaca 3+1 a 35+10, adicionais 5 (conversao a esquerda, 16+1 a 19+15), 6 (baia, 18+2 a 20+1) e 7 (28+7 a 30+5), 7 areas a parte, faixas + areas = 99,97% do pavimento.
 
+## 7.4 Painel no padrao do Viario (plugin 2.187.0, Pavimento 0.2.0)
+
+Pedidos do Heyvid em 19/12/2026 (tarde), depois do primeiro teste na tela ("funcionou bem legal"):
+
+- Painel no molde do Viario (DEVELOPMENT §8): categorias, barra de icones, **visor** (`PavimentoVisor.cs`: planta ou via retificada, faixas numeradas, areas, trechos na cor da solucao, estaqueamento, escala), lista, status. Dialogos em Windows Forms (`PavimentoDialogos.cs`).
+- **Legenda** das solucoes no proprio visor. Clique no nome = solucao corrente; clique no quadro = janela de cor do AutoCAD.
+- **A cor da solucao e a cor do layer dela** (`PAV-SOL-<solucao>`), Index Color ou True Color; hachuras ByLayer. `PavSolucao.Rgb` guarda o True Color; `PavDados.Versao` 2 = hachuras ByLayer (desenho antigo e convertido ao abrir o painel). O painel le a cor do layer a cada recarga, entao mudar no Layer Properties tambem vale.
+- **Highlight** no desenho (transiente, `PavimentoDestaque.cs`): cursor em amarelo, selecao em ciano.
+- Menu do botao direito nas linhas e nos objetos do visor; `C3DPAVSELECIONAR` (selecionar em planta); novo trecho direto na faixa/area marcada (`PavimentoCommands.AlvoTrecho`).
+- Tudo "o maximo interativo e tecnico possivel", sem texto solto e sem nomes estranhos: limite **Alargamento** (antes "Do bordo existente"), **Area** (antes "area a parte"), numeros das faixas em Arial.
+- Solucoes iniciais = as da nota de servico da Waldyr, com descricao.
+- O visor so depende da logica pura: `tests/Pavimento.Visor.Foto` grava PNGs dele fora do Civil.
+
 ## 8. Em aberto
 
 1. Nome do comando e do módulo (sugestão: `C3DPAVIMENTO`, módulo Pavimento).

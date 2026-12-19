@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - nuvem (Claude, projeto) - 2.187.0 Pavimento 0.2.0: painel no padrao do Viario
+
+- Heyvid testou a 2.186.1 na tela ("funcionou bem legal") e pediu: painel no padrao do Viario com visor, legenda no proprio plugin, highlight ao passar nas linhas, menu do botao direito, selecionar em planta, janelas Windows Forms, solucoes da planilha ja cadastradas, numeros das faixas em Arial, cor pelo quadro da legenda (Index ou RGB, como no AutoCAD) mudando direto a cor do layer. "Tudo o maximo interativo e tecnico possivel, sem textos jogados e sem nomes esquisitos."
+- Escrito na nuvem: `PavimentoPanel.cs` refeito; novos `PavimentoVisor.cs`, `PavimentoDestaque.cs`, `PavimentoDialogos.cs`; `C3DPAVSELECIONAR`; cor da solucao = cor do layer (hachura ByLayer, `PavSolucao.Rgb`, `PavDados.Versao` 2); `ToolStyles.Menus` (estilo de menu do Viario, agora comum). Resumo em docs/PAVIMENTO-PLANO.md §7.4.
+- A nuvem so confere a COMPILACAO: 0 erros, nenhum aviso novo; `Pavimento.Calc.Tests` 12 de 12. Nada de tela foi executado aqui (visor, menus, highlight, janela de cor).
+- `tests/Pavimento.Visor.Foto` (novo): grava PNGs do visor fora do Civil com os dados da Waldyr. Compila na nuvem, so roda no Windows.
+- Pendente: compilar, fotografar o visor e as janelas, testar sem tela (hachura ByLayer, cor index e RGB no layer, salvar e reabrir, DWG da versao anterior), entregar; teste do Heyvid na tela. Ainda sem resposta dele: no limite Alargamento, incluir ou nao os 50 cm da sarjeta existente.
+
 ## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.186.0 Pavimento: compilado, testado sem tela e entregue
 
 - Build Release x64 net8 (contra `DeviceModeler\refs\acad2026`): 0 erros, 11 avisos antigos, nenhum em `Modules\Pavimento`. `ValidateProject` OK e `Pavimento.Calc.Tests` 12 de 12.

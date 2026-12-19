@@ -142,9 +142,23 @@ internal sealed class PavSessao
         return MontarModelo();
     }
 
+    private readonly Dictionary<int, (string Assinatura, Regiao? Regiao)> _regioes = new();
+
+    /// <summary>Regiao do trecho no modelo atual, guardada ate o trecho ou o modelo mudar (visor, highlight, selecao).</summary>
+    public Regiao? RegiaoEmCache(PavTrecho t)
+    {
+        if (Modelo == null) return null;
+        string a = FormattableString.Invariant($"{t.Faixa}|{t.AreaEstaca:R}|{t.AreaAfast:R}|{t.Inicio:R}|{t.Fim:R}|{t.Modo}");
+        if (_regioes.TryGetValue(t.Id, out var c) && c.Assinatura == a) return c.Regiao;
+        Regiao? r = RegiaoDoTrecho(t);
+        _regioes[t.Id] = (a, r);
+        return r;
+    }
+
     public bool MontarModelo()
     {
         Modelo = null;
+        _regioes.Clear();
         if (Leitura == null || Leitura.Entrada.Eixo.Count < 2 || Leitura.Entrada.Quads.Count == 0) return false;
         try
         {

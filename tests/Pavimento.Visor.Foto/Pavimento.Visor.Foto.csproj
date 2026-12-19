@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Fotografa o visor do painel de pavimentacao FORA do Civil (so Windows): monta o modelo com os dados reais do
+    KM 01 da Waldyr (tests/Pavimento.Calc.Tests/dados), lanca alguns trechos e grava PNGs da planta e da via retificada.
+    Serve para conferir o desenho do visor antes de entregar a DLL.
+    Rodar: dotnet run -c Release (na pasta tests/Pavimento.Visor.Foto); argumentos opcionais: json e pasta de saida
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Civil3D2026Plugin.Modules.Pavimento.Foto</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Pavimento\Calc\*.cs" Link="Calc\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Vendor\Clipper2\*.cs" Link="Clipper2\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Pavimento\PavimentoVisor.cs" Link="PavimentoVisor.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Pavimento\PavimentoDados.cs" Link="PavimentoDados.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\UI\Common\ToolTheme.cs" Link="ToolTheme.cs" />
+  </ItemGroup>
+
+</Project>

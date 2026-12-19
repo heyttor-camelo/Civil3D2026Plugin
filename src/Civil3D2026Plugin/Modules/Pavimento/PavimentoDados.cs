@@ -43,10 +43,18 @@ internal sealed class PavSolucao
 {
     public string Nome { get; set; } = "";
     public string Descricao { get; set; } = "";
+    /// <summary>Cor ACI (1 a 255). Vale quando <see cref="Rgb"/> e nulo.</summary>
     public int Cor { get; set; } = 1;
+    /// <summary>True Color (0xRRGGBB) quando a cor nao e do indice; nulo = usa <see cref="Cor"/>.</summary>
+    public int? Rgb { get; set; }
     public string Padrao { get; set; } = "SOLID";
     public double Escala { get; set; } = 1.0;
     public double Angulo { get; set; }
+
+    /// <summary>Cor como o AutoCAD escreve: o indice ("3") ou "R,G,B".</summary>
+    public string CorTexto => Rgb is int v
+        ? $"{(v >> 16) & 255},{(v >> 8) & 255},{v & 255}"
+        : Cor.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>Um trecho com solucao: faixa (ou area a parte) + estaca inicial e final.</summary>
@@ -79,7 +87,8 @@ internal sealed class PavTrecho
 /// <summary>Tudo o que o modulo grava no DWG.</summary>
 internal sealed class PavDados
 {
-    public int Versao { get; set; } = 1;
+    /// <summary>1 = cor gravada em cada hachura (ate a 2.186.1); 2 = hachuras ByLayer, cor pelo layer da solucao.</summary>
+    public int Versao { get; set; } = 2;
     public PavConfig Config { get; set; } = new();
     public List<PavSolucao> Solucoes { get; set; } = new();
     public List<PavTrecho> Trechos { get; set; } = new();
@@ -87,15 +96,16 @@ internal sealed class PavDados
     public List<AjusteArea> Unioes { get; set; } = new();
     public int ProximoId { get; set; } = 1;
 
+    /// <summary>Solucoes da nota de servico de referencia (Av. Waldyr Soeiro), ja com a descricao do tratamento.</summary>
     public static List<PavSolucao> SolucoesPadrao() => new()
     {
-        new PavSolucao { Nome = "A", Cor = 3 },
-        new PavSolucao { Nome = "B", Cor = 4 },
-        new PavSolucao { Nome = "D", Cor = 6 },
-        new PavSolucao { Nome = "Tipo 1", Cor = 30 },
-        new PavSolucao { Nome = "Tipo 2", Cor = 40 },
-        new PavSolucao { Nome = "PED", Cor = 5 },
-        new PavSolucao { Nome = "Implantação", Cor = 1 },
+        new PavSolucao { Nome = "A", Cor = 3, Descricao = "Fresagem descontínua 5 cm + CBUQ 5 cm (correção funcional)" },
+        new PavSolucao { Nome = "B", Cor = 4, Descricao = "Fresagem contínua 5 cm + CBUQ 5 cm (renovação)" },
+        new PavSolucao { Nome = "Tipo 1", Cor = 30, Descricao = "Reforço: fresagem 13 cm + regularização da base + CBUQ 13 cm (binder 8 + capa 5)" },
+        new PavSolucao { Nome = "Tipo 2", Cor = 40, Descricao = "Reforço: fresagem 14 cm + regularização da base + CBUQ 14 cm (binder 9 + capa 5)" },
+        new PavSolucao { Nome = "D", Cor = 6, Descricao = "Reconstrução parcial: remoção do revestimento e da base + nova estrutura" },
+        new PavSolucao { Nome = "PED", Cor = 5, Descricao = "Pavimento de concreto armado em placas (parada de ônibus)" },
+        new PavSolucao { Nome = "Implantação", Cor = 1, Descricao = "Pavimento novo: alargamento, baia, aumento de raio" },
     };
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
@@ -111,7 +121,15 @@ internal sealed class PavDados
             catch (JsonException) { d = null; }
         }
         d ??= new PavDados();
+        if (d.Trechos.Count == 0) d.Versao = 2;
         if (d.Solucoes.Count == 0) d.Solucoes = SolucoesPadrao();
+        else
+        {
+            // desenhos gravados antes de as solucoes terem descricao: completa as que ainda tem o nome padrao
+            List<PavSolucao> padrao = SolucoesPadrao();
+            foreach (PavSolucao x in d.Solucoes.Where(x => string.IsNullOrWhiteSpace(x.Descricao)))
+                x.Descricao = padrao.FirstOrDefault(p => p.Nome.Equals(x.Nome, StringComparison.CurrentCultureIgnoreCase))?.Descricao ?? "";
+        }
         return d;
     }
 

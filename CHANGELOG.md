@@ -1,3 +1,17 @@
+## 2.187.0 - PAVIMENTO v0.2.0: painel no padrao do Viario, com visor, legenda, highlight e cor pelo layer
+
+- Pedidos de 19/12/2026. O painel `C3DPAVIMENTO` segue o padrao do Viario: categorias com icone, barra de comandos so com icones (dica com titulo, descricao e comando), visor, divisor, lista e barra de status.
+- Visor: planta do pavimento com as faixas numeradas, as areas, os trechos na cor da solucao, as pendencias, o estaqueamento e a escala. Botao Retificada: estaca na horizontal e largura ampliada. Roda = zoom, arrastar = pan, clique marca na lista, duplo clique = zoom no desenho, botao direito = menu do item. "Exibir" liga e desliga cada informacao. A barra do visor mostra estaca, afastamento e o item sob o cursor.
+- Legenda das solucoes dentro do visor, com o total lancado de cada uma. Clique no nome = solucao corrente; clique no quadro da cor = janela de cor do AutoCAD (Index Color ou True Color).
+- A cor da solucao passou a ser a cor do LAYER dela: as hachuras sao ByLayer. Trocar a cor no painel muda o layer; trocar no Layer Properties muda a legenda. Hachuras de desenhos da versao anterior passam a ByLayer ao abrir o painel.
+- Highlight: passar o cursor numa linha da lista, num objeto do visor ou numa solucao da legenda destaca o item no desenho (amarelo); o que esta marcado fica em ciano.
+- Botao direito nas linhas: zoom, selecionar hachuras, editar, trocar solucao ou limite, redesenhar, apagar (trechos); novo trecho direto na faixa ou area, numerar, unir a faixa, isolar (faixas); solucao corrente, editar, Color, remover (solucoes).
+- `C3DPAVSELECIONAR` (Selecionar em planta): clique nos trechos, faixas ou areas no desenho para marca-los no painel; com hachuras ja selecionadas, marca os trechos delas. "Selecionar hachuras" faz o caminho contrario.
+- Janelas em Windows Forms (DEVELOPMENT 8.1): Solucao, Trecho (solucao, limite e estacas) e Numero da faixa. Apagar confirma em janela, com a lista do que sai.
+- Solucoes iniciais com a descricao da nota de servico de referencia (A, B, Tipo 1, Tipo 2, D, PED, Implantacao); desenhos ja gravados ganham a descricao nas que estavam sem.
+- Numeros das faixas em Arial, no desenho e no visor. Nomes revistos: limite "Alargamento" (antes "Do bordo existente"), "Area" (antes "area a parte"), "Ler Corridor e XREFs". Saiu o texto solto da Configuracao (a ultima leitura esta no "?").
+- `tests/Pavimento.Visor.Foto`: grava PNGs do visor fora do Civil, com os dados reais da Waldyr, para conferir antes de entregar.
+
 ## 2.186.1 - PAVIMENTO v0.1.1: escolha do Corridor e numeros com virgula
 
 - Com mais de um Corridor no desenho, o modulo ja propoe o unico que nao e data shortcut (antes pedia para escolher na Configuracao).

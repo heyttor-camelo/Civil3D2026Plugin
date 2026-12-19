@@ -43,6 +43,8 @@ internal sealed class PavimentoTela : IDisposable
     /// <summary>Regiao do trecho entre a estaca inicial e a do cursor.</summary>
     public Func<double, Regiao?>? Previa { get; set; }
     public int CorPrevia { get; set; } = 2;
+    /// <summary>Cor da solucao (indice ou True Color) da area ao vivo; nula = usa <see cref="CorPrevia"/>.</summary>
+    public Autodesk.AutoCAD.Colors.Color? CorSolucao { get; set; }
     public string Titulo { get; set; } = "";
 
     public PavimentoTela(Document doc, ModeloPavimento modelo)
@@ -109,7 +111,7 @@ internal sealed class PavimentoTela : IDisposable
             if (Math.Sqrt((p.X - ctr.X) * (p.X - ctr.X) + (p.Y - ctr.Y) * (p.Y - ctr.Y)) > raio) return;
             var mt = new AcadDb.MText();
             mt.SetDatabaseDefaults(_doc.Database);
-            mt.Contents = texto;
+            mt.Contents = "{\\fArial|b1|i0|c0|p34;" + texto + "}";
             mt.TextHeight = altura;
             mt.Attachment = AcadDb.AttachmentPoint.MiddleCenter;
             mt.Location = new Point3d(p.X, p.Y, 0);
@@ -210,7 +212,7 @@ internal sealed class PavimentoTela : IDisposable
         Regiao? r = Previa(s);
         if (r == null || r.Vazia) return;
         var aneis = r.Aneis();
-        foreach (var anel in aneis) Contorno(anel, CorPrevia, esp, _previa);
+        foreach (var anel in aneis) Contorno(anel, CorPrevia, esp, _previa, corReal: CorSolucao);
         Preencher(r);
         e.AppendToolTipText($"Área {Estaca.N(r.Area, "0.0")} m²");
     }
@@ -240,10 +242,12 @@ internal sealed class PavimentoTela : IDisposable
         lista.Clear();
     }
 
-    private void Contorno(List<Pt> pts, int cor, double espessura, List<AcadDb.Entity> lista, bool fechado = true)
+    private void Contorno(List<Pt> pts, int cor, double espessura, List<AcadDb.Entity> lista, bool fechado = true,
+        Autodesk.AutoCAD.Colors.Color? corReal = null)
     {
         if (pts.Count < 2) return;
         var pl = new AcadDb.Polyline(pts.Count) { ColorIndex = cor };
+        if (corReal != null) pl.Color = corReal;
         for (int i = 0; i < pts.Count; i++) pl.AddVertexAt(i, new Point2d(pts[i].X, pts[i].Y), 0, 0, 0);
         pl.Closed = fechado && pts.Count > 2;
         pl.ConstantWidth = espessura;
@@ -263,6 +267,7 @@ internal sealed class PavimentoTela : IDisposable
                 h.SetDatabaseDefaults(_doc.Database);
                 h.SetHatchPattern(AcadDb.HatchPatternType.PreDefined, "SOLID");
                 h.ColorIndex = CorPrevia;
+                if (CorSolucao != null) h.Color = CorSolucao;
                 h.Transparency = new Autodesk.AutoCAD.Colors.Transparency((byte)110);
                 var aneis = parte.Aneis();
                 for (int i = 0; i < aneis.Count; i++)
