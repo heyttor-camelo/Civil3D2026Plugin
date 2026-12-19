@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.187.0 Pavimento 0.2.0: compilado, testado sem tela e entregue
+
+- Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 12 de 12.
+- Teste sem tela (DLL so do modulo, copias em `C:\Temp\hydro-build\teste-pavimento`): hachura ByLayer e layer na cor da solucao; `TrocarCor` com Index (92) e True Color (30,144,255) muda o layer, grava e volta ao reabrir; cor mudada no `-LAYER` passa para a solucao; DWG da 2.186 com cor na hachura vira ByLayer ao abrir o `C3DPAVIMENTO` (Versao 1 para 2) e ganha as descricoes; renumerar, unir/isolar area e trecho com alvo ja escolhido certos.
+- Fotos do visor e das 3 janelas em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento\teste-2.187.0`. Janelas sem corte nem rolagem. No visor com zoom de trabalho esta bom; com a via inteira os rotulos se sobrepoem (faixas 1/2, 3/4/7, "Implantacao") e a legenda cobre o inicio da via.
+- **Nao testado** (precisa de tela): painel, legenda clicavel e janela de cor, menus do botao direito, highlight no desenho. A DLL completa nao foi carregada no Civil aqui.
+- Entrega com o Civil aberto: so a `Civil3D2026Plugin-2.187.0.dll`; a oficial sem numero nao foi trocada.
+
 ## 19/12/2026 - nuvem (Claude, projeto) - 2.187.0 Pavimento 0.2.0: painel no padrao do Viario
 
 - Heyvid testou a 2.186.1 na tela ("funcionou bem legal") e pediu: painel no padrao do Viario com visor, legenda no proprio plugin, highlight ao passar nas linhas, menu do botao direito, selecionar em planta, janelas Windows Forms, solucoes da planilha ja cadastradas, numeros das faixas em Arial, cor pelo quadro da legenda (Index ou RGB, como no AutoCAD) mudando direto a cor do layer. "Tudo o maximo interativo e tecnico possivel, sem textos jogados e sem nomes esquisitos."
