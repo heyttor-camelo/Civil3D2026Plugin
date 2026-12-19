@@ -8,6 +8,16 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.190.0 Pavimento 0.5.0: PED com juntas e cotas, testado sem tela e entregue
+
+- Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 42 de 42.
+- PED da faixa 1 (11+06,89 a 12+05,88) na copia do VR742-PLA-001: 4 placas; 1 Hatch, 1 Polyline e 3 Line em `-JUNTAS`, 5 AlignedDimension, 7 Circle e 7 MText em `-COTAS`; cotas do lado do meio-fio, etiquetas do lado da pista.
+- **As cotas das placas mostram 4,88 e nao 4,75:** a divisao em partes iguais e na estaca (eixo) e a cota mede o bordo externo, a 11,4 m do eixo, por fora da curva. A linha de comando fala em placas de 4,75 m. Decidir onde a placa deve ser igual (eixo, meio da faixa ou bordo).
+- Salvar e reabrir, mudar o fim (3 placas, sem duplicar), apagar (some tudo) e U (da mudanca e do apagar) OK. Solucao A continua so com as duas linhas de ponta. PED gravado na 2.189.5 abre com Placa = 5 e ganha as juntas ao redesenhar.
+- Dentes da 2.189.5 sumiram em 29+07 e na faixa 5; resta a rampa na faixa 2 em 612-613,5 (0,21 m a cada 0,5 m). Pavimento fora de faixa e de area: 0,80 -> 1,25 m2 (era 3,78 na 2.189.4). Boca da A5 igual.
+- Entrega com o Civil fechado: a oficial passou a ser a 2.190.0. Saidas em `diag\pavimento\teste-2.190.0` no Drive.
+- **Nao testado** (precisa de tela): painel, gravar o campo Placa (m) pela janela, menus, highlight.
+
 ## 19/12/2026 - nuvem (Claude) - 2.190.0 Pavimento 0.5.0: PED com juntas e cotas; borda sem dente no vao
 
 - PED (pedido do Heyvid, 15:42): solucao com "Placa (m)" > 0 lanca o trecho em placas iguais, com contorno e juntas no layer
