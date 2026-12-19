@@ -2,7 +2,7 @@
 
   <!--
     Fotografa o visor do painel de pavimentacao FORA do Civil (so Windows): monta o modelo com os dados reais do
-    KM 01 da Waldyr (tests/Pavimento.Calc.Tests/dados), lanca alguns trechos e grava PNGs da planta e da via retificada.
+    KM 01 da Waldyr (tests/Pavimento.Calc.Tests/dados), lanca alguns trechos e grava PNGs da planta e do diagrama linear.
     Serve para conferir o desenho do visor antes de entregar a DLL.
     Rodar: dotnet run -c Release (na pasta tests/Pavimento.Visor.Foto); argumentos opcionais: json e pasta de saida
   -->

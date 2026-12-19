@@ -8,6 +8,15 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - nuvem (Claude, projeto) - 2.188.0 Pavimento 0.3.0: diagrama linear, sarjeta existente, acertos do visor
+
+- As fotos do visor da 2.187.0 (notebook) mostraram rotulos sobrepostos com a via inteira, legenda cobrindo o comeco da via, realce amarelo confundindo com a pendencia e a descricao da solucao cortada na janela. Corrigido em `PavimentoVisor.cs` (rotulos sem sobreposicao por ordem de preferencia, Enquadrar descontando a legenda, Mostrar aproximando o objeto pequeno) e `PavimentoDialogos.cs`.
+- Pedidos do Heyvid durante a tarde: sarjeta existente no Alargamento pelo contorno `TOP_BORDO` (ou largura da Configuracao), Lineweight e Hatch pattern pela legenda, diagrama linear abaixo da planta com opcao de ocultar um ou outro. Decisoes em `docs/PAVIMENTO-PLANO.md` 7.5.
+- Logica nova em `Calc/ModeloPavimento.cs` (`Fatia`, `SarjetaExistente`, `EntradaPavimento.Sarjeta`, `OpcoesModelo.LarguraSarjetaExistente`), com 3 testes novos (15 de 15). O arquivo de teste da Waldyr nao tem o `TOP_BORDO`: o teste real usa a largura 0,35 (33,2 m2 contra 33,1 medidos no notebook com a linha).
+- O leitor passou a aceitar linhas do cadastro (bordo e sarjeta existentes) que estao no proprio desenho, nao so em XREF: no DWG de pavimentacao do Heyvid a `TOP_BORDO` aparece sem prefixo de XREF.
+- A nuvem so confere a COMPILACAO: 0 erros, nenhum aviso novo. Nada de tela foi executado aqui (dois visores, divisor, linha da estaca, menus de Lineweight e Hatch pattern).
+- Pendente: compilar, fotografar de novo (`tests/Pavimento.Visor.Foto` grava agora 9 fotos: planta e diagrama), medir a faixa 1 com o `TOP_BORDO` real, entregar; teste do Heyvid na tela. Depois: abas de propriedades, filtro por coluna e caixas de marcar na lista.
+
 ## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.187.0 Pavimento 0.2.0: compilado, testado sem tela e entregue
 
 - Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 12 de 12.

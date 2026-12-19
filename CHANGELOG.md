@@ -1,3 +1,13 @@
+## 2.188.0 - PAVIMENTO v0.3.0: diagrama linear, sarjeta existente no alargamento, Lineweight e acertos do visor
+
+- Pedidos de 19/12/2026, depois das fotos do visor da 2.187.0.
+- Diagrama linear abaixo da planta: estaca na horizontal e as faixas em linhas, com a regua de estacas na base. Mesmos objetos, highlight, clique e menu do botao direito da planta. Botoes "Planta" e "Diagrama linear" ocultam um ou outro (um fica sempre). O cursor num deles marca a mesma estaca no outro. No diagrama a roda aproxima ao longo da via e Ctrl + roda muda a altura das faixas. O botao "Retificada" saiu (virou o diagrama).
+- Limite Alargamento: o meio-fio e a sarjeta existentes entram na area (sao demolidos e viram pavimento). Vale o contorno deles no cadastro (layer `TOP_BORDO`, novo campo "Layer da sarjeta existente"): a area comeca na primeira linha desse contorno a partir do bordo existente, no sentido da pista. Onde o cadastro nao tem o contorno, vale a largura "Sarjeta existente (m)" da Configuracao (0,35; 0 = como antes). Exemplo real (faixa 1, 27+15,40 a 29+04,00): de 22,8 para 33,2 m2. Trechos de Alargamento ja lancados mudam ao redesenhar a hachura.
+- As linhas do cadastro (bordo e sarjeta existentes) tambem sao lidas quando estao no proprio desenho, nao so em XREF.
+- Solucao: Lineweight (do layer, como a cor: mudar no Layer Properties muda no painel) e Hatch pattern trocados pelo botao direito na lista ou na legenda, alem da janela Solucao. O visor e a legenda mostram o padrao da hachura (cheio, diagonal, cruzado, malha ou pontos).
+- Visor: nenhum rotulo cobre outro, nem a legenda, nem a escala (o que nao cabe some e volta com o zoom); numero de faixa e nome de trecho so aparecem onde ha largura na tela; numeros das estacas em placa; Enquadrar desconta a legenda; marcar uma linha aproxima o objeto quando ele ocupa menos de 1/5 do visor; pendencia em magenta (o amarelo e so do realce); tracejado das areas por cima do bordo.
+- Janela Solucao: descricao em duas linhas (cabia cortada). Desenho gravado pela versao anterior aberto com o painel ja na tela tambem passa as hachuras para ByLayer.
+
 ## 2.187.0 - PAVIMENTO v0.2.0: painel no padrao do Viario, com visor, legenda, highlight e cor pelo layer
 
 - Pedidos de 19/12/2026. O painel `C3DPAVIMENTO` segue o padrao do Viario: categorias com icone, barra de comandos so com icones (dica com titulo, descricao e comando), visor, divisor, lista e barra de status.

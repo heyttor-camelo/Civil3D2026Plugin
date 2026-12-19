@@ -128,11 +128,44 @@ public class ModeloTests
         var e = Via();
         // existente 1 m para dentro do projeto de 0 a 120; depois coincide com o projeto
         e.Existente.Add(new[] { P(0, 9), P(100, 9), P(120, 9), P(125, 10), P(200, 10) });
-        var m = ModeloPavimento.Montar(e);
+        var m = ModeloPavimento.Montar(e, new OpcoesModelo { LarguraSarjetaExistente = 0 });
         Assert.InRange(m.FatiaNovaFaixa(4, 70, 100).Area, 29.5, 30.5);
         Assert.InRange(m.FatiaNovaFaixa(4, 150, 180).Area, 0, 0.5);
         // faixa do meio nao tem fatia nova
         Assert.InRange(m.FatiaNovaFaixa(3, 70, 100).Area, 0, 0.01);
+    }
+
+    [Fact]
+    public void FatiaNovaContaASarjetaExistentePelaLarguraDasOpcoes()
+    {
+        var e = Via();
+        // bordo existente 1 m para dentro do projeto; o cadastro nao tem o contorno da sarjeta
+        e.Existente.Add(Linha(0, 200, 9));
+        var m = ModeloPavimento.Montar(e, new OpcoesModelo { LarguraSarjetaExistente = 0.40 });
+        // 1,00 m novo + 0,40 m da sarjeta existente, em 30 m
+        Regiao f = m.FatiaNovaFaixa(4, 70, 100);
+        Assert.InRange(f.Area, 41.5, 42.5);
+        Assert.Single(f.Partes());
+        Assert.InRange(m.FatiaNovaFaixa(3, 70, 100).Area, 0, 0.01);
+    }
+
+    [Fact]
+    public void FatiaNovaContaASarjetaExistentePeloContornoDoCadastro()
+    {
+        var e = Via();
+        e.Existente.Add(Linha(0, 200, 9));
+        // contorno do meio-fio + sarjeta: face da sarjeta a 0,30 m do bordo existente (lado da pista) e fundo do meio-fio a 0,15 m (lado de fora);
+        // de 0 a 140 so: dali em diante o cadastro nao tem o contorno
+        e.Sarjeta.Add(new[] { P(0, 8.70), P(140, 8.70), P(140, 9.15), P(0, 9.15), P(0, 8.70) });
+        // segunda linha, 0,50 m para dentro da pista: nao e sarjeta
+        e.Sarjeta.Add(Linha(0, 140, 8.20));
+        var m = ModeloPavimento.Montar(e, new OpcoesModelo { LarguraSarjetaExistente = 0.50 });
+        // com contorno: 1,00 + 0,30 em 30 m (a largura das opcoes nao entra)
+        Regiao f = m.FatiaNovaFaixa(4, 70, 100);
+        Assert.InRange(f.Area, 38.5, 39.5);
+        Assert.Single(f.Partes());
+        // sem contorno no trecho: 1,00 + 0,50 em 30 m
+        Assert.InRange(m.FatiaNovaFaixa(4, 150, 180).Area, 44.5, 45.5);
     }
 
     [Fact]

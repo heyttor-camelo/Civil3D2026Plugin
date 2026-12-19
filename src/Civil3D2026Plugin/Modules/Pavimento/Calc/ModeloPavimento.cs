@@ -15,6 +15,8 @@ public sealed class EntradaPavimento
     public List<IReadOnlyList<Pt>> Divisas { get; set; } = new();
     /// <summary>Linhas do bordo existente (cadastro).</summary>
     public List<IReadOnlyList<Pt>> Existente { get; set; } = new();
+    /// <summary>Contorno do conjunto meio-fio + sarjeta existentes (cadastro). A linha do lado da pista e o limite do asfalto existente.</summary>
+    public List<IReadOnlyList<Pt>> Sarjeta { get; set; } = new();
     /// <summary>Numeros de faixa definidos pelo usuario (ponto de referencia dentro da faixa).</summary>
     public List<AjusteFaixa> Numeros { get; set; } = new();
     /// <summary>Areas a parte unidas a uma faixa pelo usuario (ponto de referencia dentro da area; faixa 0 = isolada).</summary>
@@ -36,6 +38,10 @@ public sealed class OpcoesModelo
     /// <summary>Largura media minima de uma area a parte ou fatia (m).</summary>
     public double LarguraMinParte { get; set; } = 0.30;
     public double LarguraMinFatia { get; set; } = 0.05;
+    /// <summary>Largura da sarjeta existente usada no alargamento onde o cadastro nao tem o contorno dela (m); 0 = nao conta a sarjeta.</summary>
+    public double LarguraSarjetaExistente { get; set; } = 0.35;
+    /// <summary>Largura media maxima de um pedaco aceito como sarjeta existente (m): acima disso a linha do cadastro e outra coisa.</summary>
+    public double LarguraMaxSarjeta { get; set; } = 0.70;
     public double Passo { get; set; } = 1.0;
     /// <summary>Fresta entre pedacos de pavimento fechada na uniao, por lado (m).</summary>
     public double FechamentoFresta { get; set; } = 0.15;
@@ -108,8 +114,9 @@ public sealed class ModeloPavimento
     public OpcoesModelo Opcoes { get; private set; } = new();
 
     private double _ox, _oy;
-    private Paths64? _corteExistente;
+    private Paths64? _corteExistente, _corteSarjeta, _pertoExistente, _bandaSarjeta;
     private List<IReadOnlyList<Pt>> _existente = new();
+    private List<IReadOnlyList<Pt>> _sarjeta = new();
 
     public IEnumerable<Tira> Faixas => Tiras.Where(t => t.EhFaixa);
     public List<int> NumerosDeFaixa => Faixas.Select(t => t.Numero).Distinct().OrderBy(n => n).ToList();
@@ -124,6 +131,7 @@ public sealed class ModeloPavimento
         var p0 = m.Eixo.Ponto(m.Eixo.Inicio, 0);
         m._ox = Math.Round(p0.X); m._oy = Math.Round(p0.Y);
         m._existente = e.Existente;
+        m._sarjeta = e.Sarjeta;
 
         m.Pavimento = m.UnirQuads(e.Quads);
 
@@ -462,27 +470,16 @@ public sealed class ModeloPavimento
     }
 
     /// <summary>
-    /// Implantacao "so a fatia nova": o que sobra da regiao do lado de fora do bordo existente. O bordo existente
+    /// Implantacao "so a fatia nova": o que sobra da regiao do lado de fora do asfalto existente. O bordo existente
     /// corta a regiao em pedacos; saem os pedacos que encostam no lado de dentro da faixa (as sementes).
     /// </summary>
     public Regiao FatiaNova(Regiao regiao, IEnumerable<Pt> sementes)
     {
-        if (regiao.Vazia) return regiao;
-        _corteExistente ??= CorteExistente();
-        if (_corteExistente.Count == 0) return Vazia();
-        var resto = R(Clipper.Difference(regiao.Caminhos, _corteExistente, FillRule.NonZero));
         var sem = sementes.ToList();
-        var fica = new Paths64();
-        foreach (var parte in resto.Partes())
-        {
-            if (sem.Any(parte.Contem)) continue;
-            if (2 * parte.Area / Math.Max(1e-6, parte.Perimetro()) < Opcoes.LarguraMinFatia) continue;
-            fica.AddRange(parte.Caminhos);
-        }
-        return R(fica);
+        return Fatia(regiao, parte => sem.Any(parte.Contem));
     }
 
-    /// <summary>Fatia nova da faixa entre duas estacas (do bordo existente ate o bordo do pavimento).</summary>
+    /// <summary>Fatia nova da faixa entre duas estacas (do asfalto existente ate o bordo do pavimento).</summary>
     public Regiao FatiaNovaFaixa(int numero, double s1, double s2)
     {
         if (s2 < s1) (s1, s2) = (s2, s1);
@@ -498,20 +495,82 @@ public sealed class ModeloPavimento
     {
         var reg = RegiaoArea(a, s1, s2);
         if (reg.Vazia) return reg;
-        _corteExistente ??= CorteExistente();
-        if (_corteExistente.Count == 0) return Vazia();
-        var resto = R(Clipper.Difference(reg.Caminhos, _corteExistente, FillRule.NonZero));
         var faixas = new Paths64();
         foreach (var t in Faixas.Where(t => t.De <= a.Ate + 1 && t.Ate >= a.De - 1)) faixas.AddRange(t.Area.Caminhos);
-        var fica = new Paths64();
+        return Fatia(reg, parte =>
+        {
+            var gorda = Clipper.InflatePaths(parte.Caminhos, 0.10 * Regiao.Escala, JoinType.Miter, EndType.Polygon);
+            return Math.Abs(Clipper.Area(Clipper.Intersect(gorda, faixas, FillRule.NonZero))) > 0.05 * Regiao.Escala * Regiao.Escala;
+        });
+    }
+
+    /// <summary>
+    /// Parte nova de uma regiao. O bordo existente (linha do cadastro junto do meio-fio) corta a regiao; os pedacos "de dentro"
+    /// sao o pavimento existente e saem. A sarjeta existente, que fica entre essa linha e o asfalto, e demolida no alargamento e
+    /// entra na parte nova: vale o contorno dela no cadastro (a primeira linha a partir do bordo existente, no sentido da pista)
+    /// ou, onde o cadastro nao tem o contorno, a largura das opcoes.
+    /// </summary>
+    private Regiao Fatia(Regiao regiao, Func<Regiao, bool> dentro)
+    {
+        if (regiao.Vazia) return regiao;
+        _corteExistente ??= Corte(Abertas(_existente));
+        if (_corteExistente.Count == 0) return Vazia();
+        var resto = R(Clipper.Difference(regiao.Caminhos, _corteExistente, FillRule.NonZero));
+        var fora = new List<Regiao>();
+        var internas = new Paths64();
         foreach (var parte in resto.Partes())
         {
-            if (2 * parte.Area / Math.Max(1e-6, parte.Perimetro()) < Opcoes.LarguraMinFatia) continue;
-            var gorda = Clipper.InflatePaths(parte.Caminhos, 0.10 * Regiao.Escala, JoinType.Miter, EndType.Polygon);
-            if (Math.Abs(Clipper.Area(Clipper.Intersect(gorda, faixas, FillRule.NonZero))) > 0.05 * Regiao.Escala * Regiao.Escala) continue;
-            fica.AddRange(parte.Caminhos);
+            if (dentro(parte)) internas.AddRange(parte.Caminhos);
+            else fora.Add(parte);
         }
+
+        var sarjeta = SarjetaExistente(internas, dentro);
+        var fica = new Paths64();
+        if (sarjeta.Count == 0)
+        {
+            foreach (var parte in fora)
+                if (2 * parte.Area / Math.Max(1e-6, parte.Perimetro()) >= Opcoes.LarguraMinFatia) fica.AddRange(parte.Caminhos);
+            return R(fica);
+        }
+
+        // junta a sarjeta com o que fica alem dela (fecha o corte de 6 mm entre os pedacos) e tira os fiapos com menos de 10 cm
+        var junta = new Paths64();
+        foreach (var parte in fora) junta.AddRange(parte.Caminhos);
+        foreach (var parte in sarjeta) junta.AddRange(parte.Caminhos);
+        var cheia = Clipper.Intersect(Clipper.InflatePaths(junta, 0.004 * Regiao.Escala, JoinType.Miter, EndType.Polygon), regiao.Caminhos, FillRule.NonZero);
+        const double fiapo = 0.05;
+        var aberta = Clipper.InflatePaths(Clipper.InflatePaths(cheia, -fiapo * Regiao.Escala, JoinType.Miter, EndType.Polygon),
+            fiapo * Regiao.Escala, JoinType.Miter, EndType.Polygon);
+        foreach (var parte in R(Clipper.Intersect(aberta, cheia, FillRule.NonZero)).Partes())
+            if (2 * parte.Area / Math.Max(1e-6, parte.Perimetro()) >= Opcoes.LarguraMinFatia) fica.AddRange(parte.Caminhos);
         return R(fica);
+    }
+
+    /// <summary>Pedacos do pavimento existente que sao sarjeta: colados no bordo existente, do lado da pista.</summary>
+    private List<Regiao> SarjetaExistente(Paths64 internas, Func<Regiao, bool> dentro)
+    {
+        var r = new List<Regiao>();
+        if (internas.Count == 0) return r;
+        double e2 = Regiao.Escala * Regiao.Escala;
+        _pertoExistente ??= Clipper.InflatePaths(_corteExistente!, 0.02 * Regiao.Escala, JoinType.Square, EndType.Polygon);
+        // encosta no bordo existente ao longo de pelo menos meio metro
+        bool Colado(Regiao parte) => Math.Abs(Clipper.Area(Clipper.Intersect(parte.Caminhos, _pertoExistente, FillRule.NonZero))) >= 0.01 * e2;
+
+        _corteSarjeta ??= Corte(Abertas(_sarjeta));
+        if (_corteSarjeta.Count > 0)
+            foreach (var parte in R(Clipper.Difference(internas, _corteSarjeta, FillRule.NonZero)).Partes())
+            {
+                if (2 * parte.Area / Math.Max(1e-6, parte.Perimetro()) > Opcoes.LarguraMaxSarjeta) continue;
+                if (!Colado(parte) || dentro(parte)) continue;
+                r.Add(parte);
+            }
+        if (r.Count > 0 || Opcoes.LarguraSarjetaExistente < 0.01) return r;
+
+        // cadastro sem o contorno da sarjeta neste trecho: faixa de largura fixa a partir do bordo existente
+        _bandaSarjeta ??= Clipper.InflatePaths(Abertas(_existente), Opcoes.LarguraSarjetaExistente * Regiao.Escala, JoinType.Round, EndType.Butt);
+        foreach (var parte in R(Clipper.Intersect(internas, _bandaSarjeta, FillRule.NonZero)).Partes())
+            if (Colado(parte)) r.Add(parte);
+        return r;
     }
 
     // pontos 30 cm para dentro da tira, junto das linhas do "lado de dentro"
@@ -534,11 +593,12 @@ public sealed class ModeloPavimento
         return r;
     }
 
-    private Paths64 CorteExistente()
+    /// <summary>Linhas do cadastro como caminhos abertos, com as pontas a menos de 1 m ligadas (quebras do cadastro).</summary>
+    private Paths64 Abertas(List<IReadOnlyList<Pt>> linhas)
     {
         var abertas = new Paths64();
         var pontas = new List<Point64>();
-        foreach (var l in _existente)
+        foreach (var l in linhas)
         {
             if (l == null || l.Count < 2) continue;
             var c = new Path64(l.Count);
@@ -546,7 +606,6 @@ public sealed class ModeloPavimento
             abertas.Add(c);
             pontas.Add(c[0]); pontas.Add(c[^1]);
         }
-        // liga pontas de linhas diferentes a menos de 1 m (quebras do cadastro)
         long tol = (long)(Opcoes.ToleranciaVao * Regiao.Escala);
         for (int i = 0; i < pontas.Count; i++)
             for (int j = i + 1; j < pontas.Count; j++)
@@ -557,9 +616,12 @@ public sealed class ModeloPavimento
                 if ((double)dx * dx + (double)dy * dy > (double)tol * tol || (dx == 0 && dy == 0)) continue;
                 abertas.Add(new Path64 { pontas[i], pontas[j] });
             }
-        if (abertas.Count == 0) return new Paths64();
-        return Clipper.InflatePaths(abertas, 3, JoinType.Square, EndType.Square);
+        return abertas;
     }
+
+    /// <summary>Corte fino (6 mm) ao longo das linhas.</summary>
+    private static Paths64 Corte(Paths64 abertas)
+        => abertas.Count == 0 ? new Paths64() : Clipper.InflatePaths(abertas, 3, JoinType.Square, EndType.Square);
 
     /// <summary>Posicao do numero de cada faixa dentro de um intervalo de estacas (um rotulo por faixa a cada passo).</summary>
     public List<(Tira Faixa, Pt Posicao, double Estaca)> Rotulos(double sMin, double sMax, double passo)

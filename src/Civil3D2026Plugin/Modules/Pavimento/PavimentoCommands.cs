@@ -40,7 +40,7 @@ public sealed class PavimentoCommands
     /// Desenhos de versoes anteriores tinham a cor gravada em cada hachura. Agora a cor e a do layer da solucao
     /// (hachura ByLayer), para valer o que for mudado na legenda ou no Layer Properties. Feito uma vez por desenho.
     /// </summary>
-    private static void PorLayer(Document doc, PavSessao s)
+    internal static void PorLayer(Document doc, PavSessao s)
     {
         if (s.Dados.Versao >= 2) return;
         if (s.Dados.Trechos.Count == 0) { s.Dados.Versao = 2; return; }
@@ -65,6 +65,30 @@ public sealed class PavimentoCommands
         }
         doc.Editor.WriteMessage($"\n  Solução {sol.Nome}: layer {PavimentoHatch.LayerDe(s.Dados.Config, sol)}, Color {sol.CorTexto}.");
         PluginLog.Info(Modulo, $"Cor da solução {sol.Nome}: {sol.CorTexto}");
+    }
+
+    /// <summary>Troca o Lineweight de uma solucao: muda o do layer dela.</summary>
+    internal static void TrocarEspessura(Document doc, PavSessao s, PavSolucao sol, int espessura)
+    {
+        using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+        {
+            PavimentoHatch.DefinirEspessura(doc.Database, tr, s.Dados, sol, espessura);
+            PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+            tr.Commit();
+        }
+        doc.Editor.WriteMessage($"\n  Solução {sol.Nome}: layer {PavimentoHatch.LayerDe(s.Dados.Config, sol)}, Lineweight {sol.EspessuraTexto}.");
+        PluginLog.Info(Modulo, $"Lineweight da solução {sol.Nome}: {sol.EspessuraTexto}");
+    }
+
+    /// <summary>Troca o Hatch pattern de uma solucao e redesenha as hachuras dos trechos dela.</summary>
+    internal static void TrocarPadrao(Document doc, PavSessao s, PavSolucao sol, string padrao)
+    {
+        sol.Padrao = string.IsNullOrWhiteSpace(padrao) ? "SOLID" : padrao.Trim().ToUpperInvariant();
+        var trechos = s.Dados.Trechos.Where(t => t.Solucao.Equals(sol.Nome, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        doc.Editor.WriteMessage($"\n  Solução {sol.Nome}: Hatch pattern {sol.Padrao}.");
+        if (trechos.Count > 0 && Garantir(s, doc.Editor)) Redesenhar(doc, s, trechos);
+        else s.Gravar();
+        PluginLog.Info(Modulo, $"Hatch pattern da solução {sol.Nome}: {sol.Padrao}");
     }
 
     [CommandMethod(C3DCommands.Pavimento.Executar, CommandFlags.Modal | CommandFlags.NoHistory)]
@@ -592,8 +616,8 @@ public sealed class PavimentoCommands
             bool mudou = false;
             while (true)
             {
-                var op = new PromptNestedEntityOptions($"\nClique numa linha do xref para usar o layer dela como {NomeAlvo(alvo)}") { AllowNone = true };
-                op.Keywords.Add("Divisa"); op.Keywords.Add("Existente"); op.Keywords.Add("Ignorar");
+                var op = new PromptNestedEntityOptions($"\nClique numa linha do XREF para usar o layer dela como {NomeAlvo(alvo)}") { AllowNone = true };
+                op.Keywords.Add("Divisa"); op.Keywords.Add("Existente"); op.Keywords.Add("Sarjeta"); op.Keywords.Add("Ignorar");
                 PromptNestedEntityResult r = ed.GetNestedEntity(op);
                 if (r.Status == PromptStatus.Keyword) { alvo = r.StringResult; continue; }
                 if (r.Status != PromptStatus.OK) break;
@@ -603,7 +627,8 @@ public sealed class PavimentoCommands
                     if (tr.GetObject(r.ObjectId, AcadDb.OpenMode.ForRead) is not AcadDb.Entity e) continue;
                     layer = e.Layer.Split('|')[^1];
                 }
-                List<string> lista = alvo == "Existente" ? cfg.LayersExistente : alvo == "Ignorar" ? cfg.LayersIgnorar : cfg.LayersDivisa;
+                List<string> lista = alvo == "Existente" ? cfg.LayersExistente : alvo == "Sarjeta" ? cfg.LayersSarjeta
+                    : alvo == "Ignorar" ? cfg.LayersIgnorar : cfg.LayersDivisa;
                 if (PavConfig.Casa(layer, lista)) { ed.WriteMessage($"\n  {layer}: já está na lista."); continue; }
                 lista.Add(layer);
                 mudou = true;
@@ -619,11 +644,11 @@ public sealed class PavimentoCommands
         PavSessao.Avisar();
     }
 
-    /// <summary>Lista que o proximo C3DPAVLAYER preenche (Divisa, Existente ou Ignorar), escolhida no painel.</summary>
+    /// <summary>Lista que o proximo C3DPAVLAYER preenche (Divisa, Existente, Sarjeta ou Ignorar), escolhida no painel.</summary>
     internal static string? AlvoLayer;
 
     private static string NomeAlvo(string alvo)
-        => alvo == "Existente" ? "bordo existente" : alvo == "Ignorar" ? "layer ignorado" : "divisa de faixa";
+        => alvo == "Existente" ? "bordo existente" : alvo == "Sarjeta" ? "sarjeta existente" : alvo == "Ignorar" ? "layer ignorado" : "divisa de faixa";
 
     // ------------------------------------------------------------------ apoio
 
@@ -651,7 +676,7 @@ public sealed class PavimentoCommands
         if (l != null)
         {
             if (ler)
-                ed.WriteMessage($"\n  {l.Secoes} seções, {l.Guias} linhas de bordo, {l.Divisas} divisas, {l.Existente} linhas de bordo existente" +
+                ed.WriteMessage($"\n  {l.Secoes} seções, {l.Guias} linhas de bordo, {l.Divisas} divisas, {l.Existente} linhas de bordo existente, {l.Sarjeta} de sarjeta existente" +
                     (l.CorridorPorReferencia ? " (Corridor por data shortcut)." : "."));
             foreach (string a in l.Avisos) ed.WriteMessage("\n  Atenção: " + a);
         }

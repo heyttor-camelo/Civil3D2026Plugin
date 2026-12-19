@@ -173,6 +173,7 @@ internal sealed class PavSessao
                     ToleranciaVao = cfg.ToleranciaVao,
                     LarguraMinFaixa = cfg.LarguraMinFaixa,
                     DivisaMin = cfg.DivisaMin,
+                    LarguraSarjetaExistente = Math.Clamp(cfg.LarguraSarjeta, 0, 1.5),
                 };
                 Modelo = ModeloPavimento.Montar(e, op);
             }

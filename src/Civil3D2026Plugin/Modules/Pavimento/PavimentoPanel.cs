@@ -18,7 +18,7 @@ namespace Civil3D2026Plugin.Modules.Pavimento;
 
 /// <summary>
 /// Painel da solucao de pavimentacao por faixas (C3DPAVIMENTO), no padrao do painel do Viario (docs/DEVELOPMENT.md §8):
-/// categorias, barra de comandos com icones, visor (planta ou via retificada) com legenda, lista com menu do botao
+/// categorias, barra de comandos com icones, visor (planta e diagrama linear) com legenda, lista com menu do botao
 /// direito e barra de status. So mostra e chama: o que mexe no desenho roda dentro de comando (C3DPAVTRECHO, C3DPAVEXEC...).
 /// </summary>
 internal sealed class PavimentoPanel : SW.Window
@@ -42,10 +42,21 @@ internal sealed class PavimentoPanel : SW.Window
     private readonly WC.TextBlock _desenho = new();
     private readonly WC.TextBlock _status = new();
     private readonly WC.TextBlock _info = new();
+    // dois visores sobre os mesmos objetos: a planta em cima e o diagrama linear embaixo; cada um pode ser ocultado
     private readonly PavimentoVisor _visor = new();
+    private readonly PavimentoVisor _linear = new() { Retificada = true, VerLegenda = false };
+    private IEnumerable<PavimentoVisor> Visores { get { yield return _visor; yield return _linear; } }
+    /// <summary>Visor em que foi dado o clique que mudou a selecao (ele nao muda de vista; o outro vai ate o objeto).</summary>
+    private PavimentoVisor? _origem;
+    private bool _verPlanta = true, _verLinear = true, _verLegenda = true;
+    private double _pesoPlanta = 3, _pesoLinear = 2;
+    private readonly WC.RowDefinition _linhaPlanta = new(), _linhaLinear = new();
+    private SW.FrameworkElement _camadaPlanta = null!, _camadaLinear = null!;
+    private WC.GridSplitter _divisorVisor = null!;
+    private readonly System.Windows.Shapes.Line _cursorPlanta = new(), _cursorLinear = new();
     private readonly WC.Grid _centro = new();
     private SW.FrameworkElement _areaVisor = null!, _divisor = null!, _areaListas = null!, _areaConfig = null!, _proximo = null!;
-    private WC.Button _btPlanta = null!, _btRetificada = null!;
+    private WC.Button _btPlanta = null!, _btLinear = null!;
     private Dictionary<string, VisorItem> _porChave = new();
 
     private readonly WC.ListView _lvTrechos = new(), _lvFaixas = new(), _lvSolucoes = new(), _lvPend = new();
@@ -53,7 +64,7 @@ internal sealed class PavimentoPanel : SW.Window
     private readonly WC.ComboBox _cbLimite = new();
     // Configuracao
     private readonly WC.ComboBox _cfgCorridor = new(), _cfgAlignment = new();
-    private readonly WC.TextBox _cfgLink = new(), _cfgGuia = new(), _cfgDivisa = new(), _cfgIgnorar = new(), _cfgExistente = new(),
+    private readonly WC.TextBox _cfgLink = new(), _cfgGuia = new(), _cfgDivisa = new(), _cfgIgnorar = new(), _cfgExistente = new(), _cfgSarjeta = new(), _cfgLargSarjeta = new(),
         _cfgVao = new(), _cfgLargura = new(), _cfgDivisaMin = new(), _cfgLayer = new(), _cfgTransp = new();
 
     private interface ILinha { string Chave { get; } }
@@ -62,7 +73,7 @@ internal sealed class PavimentoPanel : SW.Window
     private sealed record LinhaFaixa(string Chave, int Faixa, AreaAParte? AreaObj, string Tipo, string Nome, string Inicio, string Fim, string Largura,
         string Area, string Trechos, string Unida) : ILinha;
     private sealed record LinhaSolucao(string Chave, PavSolucao Sol, WM.Brush Pincel, string Nome, string Descricao, string Cor, string Padrao,
-        string Trechos, string Area, string Layer) : ILinha;
+        string Trechos, string Area, string Layer, string Espessura) : ILinha;
     private sealed record LinhaPend(string Chave, Pendencia P, string Tipo, string Inicio, string Fim, string Comprimento, string Texto) : ILinha;
 
     private PavimentoPanel()
@@ -260,13 +271,13 @@ internal sealed class PavimentoPanel : SW.Window
         _cbSolucao.SelectionChanged += (_, _) =>
         {
             if (_carregando || _s == null || _cbSolucao.SelectedItem is not string n) return;
-            _s.SolucaoAtual = n; _visor.SolucaoAtual = n; _visor.InvalidateVisual();
+            _s.SolucaoAtual = n; foreach (PavimentoVisor v in Visores) { v.SolucaoAtual = n; v.InvalidateVisual(); }
         };
         proximo.Children.Add(_cbSolucao);
         proximo.Children.Add(Rotulo("Limite", "Largura tomada pelo próximo trecho."));
         _cbLimite.Items.Add("Faixa inteira"); _cbLimite.Items.Add("Alargamento");
         _cbLimite.MinWidth = 120;
-        _cbLimite.ToolTip = "Faixa inteira: da divisa ao bordo do pavimento.\nAlargamento: só a parte nova, do bordo existente ao bordo do pavimento.";
+        _cbLimite.ToolTip = "Faixa inteira: da divisa ao bordo do pavimento.\nAlargamento: só a parte nova, do asfalto existente ao bordo do pavimento (meio-fio e sarjeta existentes entram).";
         _cbLimite.SelectionChanged += (_, _) => { if (!_carregando && _s != null) _s.ModoAtual = _cbLimite.SelectedIndex == 1 ? PavTrecho.Fatia : PavTrecho.Inteira; };
         proximo.Children.Add(_cbLimite);
         _proximo = proximo;
@@ -395,17 +406,17 @@ internal sealed class PavimentoPanel : SW.Window
         var d = new WC.DockPanel();
         var faixa = new WC.DockPanel { Background = T.Pane, LastChildFill = true };
         var direita = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, Margin = new SW.Thickness(4, 1, 2, 1) };
-        _btPlanta = Botao("Planta", "Vista em planta, na posição do desenho.");
-        _btRetificada = Botao("Retificada", "Via retificada: estaca na horizontal e afastamento na vertical, com a largura ampliada. Lado esquerdo em cima.");
-        foreach (WC.Button b in new[] { _btPlanta, _btRetificada }) { b.Margin = new SW.Thickness(0, 0, 2, 0); b.Padding = new SW.Thickness(7, 1, 7, 1); b.MinHeight = 20; }
-        _btPlanta.Click += (_, _) => { _visor.Retificada = false; MarcarVista(); };
-        _btRetificada.Click += (_, _) => { _visor.Retificada = true; MarcarVista(); };
+        _btPlanta = Botao("Planta", "Mostra ou oculta a planta, na posição do desenho.");
+        _btLinear = Botao("Diagrama linear", "Mostra ou oculta o diagrama linear: estaca na horizontal, faixas em linhas com a largura ampliada. Lado esquerdo em cima.");
+        foreach (WC.Button b in new[] { _btPlanta, _btLinear }) { b.Margin = new SW.Thickness(0, 0, 2, 0); b.Padding = new SW.Thickness(7, 1, 7, 1); b.MinHeight = 20; }
+        _btPlanta.Click += (_, _) => AlternarVista(planta: true);
+        _btLinear.Click += (_, _) => AlternarVista(planta: false);
         direita.Children.Add(_btPlanta);
-        direita.Children.Add(_btRetificada);
-        WC.Button enquadrar = Icone("previa", "Enquadrar", "Mostra o pavimento inteiro no visor.", null, _visor.Enquadrar);
+        direita.Children.Add(_btLinear);
+        WC.Button enquadrar = Icone("previa", "Enquadrar", "Mostra o pavimento inteiro na planta e no diagrama linear.", null, EnquadrarVisores);
         enquadrar.Margin = new SW.Thickness(4, 0, 0, 0);
         direita.Children.Add(enquadrar);
-        WC.Button exibir = Botao("Exibir  ▾", "O que aparece no visor.");
+        WC.Button exibir = Botao("Exibir  ▾", "O que aparece na planta e no diagrama linear.");
         exibir.Margin = new SW.Thickness(4, 0, 0, 0); exibir.Padding = new SW.Thickness(7, 1, 7, 1); exibir.MinHeight = 20;
         exibir.Click += (_, _) => AbrirMenu(MenuExibir(), exibir, WC.Primitives.PlacementMode.Top);
         direita.Children.Add(exibir);
@@ -417,31 +428,118 @@ internal sealed class PavimentoPanel : SW.Window
         faixa.Children.Add(_info);
         WC.DockPanel.SetDock(faixa, WC.Dock.Bottom);
         d.Children.Add(faixa);
-        d.Children.Add(_visor);
+
+        // planta | divisor | diagrama linear. Por cima de cada visor, a linha que marca a estaca do cursor no outro.
+        var g = new WC.Grid();
+        g.RowDefinitions.Add(_linhaPlanta);
+        g.RowDefinitions.Add(new WC.RowDefinition { Height = SW.GridLength.Auto });
+        g.RowDefinitions.Add(_linhaLinear);
+        SW.FrameworkElement Camada(PavimentoVisor v, System.Windows.Shapes.Line cursor, int linha)
+        {
+            var c = new WC.Grid { ClipToBounds = true };
+            c.Children.Add(v);
+            cursor.Stroke = ToolTheme.Brush(245, 245, 245, 190); cursor.StrokeThickness = 1;
+            cursor.StrokeDashArray = new WM.DoubleCollection { 4, 3 };
+            cursor.IsHitTestVisible = false; cursor.Visibility = SW.Visibility.Collapsed;
+            c.Children.Add(cursor);
+            WC.Grid.SetRow(c, linha);
+            g.Children.Add(c);
+            return c;
+        }
+        _camadaPlanta = Camada(_visor, _cursorPlanta, 0);
+        _divisorVisor = new WC.GridSplitter
+        {
+            Height = 4, HorizontalAlignment = SW.HorizontalAlignment.Stretch, VerticalAlignment = SW.VerticalAlignment.Center, Background = T.Line,
+            ResizeDirection = WC.GridResizeDirection.Rows, ResizeBehavior = WC.GridResizeBehavior.PreviousAndNext,
+        };
+        WC.Grid.SetRow(_divisorVisor, 1);
+        g.Children.Add(_divisorVisor);
+        _camadaLinear = Camada(_linear, _cursorLinear, 2);
+        d.Children.Add(g);
         caixa.Child = d;
 
-        _visor.ToolTip = null;
-        _visor.Informar += t => _info.Text = t;
-        _visor.Sobre += it => Realcar(it == null ? Array.Empty<string>() : new[] { it.Chave }, noVisor: false);
-        _visor.SobreLegenda += nome => Realcar(nome == null ? Array.Empty<string>() : TrechosDa(nome).Select(VisorItens.ChaveTrecho).ToArray(), noVisor: false);
-        _visor.Clique += AoClicarNoVisor;
-        _visor.DuploClique += it => { if (it != null) ZoomChaves(new[] { it.Chave }); };
-        _visor.CliqueLegenda += (nome, quadro) =>
+        foreach (PavimentoVisor visor in Visores)
         {
-            PavSolucao? x = _s?.Dados.Solucao(nome);
-            if (x == null) return;
-            if (quadro) EscolherCor(x);
-            else _cbSolucao.SelectedItem = x.Nome;
-        };
-        _visor.Menu += AoPedirMenuNoVisor;
-        MarcarVista();
+            PavimentoVisor v = visor;
+            v.ToolTip = null;
+            v.Informar += t => _info.Text = t;
+            v.Sobre += it => Realcar(it == null ? Array.Empty<string>() : new[] { it.Chave }, noVisor: false);
+            v.SobreLegenda += nome => Realcar(nome == null ? Array.Empty<string>() : TrechosDa(nome).Select(VisorItens.ChaveTrecho).ToArray(), noVisor: false);
+            v.Clique += (it, somar) =>
+            {
+                _origem = v;
+                try { AoClicarNoVisor(it, somar); }
+                finally { _origem = null; }
+            };
+            v.DuploClique += it => { if (it != null) ZoomChaves(new[] { it.Chave }); };
+            v.CliqueLegenda += (nome, quadro) =>
+            {
+                PavSolucao? x = _s?.Dados.Solucao(nome);
+                if (x == null) return;
+                if (quadro) EscolherCor(x);
+                else _cbSolucao.SelectedItem = x.Nome;
+            };
+            v.Menu += (it, legenda) =>
+            {
+                _origem = v;
+                try { AoPedirMenuNoVisor(v, it, legenda); }
+                finally { _origem = null; }
+            };
+            v.EstacaSobre += estaca => MarcarEstaca(v, estaca);
+        }
+        AplicarVistas();
         return caixa;
     }
 
-    private void MarcarVista()
+    private void EnquadrarVisores()
     {
-        _btPlanta.Background = _visor.Retificada ? T.Hover : T.Selected;
-        _btRetificada.Background = _visor.Retificada ? T.Selected : T.Hover;
+        foreach (PavimentoVisor v in Visores) v.Enquadrar();
+    }
+
+    /// <summary>Mostra ou oculta a planta ou o diagrama linear; um dos dois fica sempre visivel.</summary>
+    private void AlternarVista(bool planta)
+    {
+        // guarda a proporcao deixada no divisor para devolver quando os dois voltarem
+        if (_verPlanta && _verLinear && _camadaPlanta.ActualHeight > 1 && _camadaLinear.ActualHeight > 1)
+        {
+            _pesoPlanta = _camadaPlanta.ActualHeight; _pesoLinear = _camadaLinear.ActualHeight;
+        }
+        if (planta) _verPlanta = !_verPlanta; else _verLinear = !_verLinear;
+        if (!_verPlanta && !_verLinear) { if (planta) _verLinear = true; else _verPlanta = true; }
+        AplicarVistas();
+        // o que acabou de aparecer se enquadra ao ganhar tamanho
+        if (planta && _verPlanta) _visor.Enquadrar();
+        if (!planta && _verLinear) _linear.Enquadrar();
+    }
+
+    private void AplicarVistas()
+    {
+        _camadaPlanta.Visibility = _verPlanta ? SW.Visibility.Visible : SW.Visibility.Collapsed;
+        _camadaLinear.Visibility = _verLinear ? SW.Visibility.Visible : SW.Visibility.Collapsed;
+        _divisorVisor.Visibility = _verPlanta && _verLinear ? SW.Visibility.Visible : SW.Visibility.Collapsed;
+        _linhaPlanta.MinHeight = _verPlanta ? 50 : 0;
+        _linhaLinear.MinHeight = _verLinear ? 50 : 0;
+        _linhaPlanta.Height = _verPlanta ? new SW.GridLength(_pesoPlanta, SW.GridUnitType.Star) : new SW.GridLength(0);
+        _linhaLinear.Height = _verLinear ? new SW.GridLength(_pesoLinear, SW.GridUnitType.Star) : new SW.GridLength(0);
+        _btPlanta.Background = _verPlanta ? T.Selected : T.Hover;
+        _btLinear.Background = _verLinear ? T.Selected : T.Hover;
+        // a legenda fica na planta; com a planta oculta, no diagrama
+        _visor.VerLegenda = _verLegenda;
+        _linear.VerLegenda = _verLegenda && !_verPlanta;
+        _cursorPlanta.Visibility = _cursorLinear.Visibility = SW.Visibility.Collapsed;
+        foreach (PavimentoVisor v in Visores) v.InvalidateVisual();
+    }
+
+    /// <summary>Com o cursor num visor, marca a mesma estaca no outro.</summary>
+    private void MarcarEstaca(PavimentoVisor origem, double? estaca)
+    {
+        foreach (var (v, linha) in new[] { (_visor, _cursorPlanta), (_linear, _cursorLinear) })
+        {
+            (SW.Point A, SW.Point B)? seg = estaca is double e && !ReferenceEquals(v, origem) && v.IsVisible ? v.LinhaDaEstaca(e) : null;
+            if (seg == null) { linha.Visibility = SW.Visibility.Collapsed; continue; }
+            linha.X1 = seg.Value.A.X; linha.Y1 = seg.Value.A.Y; linha.X2 = seg.Value.B.X; linha.Y2 = seg.Value.B.Y;
+            linha.Visibility = SW.Visibility.Visible;
+        }
     }
 
     private WC.GridViewColumn Coluna(string titulo, string campo, double largura, bool direita = false)
@@ -516,7 +614,7 @@ internal sealed class PavimentoPanel : SW.Window
         _lvFaixas.MouseDoubleClick += (_, _) => ZoomMarcados();
 
         Lista(Solucoes, _lvSolucoes, false, MenuSolucoes, ColunaCor(true), Coluna("Solução", "Nome", 100), Coluna("Descrição", "Descricao", 330),
-            Coluna("Color", "Cor", 85), Coluna("Hatch pattern", "Padrao", 95), Coluna("Trechos", "Trechos", 65, true), Coluna("Área (m²)", "Area", 90, true),
+            Coluna("Color", "Cor", 85), Coluna("Lineweight", "Espessura", 80), Coluna("Hatch pattern", "Padrao", 95), Coluna("Trechos", "Trechos", 65, true), Coluna("Área (m²)", "Area", 90, true),
             Coluna("Layer", "Layer", 130));
         _lvSolucoes.MouseDoubleClick += (_, e) =>
         {
@@ -562,6 +660,8 @@ internal sealed class PavimentoPanel : SW.Window
         Campo("Layers de divisa", _cfgDivisa, "Layers das linhas de divisão de fluxo nos XREFs. Aceita * e ?; separados por ponto e vírgula.", Sel("Divisa"));
         Campo("Layers ignorados", _cfgIgnorar, "Layers que casam com os de divisa mas não dividem faixa (bordo, retenção, canalização).", Sel("Ignorar"));
         Campo("Layer do bordo existente", _cfgExistente, "Layer do bordo existente no XREF do cadastro (TOP_SARJETA).", Sel("Existente"));
+        Campo("Layer da sarjeta existente", _cfgSarjeta, "Layer do contorno do meio-fio e sarjeta existentes no cadastro (TOP_BORDO).\nNo limite Alargamento a área começa na linha desse contorno voltada para a pista.", Sel("Sarjeta"));
+        Campo("Sarjeta existente (m)", _cfgLargSarjeta, "Largura da sarjeta existente onde o cadastro não tem o contorno dela.\nNo limite Alargamento a área começa a esta distância do bordo existente, para o lado da pista. 0 = começa no bordo existente.");
         Campo("Gap tolerance (m)", _cfgVao, "Vão de divisa ou de bordo ligado sem registro. Acima disso também é ligado e entra em Pendências.");
         Campo("Largura mínima da faixa (m)", _cfgLargura, "Abaixo desta largura não é faixa; linha pintada mais perto do bordo que isto não divide faixa.");
         Campo("Comprimento mínimo da divisa (m)", _cfgDivisaMin, "Linha de sinalização mais curta que isto não divide faixa.");
@@ -585,12 +685,13 @@ internal sealed class PavimentoPanel : SW.Window
             b.Background = k == categoria ? T.Selected : T.Hover;
             b.FontWeight = k == categoria ? SW.FontWeights.Bold : SW.FontWeights.Normal;
         }
-        _visor.Prioridade = categoria switch
+        VisorTipo[] prioridade = categoria switch
         {
             Faixas => new[] { VisorTipo.Area, VisorTipo.Faixa, VisorTipo.Pendencia, VisorTipo.Trecho },
             Pendencias => new[] { VisorTipo.Pendencia, VisorTipo.Trecho, VisorTipo.Area, VisorTipo.Faixa },
             _ => new[] { VisorTipo.Trecho, VisorTipo.Area, VisorTipo.Faixa, VisorTipo.Pendencia },
         };
+        foreach (PavimentoVisor v in Visores) v.Prioridade = prioridade;
         if (!_carregando) AoMudarSelecao(mostrar: false);
     }
 
@@ -636,7 +737,7 @@ internal sealed class PavimentoPanel : SW.Window
                 _s = null; _desenho.Text = "";
                 foreach (WC.ListView lv in _listas.Values) lv.ItemsSource = null;
                 _porChave = new();
-                _visor.Definir(null, new(), new(), null);
+                foreach (PavimentoVisor v in Visores) v.Definir(null, new(), new(), null);
                 Status("Nenhum desenho aberto.");
                 return;
             }
@@ -646,6 +747,11 @@ internal sealed class PavimentoPanel : SW.Window
             PavDados d = s.Dados;
             ModeloPavimento? m = s.Modelo;
             var marcadas = _listas.ToDictionary(p => p.Key, p => Marcadas(p.Value));
+
+            // desenho gravado por versao anterior aberto com o painel ja na tela: hachuras passam a ByLayer (uma vez)
+            if (d.Versao < 2)
+                try { using (_doc.LockDocument()) PavimentoCommands.PorLayer(_doc, s); }
+                catch (System.Exception ex) { PluginLog.Diag(Modulo, "Painel: hachuras ByLayer: " + ex.Message); }
 
             // a cor da solucao e a do layer dela: acompanha o que foi mudado no Layer Properties
             try { using (_doc.LockDocument()) PavimentoHatch.LerCoresDosLayers(_doc.Database, d); }
@@ -695,7 +801,7 @@ internal sealed class PavimentoPanel : SW.Window
                 foreach (PavTrecho t in ordenados)
                 {
                     Regiao? r = s.RegiaoEmCache(t);
-                    if (r != null && !r.Vazia) itens.Add(VisorItens.Trecho(t, r, CorDe(d.Solucao(t.Solucao))));
+                    if (r != null && !r.Vazia) itens.Add(VisorItens.Trecho(t, r, CorDe(d.Solucao(t.Solucao)), d.Solucao(t.Solucao)?.Padrao ?? "SOLID"));
                 }
 
             // solucoes
@@ -703,7 +809,7 @@ internal sealed class PavimentoPanel : SW.Window
             {
                 var ts = TrechosDa(x.Nome);
                 return new LinhaSolucao("S" + x.Nome, x, PincelDe(x), x.Nome, x.Descricao, x.CorTexto, x.Padrao, ts.Count > 0 ? ts.Count.ToString(Br) : "",
-                    ts.Count > 0 ? N(ts.Sum(t => t.Area), "#,##0.0") : "", PavimentoHatch.LayerDe(d.Config, x));
+                    ts.Count > 0 ? N(ts.Sum(t => t.Area), "#,##0.0") : "", PavimentoHatch.LayerDe(d.Config, x), x.EspessuraTexto);
             }).ToList();
 
             // pendencias
@@ -715,10 +821,13 @@ internal sealed class PavimentoPanel : SW.Window
             var legenda = d.Solucoes.Select(x =>
             {
                 var ts = TrechosDa(x.Nome);
-                return new VisorLegenda(x.Nome, x.Descricao, CorDe(x), ts.Sum(t => t.Area), ts.Count);
+                return new VisorLegenda(x.Nome, x.Descricao, CorDe(x), ts.Sum(t => t.Area), ts.Count, x.Padrao);
             }).ToList();
-            _visor.SolucaoAtual = atual;
-            _visor.Definir(m, itens, legenda, s.Leitura?.Entrada.Existente);
+            foreach (PavimentoVisor v in Visores)
+            {
+                v.SolucaoAtual = atual;
+                v.Definir(m, itens, legenda, s.Leitura?.Entrada.Existente);
+            }
 
             CarregarConfig(s);
 
@@ -777,23 +886,32 @@ internal sealed class PavimentoPanel : SW.Window
     private void AoMudarSelecao(bool mostrar = true)
     {
         List<string> chaves = ChavesMarcadas();
-        _visor.Selecionados.Clear();
-        foreach (string k in chaves) _visor.Selecionados.Add(k);
-        if (mostrar && !_doVisor && chaves.Count > 0) _visor.Mostrar(chaves);
-        else _visor.InvalidateVisual();
+        foreach (PavimentoVisor v in Visores)
+        {
+            v.Selecionados.Clear();
+            foreach (string k in chaves) v.Selecionados.Add(k);
+            // clique num visor: ele fica como esta e o outro vai ate o objeto
+            bool daqui = _doVisor && (_origem == null || ReferenceEquals(v, _origem));
+            if (mostrar && !daqui && chaves.Count > 0) v.Mostrar(chaves);
+            else v.InvalidateVisual();
+        }
         PavimentoDestaque.Mostrar(PavimentoDestaque.Selecao, _doc, Contornos(chaves));
     }
 
     /// <summary>Highlight do que esta sob o cursor (linha da lista, objeto do visor ou solucao da legenda).</summary>
     private void Realcar(IReadOnlyCollection<string> chaves, bool noVisor)
     {
-        if (noVisor)
+        // o realce vale nos dois visores (o objeto sob o cursor de um acende no outro)
+        bool igual = true;
+        foreach (PavimentoVisor v in Visores)
         {
-            if (_visor.Realce.SetEquals(chaves)) return;
-            _visor.Realce.Clear();
-            foreach (string k in chaves) _visor.Realce.Add(k);
-            _visor.InvalidateVisual();
+            if (v.Realce.SetEquals(chaves)) continue;
+            igual = false;
+            v.Realce.Clear();
+            foreach (string k in chaves) v.Realce.Add(k);
+            v.InvalidateVisual();
         }
+        if (igual && noVisor) return;
         PavimentoDestaque.Mostrar(PavimentoDestaque.Cursor, _doc, Contornos(chaves));
     }
 
@@ -933,6 +1051,23 @@ internal sealed class PavimentoPanel : SW.Window
         r.Add(new WC.Separator());
         r.Add(Item("Editar...", () => EditarSolucao(x)));
         r.Add(Item("Color...", () => EscolherCor(x)));
+        string nome = x.Nome;
+        var pesos = new WC.MenuItem { Header = "Lineweight" };
+        foreach (int v in PavSolucao.Espessuras)
+        {
+            int peso = v;
+            pesos.Items.Add(Marca(PavSolucao.TextoEspessura(v), v == x.Espessura,
+                () => Acao((doc, s) => { if (s.Dados.Solucao(nome) is PavSolucao alvo) PavimentoCommands.TrocarEspessura(doc, s, alvo, peso); })));
+        }
+        r.Add(pesos);
+        var padroes = new WC.MenuItem { Header = "Hatch pattern" };
+        foreach (string p in PavimentoDialogos.Padroes)
+        {
+            string padrao = p;
+            padroes.Items.Add(Marca(p, p.Equals(x.Padrao, StringComparison.OrdinalIgnoreCase),
+                () => Acao((doc, s) => { if (s.Dados.Solucao(nome) is PavSolucao alvo) PavimentoCommands.TrocarPadrao(doc, s, alvo, padrao); })));
+        }
+        r.Add(padroes);
         r.Add(new WC.Separator());
         r.Add(Item("Zoom", ZoomMarcados, ligado: ts.Count > 0));
         r.Add(Item("Selecionar hachuras", () => SelecionarNoDesenho(ts), ligado: ts.Count > 0));
@@ -952,18 +1087,22 @@ internal sealed class PavimentoPanel : SW.Window
     {
         var r = new List<object>();
         void Op(string texto, bool valor, Action<bool> por)
-            => r.Add(Marca(texto, valor, () => { por(!valor); _visor.InvalidateVisual(); }));
-        Op("Legenda", _visor.VerLegenda, v => _visor.VerLegenda = v);
-        Op("Números das faixas", _visor.VerNumeros, v => _visor.VerNumeros = v);
-        Op("Trechos", _visor.VerTrechos, v => _visor.VerTrechos = v);
-        Op("Áreas", _visor.VerAreas, v => _visor.VerAreas = v);
-        Op("Pendências", _visor.VerPendencias, v => _visor.VerPendencias = v);
-        Op("Estaqueamento", _visor.VerEstacas, v => _visor.VerEstacas = v);
-        Op("Bordo existente", _visor.VerExistente, v => _visor.VerExistente = v);
+            => r.Add(Marca(texto, valor, () => { por(!valor); AplicarVistas(); }));
+        void Todos(Action<PavimentoVisor> por) { foreach (PavimentoVisor x in Visores) por(x); }
+        Op("Planta", _verPlanta, _ => AlternarVista(planta: true));
+        Op("Diagrama linear", _verLinear, _ => AlternarVista(planta: false));
+        r.Add(new WC.Separator());
+        Op("Legenda", _verLegenda, v => _verLegenda = v);
+        Op("Números das faixas", _visor.VerNumeros, v => Todos(x => x.VerNumeros = v));
+        Op("Trechos", _visor.VerTrechos, v => Todos(x => x.VerTrechos = v));
+        Op("Áreas", _visor.VerAreas, v => Todos(x => x.VerAreas = v));
+        Op("Pendências", _visor.VerPendencias, v => Todos(x => x.VerPendencias = v));
+        Op("Estaqueamento", _visor.VerEstacas, v => Todos(x => x.VerEstacas = v));
+        Op("Bordo existente", _visor.VerExistente, v => Todos(x => x.VerExistente = v));
         return r;
     }
 
-    private void AoPedirMenuNoVisor(VisorItem? it, string? legenda)
+    private void AoPedirMenuNoVisor(PavimentoVisor visor, VisorItem? it, string? legenda)
     {
         List<object> itens;
         if (legenda != null && _s?.Dados.Solucao(legenda) is PavSolucao x)
@@ -981,10 +1120,10 @@ internal sealed class PavimentoPanel : SW.Window
         }
         else
         {
-            itens = new List<object> { Item("Enquadrar", _visor.Enquadrar, forte: true), new WC.Separator() };
+            itens = new List<object> { Item("Enquadrar", EnquadrarVisores, forte: true), new WC.Separator() };
             itens.AddRange(MenuExibir());
         }
-        AbrirMenu(itens, _visor, WC.Primitives.PlacementMode.MousePoint);
+        AbrirMenu(itens, visor, WC.Primitives.PlacementMode.MousePoint);
     }
 
     // ------------------------------------------------------------------ configuracao
@@ -1011,6 +1150,7 @@ internal sealed class PavimentoPanel : SW.Window
         _cfgAlignment.SelectedItem = c.Alignment.Length > 0 && _cfgAlignment.Items.Contains(c.Alignment) ? c.Alignment : null;
         _cfgLink.Text = Juntar(c.CodesPavimento); _cfgGuia.Text = Juntar(c.CodesGuia);
         _cfgDivisa.Text = Juntar(c.LayersDivisa); _cfgIgnorar.Text = Juntar(c.LayersIgnorar); _cfgExistente.Text = Juntar(c.LayersExistente);
+        _cfgSarjeta.Text = Juntar(c.LayersSarjeta); _cfgLargSarjeta.Text = c.LarguraSarjeta.ToString("0.##", Br);
         _cfgVao.Text = c.ToleranciaVao.ToString("0.##", Br); _cfgLargura.Text = c.LarguraMinFaixa.ToString("0.##", Br);
         _cfgDivisaMin.Text = c.DivisaMin.ToString("0.##", Br); _cfgLayer.Text = c.LayerHachura; _cfgTransp.Text = c.Transparencia.ToString(Br);
     }
@@ -1025,6 +1165,7 @@ internal sealed class PavimentoPanel : SW.Window
         if (!Num(_cfgVao.Text, out double vao) || vao < 0 || vao > 50) { Status("Gap tolerance: de 0 a 50 m."); _cfgVao.Focus(); return false; }
         if (!Num(_cfgLargura.Text, out double larg) || larg < 0.5 || larg > 6) { Status("Largura mínima da faixa: de 0,5 a 6 m."); _cfgLargura.Focus(); return false; }
         if (!Num(_cfgDivisaMin.Text, out double dmin) || dmin < 0 || dmin > 500) { Status("Comprimento mínimo da divisa: de 0 a 500 m."); _cfgDivisaMin.Focus(); return false; }
+        if (!Num(_cfgLargSarjeta.Text, out double sarj) || sarj < 0 || sarj > 1.5) { Status("Sarjeta existente: de 0 a 1,5 m."); _cfgLargSarjeta.Focus(); return false; }
         if (!Num(_cfgTransp.Text, out double tr) || tr < 0 || tr > 90) { Status("Transparency: de 0 a 90."); _cfgTransp.Focus(); return false; }
         if (Separar(_cfgLink.Text).Count == 0 || Separar(_cfgGuia.Text).Count == 0) { Status("Link code e Feature line code são obrigatórios."); return false; }
         PavConfig c = _s.Dados.Config;
@@ -1032,6 +1173,7 @@ internal sealed class PavimentoPanel : SW.Window
         c.Alignment = _cfgAlignment.SelectedItem as string ?? "";
         c.CodesPavimento = Separar(_cfgLink.Text); c.CodesGuia = Separar(_cfgGuia.Text);
         c.LayersDivisa = Separar(_cfgDivisa.Text); c.LayersIgnorar = Separar(_cfgIgnorar.Text); c.LayersExistente = Separar(_cfgExistente.Text);
+        c.LayersSarjeta = Separar(_cfgSarjeta.Text); c.LarguraSarjeta = sarj;
         c.ToleranciaVao = vao; c.LarguraMinFaixa = larg; c.DivisaMin = dmin; c.Transparencia = (int)Math.Round(tr);
         c.LayerHachura = _cfgLayer.Text.Trim().Length == 0 ? "PAV-SOL" : _cfgLayer.Text.Trim();
         if (!Salvar()) return false;
@@ -1100,8 +1242,9 @@ internal sealed class PavimentoPanel : SW.Window
         {
             if (AcApp.ShowModalDialog(janela) != WF.DialogResult.OK || resultado() is not { } e) return;
             bool corMudou = !nova && (e.Cor != atual.Cor || e.Rgb != atual.Rgb);
+            bool pesoMudou = !nova && e.Espessura != atual.Espessura;
             bool aparencia = !nova && (atual.Padrao != e.Padrao || atual.Escala != e.Escala || atual.Angulo != e.Angulo || atual.Nome != e.Nome);
-            if (nova) { d.Solucoes.Add(atual); atual.Cor = e.Cor; atual.Rgb = e.Rgb; }
+            if (nova) { d.Solucoes.Add(atual); atual.Cor = e.Cor; atual.Rgb = e.Rgb; atual.Espessura = e.Espessura; }
             else if (atual.Nome != e.Nome)
             {
                 foreach (PavTrecho t in TrechosDa(atual.Nome)) t.Solucao = e.Nome;
@@ -1113,13 +1256,15 @@ internal sealed class PavimentoPanel : SW.Window
             var usados = TrechosDa(nome).Select(t => t.Id).ToList();
             Recarregar();
             Status("Solução " + nome + " gravada.");
-            if (!corMudou && !(aparencia && usados.Count > 0)) return;
-            // a cor vai para o layer (dentro de comando); mudou o Hatch pattern ou o nome: as hachuras sao redesenhadas
+            if (!corMudou && !pesoMudou && !(aparencia && usados.Count > 0)) return;
+            // a cor e o Lineweight vao para o layer (dentro de comando); mudou o Hatch pattern ou o nome: as hachuras sao redesenhadas
             var corNova = new PavSolucao { Cor = e.Cor, Rgb = e.Rgb };
+            int pesoNovo = e.Espessura;
             Acao((doc, s) =>
             {
                 if (s.Dados.Solucao(nome) is not PavSolucao alvo) return;
                 if (corMudou) PavimentoCommands.TrocarCor(doc, s, alvo, PavCor.De(corNova));
+                if (pesoMudou) PavimentoCommands.TrocarEspessura(doc, s, alvo, pesoNovo);
                 if (aparencia && usados.Count > 0 && PavimentoCommands.Garantir(s, doc.Editor))
                     PavimentoCommands.Redesenhar(doc, s, s.Dados.Trechos.Where(t => usados.Contains(t.Id)));
             });
@@ -1323,13 +1468,14 @@ internal sealed class PavimentoPanel : SW.Window
         PavLeitura? l = _s?.Leitura;
         string leitura = l == null ? "" :
             $"\n\nÚltima leitura: {l.Secoes} seções, {l.Guias} linhas de bordo, {l.Divisas} divisas, {l.Existente} linhas de bordo existente, " +
-            $"{l.Xrefs} XREFs" + (l.CorridorPorReferencia ? ", Corridor por data shortcut." : ".") +
+            $"{l.Sarjeta} de sarjeta existente, {l.Xrefs} XREFs" + (l.CorridorPorReferencia ? ", Corridor por data shortcut." : ".") +
             (l.Avisos.Count > 0 ? "\n" + string.Join("\n", l.Avisos) : "");
         const string visor =
             "\n\nVISOR\n" +
-            "Roda do mouse = zoom; arrastar = pan; clique = marca na lista; duplo clique = zoom no desenho; botão direito = menu do item.\n" +
-            "Planta mostra a via na posição do desenho; Retificada põe a estaca na horizontal e amplia a largura.\n" +
-            "Legenda: clique no nome = solução corrente; clique no quadro da cor = Color do layer da solução.\n" +
+            "Roda do mouse = zoom (no diagrama linear aproxima ao longo da via; Ctrl + roda muda a altura das faixas); arrastar = pan; clique = marca na lista; duplo clique = zoom no desenho; botão direito = menu do item.\n" +
+            "Planta mostra a via na posição do desenho; o Diagrama linear, embaixo, põe a estaca na horizontal e as faixas em linhas, com a largura ampliada. " +
+            "Os botões Planta e Diagrama linear ocultam um ou outro. O cursor num deles marca a mesma estaca no outro.\n" +
+            "Legenda: clique no nome = solução corrente; clique no quadro da cor = Color do layer da solução; botão direito = Color, Lineweight e Hatch pattern.\n" +
             "Passar o cursor numa linha da lista, num objeto do visor ou numa solução da legenda destaca o item no desenho.";
         string texto = _categoria switch
         {
@@ -1340,8 +1486,9 @@ internal sealed class PavimentoPanel : SW.Window
                 "  2. clique a estaca inicial e a final. A área fecha ao vivo com o cursor;\n" +
                 "  3. a estaca também pode ser digitada: 27+15,40 ou 555,40m.\n" +
                 "O comando segue pedindo a próxima faixa; Enter termina.\n\n" +
-                "Limite: Faixa inteira vai da divisa ao bordo do pavimento. Alargamento pega só a parte nova, entre o bordo existente " +
-                "do cadastro e o bordo do pavimento.\n\n" +
+                "Limite: Faixa inteira vai da divisa ao bordo do pavimento. Alargamento pega só a parte nova, entre o asfalto existente " +
+                "e o bordo do pavimento: o meio-fio e a sarjeta existentes entram (contorno do cadastro, layer em Configuração; sem o contorno, " +
+                "a largura \"Sarjeta existente\").\n\n" +
                 "Lista: duplo clique = zoom; F2 ou Enter = editar; Delete = apagar; botão direito = menu (solução, limite, hachuras).\n" +
                 "Selecionar em planta (C3DPAVSELECIONAR): clique nos trechos no desenho para marcá-los aqui.\n" +
                 "Tudo o que altera o desenho é desfeito com U." + visor,
@@ -1356,8 +1503,9 @@ internal sealed class PavimentoPanel : SW.Window
                 "Faixas adicionais curtas (conversão, baia) recebem os números depois das principais." + visor,
             Solucoes =>
                 "SOLUÇÕES\n\n" +
-                "Cada solução tem nome, descrição, um layer próprio e o Hatch pattern. A cor da solução é a cor do layer: as hachuras são ByLayer. " +
-                "Trocar a cor aqui (quadro da cor, na lista ou na legenda) muda o layer; trocar no Layer Properties muda aqui.\n\n" +
+                "Cada solução tem nome, descrição, um layer próprio e o Hatch pattern. Color e Lineweight da solução são os do layer: as hachuras são ByLayer. " +
+                "Trocar aqui (quadro da cor, ou botão direito na lista ou na legenda: Color, Lineweight, Hatch pattern) muda o layer; " +
+                "trocar no Layer Properties muda aqui.\n\n" +
                 "Duplo clique, F2 ou Enter = editar. Mudou o Hatch pattern de uma solução em uso: as hachuras dela são redesenhadas.\n" +
                 "As soluções iniciais são as da nota de serviço de referência; edite ou remova as que não usar." + visor,
             Pendencias =>

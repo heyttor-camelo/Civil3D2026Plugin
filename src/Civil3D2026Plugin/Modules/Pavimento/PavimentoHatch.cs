@@ -34,7 +34,10 @@ internal static class PavimentoHatch
 
     private static readonly AcColor PorLayer = AcColor.FromColorIndex(ColorMethod.ByLayer, 256);
 
-    /// <summary>Layer da solucao. Criado na cor da solucao; se ja existe, a cor dele so muda com <paramref name="cor"/>.</summary>
+    private static AcadDb.LineWeight Peso(PavSolucao sol)
+        => Array.IndexOf(PavSolucao.Espessuras, sol.Espessura) >= 0 ? (AcadDb.LineWeight)sol.Espessura : AcadDb.LineWeight.ByLineWeightDefault;
+
+    /// <summary>Layer da solucao. Criado na cor e no Lineweight da solucao; se ja existe, a cor dele so muda com <paramref name="cor"/>.</summary>
     private static AcadDb.ObjectId GarantirLayer(AcadDb.Transaction tr, AcadDb.Database db, string nome, PavSolucao sol, AcColor? cor = null)
     {
         var tab = (AcadDb.LayerTable)tr.GetObject(db.LayerTableId, AcadDb.OpenMode.ForRead);
@@ -49,7 +52,7 @@ internal static class PavimentoHatch
             return existente;
         }
         tab.UpgradeOpen();
-        var l = new AcadDb.LayerTableRecord { Name = nome, Color = cor ?? PavCor.De(sol) };
+        var l = new AcadDb.LayerTableRecord { Name = nome, Color = cor ?? PavCor.De(sol), LineWeight = Peso(sol) };
         AcadDb.ObjectId id = tab.Add(l);
         tr.AddNewlyCreatedDBObject(l, true);
         return id;
@@ -77,7 +80,7 @@ internal static class PavimentoHatch
     }
 
     /// <summary>
-    /// A cor da solucao e a cor do LAYER dela (as hachuras sao ByLayer). Le a cor dos layers que ja existem para a
+    /// A cor e o Lineweight da solucao sao os do LAYER dela (as hachuras sao ByLayer). Le os layers que ja existem para a
     /// solucao acompanhar o que foi mudado no Layer Properties. So leitura do desenho. Devolve true se algo mudou.
     /// </summary>
     public static bool LerCoresDosLayers(AcadDb.Database db, PavDados dados)
@@ -91,6 +94,8 @@ internal static class PavimentoHatch
             if (!tab.Has(nome)) continue;
             var reg = (AcadDb.LayerTableRecord)tr.GetObject(tab[nome], AcadDb.OpenMode.ForRead);
             mudou |= PavCor.Por(sol, reg.Color);
+            int peso = (int)reg.LineWeight;
+            if (peso != sol.Espessura && Array.IndexOf(PavSolucao.Espessuras, peso) >= 0) { sol.Espessura = peso; mudou = true; }
         }
         return mudou;
     }
@@ -101,6 +106,26 @@ internal static class PavimentoHatch
         PavCor.Por(sol, cor);
         GarantirLayer(tr, db, LayerDe(dados.Config, sol), sol, PavCor.De(sol));
         PorLayerNasHachuras(db, tr, dados.Trechos.Where(t => t.Solucao.Equals(sol.Nome, StringComparison.CurrentCultureIgnoreCase)));
+    }
+
+    /// <summary>Troca o Lineweight da solucao: muda o do layer dela e deixa as hachuras com Lineweight ByLayer.</summary>
+    public static void DefinirEspessura(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados, PavSolucao sol, int espessura)
+    {
+        sol.Espessura = Array.IndexOf(PavSolucao.Espessuras, espessura) >= 0 ? espessura : -3;
+        var tab = (AcadDb.LayerTable)tr.GetObject(db.LayerTableId, AcadDb.OpenMode.ForRead);
+        string nome = LayerDe(dados.Config, sol);
+        // layer ainda nao existe: nasce com o Lineweight no primeiro trecho da solucao
+        if (tab.Has(nome)) ((AcadDb.LayerTableRecord)tr.GetObject(tab[nome], AcadDb.OpenMode.ForWrite)).LineWeight = Peso(sol);
+        foreach (PavTrecho t in dados.Trechos.Where(t => t.Solucao.Equals(sol.Nome, StringComparison.CurrentCultureIgnoreCase)))
+            foreach (AcadDb.Entity e in HachurasDe(db, tr, t, AcadDb.OpenMode.ForWrite))
+            {
+                try
+                {
+                    if (e.LineWeight != AcadDb.LineWeight.ByLayer) e.LineWeight = AcadDb.LineWeight.ByLayer;
+                    e.RecordGraphicsModified(true);
+                }
+                catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Hachura sem Lineweight ByLayer: " + ex.Message); }
+            }
     }
 
     /// <summary>Hachuras de versoes antigas tinham a cor gravada nelas: passam a ByLayer. Devolve quantas mudaram.</summary>
@@ -155,6 +180,7 @@ internal static class PavimentoHatch
             h.SetDatabaseDefaults(db);
             h.LayerId = layer;
             h.Color = PorLayer;
+            h.LineWeight = AcadDb.LineWeight.ByLayer;
             ms.AppendEntity(h);
             tr.AddNewlyCreatedDBObject(h, true);
             string padrao = string.IsNullOrWhiteSpace(sol.Padrao) ? "SOLID" : sol.Padrao.Trim().ToUpperInvariant();

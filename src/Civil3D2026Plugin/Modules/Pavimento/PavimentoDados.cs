@@ -20,6 +20,10 @@ internal sealed class PavConfig
     public List<string> LayersIgnorar { get; set; } = new() { "*SH_LBO*", "*SH_LRE*", "*SH_LCA*" };
     /// <summary>Layers do bordo existente (xref do cadastro).</summary>
     public List<string> LayersExistente { get; set; } = new() { "TOP_SARJETA" };
+    /// <summary>Layers do contorno do conjunto meio-fio + sarjeta existentes (cadastro).</summary>
+    public List<string> LayersSarjeta { get; set; } = new() { "TOP_BORDO" };
+    /// <summary>Largura da sarjeta existente onde o cadastro nao tem o contorno dela (m); 0 = nao conta.</summary>
+    public double LarguraSarjeta { get; set; } = 0.35;
     public double ToleranciaVao { get; set; } = 1.0;
     public double LarguraMinFaixa { get; set; } = 1.8;
     public double DivisaMin { get; set; } = 15;
@@ -50,6 +54,16 @@ internal sealed class PavSolucao
     public string Padrao { get; set; } = "SOLID";
     public double Escala { get; set; } = 1.0;
     public double Angulo { get; set; }
+    /// <summary>Lineweight do layer da solucao em centesimos de mm (valores do AutoCAD); -3 = Default.</summary>
+    public int Espessura { get; set; } = -3;
+
+    /// <summary>Lineweights que o AutoCAD aceita (centesimos de mm); -3 = Default.</summary>
+    public static readonly int[] Espessuras = { -3, 0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211 };
+
+    public static string TextoEspessura(int v) => v < 0 ? "Default" : (v / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm";
+
+    /// <summary>Lineweight como o AutoCAD escreve: "Default" ou "0.30 mm".</summary>
+    public string EspessuraTexto => TextoEspessura(Espessura);
 
     /// <summary>Cor como o AutoCAD escreve: o indice ("3") ou "R,G,B".</summary>
     public string CorTexto => Rgb is int v

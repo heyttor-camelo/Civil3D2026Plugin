@@ -122,4 +122,21 @@ public class WaldyrTests
         Assert.InRange(r.Area, 48.6 * 2.7, 48.6 * 3.4);
         Assert.Single(r.Partes());
     }
+
+    [Fact]
+    public void AlargamentoContaASarjetaExistente()
+    {
+        // faixa 1, estaca 27+15,40 a 29+4,00: 22,8 m2 ate o bordo existente (TOP_SARJETA); com a sarjeta existente
+        // (0,35 m: o arquivo de teste nao tem o contorno TOP_BORDO) fica perto dos 33,1 m2 medidos no cadastro
+        var e = Carregar();
+        if (e == null) return;
+        var sem = ModeloPavimento.Montar(e, new OpcoesModelo { LarguraSarjetaExistente = 0 });
+        var com = Modelo.Value!;
+        double a0 = sem.FatiaNovaFaixa(1, 555.4, 584.0).Area, a1 = com.FatiaNovaFaixa(1, 555.4, 584.0).Area;
+        _out.WriteLine($"sem sarjeta {a0:0.00} m2, com sarjeta {a1:0.00} m2, partes {com.FatiaNovaFaixa(1, 555.4, 584.0).Partes().Count}");
+        Assert.InRange(a0, 22.0, 23.6);
+        Assert.InRange(a1, 30.5, 35.0);
+        // a sarjeta nunca passa da faixa inteira
+        Assert.True(a1 < com.RegiaoFaixa(1, 555.4, 584.0).Area);
+    }
 }

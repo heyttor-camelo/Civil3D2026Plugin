@@ -17,7 +17,7 @@ internal sealed class PavInventario
 internal sealed class PavLeitura
 {
     public EntradaPavimento Entrada { get; } = new();
-    public int Secoes, Quads, Guias, Divisas, Existente, Xrefs;
+    public int Secoes, Quads, Guias, Divisas, Existente, Sarjeta, Xrefs;
     public bool CorridorPorReferencia;
     public List<string> Avisos { get; } = new();
     public SortedSet<string> LayersXref { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -76,13 +76,14 @@ internal static class PavimentoReader
         }
         r.Quads = r.Entrada.Quads.Count; r.Guias = r.Entrada.Guias.Count;
         r.Divisas = r.Entrada.Divisas.Count; r.Existente = r.Entrada.Existente.Count;
+        r.Sarjeta = r.Entrada.Sarjeta.Count;
         if (r.Quads == 0 && r.Avisos.Count == 0)
             r.Avisos.Add("Nenhum link de topo do pavimento (" + string.Join(", ", cfg.CodesPavimento) + ") no Corridor.");
         if (r.Guias == 0 && r.Quads > 0)
             r.Avisos.Add("Nenhuma feature line de bordo (" + string.Join(", ", cfg.CodesGuia) + ") no Corridor.");
         if (r.Divisas == 0) r.Avisos.Add("Nenhuma divisa de faixa nos layers escolhidos dos xrefs.");
         PluginLog.Info(Modulo, $"Lido: {r.Secoes} seções, {r.Quads} quadros de pavimento, {r.Guias} linhas de bordo, " +
-            $"{r.Divisas} divisas, {r.Existente} linhas de bordo existente, {r.Xrefs} xrefs" +
+            $"{r.Divisas} divisas, {r.Existente} linhas de bordo existente, {r.Sarjeta} de sarjeta existente, {r.Xrefs} xrefs" +
             (r.CorridorPorReferencia ? " (Corridor por data shortcut)" : ""));
         foreach (string a in r.Avisos) PluginLog.Aviso(Modulo, a);
         return r;
@@ -242,25 +243,28 @@ internal static class PavimentoReader
                     Andar(tr, sub, m * br.BlockTransform, ehXref ? sub.Name : xref, lay, nivel + 1, cfg, r, xrefs, tipos);
                 continue;
             }
-            if (xref == null || en is not AcadDb.Curve c || en is AcadDb.Ray || en is AcadDb.Xline) continue;
+            if (en is not AcadDb.Curve c || en is AcadDb.Ray || en is AcadDb.Xline) continue;
             string nome = lay.Split('|')[^1];
-            // 0 = nao interessa, 1 = divisa, 2 = bordo existente (resultado guardado por layer: o cadastro tem milhares de linhas)
+            // 0 = nao interessa, 1 = divisa, 2 = bordo existente, 3 = contorno da sarjeta existente
+            // (resultado guardado por layer: o cadastro tem milhares de linhas)
             if (!tipos.TryGetValue(nome, out int tipo))
             {
-                r.LayersXref.Add(nome);
                 tipo = PavConfig.Casa(nome, cfg.LayersExistente) ? 2
+                    : PavConfig.Casa(nome, cfg.LayersSarjeta) ? 3
                     : PavConfig.Casa(nome, cfg.LayersDivisa) && !PavConfig.Casa(nome, cfg.LayersIgnorar) ? 1 : 0;
                 tipos[nome] = tipo;
             }
-            if (tipo == 0) continue;
-            bool existente = tipo == 2;
+            if (xref != null) r.LayersXref.Add(nome);
+            // linhas do proprio desenho: so as do cadastro (bordo e sarjeta existentes), que as vezes sao copiadas para ele;
+            // divisa de faixa vale so a dos xrefs
+            if (tipo == 0 || (xref == null && tipo == 1)) continue;
             List<Point3d> pts;
             try { pts = Pontos(c); }
             catch (System.Exception) { continue; }
             if (pts.Count < 2) continue;
             var linha = new List<Pt>(pts.Count);
             foreach (Point3d q in pts) { Point3d w = q.TransformBy(m); linha.Add(new Pt(w.X, w.Y)); }
-            (existente ? r.Entrada.Existente : r.Entrada.Divisas).Add(linha);
+            (tipo == 2 ? r.Entrada.Existente : tipo == 3 ? r.Entrada.Sarjeta : r.Entrada.Divisas).Add(linha);
         }
     }
 

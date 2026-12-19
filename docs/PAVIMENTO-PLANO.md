@@ -247,3 +247,22 @@ Pedidos do Heyvid em 19/12/2026 (tarde), depois do primeiro teste na tela ("func
 3. Painel (padrão do Viário): faixas, pendências, soluções, trechos; prévia ao vivo no desenho.
 4. Saídas: hachura em planta por solução, nota de serviço em Excel no formato dele.
 5. Depois: diagrama unifilar das pranchas, quantitativos, sólidos extrudados, property sets.
+
+## 7.5 Diagrama linear e sarjeta existente (plugin 2.188.0, Pavimento 0.3.0)
+
+Decisoes do Heyvid em 19/12/2026 (tarde), depois das fotos do visor da 2.187.0.
+
+- **Sarjeta existente no Alargamento.** "De fato": a sarjeta existente e demolida e vira pavimento, entao entra na area de
+  Implantacao. O cadastro tem o contorno do conjunto meio-fio + sarjeta no layer `TOP_BORDO`; a `TOP_SARJETA` (bordo
+  existente) corre por dentro dele. Medido no cadastro da Waldyr: sarjeta existente de 0,30 a 0,37 m (mediana), nunca 0,50.
+  Regra no codigo (`ModeloPavimento.Fatia`): o bordo existente corta a regiao; do lado de dentro, o contorno `TOP_BORDO`
+  corta de novo, e o pedaco colado no bordo existente (largura media ate 0,70 m) e a sarjeta: entra. Nos canteiros ha uma
+  segunda linha `TOP_BORDO` a 0,50 m da primeira, ja na pista: nao e colada no bordo existente, fica fora. Sem contorno no
+  trecho, vale a largura da Configuracao ("pode ser um campo atribuido"), padrao 0,35 m. Fiapos com menos de 10 cm saem.
+  Faixa 1, 27+15,40 a 29+04,00: 22,8 m2 sem a sarjeta; 33,1 m2 medidos com o `TOP_BORDO`; 33,2 m2 com a largura 0,35.
+- **Diagrama linear** abaixo da planta, "com highlight in live, interativo", botao direito com informacao e opcoes, e opcao
+  de ocultar o diagrama ou a planta. Feito como um segundo `PavimentoVisor` (modo retificado) sobre os mesmos objetos; no
+  diagrama a escala vertical e independente da horizontal.
+- **Lineweight e Hatch pattern** da solucao trocados na legenda, como a cor. O Lineweight e do layer.
+- Ficou para depois, com o aval dele ("sim, faca depois"): abas de propriedades do item, filtro por coluna e caixas de marcar
+  na lista.

@@ -15,7 +15,7 @@ internal static class PavimentoDialogos
 {
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
-    internal sealed record SolucaoEditada(string Nome, string Descricao, int Cor, int? Rgb, string Padrao, double Escala, double Angulo);
+    internal sealed record SolucaoEditada(string Nome, string Descricao, int Cor, int? Rgb, string Padrao, double Escala, double Angulo, int Espessura);
     internal sealed record TrechoEditado(string Solucao, string Modo, double Inicio, double Fim);
 
     internal static readonly string[] Padroes = { "SOLID", "ANSI31", "ANSI32", "ANSI37", "AR-CONC", "AR-SAND", "DOTS", "HEX", "NET", "CROSS" };
@@ -33,14 +33,14 @@ internal static class PavimentoDialogos
         var d = new DialogoNativo(nova ? "Nova solução" : "Solução " + atual.Nome,
             "Solução: tipo de tratamento do pavimento aplicado aos trechos.\n\n" +
             "Nome: como aparece na nota de serviço (A, B, Tipo 1, PED...).\n" +
-            "Color: cor do layer da solução (Index Color ou True Color). As hachuras são ByLayer.\n" +
+            "Color e Lineweight: os do layer da solução (cor Index Color ou True Color). As hachuras são ByLayer.\n" +
             "Hatch pattern, Scale e Angle: aparência da hachura em planta. Scale e Angle não valem para SOLID.\n\n" +
             "Mudou a aparência de uma solução em uso: as hachuras dela são redesenhadas.",
             "Gravar", "Grava a solução no desenho.");
         var copia = new PavSolucao { Nome = atual.Nome, Cor = atual.Cor, Rgb = atual.Rgb };
 
         var nome = d.Dica(new WF.TextBox { Text = atual.Nome, Width = 140 }, "Nome curto, como na nota de serviço.");
-        var desc = d.Dica(new WF.TextBox { Text = atual.Descricao, Width = 380 }, "Descrição do tratamento.");
+        var desc = d.Dica(new WF.TextBox { Text = atual.Descricao, Width = 380, Multiline = true, Height = 36, WordWrap = true }, "Descrição do tratamento.");
         var quadro = d.Dica(new WF.Panel { Width = 34, Height = 18, BorderStyle = WF.BorderStyle.FixedSingle, BackColor = corDe(copia), Cursor = WF.Cursors.Hand, Margin = new WF.Padding(3, 4, 3, 2) },
             "Clique para escolher a cor: Index Color ou True Color.");
         var corTxt = new WF.Label { Text = copia.CorTexto, AutoSize = true, Margin = new WF.Padding(3, 6, 3, 2) };
@@ -60,6 +60,9 @@ internal static class PavimentoDialogos
         padrao.Text = string.IsNullOrWhiteSpace(atual.Padrao) ? "SOLID" : atual.Padrao;
         var escala = d.Dica(new WF.TextBox { Text = atual.Escala.ToString("0.###", Br), Width = 70 }, "Pattern scale.");
         var angulo = d.Dica(new WF.TextBox { Text = atual.Angulo.ToString("0.#", Br), Width = 70 }, "Pattern angle, em graus.");
+        var peso = d.Dica(new WF.ComboBox { DropDownStyle = WF.ComboBoxStyle.DropDownList, Width = 140, FlatStyle = WF.FlatStyle.System }, "Lineweight do layer da solução.");
+        foreach (int v in PavSolucao.Espessuras) peso.Items.Add(PavSolucao.TextoEspessura(v));
+        peso.SelectedIndex = Math.Max(0, Array.IndexOf(PavSolucao.Espessuras, atual.Espessura));
         void Ligar() { bool solido = padrao.Text.Trim().Equals("SOLID", StringComparison.OrdinalIgnoreCase); escala.Enabled = !solido; angulo.Enabled = !solido; }
         padrao.TextChanged += (_, _) => Ligar();
         Ligar();
@@ -69,11 +72,12 @@ internal static class PavimentoDialogos
             (d.Rotulo("Nome"), nome),
             (d.Rotulo("Descrição"), desc),
             (d.Rotulo("Color"), linhaCor),
+            (d.Rotulo("Lineweight"), peso),
             (d.Rotulo("Hatch pattern"), padrao),
             (d.Rotulo("Scale"), escala),
             (d.Rotulo("Angle"), angulo));
         // so a descricao estica com a janela
-        foreach (WF.Control c in new WF.Control[] { nome, linhaCor, padrao, escala, angulo }) c.Anchor = WF.AnchorStyles.Left;
+        foreach (WF.Control c in new WF.Control[] { nome, linhaCor, peso, padrao, escala, angulo }) c.Anchor = WF.AnchorStyles.Left;
         d.Adicionar(campos);
 
         SolucaoEditada? resultado = null;
@@ -90,7 +94,7 @@ internal static class PavimentoDialogos
                 if (!Num(escala.Text, out esc) || esc <= 0) { d.Aviso("Scale inválida."); escala.Focus(); return false; }
                 if (!Num(angulo.Text, out ang)) { d.Aviso("Angle inválido."); angulo.Focus(); return false; }
             }
-            resultado = new SolucaoEditada(n, desc.Text.Trim(), copia.Cor, copia.Rgb, p, esc, ang);
+            resultado = new SolucaoEditada(n, desc.Text.Trim(), copia.Cor, copia.Rgb, p, esc, ang, PavSolucao.Espessuras[Math.Max(0, peso.SelectedIndex)]);
             return true;
         };
         d.Form.Shown += (_, _) => { nome.Focus(); nome.SelectAll(); };
