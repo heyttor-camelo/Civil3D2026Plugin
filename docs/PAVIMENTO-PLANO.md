@@ -1,0 +1,176 @@
+# PAVIMENTO — painel de solução de pavimentação por faixas (plano)
+
+Escrito em 19/12/2026, a partir da discussão com o Heyvid (thread "Criar painel de pavimentação por
+faixas"). **Nada foi implementado ainda.** Ele pediu para fechar a modelagem antes de qualquer código;
+este arquivo é o registro do que ficou decidido e do que ainda está em aberto. Atualize aqui antes de
+mudar de rumo.
+
+Siga `CLAUDE.md` e `docs/DEVELOPMENT.md` (§2 comandos, §8 painel, §8.1 janelas). Módulo sugerido:
+`Modules/Pavimento`, comando `C3DPAVIMENTO` (nome ainda não confirmado por ele).
+
+## 1. Objetivo
+
+Delimitar, numa via já modelada, **as áreas de cada solução de pavimentação**: por faixa de rodagem,
+por trecho de estaqueamento e por tipo de tratamento. A delimitação é a parte difícil e é a prioridade
+da primeira entrega. Desenhos, relatórios, quantitativos e sólidos saem depois, dos mesmos dados.
+
+Exemplo real usado na discussão: BRT Amazonas, Av. Waldyr Soeiro (nota de serviço em Excel e pranchas
+`VR742-PB-SL15-PAV-PLA-001..010`). A nota tem as colunas Faixa, Estaca inicial, Estaca final, Extensão,
+Solução, Descrição, Pista/posição, Início (m), Fim (m), Segmento(s); soluções A, B, Tipo 1, Tipo 2, D e
+PED; e "implantação" que prevalece sobre a solução da faixa em alguns trechos.
+
+## 2. De onde vêm os dados (decisões do Heyvid)
+
+| Dado | Origem | Observação |
+|---|---|---|
+| Via | Corridor já modelado, com superfície de topo | No uso real chega por **data shortcut** no desenho de pavimentação. Só leitura: o plugin nunca altera nem reconstrói o Corridor. |
+| Referência de estacas | Alignment **do centro** da via | Existem também os Alignments de cada pista; usa-se o central para uniformizar. |
+| Limite externo da faixa | Feature line do Corridor, point code da **interface pavimento/sarjeta** | Ele chama de `BORDO_PAVIMENTO1`. É **sempre** o limite externo, em qualquer solução. |
+| Bordo de projeto (para comparar com o existente) | Feature line de point code **Flowline** | No corredor lido chama-se `Flowline_Gutter`. |
+| Bordo existente | Layer do **xref do cadastro** (linha vermelha tracejada) | Na Waldyr: `TOP_SARJETA`. |
+| Divisas de faixa | Polilinhas do **xref da sinalização** | Na Waldyr: `LMS`, `LCO`, `sinC-SH_MFP(0.20)`. **Desconsiderar `LBO`.** |
+
+**Nada de nome fixo no código.** Point codes e layers mudam de projeto para projeto (e de versão para
+versão do mesmo corredor): o painel deixa escolher e guarda a escolha no desenho.
+
+Só a **via principal**. Ruas transversais e acessos são curtos: entram como área à parte ou unidos à
+faixa adjacente (ver §4.3).
+
+## 3. Ideia central: estaca e afastamento
+
+Tudo é projetado sobre o Alignment de referência. Cada linha (bordo, divisa de faixa, bordo existente)
+vira uma função "na estaca X, afastamento Y do eixo". A faixa é o espaço entre duas dessas funções.
+Uma descontinuidade deixa de ser um problema de join em planta e vira **um vão de estacas sem dado**,
+que se detecta, mede, fecha por regra ou lista para o usuário decidir.
+
+A área real de cada trecho é calculada no polígono em planta (não em largura × extensão). A extensão é
+medida no eixo de referência.
+
+## 4. Regras de delimitação
+
+### 4.1 Bordo (feature lines do Corridor)
+
+- Juntar todas as feature lines do código escolhido, de todas as baselines e Regions, num bordo por lado
+  (bordo externo e bordo do canteiro central, em cada pista).
+- Vão até a **tolerância de 1 m** (ajustável): fecha sozinho, ligando as pontas.
+- Sobreposição entre Regions: vale a Region dona da estaca.
+- Vão maior: vai para a **lista de pendências** do painel (com zoom). O usuário escolhe: ligar reto,
+  seguir outra linha que ele clica, ou "sem bordo aqui".
+- **Reta falsa do Civil:** onde a pista fica sem Region (cruzamentos), a feature line do Civil liga as
+  duas pontas com uma reta, sem avisar. O plugin tem de reconhecer (trecho sem Region na baseline) e
+  cortar essa reta, tratando o trecho como vão de cruzamento.
+
+### 4.2 Divisas de faixa (sinalização)
+
+- O usuário escolhe os layers (ou clica as linhas). Uma mesma divisa troca de layer no caminho, então a
+  divisa é montada por continuidade em estaca/afastamento, não por layer.
+- No cruzamento e nas travessias de pedestre a pintura some: o plugin **liga seguindo o Alignment**
+  (interpola o afastamento entre a ponta de antes e a de depois) e o usuário confirma na lista. Aqui a
+  tolerância de 1 m não serve: os vãos típicos são de 7 m e chegam a dezenas de metros.
+- **No cruzamento as faixas da via principal atravessam direto.**
+- **Numeração das faixas:** o plugin sugere da esquerda para a direita no sentido crescente das estacas
+  (como na nota: 1 = PE ônibus, 2 = PE geral, 3 = PD geral, 4 = PD ônibus) e o usuário confirma ou
+  renomeia. Faixa que nasce ou morre no meio (faixa adicional, taper) é decisão dele.
+
+### 4.3 Entradas de rua transversal ("limpa-rodas") e esquinas
+
+"Limpa-rodas" = entradas das ruas transversais (as modeladas com as baselines SARJETA). Duas opções,
+escolhidas caso a caso:
+
+- **área à parte**, com solução própria; ou
+- **unida à faixa adjacente** (a faixa de bordo "engole" a área).
+
+Na esquina com aumento de raio de concordância, o correto é **unir à faixa**.
+
+### 4.4 Ilhas
+
+A delimitação vale para toda a geometria, **inclusive ilhas**: o que está dentro de um bordo fechado
+(canteiro, ilha de canalização) não é pavimento e fica fora das áreas. *(Confirmar com ele o que mais
+entra em "ilhas".)*
+
+### 4.5 Área de implantação (pavimento novo)
+
+Compara-se o bordo de **projeto** (Flowline) com o bordo **existente** (cadastro), com sinal:
+
+- Só conta quando o projeto fica **para fora** do existente (alargamento). Estreitamento não é implantação.
+- **Tolerância de afastamento** (ajustável; ele citou 45 cm): até ela, não é implantação.
+- Acima dela é implantação, e a área **não é só a fatia entre as duas linhas**: pega a faixa inteira
+  naquele trecho, da linha de divisão de fluxos até a interface pavimento/sarjeta. Se o alargamento
+  alcançar mais de uma faixa, todas as tocadas acima da tolerância viram implantação.
+- **Início e fim do trecho:** onde as linhas **começam a se abrir**, não onde passam do limite. A partir
+  do ponto que passa da tolerância, recuar até o afastamento cair abaixo da abertura mínima (10 cm),
+  limitado a **20 m (uma estaca)**. O mesmo no fim.
+- **Trecho curto** (menos de ~5 m acima da tolerância): não vira implantação sozinho, vai para a lista
+  de pendências.
+- Vale também do lado do **canteiro central**.
+- A implantação **prevalece** sobre a solução da faixa (como na nota).
+
+### 4.6 Áreas pontuais (PED e semelhantes)
+
+Trechos curtos que prevalecem sobre a faixa (ex.: parada de ônibus em concreto, 20 m). Entrada de duas
+formas, como no Civil: **digitar as estacas** ou **botão ao lado do campo para clicar início e fim no
+desenho**.
+
+## 5. Solução, segmento e trecho
+
+- **Solução:** nome, descrição, cor e hachura; e as **camadas** (o que remove, o que recompõe, material
+  e espessura). As camadas servem para quantitativo e, mais adiante, para extrudar sólidos a partir da
+  superfície de topo, com property sets. Isso é etapa futura, mas o cadastro já nasce preparado.
+- **Segmento homogêneo** (PE-01, PD-03...): por pista, com os dados de FWD (DC, D/Dadm). O painel guarda.
+- **Trecho:** faixa + estaca inicial + estaca final + solução (+ segmento). É a linha da nota de serviço.
+
+## 6. Interação (prioridade da primeira entrega)
+
+Delimitar a área de uma solução **com prévia ao vivo**: o usuário marca o primeiro ponto e, enquanto
+move o cursor para o segundo, o plugin puxa o estaqueamento e mostra a área fechando na tela (faixa,
+bordo, ilhas e implantação já resolvidos). Toda ação em lote pede confirmação e tem como desfazer.
+
+## 7. O que o levantamento da Waldyr Soeiro mostrou (19/12/2026)
+
+Leitura sem tela, em cópia, do geométrico salvo em 10/12 (`PB_OFICINA_WALDYR_SOEIRO_KM_01_R00_V01.dwg`).
+Relatório, CSV e JSON em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento` (comece por
+`waldyr-diagnostico.md`).
+
+- **Bordo:** entre Regions vizinhas o vão é zero; nos 22 encontros pista × esquina o maior é 0,745 m
+  (`Flange`) / 0,807 m (`Flowline_Gutter`): **1 m fecha todos**. Sobram 20 pontas abertas de 5 a 9 m
+  (bocas de rua). Trechos sem Region nos cruzamentos: LD 272–362 m e 566–620 m; LE 305–343 m e
+  584–626 m (reta falsa, §4.1).
+- **Códigos:** no corredor salvo em 10/12 **não existe `BORDO_PAVIMENTO1`**; a interface pavimento/sarjeta
+  é o `Flange`, a 0,50 m do `Flowline_Gutter`. O Heyvid vê `BORDO_PAVIMENTO1` na subassembly `PAV_DIR`
+  v0.3 do desenho aberto (não salvo).
+- **Sinalização:** polilinhas contínuas com Linetype. 8 vãos no LD (maior 12,8 m) e 10 no LE (maior
+  36,7 m); típico 7 m.
+- **Cadastro:** `TOP_SARJETA` tem 22 polilinhas, a ~5 cm da `TOP_MF-EXISTENTE`; o bordo existente vai
+  até a estaca 59+0. Fora das áreas de obra, projeto e existente coincidem (87 a 90% das estacas dentro
+  de 5 cm).
+- **Implantação × nota de serviço:** com limite fixo de 0,45 m as Faixas 4 e 2 começariam 11 a 14 m
+  antes do que a nota diz (na nota o afastamento no início é ~1,0 a 1,3 m). Entre 30+0 e 30+13 o
+  canteiro é removido e não há Flowline para medir, mas é implantação. Sugestão do levantamento: decidir
+  por **área** (dentro do bordo de projeto e fora do existente), não só por afastamento. **Em aberto.**
+- **Data shortcut:** as feature lines lidas pela referência são idênticas às da origem (613 no KM 02).
+  A referência **não traz a superfície de topo nem o Assembly**; a superfície precisa do data shortcut
+  dela. Ler o Corridor direto do DWG de origem (banco lateral, só leitura) também funciona, ~1 min,
+  testado só sem tela.
+- **Desenho de pavimentação R02:** o Corridor KM 01 dele é uma cópia antiga (não é data shortcut) e a
+  sinalização nova (15/12) está inserida ~5 km ao lado.
+
+## 8. Em aberto (perguntar ao Heyvid)
+
+1. Onde está o `BORDO_PAVIMENTO1` (versão nova do corredor ainda não salva?).
+2. Como ele escolheu o início das Faixas 4 e 2 na nota (largura mínima perto de 1 m, ou marcou no desenho).
+   Define se a regra de implantação é por afastamento, por área, ou as duas.
+3. Onde o canteiro existente é removido (não há bordo de projeto para comparar): tratar como implantação.
+4. Como funciona a seleção na prévia ao vivo: uma faixa por vez, ou todas as faixas entre o primeiro
+   ponto e o cursor.
+5. O que mais entra em "ilhas".
+6. Nome do comando e do módulo.
+
+## 9. Ordem de trabalho proposta
+
+1. Lógica pura (sem tipos da Autodesk) em `Modules/Pavimento/Calc` + `tests/Pavimento.Calc.Tests`:
+   projeção estaca/afastamento, junção com tolerância, vãos, numeração, regra de implantação, polígonos.
+   Roda na nuvem.
+2. Leitura do desenho: Corridor por data shortcut, xrefs (com a transformação do xref), Alignment.
+3. Painel (padrão do Viário): faixas, pendências, soluções, trechos; prévia ao vivo no desenho.
+4. Saídas: hachura em planta por solução, nota de serviço em Excel no formato dele.
+5. Depois: diagrama unifilar das pranchas, quantitativos, sólidos extrudados, property sets.
