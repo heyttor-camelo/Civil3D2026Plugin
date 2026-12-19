@@ -1,0 +1,102 @@
+using Clipper2Lib;
+
+namespace Civil3D2026Plugin.Modules.Pavimento.Calc;
+
+/// <summary>Area em planta (um ou mais poligonos, com furos). Guarda os caminhos do Clipper em milimetros.</summary>
+public sealed class Regiao
+{
+    internal const double Escala = 1000.0;
+    internal readonly Paths64 Caminhos;
+    internal readonly double Ox, Oy;
+
+    internal Regiao(Paths64 caminhos, double ox, double oy) { Caminhos = caminhos; Ox = ox; Oy = oy; }
+
+    public bool Vazia => Caminhos.Count == 0;
+    /// <summary>Area em m2 (furos descontados).</summary>
+    public double Area => Math.Abs(Clipper.Area(Caminhos)) / (Escala * Escala);
+
+    /// <summary>Aneis em coordenadas do desenho. Contorno externo com area positiva (anti-horario), furo negativa.</summary>
+    public List<List<Pt>> Aneis()
+    {
+        var r = new List<List<Pt>>(Caminhos.Count);
+        foreach (var c in Caminhos)
+        {
+            var a = new List<Pt>(c.Count);
+            foreach (var p in c) a.Add(new Pt(p.X / Escala + Ox, p.Y / Escala + Oy));
+            r.Add(a);
+        }
+        return r;
+    }
+
+    public double Perimetro()
+    {
+        double t = 0;
+        foreach (var c in Caminhos)
+            for (int i = 0; i < c.Count; i++)
+            {
+                var a = c[i]; var b = c[(i + 1) % c.Count];
+                double dx = a.X - b.X, dy = a.Y - b.Y;
+                t += Math.Sqrt(dx * dx + dy * dy);
+            }
+        return t / Escala;
+    }
+
+    /// <summary>Separa em partes ligadas (cada contorno externo com os seus furos).</summary>
+    public List<Regiao> Partes()
+    {
+        var arvore = new PolyTree64();
+        var c = new Clipper64();
+        c.AddSubject(Caminhos);
+        c.Execute(ClipType.Union, FillRule.NonZero, arvore);
+        var r = new List<Regiao>();
+        void Descer(PolyPath64 no)
+        {
+            for (int i = 0; i < no.Count; i++)
+            {
+                var filho = no[i];
+                if (!filho.IsHole && filho.Polygon != null)
+                {
+                    var ps = new Paths64 { filho.Polygon };
+                    for (int k = 0; k < filho.Count; k++) if (filho[k].Polygon != null) ps.Add(filho[k].Polygon!);
+                    r.Add(new Regiao(ps, Ox, Oy));
+                }
+                Descer(filho);
+            }
+        }
+        Descer(arvore);
+        return r;
+    }
+
+    public bool Contem(Pt p)
+    {
+        var q = new Point64((long)Math.Round((p.X - Ox) * Escala), (long)Math.Round((p.Y - Oy) * Escala));
+        int dentro = 0;
+        foreach (var c in Caminhos)
+        {
+            var res = Clipper.PointInPolygon(q, c);
+            if (res == PointInPolygonResult.IsOn) return true;
+            if (res == PointInPolygonResult.IsInside) dentro += Clipper.Area(c) >= 0 ? 1 : -1;
+        }
+        return dentro > 0;
+    }
+
+    /// <summary>Ponto dentro da area, bom para rotulo (o mais longe das bordas numa malha grossa).</summary>
+    public Pt PontoInterno()
+    {
+        if (Vazia) return new Pt(Ox, Oy);
+        var b = Clipper.GetBounds(Caminhos);
+        Pt melhor = new((b.left + b.right) * 0.5 / Escala + Ox, (b.top + b.bottom) * 0.5 / Escala + Oy);
+        if (Contem(melhor)) return melhor;
+        const int n = 12;
+        foreach (int passo in new[] { n, n * 3 })
+            for (int i = 1; i < passo; i++)
+                for (int j = 1; j < passo; j++)
+                {
+                    var p = new Pt((b.left + (b.right - b.left) * (double)i / passo) / Escala + Ox,
+                                   (b.top + (b.bottom - b.top) * (double)j / passo) / Escala + Oy);
+                    if (Contem(p)) return p;
+                }
+        var v = Caminhos[0][0];
+        return new Pt(v.X / Escala + Ox, v.Y / Escala + Oy);
+    }
+}

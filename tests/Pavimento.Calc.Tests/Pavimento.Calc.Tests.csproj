@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Testes da logica pura do modulo Pavimento (sem AutoCAD): eixo, cadeias, faixas, areas a parte, fatia nova.
+    Os arquivos de Modules/Pavimento/Calc e o Clipper2 (Vendor/Clipper2) entram por link, para o plugin continuar
+    numa DLL so. Rodar: dotnet test tests/Pavimento.Calc.Tests
+    Refazer com dados reais (nao vao para o git): PAVIMENTO_DUMP=<caminho do json> dotnet test tests/Pavimento.Calc.Tests
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Civil3D2026Plugin.Modules.Pavimento.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Pavimento\Calc\*.cs" Link="Calc\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Vendor\Clipper2\*.cs" Link="Clipper2\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+</Project>
