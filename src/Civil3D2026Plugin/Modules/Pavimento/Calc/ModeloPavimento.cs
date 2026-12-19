@@ -41,6 +41,10 @@ public sealed class OpcoesModelo
     public double FechamentoFresta { get; set; } = 0.15;
     /// <summary>Vao ligado sozinho sem virar pendencia (m).</summary>
     public double ToleranciaVao { get; set; } = 1.0;
+    /// <summary>Divisa (depois de emendada) mais curta que isto nao divide faixa (m).</summary>
+    public double DivisaMin { get; set; } = 15;
+    /// <summary>Uma sequencia de faixas mais curta que esta fracao da maior e "faixa adicional": numerada depois das principais.</summary>
+    public double FracaoFaixaAdicional { get; set; } = 0.25;
     public OpcoesCadeia Divisas { get; set; } = new() { TolAfast = 0.6 };
     public OpcoesCadeia Guias { get; set; } = new() { TolAfast = 1.0, VaoMax = 1e9, FracaoLongitudinalMin = 0.9 };
 }
@@ -57,6 +61,8 @@ public sealed class Tira
     public bool EhFaixa { get; internal set; }
     /// <summary>Numero da faixa (o da nota de servico). 0 quando nao e faixa.</summary>
     public int Numero { get; internal set; }
+    /// <summary>Sequencia a que a tira pertence: a mesma faixa continua de uma tira para a seguinte.</summary>
+    public int Sequencia { get; internal set; }
     public Regiao Area { get; internal set; } = null!;
     public double LarguraMedia { get; internal set; }
     public double Cobertura { get; internal set; }
@@ -73,7 +79,6 @@ public sealed class AreaAParte
     public int Id { get; internal set; }
     public string Codigo { get; internal set; } = "";
     public Regiao Area { get; internal set; } = null!;
-    public Tira Tira { get; internal set; } = null!;
     public double De { get; internal set; }
     public double Ate { get; internal set; }
     public double AfastMin { get; internal set; }
@@ -124,7 +129,14 @@ public sealed class ModeloPavimento
 
         var guias = CadeiaBuilder.Montar(m.Eixo, e.Guias, Cadeia.Guia, op.Guias);
         var divisas = CadeiaBuilder.Montar(m.Eixo, e.Divisas, Cadeia.Divisa, op.Divisas);
+        // onde o bordo nao existe (boca de rua, abertura de canteiro) ele atravessa paralelo a divisa vizinha
+        m.AjustarVaosDasGuias(guias, divisas);
+        // linha de sinalizacao colada no bordo (continuidade, bordo em outro layer) nao divide faixa: a faixa vai ate o bordo
+        divisas = CadeiaBuilder.AfastarDe(divisas, guias, op.LarguraMinFaixa, op.Divisas.CompMin);
+        divisas.RemoveAll(c => c.Fim - c.Inicio < op.DivisaMin);
         m.Cadeias.AddRange(guias); m.Cadeias.AddRange(divisas);
+        // bordo que acaba e continua como linha de sinalizacao (ou o contrario) e uma linha so
+        CadeiaBuilder.EmendarTipos(m.Cadeias, 20, 0.6);
         m.Cadeias.Sort((a, b) => a.AfastMedio().CompareTo(b.AfastMedio()));
         for (int i = 0; i < m.Cadeias.Count; i++) m.Cadeias[i].Id = i + 1;
 
@@ -160,6 +172,35 @@ public sealed class ModeloPavimento
         uni = Clipper.InflatePaths(uni, -f, JoinType.Miter, EndType.Polygon);
         uni = Clipper.SimplifyPaths(uni, 2);
         return R(uni);
+    }
+
+    private void AjustarVaosDasGuias(List<Cadeia> guias, List<Cadeia> divisas)
+    {
+        var op = Opcoes;
+        foreach (var g in guias)
+            foreach (var v in g.Vaos)
+            {
+                if (v.Ate - v.De <= op.ToleranciaVao) continue;
+                double o0 = g.Afast(v.De), o1 = g.Afast(v.Ate);
+                Cadeia? ref_ = null; double melhor = double.MaxValue, r0 = 0, r1 = 0;
+                foreach (var d in divisas)
+                {
+                    if (d.Inicio > v.De || d.Fim < v.Ate) continue;
+                    double d0 = o0 - d.Afast(v.De), d1 = o1 - d.Afast(v.Ate);
+                    if (d0 * d1 <= 0) continue;
+                    double a0 = Math.Abs(d0), a1 = Math.Abs(d1);
+                    if (a0 < op.LarguraMinFaixa || a1 < op.LarguraMinFaixa || a0 > 8 || a1 > 8) continue;
+                    if (a0 + a1 < melhor) { melhor = a0 + a1; ref_ = d; r0 = d0; r1 = d1; }
+                }
+                if (ref_ == null) continue;
+                var est = new SortedSet<double>();
+                for (double s = Math.Ceiling(v.De); s < v.Ate; s += 1) if (s > v.De + 0.05 && s < v.Ate - 0.05) est.Add(s);
+                foreach (var p in ref_.Pontos) if (p.Estaca > v.De + 0.05 && p.Estaca < v.Ate - 0.05) est.Add(p.Estaca);
+                int i = g.Pontos.FindIndex(p => p.Estaca >= v.Ate - 1e-6);
+                if (i < 0) continue;
+                var novos = est.Select(s => new EstAf(s, ref_.Afast(s) + r0 + (r1 - r0) * (s - v.De) / (v.Ate - v.De))).ToList();
+                g.Pontos.InsertRange(i, novos);
+            }
     }
 
     private List<double> Estacas(double de, double ate, Cadeia? a, Cadeia? b)
@@ -229,51 +270,106 @@ public sealed class ModeloPavimento
         }
     }
 
+    private static double Centro(Tira t, double s) => 0.5 * (t.AfastEsq(s) + t.AfastDir(s));
+
     private void Numerar(List<AjusteFaixa> ajustes)
     {
         var faixas = Faixas.ToList();
-        foreach (var t in faixas)
+        if (faixas.Count == 0) return;
+        // 1) sequencias: a tira seguinte que divide uma linha com esta e a continuacao da mesma faixa
+        var ligas = new List<(double Nota, Tira A, Tira B)>();
+        foreach (var a in faixas)
+            foreach (var b in faixas)
+            {
+                if (a == b || Math.Abs(b.De - a.Ate) > 0.02) continue;
+                double dif = Math.Abs(Centro(a, a.Ate) - Centro(b, b.De));
+                bool mesmaLinha = a.Esq == b.Esq || a.Dir == b.Dir;
+                if (!mesmaLinha && dif > 1.0) continue;
+                ligas.Add((dif, a, b));
+            }
+        var prox = new Dictionary<Tira, Tira>(); var ant = new Dictionary<Tira, Tira>();
+        foreach (var l in ligas.OrderBy(l => l.Nota))
         {
-            double s = 0.5 * (t.De + t.Ate);
-            double o = 0.5 * (t.AfastEsq(s) + t.AfastDir(s));
-            t.Numero = 1 + faixas.Count(u => u != t && u.Cobre(s) && 0.5 * (u.AfastEsq(s) + u.AfastDir(s)) < o);
+            if (prox.ContainsKey(l.A) || ant.ContainsKey(l.B)) continue;
+            prox[l.A] = l.B; ant[l.B] = l.A;
         }
+        var seqs = new List<List<Tira>>();
+        foreach (var t in faixas.Where(t => !ant.ContainsKey(t)).OrderBy(t => t.De))
+        {
+            var l = new List<Tira>(); var c = t;
+            while (true) { l.Add(c); c.Sequencia = seqs.Count + 1; if (!prox.TryGetValue(c, out var n)) break; c = n; }
+            seqs.Add(l);
+        }
+        // 2) principais numeradas da esquerda para a direita; adicionais (curtas) depois
+        double Comp(List<Tira> l) => l.Sum(t => t.Ate - t.De);
+        double Medio(List<Tira> l) => l.Sum(t => (t.Ate - t.De) * Centro(t, 0.5 * (t.De + t.Ate))) / Math.Max(1e-9, Comp(l));
+        bool Juntas(List<Tira> a, List<Tira> b) => a[0].De < b[^1].Ate - 0.5 && b[0].De < a[^1].Ate - 0.5;
+        bool AEsquerda(List<Tira> a, List<Tira> b)
+        {
+            double de = Math.Max(a[0].De, b[0].De), ate = Math.Min(a[^1].Ate, b[^1].Ate), s = 0.5 * (de + ate);
+            var ta = a.FirstOrDefault(t => t.Cobre(s)); var tb = b.FirstOrDefault(t => t.Cobre(s));
+            if (ta == null || tb == null) return Medio(a) < Medio(b);
+            return Centro(ta, s) < Centro(tb, s);
+        }
+        double maior = seqs.Max(Comp);
+        var principais = seqs.Where(l => Comp(l) >= Opcoes.FracaoFaixaAdicional * maior).OrderBy(Medio).ToList();
+        var numero = new Dictionary<List<Tira>, int>();
+        foreach (var l in principais)
+        {
+            int n = 1;
+            foreach (var (outra, num) in numero)
+                if (Juntas(outra, l) && AEsquerda(outra, l)) n = Math.Max(n, num + 1);
+            numero[l] = n;
+        }
+        int ultimo = numero.Count > 0 ? numero.Values.Max() : 0;
+        foreach (var l in seqs.Where(l => !numero.ContainsKey(l)).OrderBy(l => l[0].De).ThenBy(Medio))
+            numero[l] = ++ultimo;
+        foreach (var (l, n) in numero) foreach (var t in l) t.Numero = n;
+        // 3) numeros dados pelo usuario valem para a sequencia inteira
         foreach (var a in ajustes)
         {
             var t = FaixaEm(a.Estaca, a.Afast);
-            if (t != null && a.Numero > 0) t.Numero = a.Numero;
+            if (t == null || a.Numero <= 0) continue;
+            foreach (var u in faixas.Where(u => u.Sequencia == t.Sequencia)) u.Numero = a.Numero;
         }
     }
 
     private void MontarAreas(List<AjusteArea> unioes)
     {
         var op = Opcoes;
-        foreach (var t in Tiras.Where(t => !t.EhFaixa))
+        // tudo o que e pavimento e nao e faixa: bocas de rua, aberturas de canteiro, esquinas, sobras
+        var faixas = new Paths64();
+        foreach (var t in Faixas) faixas.AddRange(t.Area.Caminhos);
+        var resto = Clipper.Difference(Pavimento.Caminhos, faixas, FillRule.NonZero);
+        // tira as linguas finas (sobras de centimetros ao longo do bordo) que ligariam uma area a outra
+        double f = 0.5 * op.LarguraMinParte * Regiao.Escala;
+        var limpo = Clipper.InflatePaths(Clipper.InflatePaths(resto, -f, JoinType.Miter, EndType.Polygon), f, JoinType.Miter, EndType.Polygon);
+        limpo = Clipper.Intersect(limpo, resto, FillRule.NonZero);
+        foreach (var parte in R(limpo).Partes())
         {
-            if (t.Area.Vazia) continue;
-            foreach (var parte in t.Area.Partes())
+            double area = parte.Area;
+            if (area < op.AreaMinParte) continue;
+            if (2 * area / Math.Max(1e-6, parte.Perimetro()) < op.LarguraMinParte) continue;
+            var a = new AreaAParte { Area = parte };
+            double sMin = double.MaxValue, sMax = double.MinValue, oMin = double.MaxValue, oMax = double.MinValue;
+            foreach (var anel in parte.Aneis())
+                foreach (var p in anel)
+                {
+                    var ea = Eixo.Projetar(p);
+                    sMin = Math.Min(sMin, ea.Estaca); sMax = Math.Max(sMax, ea.Estaca);
+                    oMin = Math.Min(oMin, ea.Afast); oMax = Math.Max(oMax, ea.Afast);
+                }
+            a.De = sMin; a.Ate = sMax; a.AfastMin = oMin; a.AfastMax = oMax;
+            a.Referencia = Eixo.Projetar(parte.PontoInterno());
+            // faixa vizinha: a que tem mais contato com a area
+            var gorda = Clipper.InflatePaths(parte.Caminhos, 0.10 * Regiao.Escala, JoinType.Miter, EndType.Polygon);
+            double melhor = 0;
+            foreach (var t in Faixas.Where(t => t.De <= sMax + 1 && t.Ate >= sMin - 1))
             {
-                double area = parte.Area;
-                if (area < op.AreaMinParte) continue;
-                if (2 * area / Math.Max(1e-6, parte.Perimetro()) < op.LarguraMinParte) continue;
-                var a = new AreaAParte { Area = parte, Tira = t };
-                double sMin = double.MaxValue, sMax = double.MinValue, oMin = double.MaxValue, oMax = double.MinValue;
-                foreach (var anel in parte.Aneis())
-                    foreach (var p in anel)
-                    {
-                        var ea = Eixo.Projetar(p);
-                        sMin = Math.Min(sMin, ea.Estaca); sMax = Math.Max(sMax, ea.Estaca);
-                        oMin = Math.Min(oMin, ea.Afast); oMax = Math.Max(oMax, ea.Afast);
-                    }
-                a.De = sMin; a.Ate = sMax; a.AfastMin = oMin; a.AfastMax = oMax;
-                a.Referencia = Eixo.Projetar(parte.PontoInterno());
-                double sm = 0.5 * (sMin + sMax);
-                Tira? viz = null;
-                if (t.Dir != null) viz = Faixas.FirstOrDefault(f => f.Esq == t.Dir && f.De <= sMax && f.Ate >= sMin);
-                if (viz == null && t.Esq != null) viz = Faixas.FirstOrDefault(f => f.Dir == t.Esq && f.De <= sMax && f.Ate >= sMin);
-                a.FaixaVizinha = viz?.Numero ?? 0;
-                Areas.Add(a);
+                double c = Math.Abs(Clipper.Area(Clipper.Intersect(gorda, t.Area.Caminhos, FillRule.NonZero)));
+                if (c > melhor) { melhor = c; a.FaixaVizinha = t.Numero; }
             }
+            Areas.Add(a);
         }
         Areas.Sort((x, y) => x.De != y.De ? x.De.CompareTo(y.De) : x.AfastMin.CompareTo(y.AfastMin));
         for (int i = 0; i < Areas.Count; i++) { Areas[i].Id = i + 1; Areas[i].Codigo = "A" + (i + 1); }
@@ -300,6 +396,11 @@ public sealed class ModeloPavimento
                 && t.LarguraMedia < Opcoes.LarguraMinFaixa && t.LarguraMedia > 0.05 && t.Ate - t.De > 5)
                 Pendencias.Add(new Pendencia("estreita", t.De, t.Ate, 0.5 * (t.AfastEsq(t.De) + t.AfastDir(t.De)),
                     $"Tira de pavimento com {t.LarguraMedia:0.00} m entre duas linhas: estreita demais para ser faixa."));
+        // so interessa onde ha pavimento
+        double pMin = double.MaxValue, pMax = double.MinValue;
+        foreach (var anel in Pavimento.Aneis())
+            foreach (var p in anel) { double e = Eixo.Projetar(p).Estaca; pMin = Math.Min(pMin, e); pMax = Math.Max(pMax, e); }
+        Pendencias.RemoveAll(p => p.Ate < pMin || p.De > pMax);
         Pendencias.Sort((a, b) => a.De.CompareTo(b.De));
     }
 
@@ -392,12 +493,25 @@ public sealed class ModeloPavimento
         return FatiaNova(reg, sem);
     }
 
-    /// <summary>Fatia nova de uma area a parte (isolada).</summary>
+    /// <summary>Fatia nova de uma area a parte (isolada): os pedacos, depois do corte pelo bordo existente, que nao encostam em faixa.</summary>
     public Regiao FatiaNovaArea(AreaAParte a, double? s1 = null, double? s2 = null)
     {
         var reg = RegiaoArea(a, s1, s2);
-        double x = Math.Max(a.De, s1 ?? a.De), y = Math.Min(a.Ate, s2 ?? a.Ate);
-        return FatiaNova(reg, Sementes(a.Tira, Math.Max(x, a.Tira.De), Math.Min(y, a.Tira.Ate), soDivisa: false));
+        if (reg.Vazia) return reg;
+        _corteExistente ??= CorteExistente();
+        if (_corteExistente.Count == 0) return Vazia();
+        var resto = R(Clipper.Difference(reg.Caminhos, _corteExistente, FillRule.NonZero));
+        var faixas = new Paths64();
+        foreach (var t in Faixas.Where(t => t.De <= a.Ate + 1 && t.Ate >= a.De - 1)) faixas.AddRange(t.Area.Caminhos);
+        var fica = new Paths64();
+        foreach (var parte in resto.Partes())
+        {
+            if (2 * parte.Area / Math.Max(1e-6, parte.Perimetro()) < Opcoes.LarguraMinFatia) continue;
+            var gorda = Clipper.InflatePaths(parte.Caminhos, 0.10 * Regiao.Escala, JoinType.Miter, EndType.Polygon);
+            if (Math.Abs(Clipper.Area(Clipper.Intersect(gorda, faixas, FillRule.NonZero))) > 0.05 * Regiao.Escala * Regiao.Escala) continue;
+            fica.AddRange(parte.Caminhos);
+        }
+        return R(fica);
     }
 
     // pontos 30 cm para dentro da tira, junto das linhas do "lado de dentro"

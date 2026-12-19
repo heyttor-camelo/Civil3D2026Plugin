@@ -92,6 +92,71 @@ public static class CadeiaBuilder
         return cadeias;
     }
 
+    /// <summary>
+    /// Tira de cada cadeia os trechos em que ela corre a menos de "dist" de alguma das outras (ex.: divisa colada no bordo).
+    /// O que sobra vira cadeias separadas; sobras mais curtas que compMin saem.
+    /// </summary>
+    public static List<Cadeia> AfastarDe(List<Cadeia> cadeias, List<Cadeia> outras, double dist, double compMin)
+    {
+        var saida = new List<Cadeia>();
+        foreach (var c in cadeias)
+        {
+            var est = new SortedSet<double>(c.Pontos.Select(p => p.Estaca));
+            for (double s = Math.Ceiling(c.Inicio); s < c.Fim; s += 1) est.Add(s);
+            var atual = new List<EstAf>(); bool cortou = false;
+            var pedacos = new List<List<EstAf>>();
+            foreach (double s in est)
+            {
+                double o = c.Afast(s);
+                bool perto = outras.Any(g => g.Cobre(s) && Math.Abs(g.Afast(s) - o) < dist);
+                if (perto) { cortou = true; if (atual.Count >= 2) pedacos.Add(atual); atual = new List<EstAf>(); }
+                else atual.Add(new EstAf(s, o));
+            }
+            if (atual.Count >= 2) pedacos.Add(atual);
+            if (!cortou) { saida.Add(c); continue; }
+            foreach (var p in pedacos)
+            {
+                if (p[^1].Estaca - p[0].Estaca < compMin) continue;
+                var n = new Cadeia(c.Tipo, p);
+                n.Vaos.AddRange(c.Vaos.Where(v => v.De >= p[0].Estaca - 1e-6 && v.Ate <= p[^1].Estaca + 1e-6));
+                saida.Add(n);
+            }
+        }
+        saida.Sort((a, b) => a.AfastMedio().CompareTo(b.AfastMedio()));
+        return saida;
+    }
+
+    /// <summary>Emenda o fim de uma cadeia com o comeco de outra de TIPO diferente (bordo que continua como linha pintada).</summary>
+    public static void EmendarTipos(List<Cadeia> cadeias, double vaoMax, double tol)
+    {
+        while (true)
+        {
+            int mi = -1, mj = -1; double melhor = double.MaxValue;
+            for (int i = 0; i < cadeias.Count; i++)
+                for (int j = 0; j < cadeias.Count; j++)
+                {
+                    var a = cadeias[i]; var b = cadeias[j];
+                    if (i == j || a.Tipo == b.Tipo) continue;
+                    double vao = b.Inicio - a.Fim;
+                    if (vao < -0.05 || vao > vaoMax) continue;
+                    double dif = Math.Abs(b.Pontos[0].Afast - a.Pontos[^1].Afast);
+                    if (dif > tol) continue;
+                    double nota = dif * 20 + Math.Max(0, vao);
+                    if (nota < melhor) { melhor = nota; mi = i; mj = j; }
+                }
+            if (mi < 0) return;
+            var x = cadeias[mi]; var y = cadeias[mj];
+            var pts = new List<EstAf>(x.Pontos);
+            double g = y.Inicio - x.Fim;
+            foreach (var p in y.Pontos) if (p.Estaca > pts[^1].Estaca + 1e-9) pts.Add(p);
+            var c = new Cadeia(Cadeia.Guia, pts);
+            c.Vaos.AddRange(x.Vaos); c.Vaos.AddRange(y.Vaos);
+            if (g > 0.05) c.Vaos.Add((x.Fim, y.Inicio));
+            cadeias[mi] = c;
+            cadeias.RemoveAt(mj);
+        }
+    }
+
     private static List<List<EstAf>> Pedacos(EixoRef eixo, IReadOnlyList<Pt> linha, OpcoesCadeia op, out double total, out double longitudinal)
     {
         // densifica e projeta
