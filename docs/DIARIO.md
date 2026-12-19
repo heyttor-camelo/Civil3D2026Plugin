@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.185.0 mapa-chave em Windows Forms e protecao contra erro em janela
+
+- Pedido do Heyvid: a janela da previa do mapa-chave no padrao dos dialogos (8.1). KeyMapForm e KeyMapCorredorDialogo em KeyMapDialogos.cs (sem tipos do AutoCAD, fotografaveis); previa WPF intacta num ElementHost. Continua sem modo e fecha/reabre nas perguntas no desenho.
+- Caixa "Microsoft .NET" que ele viu as 08:22: era o exe de teste do Claude abrindo a KeyMapForm (ainda nao entregue) na tela dele, nao o Civil. Causa: ListView.ItemChecked disparado na criacao do handle com linhas nulas (KeyMapDialogos.cs:341, it.Tag). Corrigido (_carregando ate o Shown); DialogoNativo e ViarioDialogos tambem protegidos. O exe de teste agora roda invisivel e com ThrowException; as 26 fotos de janelas passaram sem excecao.
+- PluginLog: Application.ThreadException leva erro de janela WinForms para o log + aviso curto. Nao testado dentro do Civil.
+- Civil ABERTO: so numeradas (hash 08D9DC5F8EE7C0CD...) em atual, versoes\2.185.0, C:\Temp\hydro-build, dll da FDX. atual\Civil3D2026Plugin.dll continua a 2.184.0. Nada apagado.
+- Pendente: Heyvid testar no Civil a previa (arrastar, roda), Esc/Fechar e os botoes que perguntam no desenho.
 ## 18/12/2026 - LAPTOP-11TNS6P8 (Claude, Remote Control) - 2.176.0 a 2.184.0 janelas no padrao Windows (lotes 2 a 5)
 
 - Lote 2 (2.176.0): Replicar, Malha/norte/escala, filtro de coluna, modelos do Viario, CORRSPLIT, DRENNUM em WinForms nativo (DialogoNativo). Lote 3 (2.177.0): Referencias, Classes IFC, dialogos do Viario; Log e Progresso claros. Lote 4 (2.178.0): janela do C3DIFC em WinForms (arvore com caixas de 3 estados).
