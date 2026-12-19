@@ -8,6 +8,19 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.189.0 Pavimento 0.4.0: compilado, testado sem tela e entregue
+
+- Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 26 de 26.
+- Copia do VR742-PB-SL15-PAV-PLA-001-R00: dente da 12+05 sumiu (PED faixa 1, 11+06,89 a 12+05,88 = 58,26 m2; pavimento 13440,64 para 13441,79). Alargamento: A3 86,6, A4 65,5, A5 5,1, A6 **114,3**, A7 10,2 m2; faixa 1, 27+15,40 a 29+04,00 = 33,2; faixas 1 a 4 de 5+0 a 7+0 = 0.
+- **Defeito a corrigir:** trecho de Alargamento da faixa 1 que TERMINA dentro da A6 (entre 29+10 e 30+10, aprox.) conta rua existente como nova: 27+15 a 30+0 da 206 m2 e 30+0 a 32+0 da 19,7 (soma 225,8; o certo e 171,9); terminando em 30+5 da 272,3. O corte na estaca separa a rua das sementes da faixa. Faixa 4 cortada em 28+12: 2 m2 a mais. A fatia da AREA (isolada) cortada em qualquer estaca soma certo. Sugestao: calcular a fatia inteira e so depois cortar pela janela de estacas.
+- Linhas de ponta: criadas no layer da solucao, ByLayer, com XData; apagar, redesenhar sem duplicar, U, salvar e reabrir certos. Desenho da 2.188.0 abre, ganha Camadas e, no redesenhar, as linhas de ponta.
+- Planilha no Excel: abre sem reparo, formulas sem erro e iguais aos valores do plugin.
+- Visor (pintura por software): passar o mouse caiu para ~5 ms na planta e ~1 ms no diagrama; fundo do diagrama 4 ms (era ~90). Fundo da planta INTEIRA com bordo existente continua ~112 ms (19 sem ele); de perto, 16.
+- Diagrama: a regua vai ate a estaca 147 e a via so ate a 35, sobrando 3/4 vazio; a placa da estaca do trecho cobre numeros da regua; com 120 px de altura o texto da barra e a ultima linha saem cortados.
+- Janelas: Esc nao fecha, Enter na acao, nada cortado. Nao fotografado: Apagar (MessageBox do Windows).
+- **Nao testado** (precisa de tela): painel, highlight no desenho com o foco no painel, menus de botao direito, aba Planilha. A DLL completa nao foi carregada no Civil aqui.
+- Entrega com o Civil aberto: so a `Civil3D2026Plugin-2.189.0.dll`; a oficial sem numero nao foi trocada. Saidas em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento\teste-2.189.0`.
+
 ## 19/12/2026 - nuvem (Claude) - 2.189.0 Pavimento 0.4.0: Planilha, diagrama das pranchas, esquina, dente, visor leve
 
 - Escrito na nuvem a partir do teste do Heyvid na tela com a 2.188.0 (VR742-PB-SL15-PAV-PLA-001-R00). Lista completa no CHANGELOG; decisoes em `docs/PAVIMENTO-PLANO.md` 7.6.
