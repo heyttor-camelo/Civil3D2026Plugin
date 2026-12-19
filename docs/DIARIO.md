@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.189.3 Pavimento 0.4.3: compilado, testado sem tela e entregue
+
+- Build Release x64 net8: 0 erros, nenhum aviso em `Modules\Pavimento`; `ValidateProject` OK; `Pavimento.Calc.Tests` 30 de 30.
+- Alargamento na copia do VR742-PLA-001: A1 0, A2 0 (era 5,94, borda reta), A3 86,55, A4 65,47, A5 6,34 (canto esquerdo 1,20 m2, raio estimado 3,5 m), A6 114,28, A7 10,17. Faixa 4 = 6,34; faixas 1 a 4 de 5+0 a 7+0 = 0.
+- Aviso de sobreposicao confirmado ao mudar um trecho de Alargamento para Faixa inteira sobre outro (copia da logica do AlterarTrechos; o painel nao foi testado).
+- Diagrama: rotulo do Alargamento na barra dele e o da faixa inteira no pedaco visivel, em 170 e 250 px. Com 170 px o realce ainda cobre a parte de cima do texto da barra realcada.
+- **Nao testado** (precisa de tela): painel, menus, highlight. Entrega com o Civil aberto: so a `Civil3D2026Plugin-2.189.3.dll`; a oficial nao foi trocada. Saidas em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento\teste-2.189.3`.
+
 ## 19/12/2026 - nuvem (Claude) - 2.189.3 Pavimento 0.4.3: sarjeta sozinha so em curva, rotulos do diagrama, aviso de sobreposicao
 
 - Acertos dos tres pontos do relatorio do notebook da 2.189.2 (A: borda reta da A2; B: rotulo do diagrama; C: aviso de dois trechos de faixa inteira sobrepostos). CHANGELOG e `docs/PAVIMENTO-PLANO.md` 7.7.
