@@ -8,6 +8,15 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 (madrugada) - trabalho (LAPTOP-11TNS6P8) - 2.195.1 Pavimento 0.10.1 testado sem tela e entregue
+
+- Copia do VR742-PLA-001 das 23h33: 29 itens, 18 marcados e 11 desmarcados (menos de 3 m2). Lancados 18 trechos, 560,8 m2; soma 34516,99 m2 = 34160,68 + 254,63 (areas) + 101,77 (faixa 7), com 0,09 de diferenca. Todas as hachuras com Area, inclusive A25 e A38. De novo: so os 11 desmarcados. U volta aos 56 / 34160,68.
+- Estacas das areas agora curtas (A16: 79+02,57 a 79+05,88; A12: 58+14,83 a 58+17,73). LimpezaDaFatia 0,002 basta; 0,005, 0,01 e 0,02 tambem resolvem. Maior mudanca de area: 0,03 m2 (A6).
+- A conta continua levando 44 s com os tres Corridors.
+- Painel: quadro de 260, sem barra horizontal nele; na largura padrao (900) a Extensao voltou a caber, Area e Limite ainda nao. Com filtro, a linha Total some.
+- 0 erros, 53 de 53. Civil aberto: so a DLL com numero. Saidas em `diag\pavimento\teste-2.195.1`. **Nao testado:** com mouse no Civil; cursor de espera.
+- Para os solidos das camadas (experiencia em copia, nada no plugin): o DWG tem TOPO-WALDYR_SOEIRO_KM_01, 02 e 03, TinSurface por data shortcut. Copiar a TOPO numa TinSurface nova com PasteSurface, recortar com boundary Outer **nao destrutivo** e usar CreateSolidsAtDepth funcionou no PED 14 (3,029 m3, igual a area x 5 cm).
+
 ## 20/12/2026 - nuvem (Claude) - 2.195.1 Pavimento 0.10.1: acertos do teste da 2.195.0
 
 - Do relato do notebook: espera sem aviso (43 s), Hatch sem Area na A25 e A38, estacas das areas, fiapos, quadro largo demais, tres totais diferentes. Corrigido como no CHANGELOG. A lentidao em si nao foi atacada (FatiaNovaArea 0,5 a 2 s por area).
