@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 (madrugada) - trabalho (LAPTOP-11TNS6P8) - 2.195.0 Pavimento 0.10.0 (com a 2.194.0) testado sem tela e entregue
+
+- **Implantacao na via toda** (codigo da 2.194.0), copia do VR742-PLA-001 salvo as 23h33: 29 trechos, 585,06 m2. Soma final 34536,66 m2 = 34160,68 + 274,32 (areas) + 101,77 (faixa 7), com 0,11 de diferenca. De novo: nada a propor. U volta aos 56 trechos. So KM 01: 9 trechos, 458,84 m2.
+- A corrigir: (1) a conta leva 43 s com os tres Corridors, com o Civil parado; (2) as hachuras da A25 e da A38 ficam sem Area no AutoCAD (contorno que quase encosta em si mesmo, 0 a 0,9 mm), e C3DPAVHACHURA nao resolve; (3) na area a parte o trecho usa as estacas da area inteira, nao as do pavimento novo (A16: 111 m de trecho para ~6 m de pavimento novo); (4) ha fiapos nas bocas de rua (A12 1,33 m2; A24 1,98 m2).
+- **Painel** (2.195.0), janela real fora da tela, nos dois temas: ordem, filtro, Total no fim, Propriedades e Camadas certos. Na largura padrao (900) o quadro esconde Extensao, Area e Limite da lista. As solucoes D, PED e Implantacao nao tem camadas: sem volume.
+- 0 erros, 53 de 53. Civil aberto: so a DLL com numero (2.195.0; a 2.194.0 nao foi entregue separada). Saidas em `diag\pavimento\teste-2.195.0`. **Nao testado:** com mouse no Civil; menu Exibir > Propriedades; copiar do quadro.
+
 ## 20/12/2026 - nuvem (Claude) - 2.195.0 Pavimento 0.10.0: filtro por coluna e quadro Propriedades / Camadas
 
 - So `PavimentoPanel.cs`: `LigarCabecalhos`, `MenuDoCabecalho`, `AplicarFiltros` (ListCollectionView: Filter + CustomSort), `MontarPropriedades`, `MostrarPropriedades`, `JuntasDosTrechos`. O filtro de texto usa `ViarioDialogos.CriarFiltroTexto`.
