@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - 2.192.0 Pavimento 0.7.0: importacao da nota testada sem tela e entregue
+
+- Copia do VR742-PLA-001 salvo as 20h41 (ja com 2 trechos dele: 11 Alargamento A na faixa 2 e 12 PED na faixa 4, 10+13,44 a 12+00,56), accoreconsole, FILEDIA 0, copia da planilha real.
+- Como esta: 15 trechos, 8060,3 m2, em 0,5 s. Linhas 44 (D, 2+09,50 a 11+09,30) e 45 (PED, 11+09,30 a 12+09,30) ficam fora inteiras por causa do trecho 12. Sem os 2 trechos: 17 linhas, 8639,9 m2 (A 2665,4; D 5741,4; PED 233,1), 8 cortadas, 39 fora da via.
+- PED sai com placas, juntas e cotas. U logo depois devolve tudo. Importar de novo: nada entra. Exportar, apagar e importar volta com as mesmas faixas, estacas, solucoes e limites (areas a 0,01 m2).
+- 0 erros, nenhum aviso novo, 51 de 51 testes. Civil fechado: entrega normal, a DLL oficial agora e a 2.192.0. Saidas em `diag\pavimento\teste-2.192.0`.
+- **Nao testado:** escolha do arquivo e janela dentro do Civil com mouse (a janela foi aberta e acionada por codigo, fora do Civil); criacao de solucao nova.
+
 ## 20/12/2026 - nuvem (Claude) - 2.192.0 Pavimento 0.7.0: importar a nota de servico
 
 - Heyvid (19/12, 21h25): "consegue controlar o computador e reproduzir as solucoes que estao naquela planilha da waldyr soeiro? ou
