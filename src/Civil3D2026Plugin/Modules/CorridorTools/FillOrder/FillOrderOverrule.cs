@@ -165,6 +165,10 @@ internal static class FillOrderCache
             return false;
 
         List<FillPeca> pecas = Explodir(corr);
+        // O EXPLODE devolve na Defpoints o que o estilo poe nela, e objeto na Defpoints nao plota. No desenho do
+        // Corridor o Civil ignora essa layer (plota mesmo com ela desligada ou congelada): vale a do Corridor.
+        foreach (FillPeca p in pecas.Where(p => p.Entidade.Layer.Equals("Defpoints", StringComparison.OrdinalIgnoreCase)))
+            p.Entidade.LayerId = corr.LayerId;
         AcadDb.Entity[] ordem = Ordenar(pecas, cfg).Select(p => p.Entidade).ToArray();
         lock (Sync)
         {

@@ -4,6 +4,7 @@
 - Regra do Civil medida antes (copia do C3D_PB_VIA_5_GEO_V0_ e 34 corredores de teste): baseline, region, offset da borda do link mais perto do eixo, elevacao, ordem da subassembly; nao ha opcao no Civil.
 - Novo `C3DORDEMFILL`: janela com os fills encontrados no desenho dos Corridors escolhidos (nome do estilo, layer, codes, cor), Topo/Subir/Descer/Fundo, Linhas por cima e Ordem do Civil. Um DrawableOverrule redesenha o Corridor com as pecas do EXPLODE (em memoria, nada e gravado no Corridor) e os fills na ordem da lista, na tela e na plotagem. Refeito sozinho depois do rebuild. Ordem gravada no DWG (NOD `C3D_ORDEMFILL`); um U desfaz.
 - So com o plugin carregado; xref e outro PC sem o plugin mostram a ordem do Civil.
+- Linhas do Corridor na Defpoints continuam plotando, como no desenho do Civil (o EXPLODE as devolve como objeto solto, que nao plota nessa layer). Fill em layer com transparencia deixa ver o de baixo, mesmo na ordem certa.
 
 ## 2.195.1 - PAVIMENTO v0.10.1: acertos do teste da Implantacao e do quadro Propriedades
 
