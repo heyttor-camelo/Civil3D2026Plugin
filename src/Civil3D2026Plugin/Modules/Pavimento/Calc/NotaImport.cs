@@ -206,6 +206,7 @@ internal static class NotaImport
                     // da mesma solucao e a continuacao dele, nao um trecho novo
                     TrechoExistente? cont = cobre.Select(c => c.Trecho).FirstOrDefault(o => o != null
                         && o.Solucao.Equals(l.Solucao, StringComparison.CurrentCultureIgnoreCase)
+                        && o.Inicio >= l.Inicio - Encosta && o.Fim <= l.Fim + Encosta   // trecho nascido desta linha, nao um maior lancado a mao
                         && (Math.Abs(o.Fim - p1) < Encosta || Math.Abs(o.Inicio - p2) < Encosta));
                     if (cont != null)
                     {

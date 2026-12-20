@@ -177,6 +177,9 @@ public class NotaImportTests
             .Where(i => i.Origem.Linha == 11).OrderBy(i => i.Inicio).ToList();
         Assert.Equal(2, cont.Count);
         Assert.All(cont, i => { Assert.True(i.Pode && i.Marcar); Assert.Equal(42, i.Estende); Assert.Equal("Continua o trecho 42", i.Situacao); });
+        // trecho que passa do comeco da linha (lancado a mao): nao e esticado
+        Assert.All(NotaImport.Conferir(nota, m, new[] { new TrechoExistente(42, 2, "", 280, 380, NotaImport.Inteira, "A") })
+            .Where(i => i.Origem.Linha == 11), i => Assert.Equal(0, i.Estende));
         // solucao diferente: nao e continuacao
         Assert.All(itens, i => Assert.Equal(0, i.Estende));
     }

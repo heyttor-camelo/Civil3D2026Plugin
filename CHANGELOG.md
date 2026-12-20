@@ -1,3 +1,7 @@
+## 2.193.1 - PAVIMENTO v0.8.1: importacao so continua trecho que cabe na linha da planilha
+
+- Na 2.193.0 um trecho lancado a mao que passava do comeco da linha (PED de 10+13,44 a 12+00,56 contra a linha de 20 m) era esticado ate o fim dela e ficava maior que o pedido. Agora so continua o trecho que esta dentro das estacas da linha (o que nasceu dela, cortado no fim da via antiga); nos outros casos vale a regra da 2.192.1 (pedaco pequeno vem desmarcado).
+
 ## 2.193.0 - PAVIMENTO v0.8.0: varios Corridors do mesmo viario
 
 - Pedido do Heyvid (19/12/2026, 21h58): o viario vai ganhar mais Corridors (um por trecho da via, por data shortcut), todos no mesmo Alignment de referencia.
