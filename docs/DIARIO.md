@@ -8,6 +8,16 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 (tarde) - nuvem - 2.199.0 Pavimento 0.13.0: diagrama linear no DWG
+
+- Pedido do Heyvid (17h30): diagrama linear dinamico no DWG, com Property Set e station tracking. Escrito na nuvem:
+  `Calc/DiagramaLinear.cs`, `PavimentoDiagramaDwg.cs`, `PavimentoTracking.cs`, comando `C3DPAVDIAGRAMA`, botao no painel,
+  icone `pav-diagrama-dwg`, gancho em `PavimentoStore.Gravar`. Medidas da LISP DIAGLIN (levantadas pelo notebook).
+- Nuvem: 0 erros, 55 testes. NADA rodou no Civil. Pendente no notebook: build, teste na copia (desenhar, mudar um trecho e
+  ver a barra mudar, mover o diagrama, U, Property Set da barra, tracking em tela) e entrega da DLL.
+- Nao feito: linhas SEGMENTOS/CORTE/IGG/SONDAGENS (faltam os segmentos homogeneos no modulo), divisao por pista.
+
+
 ## 20/12/2026 (tarde) - trabalho (LAPTOP-11TNS6P8) - teste na tela da 2.198.0 e 2.198.1 (Esc nos solidos)
 
 - Teste com mouse num Civil aberto só com a cópia `C:\Temp\hydro-build\teste-pavimento\vr\TELA2-VR742.dwg` (o Civil do Heyvid estava fechado; o original não foi tocado). Fotos em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento\teste-tela-2.198.0`.

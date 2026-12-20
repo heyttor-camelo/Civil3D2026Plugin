@@ -437,6 +437,8 @@ internal sealed class PavimentoPanel : SW.Window
                 PavimentoCommands.AlvoSolidos = ts.Count > 0 ? ts.Select(t => t.Id).ToList() : null;
                 Enviar(C3DCommands.Pavimento.Solidos);
             }));
+        b.Children.Add(Icone("pav-diagrama-dwg", "Diagrama linear no DWG", "Desenha o diagrama linear no desenho: estacas, uma linha por faixa e a barra de cada trecho, com Property Set. Acompanha os trechos e marca a estaca do cursor na planta e no diagrama. U desfaz.",
+            C3DCommands.Pavimento.Diagrama, () => Enviar(C3DCommands.Pavimento.Diagrama)));
         b.Children.Add(Separador());
         b.Children.Add(Icone("pav-selecionar", "Selecionar em planta", "Clique nos trechos, faixas ou áreas no desenho para marcá-los aqui. Com hachuras já selecionadas, marca os trechos delas.",
             C3DCommands.Pavimento.Selecionar, () => Enviar(C3DCommands.Pavimento.Selecionar)));

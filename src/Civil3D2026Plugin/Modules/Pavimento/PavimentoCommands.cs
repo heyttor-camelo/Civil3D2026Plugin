@@ -1051,6 +1051,107 @@ public sealed class PavimentoCommands
     /// Selecionar em planta: com hachuras de trechos ja selecionadas, marca os trechos no painel; senao, cada clique no
     /// desenho marca no painel o trecho, a faixa ou a area daquele ponto (Enter termina).
     /// </summary>
+    // ------------------------------------------------------------------ diagrama linear no DWG
+
+    [CommandMethod(C3DCommands.Pavimento.Diagrama, CommandFlags.Modal)]
+    public void Diagrama()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        Editor ed = doc.Editor;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            if (!Garantir(s, ed)) return;
+            PavDiagrama? atual = s.Dados.Diagrama;
+            // medidas em edicao: as do diagrama que ja existe ou as padrao
+            var d = new PavDiagrama();
+            if (atual != null) { d.Texto = atual.Texto; d.AlturaLinha = atual.AlturaLinha; d.EscalaH = atual.EscalaH; d.Tracking = atual.Tracking; }
+
+            bool Numero(string pergunta, double valor, double min, out double novo)
+            {
+                novo = valor;
+                var o = new PromptDoubleOptions($"\n{pergunta}") { DefaultValue = valor, UseDefaultValue = true, AllowNegative = false, AllowZero = false };
+                PromptDoubleResult r = ed.GetDouble(o);
+                if (r.Status != PromptStatus.OK) return false;
+                if (r.Value < min) { ed.WriteMessage($"\n  Mínimo {Estaca.N(min, "0.###")}."); return false; }
+                novo = r.Value;
+                return true;
+            }
+
+            double cantoX, cantoY;
+            while (true)
+            {
+                var op = new PromptPointOptions(atual == null
+                    ? "\nCanto superior esquerdo do diagrama linear"
+                    : "\nNovo canto superior esquerdo do diagrama linear <redesenhar no lugar>") { AllowNone = atual != null };
+                op.Keywords.Add("Texto"); op.Keywords.Add("Altura"); op.Keywords.Add("Escala");
+                if (atual != null) { op.Keywords.Add("Tracking"); op.Keywords.Add("Apagar"); }
+                op.AppendKeywordsToMessage = true;
+                PromptPointResult r = ed.GetPoint(op);
+                if (r.Status == PromptStatus.Keyword)
+                {
+                    switch (r.StringResult)
+                    {
+                        case "Texto": if (Numero("Altura do texto", d.Texto, 0.01, out double h)) d.Texto = h; break;
+                        case "Altura": if (Numero("Altura de cada linha", d.AlturaLinha, 0.05, out double a)) d.AlturaLinha = a; break;
+                        case "Escala": if (Numero("Unidades do desenho por metro de via", d.EscalaH, 0.001, out double k)) d.EscalaH = k; break;
+                        case "Tracking":
+                            atual!.Tracking = d.Tracking = !atual.Tracking;
+                            s.Gravar();
+                            if (!atual.Tracking) PavimentoTracking.Limpar();
+                            ed.WriteMessage($"\n  Station tracking {(atual.Tracking ? "ligado" : "desligado")}.");
+                            return;
+                        case "Apagar":
+                            using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+                            {
+                                PavimentoDiagramaDwg.Apagar(doc.Database, tr, s.Dados);
+                                PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+                                tr.Commit();
+                            }
+                            PavimentoTracking.Limpar();
+                            ed.WriteMessage("\n  Diagrama linear apagado. U desfaz.");
+                            PluginLog.Info(Modulo, "Diagrama linear apagado pelo comando");
+                            return;
+                    }
+                    continue;
+                }
+                if (r.Status == PromptStatus.None && atual != null)
+                {
+                    // no lugar: o canto de fora continua onde esta, mesmo que a altura do texto mude
+                    cantoX = atual.X - atual.LarguraTitulos; cantoY = atual.Y + atual.ReguaCima;
+                    if (PavimentoDiagramaDwg.Canto(doc.Database, atual) is Point2d c) { cantoX = c.X; cantoY = c.Y; }
+                }
+                else if (r.Status == PromptStatus.OK)
+                {
+                    Point3d w = r.Value.TransformBy(ed.CurrentUserCoordinateSystem);
+                    cantoX = w.X; cantoY = w.Y;
+                }
+                else return;
+                break;
+            }
+
+            using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+            {
+                if (atual != null)
+                {
+                    atual.Texto = d.Texto; atual.AlturaLinha = d.AlturaLinha; atual.EscalaH = d.EscalaH;
+                    d = atual;
+                }
+                s.Dados.Diagrama = d;
+                // a origem do diagrama fica depois da coluna dos titulos e abaixo da regua de cima
+                DiagramaLinear g = PavimentoDiagramaDwg.Montar(s.Modelo!, s.Dados, d);
+                d.X = cantoX + g.LarguraTitulos; d.Y = cantoY - g.ReguaCima;
+                PavimentoDiagramaDwg.Desenhar(doc.Database, tr, s, forcar: true);
+                PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+                tr.Commit();
+                ed.WriteMessage($"\n  Diagrama linear: {g.Titulos.Count} linhas, {g.Barras.Count} trechos, de {Estaca.Texto(g.Inicio)} a {Estaca.Texto(g.Fim)}. Acompanha os trechos; U desfaz.");
+            }
+        }
+        catch (System.Exception ex) { Falha(ex, "desenhar o diagrama linear"); }
+        PavSessao.Avisar();
+    }
+
     [CommandMethod(C3DCommands.Pavimento.Selecionar, CommandFlags.Modal | CommandFlags.UsePickSet | CommandFlags.Redraw)]
     public void Selecionar()
     {

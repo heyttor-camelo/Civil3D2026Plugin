@@ -125,6 +125,33 @@ internal static class PavimentoPropriedades
         ["Estaca_inicial"] = Estaca.Texto(t.Inicio), ["Estaca_final"] = Estaca.Texto(t.Fim),
     };
 
+    public const string DoDiagrama = "C3D_PAVIMENTO_DIAGRAMA";
+
+    /// <summary>Property Set das barras do diagrama linear: os mesmos campos da hachura, com a area do trecho inteiro.</summary>
+    public static AcadDb.ObjectId DefinicaoDiagrama(AcadDb.Transaction tr, AcadDb.Database db)
+        => Garantir(tr, db, DoDiagrama, "Barra do diagrama linear do pavimento: dados do trecho (Civil3D2026Plugin).", typeof(AcadDb.Hatch), CamposDiagrama);
+
+    private static readonly (string Nome, AecPropData.DataType Tipo, string Descricao)[] CamposDiagrama = CamposTrecho.Select(c => c.Nome switch
+    {
+        "Area_m2" => (c.Nome, c.Tipo, "Área do trecho em planta."),
+        "Volume_m3" => (c.Nome, c.Tipo, "Área do trecho x espessura das camadas aplicadas."),
+        _ => c,
+    }).ToArray();
+
+    public static void NaBarra(AcadDb.Transaction tr, AcadDb.Entity e, AcadDb.ObjectId definicao, PavTrecho t, PavSolucao sol)
+    {
+        AecPropDb.PropertyDataServices.AddPropertySet(e, definicao);
+        if (Conjunto(tr, e, definicao) is not { } ps) return;
+        double esp = PavimentoSolidos.CamadasSolidas(sol).Sum(c => c.Espessura);
+        Dictionary<string, object> v = Comuns(t, sol);
+        v["Extensao_m"] = Math.Round(t.Fim - t.Inicio, 2);
+        v["Camadas"] = PavCamada.Resumo(sol.ListaCamadas());
+        v["Espessura_cm"] = esp;
+        v["Area_m2"] = Math.Round(t.Area, 2);
+        v["Volume_m3"] = Math.Round(t.Area * esp / 100.0, 3);
+        Preencher(ps, v);
+    }
+
     public static void NoSolido(AcadDb.Transaction tr, AcadDb.Entity e, AcadDb.ObjectId definicao, PavTrecho t, PavSolucao sol, PavCamada cam,
         int ordem, double acima, double volume)
     {

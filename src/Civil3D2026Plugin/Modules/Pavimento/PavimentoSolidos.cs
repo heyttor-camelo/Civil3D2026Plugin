@@ -253,7 +253,7 @@ internal static class PavimentoSolidos
                     else temporarios.Add(ent.ObjectId);
                     volume += vol; solidos++;
                     if (definicao.IsNull) continue;
-                    try { PavimentoPropriedades.NoSolido(tr, ent, definicao, t, sol, camadas[c], c + 1, topos[c], vol); }
+                    try { PavimentoPropriedades.NoSolido(tr, ent, definicao, t, sol!, camadas![c], c + 1, topos[c], vol); }
                     catch (System.Exception ex) { PluginLog.Diag(Modulo, $"Sólidos: Property Set do trecho {t.Id}: {ex.Message}"); }
                 }
             }

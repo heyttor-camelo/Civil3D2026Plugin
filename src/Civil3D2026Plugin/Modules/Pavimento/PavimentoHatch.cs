@@ -60,6 +60,10 @@ internal static class PavimentoHatch
         return id;
     }
 
+    /// <summary>Layer da solucao (criado se faltar), para o que mais for desenhado na cor dela (barras do diagrama linear).</summary>
+    internal static AcadDb.ObjectId LayerDaSolucao(AcadDb.Transaction tr, AcadDb.Database db, PavConfig cfg, PavSolucao sol)
+        => GarantirLayer(tr, db, LayerDe(cfg, sol), sol);
+
     private static IEnumerable<AcadDb.Entity> HachurasDe(AcadDb.Database db, AcadDb.Transaction tr, PavTrecho t, AcadDb.OpenMode modo)
     {
         foreach (string h in t.Hachuras)

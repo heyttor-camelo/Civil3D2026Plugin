@@ -60,8 +60,22 @@ internal sealed class PavSessao
         {
             s = new PavSessao(doc);
             Sessoes[doc] = s;
+            PavimentoTracking.Ligar(doc);
         }
         return s;
+    }
+
+    /// <summary>Sessao ja aberta do desenho (nao cria); null se o modulo ainda nao foi usado nele.</summary>
+    public static PavSessao? Aberta(Document? doc) => doc != null && Sessoes.TryGetValue(doc, out PavSessao? s) ? s : null;
+
+    public static PavSessao? Aberta(AcadDb.Database db)
+    {
+        foreach (PavSessao s in Sessoes.Values)
+        {
+            try { if (s.Doc.Database == db) return s; }
+            catch (System.Exception) { /* documento fechando */ }
+        }
+        return null;
     }
 
     /// <summary>Le de novo o que esta gravado no DWG (depois de um U, por exemplo).</summary>

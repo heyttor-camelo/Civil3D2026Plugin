@@ -1,3 +1,11 @@
+## 2.199.0 - PAVIMENTO v0.13.0: diagrama linear dinamico no DWG, com Property Set e station tracking
+
+- Pedido do Heyvid (20/12/2026, 17h30). Novo `C3DPAVDIAGRAMA` e botao "Diagrama linear no DWG" na aba Trechos: desenha o diagrama linear do pavimento no desenho, no formato das pranchas (medidas da LISP DIAGLIN): cabecalho, coluna de titulos, regua de estacas em cima e embaixo (marca a cada estaca, numero a cada 100 m), uma linha por faixa mais as das areas, e a barra de cada trecho da estaca inicial a final, com o nome da solucao, a extensao e a area quando cabem. Layers `DL_MOLDURA`, `DL_TEXTO`, `DL_ESTACAS`, `DL_GRADE`; as barras sao Hatch no layer da solucao (mesma cor e padrao da planta). Opcoes na linha de comando: Texto (altura, padrao 1,5), Altura (da linha, padrao 8), Escala (unidades por metro de via, padrao 1), Tracking, Apagar. Um U desfaz.
+- Dinamico: o diagrama e conferido a cada gravacao do modulo (`PavimentoStore.Gravar`) e refeito quando muda trecho, solucao, camada, area ou faixa. Se o diagrama for movido (MOVE no conjunto), e refeito no lugar novo; se o retangulo de fora for apagado, deixa de existir.
+- Property Set `C3D_PAVIMENTO_DIAGRAMA` em cada barra, com os campos do trecho (solucao, faixa, limite, estacas, extensao, camadas, espessura, area e volume do trecho inteiro). E um conjunto separado do das hachuras para a soma das hachuras nao contar em dobro. Selecionar a barra e rodar `C3DPAVSELECIONAR` marca o trecho no painel.
+- Station tracking (`PavimentoTracking`): com o cursor sobre a via, uma linha marca a mesma estaca no diagrama; com o cursor no diagrama, a secao e marcada na planta e a dica mostra a estaca e os dados do trecho da barra. Transiente, liga e desliga em `C3DPAVDIAGRAMA` > Tracking. Vale depois que o modulo leu o desenho (painel aberto ou um comando do modulo).
+- Contas em `Calc/DiagramaLinear.cs` (2 testes novos, 55 no total). So compilado na nuvem; nada rodou no Civil.
+
 ## 2.198.1 - PAVIMENTO v0.12.1: Esc interrompe a criacao dos solidos
 
 - `C3DIFC` (camadas do pavimento) e `C3DPAVSOLIDOS`: o Esc nao era visto enquanto os solidos eram criados (teste na tela de 20/12/2026: 12 trechos foram ate o fim). Agora o Esc e lido da fila de teclas do Civil entre um trecho e outro; no `C3DIFC` nada e exportado e os solidos ja criados saem do desenho.

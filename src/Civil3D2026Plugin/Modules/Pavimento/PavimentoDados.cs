@@ -140,6 +140,33 @@ internal sealed class PavTrecho
     public string AlvoTexto => DeArea ? "Área " + AreaCodigo : "Faixa " + Faixa.ToString(CultureInfo.InvariantCulture);
 }
 
+/// <summary>
+/// Diagrama linear desenhado no DWG: onde esta, as medidas e as entidades dele. E refeito sozinho quando os trechos mudam
+/// (<see cref="PavimentoDiagramaDwg.Atualizar"/>); as medidas do quadro ficam gravadas para o station tracking.
+/// </summary>
+internal sealed class PavDiagrama
+{
+    /// <summary>Canto de cima da primeira linha, na estaca inicial da via (WCS).</summary>
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Texto { get; set; } = 1.5;
+    public double AlturaLinha { get; set; } = 8.0;
+    public double EscalaH { get; set; } = 1.0;
+    /// <summary>Marca a estaca do cursor no diagrama e na planta.</summary>
+    public bool Tracking { get; set; } = true;
+    /// <summary>Handle do retangulo de fora: se o usuario mover o diagrama, ele e redesenhado no lugar novo.</summary>
+    public string Ancora { get; set; } = "";
+    public List<string> Entidades { get; set; } = new();
+    public string Assinatura { get; set; } = "";
+    // quadro do ultimo desenho
+    public double Inicio { get; set; }
+    public double Fim { get; set; }
+    public double Largura { get; set; }
+    public double LarguraTitulos { get; set; }
+    public double ReguaCima { get; set; }
+    public double Pe { get; set; }
+}
+
 /// <summary>Tudo o que o modulo grava no DWG.</summary>
 internal sealed class PavDados
 {
@@ -151,6 +178,8 @@ internal sealed class PavDados
     public List<AjusteFaixa> Numeros { get; set; } = new();
     public List<AjusteArea> Unioes { get; set; } = new();
     public int ProximoId { get; set; } = 1;
+    /// <summary>Diagrama linear desenhado no DWG (C3DPAVDIAGRAMA); nulo = nao ha.</summary>
+    public PavDiagrama? Diagrama { get; set; }
 
     /// <summary>Solucoes da nota de servico de referencia (Av. Waldyr Soeiro), ja com a descricao do tratamento.</summary>
     public static List<PavSolucao> SolucoesPadrao() => new List<PavSolucao>

@@ -1,0 +1,91 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Civil3D2026Plugin.Modules.Pavimento.Calc;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Civil3D2026Plugin.Modules.Pavimento.Tests;
+
+public class DiagramaTests
+{
+    private readonly ITestOutputHelper _out;
+    public DiagramaTests(ITestOutputHelper o) => _out = o;
+
+    [Fact]
+    public void DiagramaDaViaTemLinhasReguaEBarras()
+    {
+        var e = WaldyrTests.Carregar();
+        if (e == null) return;
+        ModeloPavimento m = ModeloPavimento.Montar(e);
+        int f1 = m.NumerosDeFaixa[0];
+        (double de, double ate) = m.ExtensaoDaFaixa(f1)!.Value;
+        double meio = 0.5 * (de + ate);
+        var trechos = new List<TrechoDiagrama>
+        {
+            new(1, f1, "", de, meio, false, "A", 1234.5),
+            new(2, f1, "", de + 20, de + 60, true, "Implantação", 55.25),
+            new(3, 0, m.Areas[0].Codigo, m.Areas[0].De, m.Areas[0].Ate, false, "D", 10),
+            new(4, 999, "", de, ate, false, "A", 1),   // faixa que nao existe: sem barra
+        };
+        DiagramaLinear d = DiagramaLinear.Montar(m, trechos, new OpcoesDiagrama { Titulo = "DIAGRAMA" });
+        _out.WriteLine($"{d.Titulos.Count} linhas, {d.Linhas.Count} retas, {d.Quadros.Count} quadros, {d.Textos.Count} textos, {d.Barras.Count} barras; " +
+            $"largura {d.Largura:0.00}, titulos {d.LarguraTitulos:0.00}, pe {d.Pe:0.00}, numero a cada {d.CadaEstaca} estacas");
+
+        Assert.Equal(m.NumerosDeFaixa.Count, d.Titulos.Count(t => t.StartsWith("FAIXA")));
+        Assert.Contains("ÁREAS", d.Titulos);
+        Assert.Equal(3, d.Barras.Count);
+        Assert.Equal(d.Fim - d.Inicio, d.Largura, 6);
+        Assert.Equal(5, d.CadaEstaca);   // texto 1,5 e escala 1: numero a cada 100 m, como na LISP
+
+        // a barra do trecho 1 vai da estaca inicial ao meio, na linha da faixa
+        BarraDiagrama b1 = d.Barras.Single(b => b.Trecho == 1);
+        Assert.Equal(d.X(de), b1.X1, 6);
+        Assert.Equal(d.X(meio), b1.X2, 6);
+        Assert.Equal(0, b1.Linha);
+        // o Alargamento fica por cima, dentro da altura da barra de faixa inteira
+        BarraDiagrama b2 = d.Barras.Single(b => b.Trecho == 2);
+        Assert.True(b2.YCima < b1.YCima && b2.YBaixo > b1.YBaixo);
+        Assert.Equal(2, d.BarraEm(d.X(de + 40), 0.5 * (b2.YCima + b2.YBaixo))!.Trecho);
+        Assert.Equal(1, d.BarraEm(d.X(de + 5), 0.5 * (b1.YCima + b1.YBaixo))!.Trecho);
+        Assert.Null(d.BarraEm(d.X(ate) - 1, 0.5 * (b1.YCima + b1.YBaixo)));
+
+        // texto da barra de faixa inteira: no maior pedaco livre (depois do Alargamento), com extensao e area
+        TextoDiagrama t1 = d.Textos.Single(t => t.Texto.StartsWith("A   "));
+        Assert.Contains("1.234,50 m²", t1.Texto);
+        Assert.True(t1.Posicao.X > b2.X2);
+
+        // estaca sob o cursor: ida e volta; fora do quadro, nada
+        Assert.Equal(de + 33.3, d.EstacaEm(d.X(de + 33.3), -1)!.Value, 6);
+        Assert.Null(d.EstacaEm(-1, -1));
+        Assert.Null(d.EstacaEm(10, d.Pe - 0.1));
+        Assert.Null(d.EstacaEm(10, d.ReguaCima + 0.1));
+
+        // tudo dentro do retangulo de fora
+        foreach (LinhaDiagrama l in d.Linhas)
+            foreach (Pt p in new[] { l.A, l.B })
+            {
+                Assert.InRange(p.X, -d.LarguraTitulos - 1e-6, d.Largura + 1e-6);
+                Assert.InRange(p.Y, d.Pe - 1e-6, d.ReguaCima + 1e-6);
+            }
+        foreach (BarraDiagrama b in d.Barras) Assert.InRange(b.X2, b.X1 + 0.049, d.Largura + 1e-6);
+
+        // a assinatura muda quando um trecho muda e so entao
+        string a = d.Assinatura();
+        Assert.Equal(a, DiagramaLinear.Montar(m, trechos, new OpcoesDiagrama { Titulo = "DIAGRAMA" }).Assinatura());
+        trechos[0] = trechos[0] with { Fim = meio + 20 };
+        Assert.NotEqual(a, DiagramaLinear.Montar(m, trechos, new OpcoesDiagrama { Titulo = "DIAGRAMA" }).Assinatura());
+    }
+
+    [Fact]
+    public void EscalaReduzidaEspacaOsNumerosDaRegua()
+    {
+        var e = WaldyrTests.Carregar();
+        if (e == null) return;
+        ModeloPavimento m = ModeloPavimento.Montar(e);
+        DiagramaLinear d = DiagramaLinear.Montar(m, Array.Empty<TrechoDiagrama>(), new OpcoesDiagrama { EscalaH = 0.1, Texto = 1.5 });
+        Assert.Equal((d.Fim - d.Inicio) * 0.1, d.Largura, 6);
+        Assert.True(d.CadaEstaca * 20 * 0.1 >= 40 * 1.5);
+        Assert.Empty(d.Barras);
+    }
+}

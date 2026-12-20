@@ -429,3 +429,19 @@ naqueles projetos" (pranchas PAV-PLA, geradas pela LISP LOTE_PED do escritorio).
 - Decisao do Heyvid em 20/12/2026 (plugin 2.198.0, Pavimento 0.12.0): no DWG fica so a hachura, com Property Set
   (`C3D_PAVIMENTO_TRECHO`); solido em ultimo caso. Para o IFC, o `C3DIFC` cria os solidos, exporta e apaga
   (`PavimentoIfc.cs`). A extensao de IFC da Autodesk nao exporta Hatch, por isso o solido e necessario ali.
+
+## 7.15 Diagrama linear no DWG (plugin 2.199.0, Pavimento 0.13.0)
+
+- Pedido do Heyvid em 20/12/2026: "criacao do diagrama linear, dinamico, no dwg, com property sets para facilitar
+  conferencia, station tracking tambem".
+- Formato: o da LISP DIAGLIN e das pranchas PAV-PLA (horizontal 1:1, texto 1,5, regua com numero a cada 100 m, layers
+  `DL_*`). Diferenca: uma linha por FAIXA (e as das areas), nao por pista (PD/PE). As linhas SEGMENTOS, CORTE, IGG/IRI
+  e SONDAGENS das pranchas ainda nao existem: dependem dos segmentos homogeneos/FWD, que o modulo nao tem.
+- Entidades soltas (nao bloco), para o Property Set de cada barra aparecer na paleta Properties. O retangulo de fora e a
+  ancora: a posicao dele diz onde o diagrama esta (segue o MOVE do usuario).
+- `PavDados.Diagrama` guarda posicao, medidas, handles e um resumo (SHA-256) do conteudo; `PavimentoDiagramaDwg.Atualizar`
+  roda em toda gravacao e so redesenha quando o resumo muda. Precisa do modelo montado: sem ele (desenho aberto e modulo
+  ainda nao usado) nada e refeito nem ha tracking.
+- Station tracking: `Editor.PointMonitor` por documento (ligado quando a sessao do modulo nasce) e duas polylines
+  transientes. A API do Civil nao expoe o Station Tracker nativo. So em Model (TILEMODE 1).
+- Em aberto: rotacao do diagrama (so translacao), diagrama em pedacos por prancha, linhas por pista.
