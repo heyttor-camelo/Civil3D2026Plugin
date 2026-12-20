@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 (madrugada) - trabalho (LAPTOP-11TNS6P8) - 2.197.1 Pavimento 0.11.1: solidos das camadas testados, corrigidos e entregues
+
+- A 2.197.0 criava os solidos na altura errada (`CreateSolidsAtDepth` positivo SOBE a partir da surface), nao gerava 17 dos 56 trechos e em 2 dava volume muito maior sem avisar (contorno com vertice a cada poucos centimetros). Corrigido na 2.197.1 (ver CHANGELOG). A receita que o notebook passou antes nao tinha conferido a altura.
+- Copia do VR742-PLA-001 das 23h33, com camadas de teste em PED, D e Implantacao (so na copia): 56 trechos, 103 solidos, 4858,07 m3 contra 4858,99 esperados, 209 s. Pior trecho: T47, 0,35 % a menos (contorno recuado 5 mm). 19 trechos de Alargamento: 54 solidos, volume certo, 14 s.
+- Gerar de novo troca, Apagar apaga, U desfaz solidos, layers e definicao do Property Set; nenhuma surface temporaria fica.
+- **O DWG cresce muito:** 72 MB para 268 MB com os 103 solidos (as faces seguem os triangulos da TOPO).
+- 0 erros, 53 de 53. Civil aberto: so a DLL com numero. Saidas em `diag\pavimento\teste-2.197.1`. **Nao testado:** com mouse no Civil; aspecto em planta e com C3DOCULTARPLANTA; Esc no meio; janela de surfaces dentro do comando.
+
 ## 20/12/2026 - nuvem (Claude) - 2.197.0 Pavimento 0.11.0: solidos 3D das camadas
 
 - `PavimentoSolidos.cs` (gerador + Property Set), `PavimentoCommands.Solidos/GerarSolidos`, `PavimentoDialogos.CriarSurfaces`, botao e icone `pav-solidos`. Receita vinda da pesquisa do notebook (teste-2.195.1\console-solidos.txt).
