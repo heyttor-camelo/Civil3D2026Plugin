@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - 2.192.1 Pavimento 0.7.1: testado sem tela e entregue
+
+- Copia do VR742-PLA-001 com os 2 trechos dele, planilha real, accoreconsole: 16 trechos, 8522,7 m2. Linha 44 (D, faixa 4) entra cortada de 2+16,96 a 10+13,44 (462,4 m2). Linha 45 (PED) sobra so de 12+00,56 a 12+09,30 e vem desmarcada: esses 8,74 m da faixa 4 ficam sem solucao.
+- U logo depois devolve os 2 trechos; importar de novo nao cria nada. Numeros fixos iguais. Janela com as linhas que entram primeiro, fotografada fora do Civil.
+- 0 erros, nenhum aviso novo, 51 de 51 testes. Civil aberto: so a DLL com numero; a oficial segue 2.192.0. Saidas em `diag\pavimento\teste-2.192.1`.
+- **Nao testado:** com mouse dentro do Civil.
+
 ## 20/12/2026 - nuvem (Claude) - 2.192.1 Pavimento 0.7.1: importacao corta em volta de trecho existente
 
 - Achado do notebook no teste da 2.192.0: o trecho 12 do desenho (PED, faixa 4) derrubava as linhas 44 e 45 inteiras.
