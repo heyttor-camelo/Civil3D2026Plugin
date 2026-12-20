@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - 2.193.2 Pavimento 0.8.2: faixas certas ao juntar Corridors
+
+- Corrigida a ligacao falsa de 948 m entre bordos (CHANGELOG 2.193.2 e PAVIMENTO-PLANO 7.12). Com 2 e com 3 Corridors: F6 acaba em 20+01,00, trecho 14 da F4 = 843,62 m2, F4 com borda no bordo do pavimento de 57+15 a 60+04, faixas 1 a 9, F1 a F4 seguidas.
+- So KM 01: numeros fixos iguais no DWG do Heyvid.
+- Planilha inteira com os tres: 56 linhas = 56 trechos, 33846,95 m2 (era 33918,89). A diferenca de 71,94 m2 e toda na solucao A, nos trechos 42 e 48 da importacao. O 48 sai com uma hachura, com um furo de ~1,7 x 1,7 m em 60+06,34: falta pavimento do Corridor ali.
+- Testes: 52. O novo le `waldyr-km01-km02-reduzido.json` pela variavel `PAVIMENTO_KM02` (arquivo em `diag\pavimento\teste-2.193.2`, fora do git); falha com o calculo da 2.193.1 e passa com o novo.
+- Civil aberto: so a DLL com numero; a oficial segue 2.192.0. **Nao testado:** com mouse no Civil; a prancha dele com os novos data shortcuts.
+
 ## 19/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - 2.193.1 Pavimento 0.8.1 entregue; causa da F6/F4 achada
 
 - Copia do VR742-PLA-001 (trechos 11 e 12 a mao): o PED 12 fica de 10+13,44 a 12+00,56; o resto da linha 45 (12+00,56 a 12+09,30) vem desmarcado. Entram 16 trechos, 8522,7 m2. Encurtados 20 m, os das linhas 39 e 50 continuam ate 35+10,86 e U desfaz.
