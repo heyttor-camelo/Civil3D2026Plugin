@@ -632,7 +632,7 @@ public sealed class PavimentoCommands
         var ids = new HashSet<int>();
         using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartOpenCloseTransaction())
             foreach (AcadDb.ObjectId id in objetos)
-                if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is AcadDb.Entity e) ids.Add(PavimentoHatch.TrechoDe(e));
+                if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is AcadDb.Entity e) ids.Add(Math.Max(PavimentoHatch.TrechoDe(e), PavimentoDiagramaDwg.TrechoDaBarra(e)));
         return s.Dados.Trechos.Where(t => ids.Contains(t.Id)).ToList();
     }
 
@@ -1167,7 +1167,7 @@ public sealed class PavimentoCommands
                 var ids = new HashSet<int>();
                 using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartOpenCloseTransaction())
                     foreach (AcadDb.ObjectId id in imp.Value.GetObjectIds())
-                        if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is AcadDb.Entity e) ids.Add(PavimentoHatch.TrechoDe(e));
+                        if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is AcadDb.Entity e) ids.Add(Math.Max(PavimentoHatch.TrechoDe(e), PavimentoDiagramaDwg.TrechoDaBarra(e)));
                 var achados = s.Dados.Trechos.Where(t => ids.Contains(t.Id)).ToList();
                 if (achados.Count > 0)
                 {

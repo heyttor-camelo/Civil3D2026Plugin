@@ -1,3 +1,7 @@
+## 2.199.1 - PAVIMENTO v0.13.1: barra do diagrama linear vale como o trecho na selecao
+
+- `C3DPAVSELECIONAR` com uma barra do diagrama linear pre-selecionada marca o trecho dela no painel (antes pedia o clique, porque so reconhecia a hachura da planta); o mesmo no apagar trechos pela selecao. Teste do diagrama na copia do VR742: 56 barras no lugar e com o Property Set certo; refeito sozinho ao alterar, criar ou apagar trecho (20 a 36 ms por gravacao), nao refeito sem mudanca, segue o MOVE, some se o retangulo de fora for apagado, U e reabrir o DWG coerentes.
+
 ## 2.199.0 - PAVIMENTO v0.13.0: diagrama linear dinamico no DWG, com Property Set e station tracking
 
 - Pedido do Heyvid (20/12/2026, 17h30). Novo `C3DPAVDIAGRAMA` e botao "Diagrama linear no DWG" na aba Trechos: desenha o diagrama linear do pavimento no desenho, no formato das pranchas (medidas da LISP DIAGLIN): cabecalho, coluna de titulos, regua de estacas em cima e embaixo (marca a cada estaca, numero a cada 100 m), uma linha por faixa mais as das areas, e a barra de cada trecho da estaca inicial a final, com o nome da solucao, a extensao e a area quando cabem. Layers `DL_MOLDURA`, `DL_TEXTO`, `DL_ESTACAS`, `DL_GRADE`; as barras sao Hatch no layer da solucao (mesma cor e padrao da planta). Opcoes na linha de comando: Texto (altura, padrao 1,5), Altura (da linha, padrao 8), Escala (unidades por metro de via, padrao 1), Tracking, Apagar. Um U desfaz.

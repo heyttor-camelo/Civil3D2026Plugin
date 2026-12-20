@@ -8,6 +8,15 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - teste do diagrama linear (2.199.0, nuvem) e 2.199.1
+
+- Diagrama linear no DWG (`C3DPAVDIAGRAMA`, código da nuvem) testado na bancada (cópia do VR742, sem tela): 672 entidades, 12 linhas (9 faixas + 3 de áreas), 56 barras com o Property Set `C3D_PAVIMENTO_DIAGRAMA` iguais aos trechos e todas na estaca e na linha certas; MText MiddleLeft centrado na altura.
+- Dinâmico: alterar estaca final, trocar solução, apagar e criar trecho refazem o diagrama em 20 a 36 ms por gravação; gravação sem mudança não refaz (handles iguais). MOVE do diagrama + alteração redesenha no lugar novo; apagar o retângulo de fora + alteração apaga o resto e zera `Diagrama`; U volta dados e desenho juntos; reabrir o DWG mantém os handles e Enter no comando redesenha. O DWG não cresce visivelmente (71,9 MB salvo contra 74,4 MB do original).
+- Atenção para teste: a gravação só refaz o diagrama com o modelo das faixas lido (`Garantir`); no fluxo normal (painel, comandos) ele já está lido.
+- Tracking: só a lógica (Projetar 2000 pontos em 6 ms, BarraEm 2000 em 9 ms). Sem tela: linha transiente, dica, peso do cursor e convivência com `C3DPAVTRECHO` não vistos. Foto também não (PNGOUT e plot em PNG saem em branco no Civil sem janela).
+- 2.199.1 / Pavimento 0.13.1: `C3DPAVSELECIONAR` (e apagar pela seleção) aceita a barra do diagrama (`TrechoDaBarra`); antes só a hachura da planta. Conferido na bancada. Entregue (Civil fechado: também a oficial e a FDX).
+- Bancada: `srcui/Teste18.cs` (ZZD1 conferência, ZZD2 alterações, ZZD4 apaga âncora, ZZD5 relê, ZZD6 pré-seleciona barra, ZZD8 plot PNG, ZZD9 custo do tracking).
+
 ## 20/12/2026 (tarde) - nuvem - 2.199.0 Pavimento 0.13.0: diagrama linear no DWG
 
 - Pedido do Heyvid (17h30): diagrama linear dinamico no DWG, com Property Set e station tracking. Escrito na nuvem:
