@@ -887,7 +887,7 @@ public sealed class PavimentoCommands
         using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
         {
             r = PavimentoSolidos.Gerar(doc.Database, tr, s, trechos, surfaces,
-                () => AcadDb.HostApplicationServices.Current.UserBreak(), m => ed.WriteMessage(m));
+                PavimentoEsc.Pressionado, m => ed.WriteMessage(m));
             PavimentoStore.Gravar(doc.Database, tr, s.Dados);
             tr.Commit();
         }

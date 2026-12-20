@@ -52,7 +52,7 @@ internal static class PavimentoIfc
         {
             var tab = (AcadDb.LayerTable)tr.GetObject(db.LayerTableId, AcadDb.OpenMode.ForRead);
             var antes = new HashSet<AcadDb.ObjectId>(tab.Cast<AcadDb.ObjectId>());
-            r = PavimentoSolidos.Gerar(db, tr, s, trechos, surfaces, () => cancelado |= AcadDb.HostApplicationServices.Current.UserBreak(),
+            r = PavimentoSolidos.Gerar(db, tr, s, trechos, surfaces, () => cancelado |= PavimentoEsc.Pressionado(),
                 m => ed.WriteMessage(m), solidos);
             if (cancelado) { motivo = "cancelado"; return null; }
             if (solidos.Count == 0) { motivo = r.Avisos.FirstOrDefault() ?? "nenhum sólido gerado"; return null; }

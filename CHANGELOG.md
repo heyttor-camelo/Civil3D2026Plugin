@@ -1,3 +1,7 @@
+## 2.198.1 - PAVIMENTO v0.12.1: Esc interrompe a criacao dos solidos
+
+- `C3DIFC` (camadas do pavimento) e `C3DPAVSOLIDOS`: o Esc nao era visto enquanto os solidos eram criados (teste na tela de 20/12/2026: 12 trechos foram ate o fim). Agora o Esc e lido da fila de teclas do Civil entre um trecho e outro; no `C3DIFC` nada e exportado e os solidos ja criados saem do desenho.
+
 ## 2.198.0 - PAVIMENTO v0.12.0, IFC v1.8.0: dados nas hachuras; solidos das camadas so na exportacao IFC
 
 - Property Set `C3D_PAVIMENTO_TRECHO` na hachura de cada trecho: trecho, solucao, descricao, faixa, limite, estacas, extensao, camadas, espessura, area e volume (area e volume sao da hachura; ha trecho com mais de uma). E conferido a cada gravacao do modulo (trecho novo, editado, importado, Implantacao, redesenho, mudanca na solucao ou nas camadas). Desenho antigo: as hachuras recebem na primeira alteracao ou em Redesenhar hachuras.

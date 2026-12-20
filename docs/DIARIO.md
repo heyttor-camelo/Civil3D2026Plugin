@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 (tarde) - trabalho (LAPTOP-11TNS6P8) - teste na tela da 2.198.0 e 2.198.1 (Esc nos solidos)
+
+- Teste com mouse num Civil aberto só com a cópia `C:\Temp\hydro-build\teste-pavimento\vr\TELA2-VR742.dwg` (o Civil do Heyvid estava fechado; o original não foi tocado). Fotos em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento\teste-tela-2.198.0`.
+- OK: `C3DPAVHACHURA` + Property Set `C3D_PAVIMENTO_TRECHO` na paleta Properties (aba Extended Data); `C3DIFC` com o grupo "Camadas do pavimento" (Tipo 1: 6 sólidos, 1,8 MB, ~50 s; A: 12 sólidos, 7,6 MB, ~6 min), nada sobra no desenho; painel: ordenar coluna, seleção leva visor e diagrama, Propriedades.
+- Defeito: Esc não interrompia a criação dos sólidos (UserBreak não via a tecla). 2.198.1 / Pavimento 0.12.1: `PavimentoEsc` lê o Esc da fila de teclas entre trechos. Testado: cancela em ~5 s, nada exportado, sem sólido nem layer. Entregue (Civil fechado: também a DLL oficial do `atual` e da FDX).
+- Visto e não corrigido: depois do `C3DIFC` a paleta Properties continua mostrando "3D Solid (n)" dos sólidos já apagados (é o IFCEXPORT da Autodesk que os seleciona; some ao selecionar outra coisa). As mensagens "k/n: trecho..." não aparecem na linha de comando durante a criação (o Civil não redesenha).
+- Pendente: ele escolher o próximo item (segmentos FWD, detalhes do PED, quantitativos, diagrama no DWG).
+
 ## 20/12/2026 (madrugada) - trabalho (LAPTOP-11TNS6P8) - 2.198.0 Pavimento 0.12.0 / IFC 1.8.0: dados nas hachuras, solido so no IFC
 
 - Pedido do Heyvid: no DWG so a hachura, com as propriedades nela; solido em ultimo caso e na exportacao do IFC.
