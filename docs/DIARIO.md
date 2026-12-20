@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - 2.191.2 Pavimento 0.6.2: testado sem tela e entregue
+
+- Defeito da 2.191.1 corrigido, conferido no accoreconsole com copia do VR742-PLA-001: F7 29+10 a 30+13,23 com A7 unida = 1 contorno, Area 38,507; F1 27+15 a 31+00 com A6 = 1 contorno, Area 172,045. Igual depois de `C3DPAVHACHURA`.
+- Numeros fixos iguais (PED 58,26 e 4 placas de 4,88; F1 33,23; A6 114,24; 7 areas; 30 pendencias; 13441,79).
+- Icones redesenhados e ambar do tema claro fotografados nos dois temas: melhores e legiveis em 18 px.
+- 0 erros, nenhum aviso novo, 46 de 46 testes. Civil aberto: so a DLL com numero; a oficial segue 2.190.3. Saidas em `diag\pavimento\teste-2.191.2`.
+- **Nao testado:** nada com mouse dentro do Civil. Hachura feita na 2.191.1 com area unida so se corrige ao redesenhar (`C3DPAVHACHURA`).
+
 ## 20/12/2026 - nuvem (Claude) - 2.191.2 Pavimento 0.6.2: emenda da hachura com area unida, icones redesenhados
 
 - Defeito achado pelo notebook na 2.191.1 (contornos internos de area quase zero no Alargamento de faixa com area unida; o
