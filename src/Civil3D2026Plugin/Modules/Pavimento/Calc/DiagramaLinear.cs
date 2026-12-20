@@ -24,8 +24,11 @@ public sealed record LinhaDiagrama(Pt A, Pt B, string Camada);
 /// <summary>Retangulo sem preenchimento (onde a faixa ou a area existe). Camada GRADE.</summary>
 public sealed record QuadroDiagrama(double X1, double X2, double YCima, double YBaixo);
 
-/// <summary>Texto do diagrama. Centro: true = centrado no ponto; false = comeca no ponto (meio da altura).</summary>
-public sealed record TextoDiagrama(Pt Posicao, string Texto, double Altura, bool Centro, string Camada);
+/// <summary>
+/// Texto do diagrama. Centro: true = centrado no ponto; false = comeca no ponto (meio da altura). Fundo: texto sobre a
+/// hachura de uma barra, que precisa de mascara de fundo para ser lido.
+/// </summary>
+public sealed record TextoDiagrama(Pt Posicao, string Texto, double Altura, bool Centro, string Camada, bool Fundo = false);
 
 /// <summary>Barra de um trecho, da estaca inicial a final, na linha da faixa ou da area dele.</summary>
 public sealed record BarraDiagrama(int Trecho, string Solucao, int Linha, double X1, double X2, double YCima, double YBaixo, bool Alargamento);
@@ -222,11 +225,11 @@ public sealed class DiagramaLinear
                 if (b.X2 - x > melhor) { melhor = b.X2 - x; a1 = x; a2 = b.X2; }
                 if (melhor <= 0) continue;
             }
-            double alt = b.Alargamento ? hMenor : h, vao = a2 - a1 - 0.8 * alt;
+            double alt = b.Alargamento ? hMenor : h, vao = a2 - a1 - 1.2 * alt;
             string longo = $"{t.Solucao}   {(t.Fim - t.Inicio).ToString("0.00", Br)} m   {t.Area.ToString("#,##0.00", Br)} m²";
             string texto = LarguraDoTexto(longo, alt) <= vao ? longo : LarguraDoTexto(t.Solucao, alt) <= vao ? t.Solucao : "";
             if (texto.Length == 0) continue;
-            d.Textos.Add(new TextoDiagrama(new Pt(0.5 * (a1 + a2), 0.5 * (b.YCima + b.YBaixo)), texto, alt, true, Texto));
+            d.Textos.Add(new TextoDiagrama(new Pt(0.5 * (a1 + a2), 0.5 * (b.YCima + b.YBaixo)), texto, alt, true, Texto, Fundo: true));
         }
 
         // codigo de cada area, na folga de cima do quadro dela, quando ha altura para ele

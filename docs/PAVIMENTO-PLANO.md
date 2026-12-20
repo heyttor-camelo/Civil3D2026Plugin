@@ -445,3 +445,17 @@ naqueles projetos" (pranchas PAV-PLA, geradas pela LISP LOTE_PED do escritorio).
 - Station tracking: `Editor.PointMonitor` por documento (ligado quando a sessao do modulo nasce) e duas polylines
   transientes. A API do Civil nao expoe o Station Tracker nativo. So em Model (TILEMODE 1).
 - Em aberto: rotacao do diagrama (so translacao), diagrama em pedacos por prancha, linhas por pista.
+
+## 7.16 Edicao pelo diagrama: grips e botao direito (plugin 2.200.0, Pavimento 0.14.0)
+
+- Pedido do Heyvid em 20/12/2026: "o diagrama linear do model poderia ter GRIPS, para edicao no proprio model, opcao ao
+  apertar botao direito... ficaria melhor do que acessar o painel toda hora"; "como os solidos, que tem os proprios grips".
+- Grips: `GripOverrule` na classe Hatch com filtro pelo XData `C3D_PAV_DIAGRAMA`. No arraste so a copia e esticada
+  (`MoveGripPointsAt` com ObjectId nulo); na barra de verdade o deslocamento fica pendente e e aplicado no `CommandEnded`,
+  pelo comando interno `C3DPAVEXEC` (`PavimentoEdicao.Arrastar`), para a mudanca do trecho, da hachura e do diagrama ficar
+  num passo so de U. A barra nao e alterada pelo GRIP_STRETCH.
+- Menu de contexto: `ContextMenuExtension` na classe Hatch, registrado e remontado a cada mudanca da selecao
+  (`ImpliedSelectionChanged`) e retirado quando a selecao nao tem nada do modulo.
+- Tracking sem modelo: `PavimentoReader.EixoDe` le so o Alignment (amostras a cada 2 m); a sessao do modulo nasce ao abrir
+  o desenho que tem diagrama (`PavimentoTracking.Iniciar`, chamado no `PluginApplication`).
+- Nao feito: arrastar a barra para a linha de outra faixa; grips nas hachuras da planta; criar trecho pelo diagrama.

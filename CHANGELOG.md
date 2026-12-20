@@ -1,3 +1,12 @@
+## 2.200.0 - PAVIMENTO v0.14.0: grips e menu do botao direito no diagrama linear; station tracking ja ao abrir o desenho
+
+- Pedido do Heyvid (20/12/2026, 19h26): melhorar o diagrama linear do Model para editar nele, sem ir ao painel toda hora, com grips "como os dos solidos" e opcoes no botao direito; station tracking do diagrama para a pista e vice-versa.
+- Grips nas barras do diagrama (`PavimentoDiagramaGrips`, GripOverrule nas Hatch do diagrama): seta em cada ponta (estaca inicial e final) e quadrado no meio (move o trecho pela via, sem mudar o comprimento), nas cores de grip do AutoCAD (GRIPCOLOR, GRIPHOVER, GRIPHOT). Arrastar muda o trecho: a estaca fica presa nas pontas da faixa (ou da area), a hachura da planta e a barra sao refeitas e a linha de comando diz as estacas novas. Vale o Osnap nas marcas da regua. Um U desfaz.
+- Menu "Pavimento" no botao direito (`PavimentoMenuContexto`) com barra do diagrama ou hachura de trecho da planta selecionada: Editar trecho (a janela do painel), Solucao (lista), Limite (Faixa inteira / Alargamento), Marcar no painel, Zoom na planta, Apagar trecho. So entra no menu enquanto a selecao tem algo do modulo.
+- Station tracking: ligado ao carregar o plugin e ao abrir desenho que ja tem diagrama, sem precisar abrir o painel nem rodar comando (antes de o desenho ser lido, usa o Alignment de referencia direto). A secao marcada na planta passa do pavimento o bastante para ser vista com a via inteira na tela.
+- Texto das barras com mascara de fundo (era pouco legivel sobre o verde e o laranja no teste em tela).
+- So compilado na nuvem (0 erros, 55 testes); nada rodou no Civil.
+
 ## 2.199.1 - PAVIMENTO v0.13.1: barra do diagrama linear vale como o trecho na selecao
 
 - `C3DPAVSELECIONAR` com uma barra do diagrama linear pre-selecionada marca o trecho dela no painel (antes pedia o clique, porque so reconhecia a hachura da planta); o mesmo no apagar trechos pela selecao. Teste do diagrama na copia do VR742: 56 barras no lugar e com o Property Set certo; refeito sozinho ao alterar, criar ou apagar trecho (20 a 36 ms por gravacao), nao refeito sem mudanca, segue o MOVE, some se o retangulo de fora for apagado, U e reabrir o DWG coerentes.

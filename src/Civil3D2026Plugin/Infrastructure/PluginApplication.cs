@@ -60,6 +60,14 @@ public sealed class PluginApplication : IExtensionApplication
             Civil3D2026Plugin.Modules.Hydro.HydroSync.Initialize();
         }
 
+        // Pavimento (C3DPAVIMENTO): station tracking, grips e menu de contexto do diagrama linear desenhado no DWG.
+        if (ModuleSettings.IsCategoryEnabled("Pavimento"))
+        {
+            Civil3D2026Plugin.Modules.Pavimento.PavimentoTracking.Iniciar();
+            Civil3D2026Plugin.Modules.Pavimento.PavimentoDiagramaGrips.Initialize();
+            Civil3D2026Plugin.Modules.Pavimento.PavimentoMenuContexto.Initialize();
+        }
+
         // Visualizador de secao (C3DSECAO): contorno das caixas de corte em planta e atualizacao da janela.
         if (ModuleSettings.IsCommandEnabled(C3DCommands.Secao.Painel))
             Civil3D2026Plugin.Modules.Secao.SecaoCommands.Initialize();

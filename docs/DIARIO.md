@@ -8,6 +8,16 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 (noite) - nuvem - 2.200.0 Pavimento 0.14.0: grips e botao direito no diagrama linear
+
+- Pedido do Heyvid (19h26). Novo `PavimentoDiagramaEdicao.cs` (`PavimentoEdicao`, `PavimentoDiagramaGrips`,
+  `PavimentoMenuContexto`); tracking ligado ao abrir o desenho (`PavimentoTracking.Iniciar`, `PavimentoReader.EixoDe`,
+  `PavimentoStore.TemDados`); mascara de fundo no texto das barras; gancho no `PluginApplication`.
+- Nuvem: 0 erros, 55 testes. NADA rodou no Civil, e grip e menu so se testam com tela. Pendente no notebook: build, teste em
+  tela (arrastar cada grip, previa da copia, U, Osnap, menu do botao direito na barra e na hachura, tracking ao abrir o
+  DWG sem comando) e entrega.
+
+
 ## 20/12/2026 (noite, 2) - LAPTOP-11TNS6P8 - teste na tela do diagrama linear (2.199.1)
 
 - Abri um Civil só com a cópia `C:\Temp\hydro-build\teste-pavimento\vr\TELA3-VR742.dwg` e a 2.199.1 (o Civil do Heyvid estava fechado). Fechei só esse processo no fim.

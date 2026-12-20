@@ -9,6 +9,14 @@ internal static class PavimentoStore
     private const string Registro = "DADOS";
     private const int Pedaco = 240;
 
+    /// <summary>O desenho ja tem dados do modulo gravados?</summary>
+    public static bool TemDados(AcadDb.Database db)
+    {
+        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        var nod = (AcadDb.DBDictionary)tr.GetObject(db.NamedObjectsDictionaryId, AcadDb.OpenMode.ForRead);
+        return nod.Contains(Dicionario);
+    }
+
     public static PavDados Ler(AcadDb.Database db)
     {
         using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();

@@ -101,6 +101,25 @@ internal static class PavimentoReader
 
     // ------------------------------------------------------------------ eixo
 
+    /// <summary>
+    /// So o eixo de referencia (rapido, sem ler Corridor nem xref): serve ao station tracking do diagrama linear antes de o
+    /// desenho ser lido. Null se o Alignment da Configuracao nao existe.
+    /// </summary>
+    internal static EixoRef? EixoDe(AcadDb.Database db, PavConfig cfg)
+    {
+        if (cfg.Alignment.Length == 0) return null;
+        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        foreach (AcadDb.ObjectId id in CivilDocument.GetCivilDocument(db).GetAlignmentIds())
+        {
+            if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is not CivilDb.Alignment a
+                || !a.Name.Equals(cfg.Alignment, StringComparison.CurrentCultureIgnoreCase)) continue;
+            var r = new PavLeitura();
+            LerEixo(a, r);
+            return r.Entrada.Eixo.Count >= 2 ? new EixoRef(r.Entrada.Eixo) : null;
+        }
+        return null;
+    }
+
     private static void LerEixo(CivilDb.Alignment al, PavLeitura r)
     {
         double ini = al.StartingStation, fim = al.EndingStation;

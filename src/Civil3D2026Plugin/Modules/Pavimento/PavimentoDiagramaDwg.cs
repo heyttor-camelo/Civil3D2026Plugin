@@ -261,6 +261,13 @@ internal static class PavimentoDiagramaDwg
                 };
                 Por(txt, LayerDe(t.Camada), MarcaItem);
                 txt.TextStyleId = db.Textstyle;
+                if (t.Fundo)
+                {
+                    // texto sobre a hachura da barra: mascara na cor do fundo da tela, como nas etiquetas do Civil
+                    txt.BackgroundFill = true;
+                    txt.UseBackgroundColor = true;
+                    txt.BackgroundScaleFactor = 1.25;
+                }
             }
             catch (System.Exception ex) { PluginLog.Diag(Modulo, "Texto do diagrama: " + ex.Message); }
         }

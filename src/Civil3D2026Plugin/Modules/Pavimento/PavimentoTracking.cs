@@ -41,6 +41,30 @@ internal static class PavimentoTracking
         catch (System.Exception ex) { PluginLog.Aviso("PAVIMENTO", "Station tracking não ligado: " + ex.Message); }
     }
 
+    /// <summary>
+    /// Liga o tracking nos desenhos que ja tem dados do modulo, sem esperar um comando: ao carregar o plugin e ao abrir
+    /// cada desenho. So le o que esta gravado no DWG (rapido); o Corridor nao e lido aqui.
+    /// </summary>
+    public static void Iniciar()
+    {
+        try
+        {
+            foreach (Document doc in AcApp.DocumentManager) Preparar(doc);
+            AcApp.DocumentManager.DocumentCreated += (_, e) => Preparar(e.Document);
+        }
+        catch (System.Exception ex) { PluginLog.Aviso("PAVIMENTO", "Station tracking não iniciado: " + ex.Message); }
+    }
+
+    private static void Preparar(Document? doc)
+    {
+        try
+        {
+            if (doc == null || !PavimentoStore.TemDados(doc.Database)) return;
+            if (PavSessao.De(doc).Dados.Diagrama == null) return;
+        }
+        catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Station tracking: desenho não preparado: " + ex.Message); }
+    }
+
     public static void Limpar()
     {
         foreach (AcadDb.Polyline? pl in new[] { _planta, _diagrama })
@@ -68,6 +92,7 @@ internal static class PavimentoTracking
             (double ox, double oy) = Origem(doc, d);
             double lx = w.X - ox, ly = w.Y - oy;
             ModeloPavimento? m = s.Modelo;
+            EixoRef? eixo = m?.Eixo ?? EixoSemModelo(doc, s);
             double? estaca = null;
             if (lx >= 0 && lx <= d.Largura && ly <= d.ReguaCima && ly >= d.Pe)
             {
@@ -78,9 +103,9 @@ internal static class PavimentoTracking
                         $"\n{Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}  {Estaca.N(t.Fim - t.Inicio, "0.00")} m  {Estaca.N(t.Area, "#,##0.00")} m²";
                 e.AppendToolTipText(dica);
             }
-            else if (m != null)
+            else if (eixo != null)
             {
-                EstAf r = m.Eixo.Projetar(new Pt(w.X, w.Y), out bool fora);
+                EstAf r = eixo.Projetar(new Pt(w.X, w.Y), out bool fora);
                 if (!fora && r.Estaca >= d.Inicio - 0.01 && r.Estaca <= d.Fim + 0.01)
                 {
                     (double lo, double hi) = Largura(m, r.Estaca);
@@ -92,9 +117,24 @@ internal static class PavimentoTracking
                 if (_doc != null) { Limpar(); Redesenhar(doc); }
                 return;
             }
-            Mostrar(doc, d, ox, oy, m, estaca.Value);
+            Mostrar(doc, d, ox, oy, m, eixo, estaca.Value);
         }
         catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Station tracking: " + ex.Message); }
+    }
+
+    private static (Document Doc, string Alignment, long Quando, EixoRef? Eixo)? _eixo;
+
+    // eixo lido direto do Alignment enquanto o modulo ainda nao leu o desenho (tracking logo ao abrir o DWG)
+    private static EixoRef? EixoSemModelo(Document doc, PavSessao s)
+    {
+        string nome = s.Dados.Config.Alignment;
+        long agora = Environment.TickCount64;
+        if (_eixo is { } c && ReferenceEquals(c.Doc, doc) && c.Alignment == nome && (c.Eixo != null || agora - c.Quando < 10000)) return c.Eixo;
+        EixoRef? e = null;
+        try { e = PavimentoReader.EixoDe(doc.Database, s.Dados.Config); }
+        catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Station tracking: eixo não lido: " + ex.Message); }
+        _eixo = (doc, nome, agora, e);
+        return e;
     }
 
     private static (Document Doc, PavDiagrama Diagrama, long Quando, double X, double Y)? _origem;
@@ -111,8 +151,9 @@ internal static class PavimentoTracking
     }
 
     // afastamentos do pavimento na estaca: da faixa mais a esquerda a mais a direita
-    private static (double Lo, double Hi) Largura(ModeloPavimento m, double s)
+    private static (double Lo, double Hi) Largura(ModeloPavimento? m, double s)
     {
+        if (m == null) return (-12, 12);   // desenho ainda nao lido: largura generosa em volta do eixo
         double lo = double.MaxValue, hi = double.MinValue;
         foreach (Tira t in m.Faixas)
         {
@@ -127,7 +168,7 @@ internal static class PavimentoTracking
         try { doc.Editor.UpdateScreen(); } catch (System.Exception) { }
     }
 
-    private static void Mostrar(Document doc, PavDiagrama d, double ox, double oy, ModeloPavimento? m, double estaca)
+    private static void Mostrar(Document doc, PavDiagrama d, double ox, double oy, ModeloPavimento? m, EixoRef? eixo, double estaca)
     {
         double vista = 0;
         try { vista = Convert.ToDouble(AcApp.GetSystemVariable("VIEWSIZE"), System.Globalization.CultureInfo.InvariantCulture); }
@@ -141,10 +182,12 @@ internal static class PavimentoTracking
 
         double x = ox + (estaca - d.Inicio) * d.EscalaH;
         Por(ref _diagrama, new Point2d(x, oy + d.ReguaCima), new Point2d(x, oy + d.Pe), largura);
-        if (m != null)
+        if (eixo != null)
         {
+            // a secao passa do pavimento o bastante para ser vista com a via inteira na tela
             (double lo, double hi) = Largura(m, estaca);
-            Pt a = m.Eixo.Ponto(estaca, lo - 1), b = m.Eixo.Ponto(estaca, hi + 1);
+            double sobra = Math.Max(1.0, vista * 0.03);
+            Pt a = eixo.Ponto(estaca, lo - sobra), b = eixo.Ponto(estaca, hi + sobra);
             Por(ref _planta, new Point2d(a.X, a.Y), new Point2d(b.X, b.Y), largura);
         }
     }
