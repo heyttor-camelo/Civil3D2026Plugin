@@ -8,6 +8,16 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 (madrugada) - CAMELO - 2.196.0 C3DORDEMFILL testado sem tela e entregue
+
+- Build Release x64 net8: 0 erros, 11 avisos antigos, nenhum no modulo. `ValidateProject` OK. `LayerDoFill` certo (`ShapeStyle.GetDisplayStylePlan(ShapeDisplayStyleType.AreaFill).Layer`).
+- Teste no accoreconsole com DLL so do modulo (a principal nao carrega la), em copias do viaduto em `C:\Temp\hydro-build\teste-ordem-fill` (`src\mod`, `run196.sh`). Ordem AZUL > P-PAV > HATCH > VERMELHO: barreira azul por cima dos dois lados, pre-laje embaixo da laje. Ordem invertida, U, rebuild e salvar/reabrir certos; `Civil` volta igual ao original, pixel a pixel.
+- Corrigido: as 712 linhas do Corridor na Defpoints sumiam do plot (o EXPLODE as devolve como objeto solto nessa layer; o Civil plota mesmo com ela desligada, congelada ou sem plotagem). Passam para a layer do Corridor.
+- As faixas da pre-laje ainda aparecem atraves da laje: a layer P-PAV tem 50% de transparencia. Com 0 somem (conferido na copia; DWG do Heyvid nao mexido).
+- Ao reabrir, o desenho reordenado entra no Idle; plot antes disso sai na ordem do Civil. No console o Idle foi chamado na mao.
+- No teste, o osnap pegou pontos diferentes no Corridor redesenhado: conferir em tela.
+- Entrega com o Civil aberto: so DLLs numeradas. Nao testado: janela, Idle real, selecao/osnap na tela, viewport de prancha, Publish. Imagens em `G:\Meu Drive\Civil3D2026Plugin\diag\ordem-fill`.
+
 ## 20/12/2026 (madrugada) - trabalho (LAPTOP-11TNS6P8) - 2.195.1 Pavimento 0.10.1 testado sem tela e entregue
 
 - Copia do VR742-PLA-001 das 23h33: 29 itens, 18 marcados e 11 desmarcados (menos de 3 m2). Lancados 18 trechos, 560,8 m2; soma 34516,99 m2 = 34160,68 + 254,63 (areas) + 101,77 (faixa 7), com 0,09 de diferenca. Todas as hachuras com Area, inclusive A25 e A38. De novo: so os 11 desmarcados. U volta aos 56 / 34160,68.
