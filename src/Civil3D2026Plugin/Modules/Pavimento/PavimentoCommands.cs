@@ -705,7 +705,7 @@ public sealed class PavimentoCommands
                 return;
             }
             List<ItemImport> itens = NotaImport.Conferir(nota, s.Modelo,
-                s.Dados.Trechos.Select(t => new TrechoExistente(t.Id, t.Faixa, t.AreaCodigo, t.Inicio, t.Fim, t.Modo)));
+                s.Dados.Trechos.Select(t => new TrechoExistente(t.Id, t.Faixa, t.AreaCodigo, t.Inicio, t.Fim, t.Modo, t.Solucao)));
             var novas = itens.Where(i => i.Pode && s.Dados.Solucao(i.Origem.Solucao) == null)
                 .Select(i => i.Origem.Solucao).Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
             PluginLog.Info(Modulo, $"Importar nota: {arquivo}, aba {nota.Aba}, {nota.Linhas.Count} linha(s), {itens.Count(i => i.Pode)} podem entrar, " +
@@ -803,11 +803,25 @@ public sealed class PavimentoCommands
         }
 
         var criados = new List<PavTrecho>();
+        var estendidos = new List<PavTrecho>();
         var semArea = new List<int>();
         using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
         {
+            // continuacao de trecho ja lancado (a via cresceu): o trecho ganha a estaca nova e e redesenhado
+            foreach (ItemImport i in itens.Where(i => i.Estende > 0))
+            {
+                PavTrecho? t = s.Dados.Trechos.FirstOrDefault(x => x.Id == i.Estende);
+                if (t == null) { semArea.Add(i.Origem.Linha); continue; }
+                (double ini, double fim) = (t.Inicio, t.Fim);
+                t.Inicio = Math.Min(t.Inicio, i.Inicio); t.Fim = Math.Max(t.Fim, i.Fim);
+                Regiao? reg = s.RegiaoDoTrecho(t);
+                if (reg == null || reg.Vazia || reg.Area < 0.01) { (t.Inicio, t.Fim) = (ini, fim); semArea.Add(i.Origem.Linha); continue; }
+                s.Referenciar(t);
+                PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim), s.PlacasDoTrecho(t, reg));
+                if (!estendidos.Contains(t)) estendidos.Add(t);
+            }
             // os de Alargamento primeiro: os de faixa inteira ja nascem com o desconto deles
-            foreach (ItemImport i in itens.OrderBy(i => i.Origem.Modo == NotaImport.Fatia ? 0 : 1))
+            foreach (ItemImport i in itens.Where(i => i.Estende <= 0).OrderBy(i => i.Origem.Modo == NotaImport.Fatia ? 0 : 1))
             {
                 var t = new PavTrecho
                 {
@@ -828,14 +842,17 @@ public sealed class PavimentoCommands
         }
         ed.WriteMessage($"\n  {criados.Count} trecho(s) importado(s), {Estaca.N(criados.Sum(t => t.Area), "0.0")} m². U desfaz." +
             (novas.Count > 0 ? $" Solução nova: {string.Join(", ", novas)}." : ""));
+        if (estendidos.Count > 0)
+            ed.WriteMessage($"\n  Trecho(s) {string.Join(", ", estendidos.Select(t => t.Id).OrderBy(x => x))} continuado(s) até a estaca da planilha.");
         if (semArea.Count > 0)
             ed.WriteMessage($"\n  Linha(s) {string.Join(", ", semArea.OrderBy(x => x))} da planilha sem área de pavimento: não entraram.");
         // trechos de faixa inteira que ja existiam e ficam debaixo de um Alargamento importado
-        List<PavTrecho> dep = s.Dependentes(criados.Where(t => t.Modo == PavTrecho.Fatia)).Where(o => !criados.Contains(o)).ToList();
+        List<PavTrecho> dep = s.Dependentes(criados.Concat(estendidos).Where(t => t.Modo == PavTrecho.Fatia)).Where(o => !criados.Contains(o) && !estendidos.Contains(o)).ToList();
         if (dep.Count > 0)
             Redesenhar(doc, s, dep, $"\n  Alargamento descontado do trecho {string.Join(", ", dep.Select(o => o.Id + " (" + o.Solucao + ")"))}.");
         PluginLog.Info(Modulo, $"Nota importada: {criados.Count} trecho(s), {Estaca.N(criados.Sum(t => t.Area), "0.00")} m2" +
             (novas.Count > 0 ? ", soluções novas: " + string.Join(", ", novas) : "") +
+            (estendidos.Count > 0 ? ", continuados: " + string.Join(", ", estendidos.Select(t => t.Id)) : "") +
             (semArea.Count > 0 ? ", linhas sem área: " + string.Join(", ", semArea) : ""));
         return criados;
     }
@@ -977,7 +994,7 @@ public sealed class PavimentoCommands
         }
         if (s.Modelo != null && !reler) { AvisarTrocas(ed, s); return true; }
         bool ler = reler || s.Leitura == null;
-        if (ler) ed.WriteMessage($"\nLendo o Corridor {s.Dados.Config.Corridor} e os xrefs (só leitura)...");
+        if (ler) ed.WriteMessage($"\nLendo o Corridor {string.Join(", ", s.Dados.Config.ListaCorridors())} e os xrefs (só leitura)...");
         bool ok = s.Montar(ler);
         PavLeitura? l = s.Leitura;
         if (l != null)

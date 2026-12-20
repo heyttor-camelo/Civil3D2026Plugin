@@ -9,7 +9,22 @@ namespace Civil3D2026Plugin.Modules.Pavimento;
 /// <summary>De onde o painel le a geometria: Corridor, Alignment de referencia, codes e layers dos xrefs.</summary>
 internal sealed class PavConfig
 {
+    /// <summary>Primeiro Corridor (o unico ate a 2.192.1). Com varios, a lista completa esta em <see cref="Corridors"/>.</summary>
     public string Corridor { get; set; } = "";
+    /// <summary>
+    /// Corridors do mesmo viario lidos juntos, todos referidos ao mesmo Alignment (ex.: um por quilometro, por data
+    /// shortcut). Vazio em desenho anterior a 2.193.0: vale so <see cref="Corridor"/>.
+    /// </summary>
+    public List<string> Corridors { get; set; } = new();
+
+    /// <summary>Os Corridors a ler, sem repetir.</summary>
+    public List<string> ListaCorridors()
+    {
+        var r = new List<string>();
+        foreach (string c in Corridors.Count > 0 ? Corridors : new List<string> { Corridor })
+            if (!string.IsNullOrWhiteSpace(c) && !r.Contains(c, StringComparer.CurrentCultureIgnoreCase)) r.Add(c);
+        return r;
+    }
     public string Alignment { get; set; } = "";
     /// <summary>Link code do topo do pavimento. O nome muda com o perfil do Civil (Metric x Brasil): lista de equivalentes.</summary>
     public List<string> CodesPavimento { get; set; } = new() { "Pave1", "PAVIMENTO1" };

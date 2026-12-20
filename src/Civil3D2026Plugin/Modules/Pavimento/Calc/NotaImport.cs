@@ -15,7 +15,7 @@ internal sealed class NotaLida
 }
 
 /// <summary>Trecho ja lancado no desenho, como a importacao precisa ve-lo.</summary>
-internal sealed record TrechoExistente(int Id, int Faixa, string AreaCodigo, double Inicio, double Fim, string Modo);
+internal sealed record TrechoExistente(int Id, int Faixa, string AreaCodigo, double Inicio, double Fim, string Modo, string Solucao = "");
 
 /// <summary>
 /// Linha da planilha conferida com o desenho. <see cref="Pode"/> = vira trecho; <see cref="Situacao"/> diz o que
@@ -25,6 +25,8 @@ internal sealed record ItemImport(NotaLinhaLida Origem, int Faixa, AreaAParte? A
 {
     /// <summary>Ja vem marcada na janela. Falso no pedaco pequeno que sobra de uma linha quase toda coberta por trecho ja lancado.</summary>
     public bool Marcar { get; init; } = Pode;
+    /// <summary>Id do trecho ja lancado que este pedaco continua (mesma linha da planilha, mesma solucao); 0 = trecho novo.</summary>
+    public int Estende { get; init; }
 }
 
 /// <summary>
@@ -40,6 +42,8 @@ internal static class NotaImport
 
     /// <summary>Pedaco de linha menor que isto (m), entre trechos ja lancados, nao vira trecho.</summary>
     public const double PedacoMin = 0.5;
+    /// <summary>Distancia (m) ate a ponta de um trecho para o pedaco contar como continuacao dele.</summary>
+    public const double Encosta = 0.05;
 
     /// <summary>Le a primeira aba do arquivo que tem a tabela da nota; null quando nenhuma tem.</summary>
     public static NotaLida? Ler(string caminho)
@@ -178,13 +182,13 @@ internal static class NotaImport
                 if (b - a < 0.01) { r.Add(Nao("Fora da via deste desenho", n)); continue; }
                 // o que ja esta coberto (trecho do mesmo limite no desenho, linha anterior da planilha) sai da linha:
                 // entram os pedacos que sobram
-                var cobre = new List<(double De, double Ate, string Quem)>();
+                var cobre = new List<(double De, double Ate, string Quem, TrechoExistente? Trecho)>();
                 foreach (TrechoExistente o in ja.Where(o => o.Faixa == n && o.Modo == l.Modo && Cruza(a, b, o.Inicio, o.Fim)))
-                    cobre.Add((o.Inicio, o.Fim, "trecho " + o.Id.ToString(CultureInfo.InvariantCulture)));
+                    cobre.Add((o.Inicio, o.Fim, "trecho " + o.Id.ToString(CultureInfo.InvariantCulture), o));
                 foreach (ItemImport o in r.Where(o => o.Pode && o.Faixa == n && o.Origem.Modo == l.Modo && Cruza(a, b, o.Inicio, o.Fim)))
-                    cobre.Add((o.Inicio, o.Fim, $"linha {o.Origem.Linha} da planilha"));
+                    cobre.Add((o.Inicio, o.Fim, $"linha {o.Origem.Linha} da planilha", null));
                 var pedacos = new List<(double De, double Ate)> { (a, b) };
-                foreach ((double cd, double ca, _) in cobre)
+                foreach ((double cd, double ca, _, _) in cobre)
                     pedacos = pedacos.SelectMany(p => new[] { (De: p.De, Ate: Math.Min(p.Ate, cd)), (De: Math.Max(p.De, ca), Ate: p.Ate) })
                         .Where(p => p.Ate - p.De >= PedacoMin).ToList();
                 string sobre = cobre.Count == 0 ? "" : "sobre " + (cobre[0].Quem.StartsWith('t') ? "o " : "a ") + string.Join(", ", cobre.Select(c => c.Quem).Distinct());
@@ -198,6 +202,16 @@ internal static class NotaImport
                     if (p1 > l.Inicio + 0.01) corte.Add("início em " + NotaServico.Estaca(p1));
                     if (p2 < l.Fim - 0.01) corte.Add("fim em " + NotaServico.Estaca(p2));
                     string sit = corte.Count == 0 ? "" : "Cortada: " + string.Join(", ", corte);
+                    // a via cresceu (mais um Corridor) e a linha ja tinha entrado cortada: o pedaco que encosta no trecho
+                    // da mesma solucao e a continuacao dele, nao um trecho novo
+                    TrechoExistente? cont = cobre.Select(c => c.Trecho).FirstOrDefault(o => o != null
+                        && o.Solucao.Equals(l.Solucao, StringComparison.CurrentCultureIgnoreCase)
+                        && (Math.Abs(o.Fim - p1) < Encosta || Math.Abs(o.Inicio - p2) < Encosta));
+                    if (cont != null)
+                    {
+                        r.Add(new ItemImport(l, n, null, p1, p2, true, "Continua o trecho " + cont.Id.ToString(CultureInfo.InvariantCulture)) { Estende = cont.Id });
+                        continue;
+                    }
                     if (sobre.Length > 0) sit += (sit.Length > 0 ? "; " : "") + sobre;
                     // pedaco pequeno de uma linha quase toda coberta: entra so se o usuario marcar
                     r.Add(new ItemImport(l, n, null, p1, p2, true, sit) { Marcar = cobre.Count == 0 || p2 - p1 >= 0.5 * (b - a) });

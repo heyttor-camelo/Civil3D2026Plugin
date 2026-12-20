@@ -391,3 +391,15 @@ naqueles projetos" (pranchas PAV-PLA, geradas pela LISP LOTE_PED do escritorio).
 - A importacao nao apaga nem altera trecho existente. Um U desfaz tudo (uma transacao, um comando).
 - A Implantacao das observacoes da nota (pavimento novo que prevalece sobre a solucao da faixa) nao tem linha na planilha:
   continua sendo lancada como Alargamento, que desconta a area dos trechos importados.
+
+## 7.12 Varios Corridors do mesmo viario (plugin 2.193.0, Pavimento 0.8.0)
+
+- O viario pode ter um Corridor por trecho da via (cada um num DWG, trazido por data shortcut), todos referidos ao mesmo
+  Alignment. `PavConfig.Corridors` guarda os nomes marcados na Configuracao; `PavimentoReader.Ler` le um por um e soma
+  quadros de pavimento e linhas de bordo na mesma entrada: para o modelo, a emenda entre dois Corridors e igual a emenda
+  entre duas Regions de um Corridor.
+- Os trechos ja lancados nao mudam: guardam estaca e ponto de referencia e seguem a faixa se o numero dela mudar (7.9).
+- Reimportar a nota depois de marcar mais um Corridor: pedaco de linha que encosta num trecho da mesma solucao, faixa e
+  limite, criado da mesma linha, estica esse trecho (`ItemImport.Estende`), em vez de criar outro.
+- Nao conferido em DWG real com dois Corridors ate 20/12/2026 (so havia o KM 01): emenda com folga ou sobreposicao de
+  estacas entre Corridors e a numeracao das faixas ao longo da via inteira.

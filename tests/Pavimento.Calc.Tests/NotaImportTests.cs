@@ -171,6 +171,14 @@ public class NotaImportTests
         Assert.False(I(15).Pode);
         // linha 12: Alargamento na faixa 2 entre 300 e 400 so entra se houver parte nova ali
         Assert.True(I(12).Pode || I(12).Situacao == "Sem alargamento neste trecho");
+
+        // a via cresceu: a linha 11 ja tinha entrado cortada como trecho 42 (mesma solucao): os pedacos continuam o trecho
+        var cont = NotaImport.Conferir(nota, m, new[] { new TrechoExistente(42, 2, "", 350, 380, NotaImport.Inteira, "a") })
+            .Where(i => i.Origem.Linha == 11).OrderBy(i => i.Inicio).ToList();
+        Assert.Equal(2, cont.Count);
+        Assert.All(cont, i => { Assert.True(i.Pode && i.Marcar); Assert.Equal(42, i.Estende); Assert.Equal("Continua o trecho 42", i.Situacao); });
+        // solucao diferente: nao e continuacao
+        Assert.All(itens, i => Assert.Equal(0, i.Estende));
     }
 
     /// <summary>Planilha real (nao vai para o git): NOTA_XLSX=caminho dotnet test --filter PlanilhaReal</summary>

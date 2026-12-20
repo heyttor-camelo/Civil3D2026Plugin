@@ -1,3 +1,10 @@
+## 2.193.0 - PAVIMENTO v0.8.0: varios Corridors do mesmo viario
+
+- Pedido do Heyvid (19/12/2026, 21h58): o viario vai ganhar mais Corridors (um por trecho da via, por data shortcut), todos no mesmo Alignment de referencia.
+- Configuracao: o campo Corridor virou a lista "Corridors" com caixa de marcar. Os marcados sao lidos juntos, como uma via so, nas estacas do mesmo Alignment (`PavConfig.Corridors`, `ListaCorridors`). Desenho gravado em versao anterior continua com o Corridor que tinha. Corridor marcado que nao esta mais no desenho, ou sem link de topo do pavimento, vira aviso; os outros sao lidos.
+- Importar nota de servico depois de a via crescer: a linha que tinha entrado cortada no fim da via antiga agora continua o MESMO trecho ("Continua o trecho N" na Situacao, vem marcada), em vez de virar um pedaco novo desmarcado. Vale quando a solucao, a faixa e o limite sao os mesmos e o pedaco encosta no trecho. Um U desfaz.
+- Nada muda na leitura de um Corridor so.
+
 ## 2.192.1 - PAVIMENTO v0.7.1: importacao corta a linha em volta de trecho ja lancado
 
 - Na 2.192.0 um trecho ja lancado derrubava a linha inteira da planilha (no desenho do Heyvid, um PED de 27 m na faixa 4 tirava 180 m de solucao D). Agora a linha e cortada em volta dos trechos do mesmo limite ja lancados e das linhas anteriores da planilha: entra cada pedaco que sobra (minimo 0,5 m), com "sobre o trecho N" na Situacao. Pedaco menor que metade da linha vem desmarcado (ex.: resto de um PED da planilha ao lado de um PED ja lancado). Linha toda coberta continua de fora.

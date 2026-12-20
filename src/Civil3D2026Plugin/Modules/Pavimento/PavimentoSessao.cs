@@ -88,6 +88,7 @@ internal sealed class PavSessao
             var corredores = new List<CivilDb.Corridor>();
             foreach (AcadDb.ObjectId id in civil.CorridorCollection)
                 if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is CivilDb.Corridor c) corredores.Add(c);
+            if (cfg.Corridor.Length == 0 && cfg.Corridors.Count > 0) cfg.Corridor = cfg.Corridors[0];
             if (cfg.Corridor.Length == 0)
             {
                 // um so, ou um so que nao e data shortcut (o do proprio desenho)
@@ -129,7 +130,7 @@ internal sealed class PavSessao
         return mudou;
     }
 
-    public bool Configurado => Dados.Config.Corridor.Length > 0 && Dados.Config.Alignment.Length > 0;
+    public bool Configurado => Dados.Config.ListaCorridors().Count > 0 && Dados.Config.Alignment.Length > 0;
 
     /// <summary>Le o desenho (se pedido ou ainda nao lido) e monta as faixas. Devolve false se nao deu para montar.</summary>
     public bool Montar(bool reler)

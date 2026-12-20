@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 - nuvem (Claude) - 2.193.0 Pavimento 0.8.0: varios Corridors do mesmo viario
+
+- Pedido do Heyvid: mais Corridors do mesmo viario (data shortcut), no mesmo Alignment. Configuracao com lista de marcar
+  Corridors; o leitor soma todos. Importacao: pedaco que encosta em trecho da mesma linha/solucao continua o trecho.
+- Nuvem: 0 erros, 51 testes. Nada rodou no Civil e nao ha DWG com dois Corridors para testar. Pendente: build, teste de
+  nao regressao na copia do VR742-PLA-001 e entrega; teste real quando ele referenciar o segundo Corridor.
+
 ## 19/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - 2.192.1 Pavimento 0.7.1: testado sem tela e entregue
 
 - Copia do VR742-PLA-001 com os 2 trechos dele, planilha real, accoreconsole: 16 trechos, 8522,7 m2. Linha 44 (D, faixa 4) entra cortada de 2+16,96 a 10+13,44 (462,4 m2). Linha 45 (PED) sobra so de 12+00,56 a 12+09,30 e vem desmarcada: esses 8,74 m da faixa 4 ficam sem solucao.

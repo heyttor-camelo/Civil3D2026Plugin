@@ -267,7 +267,8 @@ internal static class PavimentoDialogos
         IReadOnlyList<string> layers, string leitura)
     {
         var d = new DialogoNativo("Configuração - Pavimentação por faixas",
-            "Corridor: o do projeto (por data shortcut também; é só lido). Alignment: o do centro da via, referência das estacas.\n" +
+            "Corridors: os do viário, um ou vários (por data shortcut também; são só lidos). Marcados = lidos juntos, como uma via só.\n" +
+            "Alignment: o do centro da via, referência das estacas de todos os Corridors marcados.\n" +
             "Link code: topo do pavimento. Feature line code: bordo do pavimento. Os nomes mudam entre o Civil 3D Metric e o Brasil " +
             "(Pave1 = PAVIMENTO1, Flange = GUIA): os dois, separados por ponto e vírgula.\n\n" +
             "Layers: nomes dentro dos XREFs, sem o prefixo do XREF; aceitam * e ?, separados por ponto e vírgula. " +
@@ -295,7 +296,7 @@ internal static class PavimentoDialogos
             return g;
         }
 
-        const string dCorridor = "Corridor do projeto. Pode ser por data shortcut; é só lido.";
+        const string dCorridor = "Corridors do viário, lidos juntos no mesmo Alignment. Marcado = lido. Podem ser por data shortcut; são só lidos.";
         const string dAlignment = "Alignment de referência das estacas: o do centro da via.";
         const string dLink = "Link code do topo do pavimento. Equivalentes separados por ponto e vírgula (Pave1; PAVIMENTO1).";
         const string dGuia = "Point code da feature line do bordo do pavimento (Flange; GUIA).";
@@ -311,7 +312,13 @@ internal static class PavimentoDialogos
         const string dTransp = "Transparency das hachuras, de 0 a 90.";
         const string dTexto = "Altura do texto das cotas e das etiquetas de junta das placas, em metros do desenho (0,30 = 2 mm em 1:150).\nVale a partir do próximo Redesenhar hachuras.";
 
-        WF.ComboBox corridor = Combo(corridors, atual.Corridor, dCorridor), alignment = Combo(alignments, atual.Alignment, dAlignment);
+        WF.ComboBox alignment = Combo(alignments, atual.Alignment, dAlignment);
+        // varios Corridors do mesmo viario: lista com caixa de marcar (os marcados primeiro)
+        List<string> usados = atual.ListaCorridors();
+        var corridor = d.Dica(new WF.CheckedListBox { CheckOnClick = true, IntegralHeight = true, Width = 260, BorderStyle = WF.BorderStyle.Fixed3D }, dCorridor);
+        foreach (string c in corridors.OrderBy(c => usados.Contains(c, StringComparer.CurrentCultureIgnoreCase) ? 0 : 1))
+            corridor.Items.Add(c, usados.Contains(c, StringComparer.CurrentCultureIgnoreCase));
+        corridor.Height = corridor.ItemHeight * Math.Clamp(corridor.Items.Count, 2, 6) + 6;
         WF.TextBox link = Caixa(Juntar(atual.CodesPavimento), dLink, 260), guia = Caixa(Juntar(atual.CodesGuia), dGuia, 260);
         WF.TextBox divisa = Caixa(Juntar(atual.LayersDivisa), dDivisa, 260), ignorar = Caixa(Juntar(atual.LayersIgnorar), dIgnorar, 260),
             existente = Caixa(Juntar(atual.LayersExistente), dExistente, 260), sarjeta = Caixa(Juntar(atual.LayersSarjeta), dSarjeta, 260);
@@ -350,7 +357,7 @@ internal static class PavimentoDialogos
             return t;
         }
 
-        d.Adicionar(Grupo("Corridor", ("Corridor", corridor, dCorridor), ("Alignment", alignment, dAlignment), ("Link code", link, dLink), ("Feature line code", guia, dGuia)));
+        d.Adicionar(Grupo("Corridor", ("Corridors", corridor, dCorridor), ("Alignment", alignment, dAlignment), ("Link code", link, dLink), ("Feature line code", guia, dGuia)));
         d.Adicionar(Grupo("Layers dos XREFs", ("Divisa de faixa", Layers(divisa, "Divisa", "Divisa de faixa"), dDivisa), ("Ignorados", Layers(ignorar, "Ignorar", "Ignorados"), dIgnorar),
             ("Bordo existente", Layers(existente, "Existente", "Bordo existente"), dExistente), ("Sarjeta existente", Layers(sarjeta, "Sarjeta", "Sarjeta existente"), dSarjeta)));
         WF.GroupBox faixas = Grupo("Faixas", ("Gap tolerance (m)", vao, dVao), ("Largura mínima (m)", largura, dLargura), ("Divisa mínima (m)", divisaMin, dDivisaMin),
@@ -386,7 +393,8 @@ internal static class PavimentoDialogos
             if (!Entre(texto, "Text height (m)", 0.05, 5, out double v6)) return false;
             resultado = new ConfigEditada(new PavConfig
             {
-                Corridor = corridor.SelectedItem as string ?? "", Alignment = alignment.SelectedItem as string ?? "",
+                Corridor = corridor.CheckedItems.Cast<string>().FirstOrDefault() ?? "", Corridors = corridor.CheckedItems.Cast<string>().ToList(),
+                Alignment = alignment.SelectedItem as string ?? "",
                 CodesPavimento = Separar(link.Text), CodesGuia = Separar(guia.Text),
                 LayersDivisa = Separar(divisa.Text), LayersIgnorar = Separar(ignorar.Text), LayersExistente = Separar(existente.Text), LayersSarjeta = Separar(sarjeta.Text),
                 ToleranciaVao = v1, LarguraMinFaixa = v2, DivisaMin = v3, LarguraSarjeta = v4, Transparencia = (int)Math.Round(v5), TextoPlacas = v6,

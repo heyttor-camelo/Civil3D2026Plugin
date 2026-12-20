@@ -335,7 +335,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.7.1)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.8.0)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -352,7 +352,7 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
 - Solucoes: nome, descricao, Camadas, layer proprio (`PAV-SOL-<solucao>`) e Hatch pattern. Color e Lineweight da solucao sao os do layer
   (hachuras ByLayer): clique no quadro da cor (lista ou legenda) abre a janela de cor do AutoCAD, Index Color ou True Color;
   botao direito troca Color, Lineweight e Hatch pattern.
-- Configuracao (janela propria; layers por lista com caixa de marcar ou clicando no desenho): Corridor (pode ser por data shortcut, so e lido), Alignment de referencia (o do centro), Link code do topo do
+- Configuracao (janela propria; layers por lista com caixa de marcar ou clicando no desenho): Corridors (um ou varios do mesmo viario, com caixa de marcar; podem ser por data shortcut, so sao lidos), Alignment de referencia (o do centro, o mesmo para todos), Link code do topo do
   pavimento (Pave1; PAVIMENTO1), Feature line code do bordo (Flange; GUIA), layers das divisas, do bordo existente (TOP_SARJETA)
   e do contorno do meio-fio e sarjeta existentes (TOP_BORDO), largura da sarjeta existente onde nao ha contorno.
 - `C3DPAVTRECHO`: clique na faixa (numeros na tela, a faixa acende sob o cursor), marque inicio e fim; a area fecha ao vivo.

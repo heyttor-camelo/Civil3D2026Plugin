@@ -19,6 +19,8 @@ internal sealed class PavLeitura
     public EntradaPavimento Entrada { get; } = new();
     public int Secoes, Quads, Guias, Divisas, Existente, Sarjeta, Xrefs;
     public bool CorridorPorReferencia;
+    /// <summary>Quantos Corridors foram lidos.</summary>
+    public int Corridors;
     public List<string> Avisos { get; } = new();
     public SortedSet<string> LayersXref { get; } = new(StringComparer.OrdinalIgnoreCase);
     public SortedSet<string> CodesLink { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -59,18 +61,26 @@ internal static class PavimentoReader
             foreach (AcadDb.ObjectId id in civil.GetAlignmentIds())
                 if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is CivilDb.Alignment a
                     && a.Name.Equals(cfg.Alignment, StringComparison.CurrentCultureIgnoreCase)) { eixo = a; break; }
-            CivilDb.Corridor? corredor = null;
+            var existentes = new List<CivilDb.Corridor>();
             foreach (AcadDb.ObjectId id in civil.CorridorCollection)
-                if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is CivilDb.Corridor c
-                    && c.Name.Equals(cfg.Corridor, StringComparison.CurrentCultureIgnoreCase)) { corredor = c; break; }
+                if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is CivilDb.Corridor c) existentes.Add(c);
 
             if (eixo == null) r.Avisos.Add("Alignment de referência não encontrado: " + (cfg.Alignment.Length == 0 ? "(não escolhido)" : cfg.Alignment));
             else LerEixo(eixo, r);
-            if (corredor == null) r.Avisos.Add("Corridor não encontrado: " + (cfg.Corridor.Length == 0 ? "(não escolhido)" : cfg.Corridor));
-            else
+            // varios Corridors do mesmo viario (um por trecho da via): somam-se, todos no mesmo Alignment
+            List<string> nomes = cfg.ListaCorridors();
+            if (nomes.Count == 0) r.Avisos.Add("Corridor não encontrado: (não escolhido)");
+            foreach (string nome in nomes)
             {
-                try { r.CorridorPorReferencia = corredor.IsReferenceObject; } catch { /* propriedade pode faltar em algum update */ }
+                CivilDb.Corridor? corredor = existentes.FirstOrDefault(c => c.Name.Equals(nome, StringComparison.CurrentCultureIgnoreCase));
+                if (corredor == null) { r.Avisos.Add("Corridor não encontrado: " + nome); continue; }
+                try { if (corredor.IsReferenceObject) r.CorridorPorReferencia = true; } catch { /* propriedade pode faltar em algum update */ }
+                int antes = r.Entrada.Quads.Count;
                 LerCorredor(corredor, cfg, r);
+                r.Corridors++;
+                if (nomes.Count > 1) PluginLog.Info(Modulo, $"Corridor {nome}: {r.Entrada.Quads.Count - antes} quadros de pavimento");
+                if (nomes.Count > 1 && r.Entrada.Quads.Count == antes)
+                    r.Avisos.Add($"Corridor {nome}: nenhum link de topo do pavimento ({string.Join(", ", cfg.CodesPavimento)}).");
             }
             LerXrefs(db, tr, cfg, r);
         }
@@ -84,7 +94,7 @@ internal static class PavimentoReader
         if (r.Divisas == 0) r.Avisos.Add("Nenhuma divisa de faixa nos layers escolhidos dos xrefs.");
         PluginLog.Info(Modulo, $"Lido: {r.Secoes} seções, {r.Quads} quadros de pavimento, {r.Guias} linhas de bordo, " +
             $"{r.Divisas} divisas, {r.Existente} linhas de bordo existente, {r.Sarjeta} de sarjeta existente, {r.Xrefs} xrefs" +
-            (r.CorridorPorReferencia ? " (Corridor por data shortcut)" : ""));
+            (r.Corridors > 1 ? $", {r.Corridors} Corridors" : "") + (r.CorridorPorReferencia ? " (Corridor por data shortcut)" : ""));
         foreach (string a in r.Avisos) PluginLog.Aviso(Modulo, a);
         return r;
     }
