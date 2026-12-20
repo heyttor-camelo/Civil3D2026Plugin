@@ -220,7 +220,8 @@ public sealed class PavimentoCommands
         Editor ed = doc.Editor;
         ModeloPavimento m = s.Modelo!;
         var tiras = m.Faixas.Where(t => t.Numero == numero).ToList();
-        double de = tiras.Min(t => t.De), ate = tiras.Max(t => t.Ate);
+        // com area unida (abertura de canteiro, boca de rua) o trecho pode ir ate o fim dela
+        (double de, double ate) = m.ExtensaoDaFaixa(numero) ?? (tiras.Min(t => t.De), tiras.Max(t => t.Ate));
         bool fatia = s.ModoAtual == PavTrecho.Fatia;
         tela.Prender = x => Math.Clamp(x, de, ate);
         tela.Transversal = x =>
@@ -373,15 +374,61 @@ public sealed class PavimentoCommands
 
     private static void EscolherSolucao(Editor ed, PavSessao s)
     {
-        ed.WriteMessage("\n  Soluções: " + string.Join(", ", s.Dados.Solucoes.Select(x => x.Nome)));
-        var op = new PromptStringOptions($"\nSolução <{s.Solucao()?.Nome}>: ") { AllowSpaces = true };
-        PromptResult r = ed.GetString(op);
+        List<PavSolucao> lista = s.Dados.Solucoes.ToList();
+        if (lista.Count == 0) { ed.WriteMessage("\n  Nenhuma solução cadastrada (cadastre em C3DPAVIMENTO > Soluções)."); return; }
+        // lista de opcoes da linha de comando (clique ou digite); nome que nao serve de opcao cai na pergunta por texto
+        List<(string Chave, string Exibir)>? chaves = ChavesDeOpcao(lista.Select(x => x.Nome).ToList());
+        if (chaves != null)
+        {
+            try
+            {
+                var op = new PromptKeywordOptions("\nSolução") { AllowNone = true };
+                for (int i = 0; i < lista.Count; i++) op.Keywords.Add(chaves[i].Chave, chaves[i].Chave, chaves[i].Exibir);
+                int atual = lista.FindIndex(x => x.Nome.Equals(s.Solucao()?.Nome, StringComparison.CurrentCultureIgnoreCase));
+                if (atual >= 0) op.Keywords.Default = chaves[atual].Chave;
+                PromptResult rk = ed.GetKeywords(op);
+                if (rk.Status != PromptStatus.OK || string.IsNullOrEmpty(rk.StringResult)) return;
+                int k = chaves.FindIndex(c => c.Chave.Equals(rk.StringResult, StringComparison.OrdinalIgnoreCase));
+                if (k >= 0) s.SolucaoAtual = lista[k].Nome;
+                return;
+            }
+            catch (System.Exception ex) { PluginLog.Erro(Modulo, "Lista de soluções na linha de comando", ex); }
+        }
+        ed.WriteMessage("\n  Soluções: " + string.Join(", ", lista.Select(x => x.Nome)));
+        var ops = new PromptStringOptions($"\nSolução <{s.Solucao()?.Nome}>: ") { AllowSpaces = true };
+        PromptResult r = ed.GetString(ops);
         if (r.Status != PromptStatus.OK || string.IsNullOrWhiteSpace(r.StringResult)) return;
         string nome = r.StringResult.Trim();
         PavSolucao? sol = s.Dados.Solucao(nome)
             ?? s.Dados.Solucoes.FirstOrDefault(x => x.Nome.StartsWith(nome, StringComparison.CurrentCultureIgnoreCase));
         if (sol == null) { ed.WriteMessage("\n  Solução não cadastrada (cadastre em C3DPAVIMENTO > Soluções)."); return; }
         s.SolucaoAtual = sol.Nome;
+    }
+
+    /// <summary>
+    /// Nomes como opcoes da linha de comando: sem espaco nem acento na chave ("Tipo 1" = Tipo1, "Implantação" =
+    /// Implantacao), o nome sem espaco no que aparece. Nulo quando algum nome nao da chave ou duas chaves coincidem.
+    /// </summary>
+    internal static List<(string Chave, string Exibir)>? ChavesDeOpcao(IReadOnlyList<string> nomes)
+    {
+        if (nomes.Count == 0 || nomes.Count > 24) return null;
+        var r = new List<(string, string)>();
+        var usadas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string nome in nomes)
+        {
+            var chave = new System.Text.StringBuilder(); var exibir = new System.Text.StringBuilder();
+            foreach (char c in nome.Normalize(System.Text.NormalizationForm.FormD))
+            {
+                var cat = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c);
+                if (cat == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+                if (c < 128 && (char.IsLetterOrDigit(c) || c == '_' || c == '-')) chave.Append(c);
+            }
+            foreach (char c in nome)
+                if (char.IsLetterOrDigit(c) || c == '_' || c == '-') exibir.Append(c);
+            if (chave.Length == 0 || exibir.Length == 0 || !usadas.Add(chave.ToString())) return null;
+            r.Add((chave.ToString(), exibir.ToString()));
+        }
+        return r;
     }
 
     private static void EscolherLimite(Editor ed, PavSessao s)
@@ -510,7 +557,11 @@ public sealed class PavimentoCommands
         PavSessao.Avisar();
     }
 
-    [CommandMethod(C3DCommands.Pavimento.Apagar, CommandFlags.Modal | CommandFlags.UsePickSet)]
+    /// <summary>
+    /// Apagar trechos: com hachuras ja selecionadas, apaga os trechos delas; senao, cada clique dentro de um trecho no
+    /// desenho marca (ou desmarca) o trecho, com o contorno aceso; Enter confirma. "Hachuras" abre a selecao de objetos.
+    /// </summary>
+    [CommandMethod(C3DCommands.Pavimento.Apagar, CommandFlags.Modal | CommandFlags.UsePickSet | CommandFlags.Redraw)]
     public void Apagar()
     {
         Document? doc = Doc();
@@ -519,21 +570,70 @@ public sealed class PavimentoCommands
         try
         {
             PavSessao s = PavSessao.De(doc);
-            var filtro = new SelectionFilter(new[]
+            PromptSelectionResult imp = ed.SelectImplied();
+            if (imp.Status == PromptStatus.OK && imp.Value.Count > 0)
             {
-                new AcadDb.TypedValue((int)AcadDb.DxfCode.Start, "HATCH"),
-                new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataRegAppName, PavimentoHatch.RegApp),
-            });
-            PromptSelectionResult sel = ed.GetSelection(new PromptSelectionOptions { MessageForAdding = "\nSelecione as hachuras dos trechos a apagar: " }, filtro);
-            if (sel.Status != PromptStatus.OK) return;
-            var ids = new HashSet<int>();
-            using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartOpenCloseTransaction())
-                foreach (AcadDb.ObjectId id in sel.Value.GetObjectIds())
-                    if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is AcadDb.Entity e) ids.Add(PavimentoHatch.TrechoDe(e));
-            ApagarTrechos(doc, s, s.Dados.Trechos.Where(t => ids.Contains(t.Id)).ToList(), confirmar: true);
+                List<PavTrecho> pre = TrechosDasEntidades(doc, s, imp.Value.GetObjectIds());
+                if (pre.Count > 0)
+                {
+                    ed.SetImpliedSelection(Array.Empty<AcadDb.ObjectId>());
+                    ApagarTrechos(doc, s, pre, confirmar: true);
+                    PavSessao.Avisar();
+                    return;
+                }
+            }
+            if (s.Dados.Trechos.Count == 0) { ed.WriteMessage("\n  Nenhum trecho no desenho."); return; }
+            if (!Garantir(s, ed)) return;
+            var marcados = new List<PavTrecho>();
+            try
+            {
+                while (true)
+                {
+                    var op = new PromptPointOptions(marcados.Count == 0 ? "\nClique no trecho a apagar" : $"\nClique em outro trecho ou Enter para apagar {marcados.Count}") { AllowNone = true };
+                    op.Keywords.Add("Hachuras");
+                    PromptPointResult pr = ed.GetPoint(op);
+                    if (pr.Status == PromptStatus.Keyword)
+                    {
+                        var filtro = new SelectionFilter(new[] { new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataRegAppName, PavimentoHatch.RegApp) });
+                        PromptSelectionResult sel = ed.GetSelection(new PromptSelectionOptions { MessageForAdding = "\nSelecione as hachuras dos trechos a apagar: " }, filtro);
+                        if (sel.Status != PromptStatus.OK) continue;
+                        foreach (PavTrecho t in TrechosDasEntidades(doc, s, sel.Value.GetObjectIds()))
+                            if (!marcados.Contains(t)) marcados.Add(t);
+                    }
+                    else if (pr.Status == PromptStatus.OK)
+                    {
+                        Pt p = Wcs(ed, pr.Value);
+                        PavTrecho? t = s.Dados.Trechos
+                            .Where(x => s.RegiaoEmCache(x) is Regiao r && !r.Vazia && r.Contem(p))
+                            .OrderBy(x => x.Area).FirstOrDefault();
+                        if (t == null) { ed.WriteMessage("\n  Nenhum trecho neste ponto."); continue; }
+                        if (!marcados.Remove(t))
+                        {
+                            marcados.Add(t);
+                            ed.WriteMessage($"\n  Trecho {t.Id}: {t.Solucao}, {t.AlvoTexto}, {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}.");
+                        }
+                    }
+                    else if (pr.Status == PromptStatus.None) break;
+                    else { marcados.Clear(); break; }
+                    PavimentoDestaque.Mostrar(PavimentoDestaque.Selecao, doc, marcados
+                        .SelectMany(x => s.RegiaoEmCache(x)?.Aneis() ?? new List<List<Pt>>())
+                        .Select(anel => ((IReadOnlyList<Pt>)anel, true)));
+                }
+            }
+            finally { PavimentoDestaque.Limpar(PavimentoDestaque.Selecao); }
+            if (marcados.Count > 0) ApagarTrechos(doc, s, marcados, confirmar: true);
         }
         catch (System.Exception ex) { Falha(ex, "apagar trechos"); }
         PavSessao.Avisar();
+    }
+
+    private static List<PavTrecho> TrechosDasEntidades(Document doc, PavSessao s, AcadDb.ObjectId[] objetos)
+    {
+        var ids = new HashSet<int>();
+        using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartOpenCloseTransaction())
+            foreach (AcadDb.ObjectId id in objetos)
+                if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is AcadDb.Entity e) ids.Add(PavimentoHatch.TrechoDe(e));
+        return s.Dados.Trechos.Where(t => ids.Contains(t.Id)).ToList();
     }
 
     internal static void ApagarTrechos(Document doc, PavSessao s, List<PavTrecho> lista, bool confirmar)

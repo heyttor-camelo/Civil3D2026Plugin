@@ -8,6 +8,19 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 - nuvem (Claude) - 2.191.1 Pavimento 0.6.1: abertura de canteiro, apagar no desenho, solucao em lista, icones
+
+- Pedidos do Heyvid das 19h43 a 19h48 de 19/12 (os de painel sairam na 2.191.0, pelo notebook).
+- Hachura que nao passava da 30+0: a faixa do canteiro acaba em 30+4,91 (fim da linha pintada); o resto ate o canteiro seguinte e
+  a area A7. Corrigido: trecho de faixa vai ate o fim da area unida (`ExtensaoDaFaixa`); Alargamento da area unida = o da area
+  isolada (contava a abertura inteira). O notebook chegou ao mesmo diagnostico no DWG (A7 nova 10,8 de 22,6 m2; ponta de 1,2 m2
+  na faixa 3, de 30+4,91 a 30+7,63, que continua sendo da faixa 3).
+- `C3DPAVAPAGAR` por clique dentro do trecho; Solucao em lista de opcoes; icones proprios (`tools/icones`, `IconArt.cs` gerado).
+- Conferido na nuvem: 0 erros de compilacao, 45 testes, previa dos icones nos dois temas. Nada rodou no Civil. Pendente: build,
+  fotos do painel com os icones, teste do apagar e da lista de solucoes, e entrega pelo notebook.
+- Nao feito: o Alargamento seguir sozinho pela parte nova alem da faixa (sugestao do notebook); a uniao da area continua sendo
+  escolha do usuario, como ele decidiu.
+
 ## 19/12/2026 - trabalho (LAPTOP-11TNS6P8) - 2.191.0 Pavimento 0.6.0: painel no padrao do Windows, barra divisoria e linhas do diagrama
 
 - Feito no notebook, a pedido do Heyvid: Configuracao em janela Windows Forms, tema claro, caixas de marcar, rodape sem o resumo, barra divisoria, ocultar os dois visores, escolher as linhas do diagrama. Detalhe no CHANGELOG.

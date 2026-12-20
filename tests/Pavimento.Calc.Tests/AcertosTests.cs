@@ -242,4 +242,49 @@ public class AcertosTests
         foreach (int n in p1.NumerosDeFaixa)
             Assert.Equal(p0.RegiaoFaixa(n, 0, 1000).Area, p1.RegiaoFaixa(n, 0, 1000).Area, 3);
     }
+
+    /// <summary>
+    /// Abertura do canteiro depois da 30+0 (pedido do Heyvid, 19/12/2026: "a hachura nao consegue vir ate aqui"). A faixa do
+    /// canteiro acaba onde a linha pintada dela acaba (30+4,91); dali ate o nariz do canteiro seguinte o pavimento novo fica
+    /// na area da abertura. Unida a faixa, o trecho vai ate o fim da area e o Alargamento e a soma das duas partes novas:
+    /// a metade da abertura que e asfalto existente da pista contraria nao entra (entrava: 22,5 m2 em vez de 11,3).
+    /// </summary>
+    [Fact]
+    public void AberturaDeCanteiroUnidaAFaixaContaSoAParteNova()
+    {
+        var e = WaldyrTests.Carregar();
+        if (e == null) return;
+        var op = new OpcoesModelo { LarguraMinFaixa = 0.5 };
+        var solta = ModeloPavimento.Montar(e, op);
+        AreaAParte a = solta.AreaEm(solta.Eixo.Ponto(606, 0.2))!;
+        Assert.InRange(a.De, 599, 602); Assert.InRange(a.Ate, 612, 615);
+        Tira canteiro = solta.Faixas.Single(t => t.De > 540 && t.Ate > 600 && t.Ate < 610 && t.LarguraMedia < 2.5);
+        int n = canteiro.Numero;
+        Assert.InRange(canteiro.Ate, 604, 606);
+        double novaFaixa = solta.FatiaNovaFaixa(n, 0, 2000).Area, novaArea = solta.FatiaNovaArea(a).Area;
+        Assert.InRange(novaArea, 9, 13);
+        Assert.True(novaArea < 0.6 * a.Area.Area, "so parte da abertura e pavimento novo");
+        Assert.Equal(canteiro.Ate, solta.ExtensaoDaFaixa(n)!.Value.Ate, 6);
+
+        var e2 = WaldyrTests.Carregar()!;
+        e2.Unioes.Add(new AjusteArea(a.Referencia.Estaca, a.Referencia.Afast, n));
+        var m = ModeloPavimento.Montar(e2, op);
+        AreaAParte unida = m.Areas.Single(x => x.UnidaAFaixa == n);
+        Assert.Equal(unida.Ate, m.ExtensaoDaFaixa(n)!.Value.Ate, 6);
+        Assert.True(unida.Ate > canteiro.Ate + 5);
+        double tudo = m.FatiaNovaFaixa(n, 0, 2000).Area;
+        _out.WriteLine($"faixa {n}: nova {novaFaixa:0.00} + abertura {novaArea:0.00} = {novaFaixa + novaArea:0.00}; unida {tudo:0.00}; abertura inteira {a.Area.Area:0.00}");
+        Assert.Equal(novaFaixa + novaArea, tudo, 1);
+        // o trecho esticado ate o fim da abertura leva a parte nova dela
+        double ateFaixa = m.FatiaNovaFaixa(n, canteiro.De, canteiro.Ate).Area, ateArea = m.FatiaNovaFaixa(n, canteiro.De, unida.Ate).Area;
+        Assert.True(ateArea > ateFaixa + 3, $"{ateFaixa:0.00} -> {ateArea:0.00}");
+        // as outras unioes continuam iguais a soma das partes (esquina da area A6 com a faixa 1)
+        foreach (AreaAParte o in solta.Areas.Where(x => x.FaixaVizinha > 0 && x.Id != a.Id))
+        {
+            var e3 = WaldyrTests.Carregar()!;
+            e3.Unioes.Add(new AjusteArea(o.Referencia.Estaca, o.Referencia.Afast, o.FaixaVizinha));
+            var m3 = ModeloPavimento.Montar(e3, op);
+            Assert.Equal(solta.FatiaNovaFaixa(o.FaixaVizinha, 0, 2000).Area + solta.FatiaNovaArea(o).Area, m3.FatiaNovaFaixa(o.FaixaVizinha, 0, 2000).Area, 1);
+        }
+    }
 }

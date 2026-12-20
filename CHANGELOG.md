@@ -1,3 +1,12 @@
+## 2.191.1 - PAVIMENTO v0.6.1: abertura de canteiro unida a faixa, apagar clicando no trecho, solucao em lista, icones de pavimentacao
+
+- Pedidos do Heyvid no teste em tela de 19/12/2026 (19h43 a 19h48).
+- "Investigar por que a hachura nao consegue vir ate aqui" (faixa do canteiro, depois da 30+0): a faixa acaba onde a linha pintada dela acaba (30+4,91); dali ate o nariz do canteiro seguinte o pavimento novo fica na area da abertura do canteiro (A7) e numa ponta da faixa 3. Com a area unida a faixa (Faixas > Unir a faixa), o trecho agora pode ir ate o fim da area (`ModeloPavimento.ExtensaoDaFaixa`, no comando e em Editar trecho), e o Alargamento da area unida e o que ela tem como area isolada. Antes, a metade da abertura que e asfalto existente da pista contraria contava como nova (22,5 m2 em vez de 11,3 nos dados do cadastro). As outras unioes (esquinas, bocas de rua) dao o mesmo numero de antes.
+- `C3DPAVAPAGAR`: clique dentro do trecho no desenho (o contorno acende; clicar de novo desmarca; Enter apaga, com a confirmacao de sempre). A opcao `Hachuras` abre a selecao de objetos; hachuras ja selecionadas continuam valendo. O botao Apagar do painel, sem trecho marcado, chama o comando.
+- `C3DPAVTRECHO` > Solucao: lista de opcoes na linha de comando (clique ou digite), no lugar do nome digitado. Nome com espaco ou acento aparece sem espaco (Tipo1, Implantacao).
+- Icones proprios do modulo (`tools/icones`, 23 desenhos): corte do pavimento com roda e carga, camadas, placas com juntas, faixa em planta com estacas. Ligados nas abas, nos botoes do painel e na Ribbon (placa da categoria Pavimento).
+- Testes da logica: 45.
+
 ## 2.191.0 - PAVIMENTO v0.6.0: Configuracao em janela do Windows, tema claro, caixas de marcar, barra divisoria e linhas do diagrama
 
 - Configuracao deixa de ser uma aba e vira janela Windows Forms nativa (diretrizes das janelas): grupos Corridor, Layers dos XREFs, Faixas e Hachuras. Numeros com ponto ou virgula. Valor invalido avisa e mantem a janela aberta.

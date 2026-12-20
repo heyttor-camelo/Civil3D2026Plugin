@@ -92,6 +92,29 @@ internal static class IconArt
         ["quebrar"] = new (char, string)[] { ('L', "M2,8 H6.5 M9.5,8 H14"), ('A', "M8,2 V14") },
         ["numerartexto"] = new (char, string)[] { ('L', "M2.5,3.5 H9.5 M6,3.5 V12.5"), ('F', "M10,8 h4.5 v5.5 h-4.5 Z"), ('A', "M11.6,9.4 L12.4,9 V12.4") },
         ["perfilcopiar"] = new (char, string)[] { ('L', "M1.5,7 L5.5,3.5 L10,5.5 L14.5,2.5"), ('A', "M1.5,13.5 L5.5,10 L10,12 L14.5,9"), ('F', "M4.6,9.1 h1.8 v1.8 h-1.8 Z M9.1,11.1 h1.8 v1.8 h-1.8 Z"), ('S', "M11.5,5.2 h1.1 v1.7 h1.1 L12.05,8.8 L10.4,6.9 h1.1 Z") },
+        ["pavimento"] = new (char, string)[] { ('F', "M1.5,8.2 H14.5 V10.4 H1.5 Z"), ('L', "M8,2.2 A2.9,2.9 0 1 0 8.01,2.2 Z M1.5,14.4 H14.5"), ('A', "M1.5,12.4 H14.5"), ('S', "M8,4.2 A0.9,0.9 0 1 0 8.01,4.2 Z") },
+        ["pav-flexivel"] = new (char, string)[] { ('F', "M1.5,6.4 H14.5 V8.2 H1.5 Z"), ('L', "M8,1.6 A2.2,2.2 0 1 0 8.01,1.6 Z M1.5,10.8 H4.2 M11.8,10.8 H14.5"), ('A', "M4.6,8.2 C4.8,11.6 6.4,14.4 8,14.4 C9.6,14.4 11.2,11.6 11.4,8.2"), ('S', "M8,3.1 A0.7,0.7 0 1 0 8.01,3.1 Z") },
+        ["pav-rigido"] = new (char, string)[] { ('F', "M1.5,6.4 H14.5 V9.6 H1.5 Z"), ('L', "M8,1.6 A2.2,2.2 0 1 0 8.01,1.6 Z M1.5,14.2 H14.5"), ('A', "M2.2,9.6 C4.6,12.2 11.4,12.2 13.8,9.6"), ('S', "M8,3.1 A0.7,0.7 0 1 0 8.01,3.1 Z") },
+        ["pav-trechos"] = new (char, string)[] { ('F', "M5,5 H11 V11 H5 Z"), ('L', "M1.5,5 H14.5 M1.5,11 H14.5"), ('A', "M5,2.6 V13.4 M11,2.6 V13.4") },
+        ["pav-trecho-novo"] = new (char, string)[] { ('F', "M3.5,7.5 H8.5 V13 H3.5 Z"), ('L', "M1.5,7.5 H8.5 M1.5,13 H14.5"), ('A', "M3.5,5.6 V14.6 M8.5,5.6 V14.6"), ('S', "M11.5,1.6 h1.5 v2.25 h2.25 v1.5 h-2.25 v2.25 h-1.5 v-2.25 h-2.25 v-1.5 h2.25 Z") },
+        ["pav-trecho-editar"] = new (char, string)[] { ('F', "M1.5,5.5 H7.5 V11.5 H1.5 Z"), ('L', "M1.5,5.5 H14.5 M1.5,11.5 H14.5"), ('A', "M7.5,2.8 V14.2"), ('S', "M9.4,6.3 L13.6,8.5 L9.4,10.7 Z") },
+        ["pav-faixas"] = new (char, string)[] { ('F', "M1.5,2.5 H14.5 V6.2 H1.5 Z"), ('L', "M1.5,2.5 H14.5 M1.5,13.5 H14.5"), ('A', "M1.5,9.8 H4 M6.3,9.8 H9.7 M12,9.8 H14.5") },
+        ["pav-numerar"] = new (char, string)[] { ('L', "M1.5,2.5 H14.5 M1.5,13.5 H14.5"), ('A', "M1.5,8 H3.4 M12.6,8 H14.5"), ('S', "M7.3,3.8 h1.4 v2.8 h-1.4 Z M6.1,9.4 h1.4 v2.8 h-1.4 Z M8.5,9.4 h1.4 v2.8 h-1.4 Z") },
+        ["pav-unir"] = new (char, string)[] { ('F', "M1.5,3.5 H14.5 V8 H11.5 L8,13.8 L4.5,8 H1.5 Z"), ('L', "M1.5,3.5 H14.5 M1.5,8 H4.5 L8,13.8 L11.5,8 H14.5") },
+        ["pav-isolar"] = new (char, string)[] { ('F', "M1.5,3 H14.5 V7 H1.5 Z"), ('L', "M1.5,3 H14.5 M1.5,7 H14.5"), ('A', "M4.8,9.6 H11.2 L8,14.6 Z") },
+        ["pav-solucoes"] = new (char, string)[] { ('F', "M2,2.5 H14 V5.6 H2 Z"), ('L', "M2,5.6 V13.5 H14 V5.6 M2,9.6 H14"), ('A', "M3.6,13.5 L6.2,9.6 M7.6,13.5 L10.2,9.6 M11.6,13.5 L14,9.9"), ('S', "M4,7.05 h1.1 v1.1 h-1.1 Z M7.45,7.05 h1.1 v1.1 h-1.1 Z M10.9,7.05 h1.1 v1.1 h-1.1 Z") },
+        ["pav-solucao-nova"] = new (char, string)[] { ('F', "M1.5,6.5 H9.6 V9 H1.5 Z"), ('L', "M1.5,9 V14 H9.6 V9 M1.5,11.5 H9.6"), ('S', "M11.5,1.6 h1.5 v2.25 h2.25 v1.5 h-2.25 v2.25 h-1.5 v-2.25 h-2.25 v-1.5 h2.25 Z") },
+        ["pav-camadas"] = new (char, string)[] { ('F', "M2,2.5 H10.4 V5.6 H2 Z"), ('L', "M2,5.6 V13.5 H10.4 V5.6 M2,9.6 H10.4"), ('A', "M13,2.5 V13.5 M11.6,2.5 H14.4 M11.6,13.5 H14.4"), ('S', "M12.3,7.3 h1.4 v1.4 h-1.4 Z") },
+        ["pav-placas"] = new (char, string)[] { ('L', "M1.5,4 H14.5 V12 H1.5 Z"), ('A', "M5.8,4 V12 M10.2,4 V12"), ('S', "M4.8,6 h2 v1 h-2 Z M4.8,9 h2 v1 h-2 Z M9.2,6 h2 v1 h-2 Z M9.2,9 h2 v1 h-2 Z") },
+        ["pav-planilha"] = new (char, string)[] { ('F', "M2,2.8 H6 V5.4 H2 Z"), ('A', "M2,6.9 H6 V9.5 H2 Z"), ('L', "M2,11 H6 V13.6 H2 Z M8,4.1 H14 M8,8.2 H14 M8,12.3 H14") },
+        ["pav-pendencias"] = new (char, string)[] { ('L', "M1.5,12.8 H4.4 M11.6,12.8 H14.5 M8,1.8 L12.4,9.4 H3.6 Z"), ('A', "M6.2,12.8 H7 M9,12.8 H9.8"), ('S', "M7.45,4.6 h1.1 v2.3 h-1.1 Z M7.45,7.4 h1.1 v1 h-1.1 Z") },
+        ["pav-ler"] = new (char, string)[] { ('F', "M3.4,4.6 L8,3.8 L12.6,4.6 V6.3 L8,5.5 L3.4,6.3 Z"), ('L', "M1.5,3 H3.4 V4.6 M12.6,4.6 V3 H14.5 M11.3,11 A3.3,3.3 0 1 1 10.5,8.82"), ('F', "M11.7,7.44 L11.7,10.08 L9.06,10.08 Z") },
+        ["pav-redesenhar"] = new (char, string)[] { ('L', "M2,2 H9.4 V9.4 H2 Z M13,5 A8.6,8.6 0 0 1 5,13"), ('A', "M2,5.7 L5.7,2 M2,9.4 L9.4,2 M5.7,9.4 L9.4,5.7"), ('F', "M13,2.6 L15,5.6 H11 Z M2.6,13 L5.6,11 V15 Z") },
+        ["pav-selecionar"] = new (char, string)[] { ('F', "M3,3.5 H8 V9.5 H3 Z"), ('L', "M1.5,3.5 H14.5 M1.5,9.5 H6.4"), ('A', "M10.5,6.4 V15 M6.2,10.8 H14.8"), ('S', "M9.3,9.6 h2.4 v2.4 h-2.4 Z") },
+        ["pav-hachuras"] = new (char, string)[] { ('L', "M3,4.5 H13 V11.5 H3 Z"), ('A', "M3,8.5 L7,4.5 M5.5,11.5 L12.5,4.5 M9.5,11.5 L13,8"), ('S', "M2,3.5 h2 v2 h-2 Z M12,3.5 h2 v2 h-2 Z M2,10.5 h2 v2 h-2 Z M12,10.5 h2 v2 h-2 Z") },
+        ["pav-layer"] = new (char, string)[] { ('L', "M1.8,12.4 L14.2,5.6"), ('A', "M8,4.4 V13.6 M3.4,9 H12.6"), ('S', "M6.8,7.8 h2.4 v2.4 h-2.4 Z") },
+        ["pav-diagrama"] = new (char, string)[] { ('L', "M1.5,3.4 H14.5 M3,2 V4.8 M8,2 V4.8 M13,2 V4.8"), ('F', "M2,6.6 H8.6 V8.8 H2 Z M6,11 H13.6 V13.2 H6 Z"), ('S', "M10,6.6 h3.6 v2.2 h-3.6 Z") },
+        ["pav-planta"] = new (char, string)[] { ('L', "M1.5,10.5 C6,10.5 9.5,7.5 10.5,2 M6,14.5 C11,13.5 14,9 14.6,3.5"), ('A', "M3.4,12.6 C5,12.4 6.4,11.9 7.6,11.2 M9.6,9.7 C10.9,8.5 11.8,7 12.3,5.4") },
     };
 
     /// <summary>Selos da Ribbon (variantes do comando: ajuda, configurar, atualizar...), no canto inferior direito.</summary>
@@ -222,6 +245,15 @@ internal static class IconArt
         ["C3DLISP"] = ("lisp", null),
         ["C3DLISPLIST"] = ("lisp", "lista"),
         ["C3DLISPCARREGAR"] = ("lisp", "atualizar"),
+        ["C3DPAVIMENTO"] = ("pavimento", "painel"),
+        ["C3DPAVTRECHO"] = ("pav-trecho-novo", null),
+        ["C3DPAVNUMERAR"] = ("pav-numerar", null),
+        ["C3DPAVUNIR"] = ("pav-unir", null),
+        ["C3DPAVAPAGAR"] = ("pav-trechos", "corte"),
+        ["C3DPAVHACHURA"] = ("pav-redesenhar", null),
+        ["C3DPAVRELER"] = ("pav-ler", null),
+        ["C3DPAVLAYER"] = ("pav-layer", null),
+        ["C3DPAVSELECIONAR"] = ("pav-selecionar", null),
         ["TESTEDLL"] = ("teste", null),
     };
 
@@ -240,6 +272,7 @@ internal static class IconArt
         ["Layouts"] = (WM.Color.FromRgb(30, 93, 120), WM.Color.FromRgb(19, 62, 81), WM.Color.FromRgb(147, 221, 248)),
         ["PEDs"] = (WM.Color.FromRgb(142, 36, 51), WM.Color.FromRgb(95, 22, 33), WM.Color.FromRgb(255, 154, 166)),
         ["LISPs"] = (WM.Color.FromRgb(86, 106, 35), WM.Color.FromRgb(56, 70, 23), WM.Color.FromRgb(214, 240, 127)),
+        ["Pavimento"] = (WM.Color.FromRgb(74, 67, 61), WM.Color.FromRgb(43, 38, 35), WM.Color.FromRgb(255, 159, 85)),
     };
 
     public static bool Has(string? key) => key is not null && Icones.ContainsKey(key);

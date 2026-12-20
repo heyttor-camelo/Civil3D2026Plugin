@@ -314,11 +314,11 @@ internal sealed class PavimentoPanel : SW.Window
         var cats = new WC.StackPanel { Orientation = WC.Orientation.Horizontal };
         foreach (var (chave, nome, icone, dica) in new[]
         {
-            (Trechos, "Trechos", "hachura", "Trechos com solução: faixa ou área, estaca inicial e final."),
-            (Faixas, "Faixas", "via", "Faixas numeradas e áreas fora das faixas, lidas do Corridor e dos XREFs."),
-            (Solucoes, "Soluções", "camadas", "Tipos de tratamento: descrição, camadas, layer, cor e Hatch pattern."),
-            (Planilha, "Planilha", "tabela", "Nota de serviço dos trechos e quantidades por camada, com exportação para Excel já com as fórmulas."),
-            (Pendencias, "Pendências", "aviso", "Vãos de divisa e de bordo ligados na leitura, para conferência."),
+            (Trechos, "Trechos", "pav-trechos", "Trechos com solução: faixa ou área, estaca inicial e final."),
+            (Faixas, "Faixas", "pav-faixas", "Faixas numeradas e áreas fora das faixas, lidas do Corridor e dos XREFs."),
+            (Solucoes, "Soluções", "pav-solucoes", "Tipos de tratamento: descrição, camadas, layer, cor e Hatch pattern."),
+            (Planilha, "Planilha", "pav-planilha", "Nota de serviço dos trechos e quantidades por camada, com exportação para Excel já com as fórmulas."),
+            (Pendencias, "Pendências", "pav-pendencias", "Vãos de divisa e de bordo ligados na leitura, para conferência."),
             (Config, "Configuração...", "config", "Corridor, Alignment de referência, codes, layers dos XREFs e hachuras."),
         })
         {
@@ -405,17 +405,17 @@ internal sealed class PavimentoPanel : SW.Window
     private SW.FrameworkElement BarraTrechos()
     {
         WC.StackPanel b = Bandeja();
-        b.Children.Add(Icone("mais", "Novo trecho", "Clique na faixa ou na área no desenho e marque a estaca inicial e a final. A área fecha ao vivo com o cursor.",
+        b.Children.Add(Icone("pav-trecho-novo", "Novo trecho", "Clique na faixa ou na área no desenho e marque a estaca inicial e a final. A área fecha ao vivo com o cursor.",
             C3DCommands.Pavimento.Trecho, () => NovoTrecho(null)));
-        b.Children.Add(Icone("editar", "Editar trecho", "Solução, limite e estacas do trecho marcado.", null, EditarTrechoMarcado));
-        b.Children.Add(Icone("excluir", "Apagar", "Apaga os trechos marcados e as hachuras deles, com confirmação. U desfaz.", null, () => ApagarTrechos(TrechosMarcados())));
+        b.Children.Add(Icone("pav-trecho-editar", "Editar trecho", "Solução, limite e estacas do trecho marcado.", null, EditarTrechoMarcado));
+        b.Children.Add(Icone("excluir", "Apagar", "Apaga os trechos marcados e as hachuras deles, com confirmação. Sem trecho marcado, clique nos trechos no desenho. U desfaz.", C3DCommands.Pavimento.Apagar, () => ApagarTrechos(TrechosMarcados())));
         b.Children.Add(Separador());
-        b.Children.Add(Icone("planta", "Selecionar em planta", "Clique nos trechos, faixas ou áreas no desenho para marcá-los aqui. Com hachuras já selecionadas, marca os trechos delas.",
+        b.Children.Add(Icone("pav-selecionar", "Selecionar em planta", "Clique nos trechos, faixas ou áreas no desenho para marcá-los aqui. Com hachuras já selecionadas, marca os trechos delas.",
             C3DCommands.Pavimento.Selecionar, () => Enviar(C3DCommands.Pavimento.Selecionar)));
-        b.Children.Add(Icone("hachura", "Selecionar hachuras", "Seleciona no desenho as hachuras dos trechos marcados.", null, () => SelecionarNoDesenho(TrechosMarcados())));
+        b.Children.Add(Icone("pav-hachuras", "Selecionar hachuras", "Seleciona no desenho as hachuras dos trechos marcados.", null, () => SelecionarNoDesenho(TrechosMarcados())));
         b.Children.Add(Icone("zoom", "Zoom", "Mostra no desenho os itens marcados.", null, ZoomMarcados));
         b.Children.Add(Separador());
-        b.Children.Add(Icone("atualizar", "Redesenhar hachuras", "Refaz a hachura de todos os trechos com a geometria lida.", C3DCommands.Pavimento.Hachuras,
+        b.Children.Add(Icone("pav-redesenhar", "Redesenhar hachuras", "Refaz a hachura de todos os trechos com a geometria lida.", C3DCommands.Pavimento.Hachuras,
             () => Enviar(C3DCommands.Pavimento.Hachuras)));
         return b;
     }
@@ -423,16 +423,16 @@ internal sealed class PavimentoPanel : SW.Window
     private SW.FrameworkElement BarraFaixas()
     {
         WC.StackPanel b = Bandeja();
-        b.Children.Add(Icone("atualizar", "Ler Corridor e XREFs", "Lê de novo o Corridor e os XREFs e remonta as faixas. O Corridor não é alterado nem reconstruído.",
+        b.Children.Add(Icone("pav-ler", "Ler Corridor e XREFs", "Lê de novo o Corridor e os XREFs e remonta as faixas. O Corridor não é alterado nem reconstruído.",
             C3DCommands.Pavimento.Reler, () => Enviar(C3DCommands.Pavimento.Reler)));
         b.Children.Add(Separador());
-        b.Children.Add(Icone("mais", "Novo trecho", "Novo trecho na faixa ou na área marcada, com a solução corrente.", C3DCommands.Pavimento.Trecho, NovoTrechoNaMarcada));
-        b.Children.Add(Icone("numero", "Numerar", "Troca o número da faixa marcada. Sem faixa marcada, clique na faixa no desenho.", C3DCommands.Pavimento.Numerar, NumerarMarcada));
-        b.Children.Add(Icone("juntar", "Unir à faixa", "A faixa vizinha passa a abranger a área marcada (boca de rua, abertura de canteiro, esquina).", C3DCommands.Pavimento.Unir,
+        b.Children.Add(Icone("pav-trecho-novo", "Novo trecho", "Novo trecho na faixa ou na área marcada, com a solução corrente.", C3DCommands.Pavimento.Trecho, NovoTrechoNaMarcada));
+        b.Children.Add(Icone("pav-numerar", "Numerar", "Troca o número da faixa marcada. Sem faixa marcada, clique na faixa no desenho.", C3DCommands.Pavimento.Numerar, NumerarMarcada));
+        b.Children.Add(Icone("pav-unir", "Unir à faixa", "A faixa vizinha passa a abranger a área marcada (boca de rua, abertura de canteiro, esquina).", C3DCommands.Pavimento.Unir,
             () => UnirMarcada(true)));
-        b.Children.Add(Icone("quebrar", "Isolar área", "A área marcada volta a ser separada da faixa.", C3DCommands.Pavimento.Unir, () => UnirMarcada(false)));
+        b.Children.Add(Icone("pav-isolar", "Isolar área", "A área marcada volta a ser separada da faixa.", C3DCommands.Pavimento.Unir, () => UnirMarcada(false)));
         b.Children.Add(Separador());
-        b.Children.Add(Icone("planta", "Selecionar em planta", "Clique nos trechos, faixas ou áreas no desenho para marcá-los aqui.",
+        b.Children.Add(Icone("pav-selecionar", "Selecionar em planta", "Clique nos trechos, faixas ou áreas no desenho para marcá-los aqui.",
             C3DCommands.Pavimento.Selecionar, () => Enviar(C3DCommands.Pavimento.Selecionar)));
         b.Children.Add(Icone("zoom", "Zoom", "Mostra no desenho os itens marcados.", null, ZoomMarcados));
         return b;
@@ -441,15 +441,15 @@ internal sealed class PavimentoPanel : SW.Window
     private SW.FrameworkElement BarraSolucoes()
     {
         WC.StackPanel b = Bandeja();
-        b.Children.Add(Icone("mais", "Nova solução", "Cadastra outra solução.", null, () => EditarSolucao(null)));
+        b.Children.Add(Icone("pav-solucao-nova", "Nova solução", "Cadastra outra solução.", null, () => EditarSolucao(null)));
         b.Children.Add(Icone("editar", "Editar solução", "Nome, descrição, cor e Hatch pattern da solução marcada.", null, () => EditarSolucao(SolucaoMarcada())));
         b.Children.Add(Icone("cor", "Color", "Cor do layer da solução marcada: Index Color ou True Color. As hachuras são ByLayer.", null,
             () => { if (SolucaoMarcada() is PavSolucao x) EscolherCor(x); }));
-        b.Children.Add(Icone("tabela", "Camadas", "Material e espessura das camadas da solução marcada, para o volume na Planilha.", null,
+        b.Children.Add(Icone("pav-camadas", "Camadas", "Material e espessura das camadas da solução marcada, para o volume na Planilha.", null,
             () => { if (SolucaoMarcada() is PavSolucao x) EditarCamadas(x); else Status("Nenhuma solução marcada."); }));
         b.Children.Add(Icone("excluir", "Remover", "Remove a solução marcada. Só sem trechos.", null, RemoverSolucao));
         b.Children.Add(Separador());
-        b.Children.Add(Icone("hachura", "Selecionar hachuras", "Seleciona no desenho as hachuras dos trechos da solução marcada.", null,
+        b.Children.Add(Icone("pav-hachuras", "Selecionar hachuras", "Seleciona no desenho as hachuras dos trechos da solução marcada.", null,
             () => { if (SolucaoMarcada() is PavSolucao x) SelecionarNoDesenho(TrechosDa(x.Nome)); }));
         b.Children.Add(Icone("zoom", "Zoom", "Mostra no desenho os trechos da solução marcada.", null, ZoomMarcados));
         return b;
@@ -462,10 +462,10 @@ internal sealed class PavimentoPanel : SW.Window
             "área por solução e volume por camada. Abre o arquivo ao terminar.", null, ExportarExcel));
         b.Children.Add(Icone("copiar", "Copiar", "Copia as duas tabelas, com os valores, para colar no Excel.", null, CopiarPlanilha));
         b.Children.Add(Separador());
-        b.Children.Add(Icone("camadas", "Camadas", "Material e espessura das camadas da solução da linha marcada: é o que dá o volume.", null, EditarCamadasDaMarcada));
-        b.Children.Add(Icone("editar", "Editar trecho", "Solução, limite e estacas do trecho marcado.", null, EditarTrechoMarcado));
+        b.Children.Add(Icone("pav-camadas", "Camadas", "Material e espessura das camadas da solução da linha marcada: é o que dá o volume.", null, EditarCamadasDaMarcada));
+        b.Children.Add(Icone("pav-trecho-editar", "Editar trecho", "Solução, limite e estacas do trecho marcado.", null, EditarTrechoMarcado));
         b.Children.Add(Separador());
-        b.Children.Add(Icone("hachura", "Selecionar hachuras", "Seleciona no desenho as hachuras das linhas marcadas.", null, () => SelecionarNoDesenho(TrechosDaSelecao())));
+        b.Children.Add(Icone("pav-hachuras", "Selecionar hachuras", "Seleciona no desenho as hachuras das linhas marcadas.", null, () => SelecionarNoDesenho(TrechosDaSelecao())));
         b.Children.Add(Icone("zoom", "Zoom", "Mostra no desenho os trechos das linhas marcadas.", null, ZoomMarcados));
         return b;
     }
@@ -474,7 +474,7 @@ internal sealed class PavimentoPanel : SW.Window
     {
         WC.StackPanel b = Bandeja();
         b.Children.Add(Icone("zoom", "Zoom", "Mostra a pendência marcada no desenho.", null, ZoomMarcados));
-        b.Children.Add(Icone("atualizar", "Ler Corridor e XREFs", "Lê de novo o Corridor e os XREFs e refaz esta lista.", C3DCommands.Pavimento.Reler,
+        b.Children.Add(Icone("pav-ler", "Ler Corridor e XREFs", "Lê de novo o Corridor e os XREFs e refaz esta lista.", C3DCommands.Pavimento.Reler,
             () => Enviar(C3DCommands.Pavimento.Reler)));
         return b;
     }
@@ -1827,7 +1827,8 @@ internal sealed class PavimentoPanel : SW.Window
         {
             var tiras = m.Faixas.Where(x => x.Numero == t.Faixa).ToList();
             if (tiras.Count == 0) { Status($"A faixa {t.Faixa} não existe na geometria lida."); return; }
-            de = tiras.Min(x => x.De); ate = tiras.Max(x => x.Ate);
+            // com area unida (abertura de canteiro, boca de rua) o trecho pode ir ate o fim dela
+            (de, ate) = m.ExtensaoDaFaixa(t.Faixa) ?? (tiras.Min(x => x.De), tiras.Max(x => x.Ate));
         }
         else
         {
@@ -1864,7 +1865,8 @@ internal sealed class PavimentoPanel : SW.Window
 
     private void ApagarTrechos(List<PavTrecho> trechos)
     {
-        if (trechos.Count == 0) { Status("Nenhum trecho marcado."); return; }
+        // nada marcado: o comando pede os trechos no desenho (clique dentro do trecho)
+        if (trechos.Count == 0) { Enviar(C3DCommands.Pavimento.Apagar); return; }
         if (!PavimentoCommands.ConfirmarApagar(trechos)) return;
         var ids = trechos.Select(t => t.Id).ToList();
         Acao((doc, s) => PavimentoCommands.ApagarTrechos(doc, s, s.Dados.Trechos.Where(t => ids.Contains(t.Id)).ToList(), confirmar: false));

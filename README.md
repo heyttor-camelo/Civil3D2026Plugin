@@ -335,7 +335,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.6.0)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.6.1)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -367,8 +367,10 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
   placas vem do comprimento pelo meio da faixa e a cota mostra a medida real no bordo externo. Altura do texto na
   Configuracao (Text height, 0,30 m = 2 mm em 1:150). Juntas e cotas sao refeitas com a hachura.
 - `C3DPAVSELECIONAR`: clique nos trechos, faixas ou areas no desenho (ou selecione as hachuras antes) para marca-los no painel.
-- `C3DPAVNUMERAR` (numero da faixa), `C3DPAVUNIR` (faixa abrange uma area, ou isola), `C3DPAVAPAGAR`,
-  `C3DPAVHACHURA` (redesenha), `C3DPAVRELER` (le o Corridor e os XREFs de novo), `C3DPAVLAYER` (layer do XREF por clique).
+- `C3DPAVNUMERAR` (numero da faixa), `C3DPAVUNIR` (faixa abrange uma area, ou isola; com a area unida o trecho da faixa
+  pode ir ate o fim dela, ex. abertura de canteiro), `C3DPAVAPAGAR` (clique dentro dos trechos no desenho e Enter; opcao
+  Hachuras para selecionar objetos), `C3DPAVHACHURA` (redesenha), `C3DPAVRELER` (le o Corridor e os XREFs de novo),
+  `C3DPAVLAYER` (layer do XREF por clique). Em `C3DPAVTRECHO`, Solucao e uma lista de opcoes na linha de comando.
 - Dados no proprio DWG. Nada no Corridor nem nos XREFs e alterado.
 - Testes da logica (sem Civil): `dotnet test tests/Pavimento.Calc.Tests`. Fotos do visor fora do Civil (Windows):
   `dotnet run -c Release --project tests/Pavimento.Visor.Foto`.

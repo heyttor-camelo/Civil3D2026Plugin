@@ -574,6 +574,19 @@ public sealed class ModeloPavimento
         return new EstAf(s, 0.5 * (melhor.AfastEsq(s) + melhor.AfastDir(s)));
     }
 
+    /// <summary>
+    /// Estacas entre as quais a faixa existe, contando as areas unidas a ela (a abertura de canteiro unida a faixa do
+    /// canteiro leva o trecho ate o fim da abertura). Nulo quando a faixa nao existe.
+    /// </summary>
+    public (double De, double Ate)? ExtensaoDaFaixa(int numero)
+    {
+        double de = double.MaxValue, ate = double.MinValue;
+        foreach (var t in Faixas.Where(t => t.Numero == numero)) { de = Math.Min(de, t.De); ate = Math.Max(ate, t.Ate); }
+        if (de > ate) return null;
+        foreach (var a in Areas.Where(a => a.UnidaAFaixa == numero)) { de = Math.Min(de, a.De); ate = Math.Max(ate, a.Ate); }
+        return (Math.Max(de, Eixo.Inicio), Math.Min(ate, Eixo.Fim));
+    }
+
     public Tira? FaixaEm(Pt p)
     {
         var ea = Eixo.Projetar(p);
@@ -651,10 +664,12 @@ public sealed class ModeloPavimento
             var sem = new List<Pt>();
             foreach (var t in Faixas.Where(t => t.Numero == numero))
                 sem.AddRange(Sementes(t, t.De, t.Ate, soDivisa: true));
-            var alvo = RegiaoFaixa(numero, Eixo.Inicio, Eixo.Fim);
+            // so as tiras da faixa: dentro de uma area unida o asfalto existente pode ser o de OUTRA faixa (abertura de
+            // canteiro: a metade de la e da pista contraria) e, visto a partir desta, contava como novo
+            var alvo = RegiaoFaixa(numero, Eixo.Inicio, Eixo.Fim, comAreasUnidas: false);
             toda = FecharVao(alvo, FatiaNova(alvo, sem), Faixas.Where(t => t.Numero != numero).Select(t => t.Area));
-            // areas unidas a faixa: vale tambem a parte nova de cada uma como area (na esquina a sarjeta existente
-            // coberta pelo pavimento novo conta sozinha)
+            // areas unidas a faixa: a parte nova de cada uma e a que ela tem como area isolada (existente = o que continua
+            // ligado ao asfalto existente das faixas vizinhas, de qualquer numero)
             var soma = new Paths64(toda.Caminhos);
             int antes = soma.Count;
             foreach (var ar in Areas.Where(ar => ar.UnidaAFaixa == numero))

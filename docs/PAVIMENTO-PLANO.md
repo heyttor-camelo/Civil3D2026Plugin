@@ -366,3 +366,14 @@ naqueles projetos" (pranchas PAV-PLA, geradas pela LISP LOTE_PED do escritorio).
 - Trecho de faixa guarda um ponto no meio da faixa (`RefEstaca`, `RefAfast`). Se o numero da faixa nesse ponto mudar (regra
   nova, Largura minima alterada, C3DPAVNUMERAR), o trecho passa para o numero novo e continua no mesmo lugar. O ponto e
   atualizado sempre que o trecho e desenhado.
+
+## 7.10 Area unida a faixa: extensao do trecho e Alargamento (plugin 2.191.1, Pavimento 0.6.1)
+
+- A faixa acaba onde a linha de divisa dela acaba. Numa abertura de canteiro, o pavimento novo depois desse ponto fica na
+  area a parte da abertura. Unida a faixa, a area estica o alcance do trecho: `ExtensaoDaFaixa(numero)` = tiras mais areas
+  unidas.
+- Alargamento com area unida = parte nova das tiras da faixa mais `FatiaNovaArea` de cada area. Dentro da area, "existente" e
+  o asfalto ligado a qualquer faixa vizinha, nao so a faixa a que ela foi unida (na abertura de canteiro, metade e da pista
+  contraria).
+- Linhas de canalizacao (LCA) continuam ignoradas: testado contar a LCA que continua a divisa do canteiro, o ganho foi de 1 m2
+  e as outras LCA criavam faixas falsas entre as estacas 14+15 e 16.
