@@ -426,3 +426,6 @@ naqueles projetos" (pranchas PAV-PLA, geradas pela LISP LOTE_PED do escritorio).
   `CreateByCropping` (nao aceita o proprio DWG).
 - Em aberto: ordem das camadas e o que e servico (fresagem) sao leitura da implementacao; solidos em planta cobrem a
   hachura (usar C3DOCULTARPLANTA com o prefixo do layer); barras de transferencia do PED.
+- Decisao do Heyvid em 20/12/2026 (plugin 2.198.0, Pavimento 0.12.0): no DWG fica so a hachura, com Property Set
+  (`C3D_PAVIMENTO_TRECHO`); solido em ultimo caso. Para o IFC, o `C3DIFC` cria os solidos, exporta e apaga
+  (`PavimentoIfc.cs`). A extensao de IFC da Autodesk nao exporta Hatch, por isso o solido e necessario ali.

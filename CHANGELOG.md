@@ -1,3 +1,10 @@
+## 2.198.0 - PAVIMENTO v0.12.0, IFC v1.8.0: dados nas hachuras; solidos das camadas so na exportacao IFC
+
+- Property Set `C3D_PAVIMENTO_TRECHO` na hachura de cada trecho: trecho, solucao, descricao, faixa, limite, estacas, extensao, camadas, espessura, area e volume (area e volume sao da hachura; ha trecho com mais de uma). E conferido a cada gravacao do modulo (trecho novo, editado, importado, Implantacao, redesenho, mudanca na solucao ou nas camadas). Desenho antigo: as hachuras recebem na primeira alteracao ou em Redesenhar hachuras.
+- `C3DIFC`: grupo "Camadas do pavimento" na janela, com uma caixa por solucao. Os solidos das camadas sao criados so para a exportacao, saem como `IfcCourse.PAVEMENT` com o Property Set `C3D_PAVIMENTO` e sao apagados em seguida, com os layers deles; o desenho fica so com as hachuras. A classe pode ser trocada em Classes IFC pelo layer. Desligado por padrao. Esc cancela.
+- `C3DPAVSOLIDOS` continua para quem precisa do solido no desenho e avisa antes que o DWG fica bem maior.
+- Property Set dos solidos com numeros arredondados (area 0,01 m2; volume 0,001 m3).
+
 ## 2.197.1 - PAVIMENTO v0.11.1: solidos das camadas na altura certa e em todos os trechos
 
 - Primeiro teste do `C3DPAVSOLIDOS` (copia do VR742-PLA-001, sem tela). `CreateSolidsAtDepth` com valor positivo sobe a partir da surface: a capa ficava acima do topo do pavimento e as camadas se sobrepunham. Agora a surface temporaria desce primeiro a espessura da camada.

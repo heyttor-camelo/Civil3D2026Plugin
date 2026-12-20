@@ -74,6 +74,8 @@ internal sealed class IfcExportWindow : WF.Form
         public bool OutOfDate;
         public string Extra = "";
         public string Detail = "";
+        /// <summary>Quantidade de um item que ainda nao tem objeto no desenho (trechos de pavimentacao).</summary>
+        public int Qtd;
     }
 
     private readonly List<Node> _roots = new();
@@ -502,6 +504,22 @@ internal sealed class IfcExportWindow : WF.Form
         if (nets.Children.Count > 0)
             _roots.Add(nets);
 
+        // Pavimentacao por faixas: os solidos das camadas sao criados so durante a exportacao.
+        var pav = new Node { Key = "PAVIMENTO", Label = "Camadas do pavimento", Kind = "grupo" };
+#if !PASSAGEM_RAMPA
+        try
+        {
+            foreach ((string sol, int trechos) in Pavimento.PavimentoIfc.Solucoes(db))
+                pav.Children.Add(new Node { Key = "V:" + sol, Label = sol, Detail = trechos > 0 ? Plural(trechos, "trecho", "trechos") : "camadas sem espessura", Kind = "pavimento", Qtd = trechos });
+        }
+        catch (System.Exception ex)
+        {
+            PluginLog.Aviso("IFC", "C3DIFC: solucoes de pavimentacao nao lidas: " + ex.Message);
+        }
+#endif
+        if (pav.Children.Count > 0)
+            _roots.Add(pav);
+
         // Outros objetos escolhidos no desenho: um por linha, com o tipo e o nome.
         var manual = new Node { Key = "MANUAIS", Label = "Outros objetos", Kind = "grupo" };
         using (Transaction tr = db.TransactionManager.StartTransaction())
@@ -536,6 +554,8 @@ internal sealed class IfcExportWindow : WF.Form
             n.Box.IsChecked = _c.Superficies || _c.SuperficiesMarcadas.Contains(n.Key[2..], StringComparer.OrdinalIgnoreCase);
         foreach (Node n in nets.Children)
             n.Box.IsChecked = _c.RedesMarcadas.Contains(n.Key[2..], StringComparer.OrdinalIgnoreCase);
+        foreach (Node n in pav.Children)
+            n.Box.IsChecked = n.Qtd > 0 && _c.PavimentoSolucoes.Contains(KeyName(n), StringComparer.CurrentCultureIgnoreCase);
         foreach (Node n in manual.Children)
             n.Box.IsChecked = !_c.ManuaisDesmarcados.Contains(n.Key[2..]);
         foreach (Node r in _roots)
@@ -553,6 +573,13 @@ internal sealed class IfcExportWindow : WF.Form
         if (n.Children.Count > 0 || n.Kind == "peca")
             detail = Count(n).ToString(System.Globalization.CultureInfo.CurrentCulture);
         var tn = new WF.TreeNode(detail.Length > 0 ? $"{n.Label}   ({detail})" : n.Label) { Tag = n };
+        if (n.Key == "PAVIMENTO")
+            tn.ToolTipText = "Um sólido por camada de cada trecho, criado só durante a exportação e apagado em seguida.";
+        if (n.Kind == "pavimento" && n.Qtd == 0)
+        {
+            tn.ForeColor = SD.SystemColors.GrayText;
+            tn.ToolTipText = "Preencha a espessura das Camadas da solução no painel C3DPAVIMENTO.";
+        }
         if (n.IsReference)
         {
             tn.ForeColor = SD.SystemColors.GrayText;
@@ -598,7 +625,7 @@ internal sealed class IfcExportWindow : WF.Form
         }
     }
 
-    private static int Count(Node n) => n.Children.Count > 0 ? n.Children.Sum(Count) : n.Ids.Count;
+    private static int Count(Node n) => n.Children.Count > 0 ? n.Children.Sum(Count) : n.Ids.Count + n.Qtd;
 
     private static void SetAll(Node n, bool on)
     {
@@ -724,16 +751,24 @@ internal sealed class IfcExportWindow : WF.Form
         ids.AddRange(man.SelectMany(n => n.Ids));
         if (man.Count > 0)
             parts.Add(Plural(man.Count, "outro objeto", "outros objetos"));
+        int trechos = PavimentoMarcado().Sum(n => n.Qtd);
+        if (trechos > 0)
+            parts.Add("camadas de " + Plural(trechos, "trecho", "trechos") + " de pavimento");
         return ids.Distinct().ToList();
     }
+
+    /// <summary>Solucoes de pavimentacao marcadas que tem camada com espessura.</summary>
+    private List<Node> PavimentoMarcado() =>
+        Find("PAVIMENTO")?.Children.Where(n => n.Qtd > 0 && n.Box.IsChecked == true).ToList() ?? new List<Node>();
 
     private void UpdateStatus()
     {
         if (_roots.Count == 0)
             return;
         List<ObjectId> ids = Checked(out List<string> parts);
-        _status.Text = ids.Count == 0
+        _status.Text = parts.Count == 0
             ? "Nenhum objeto selecionado."
+            : ids.Count == 0 ? $"A exportar: {string.Join(", ", parts)}"
             : $"Objetos a exportar: {ids.Count}  ({string.Join(", ", parts)})";
     }
 
@@ -894,6 +929,7 @@ internal sealed class IfcExportWindow : WF.Form
             _c.SuperficiesMarcadas = Find("SUPERFICIES")!.Children.Where(n => n.Box.IsChecked == true).Select(KeyName).ToList();
             _c.Superficies = false;
             _c.RedesMarcadas = Find("REDES")?.Children.Where(n => n.Box.IsChecked == true).Select(KeyName).ToList() ?? new List<string>();
+            _c.PavimentoSolucoes = PavimentoMarcado().Select(KeyName).ToList();
             _c.ManuaisDesmarcados = Find("MANUAIS")!.Children.Where(n => n.Box.IsChecked != true).Select(KeyName).ToList();
             _c.ManuaisIncluir = true;
         }
@@ -951,7 +987,7 @@ internal sealed class IfcExportWindow : WF.Form
             }
         }
         List<ObjectId> ids = Checked(out List<string> parts);
-        if (ids.Count == 0)
+        if (ids.Count == 0 && PavimentoMarcado().Count == 0)
         {
             _status.Text = "Nenhum objeto selecionado.";
             return;

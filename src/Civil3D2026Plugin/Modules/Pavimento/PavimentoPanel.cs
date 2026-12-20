@@ -430,7 +430,7 @@ internal sealed class PavimentoPanel : SW.Window
             C3DCommands.Pavimento.Importar, () => Enviar(C3DCommands.Pavimento.Importar)));
         b.Children.Add(Icone("pav-implantar", "Implantação na via toda", "Propõe um trecho de Alargamento para cada intervalo com pavimento novo, nas faixas e nas áreas. Mostra a lista antes de lançar. U desfaz.",
             C3DCommands.Pavimento.Implantar, () => Enviar(C3DCommands.Pavimento.Implantar)));
-        b.Children.Add(Icone("pav-solidos", "Sólidos das camadas", "Gera um sólido 3D por camada dos trechos marcados (ou de todos), abaixo da surface do topo do pavimento, com Property Set. U desfaz.",
+        b.Children.Add(Icone("pav-solidos", "Sólidos das camadas", "Gera um sólido 3D por camada dos trechos marcados (ou de todos), abaixo da surface do topo do pavimento, com Property Set. Deixa o DWG bem maior: as hachuras já têm os dados, e o C3DIFC cria os sólidos dele na exportação. U desfaz.",
             C3DCommands.Pavimento.Solidos, () =>
             {
                 List<PavTrecho> ts = TrechosMarcados();

@@ -811,24 +811,12 @@ public sealed class PavimentoCommands
             }
             if (alvo == null && doPainel is { Count: > 0 }) alvo = s.Dados.Trechos.Where(t => doPainel.Contains(t.Id)).ToList();
 
-            List<string> noDesenho = PavimentoSolidos.SurfacesDoDesenho(doc.Database);
-            if (noDesenho.Count == 0) { ed.WriteMessage("\n  O desenho não tem TIN Surface. Traga a surface do topo do pavimento (pode ser por data shortcut)."); return; }
-            bool janelas = !SemJanelas();
             while (true)
             {
-                List<string> surfaces = (s.Dados.Config.SurfacesTopo ?? new List<string>()).Where(n => noDesenho.Contains(n, StringComparer.CurrentCultureIgnoreCase)).ToList();
-                if (surfaces.Count == 0)
-                {
-                    var sugestao = noDesenho.Where(n => n.Contains("TOPO", StringComparison.CurrentCultureIgnoreCase)).ToList();
-                    List<string>? escolha = janelas ? EscolherSurfaces(noDesenho, sugestao) : (sugestao.Count > 0 ? sugestao : noDesenho);
-                    if (escolha == null || escolha.Count == 0) return;
-                    s.Dados.Config.SurfacesTopo = surfaces = escolha;
-                    using AcadDb.Transaction tg = doc.Database.TransactionManager.StartTransaction();
-                    PavimentoStore.Gravar(doc.Database, tg, s.Dados);
-                    tg.Commit();
-                }
+                if (SurfacesDoTopo(doc, s) is not { } surfaces) return;
                 int comSolido = s.Dados.Trechos.Count(t => t.ListaSolidos().Count > 0);
-                ed.WriteMessage($"\n  Surface do topo: {string.Join(", ", surfaces)}.");
+                ed.WriteMessage($"\n  Surface do topo: {string.Join(", ", surfaces)}." +
+                    "\n  Os sólidos deixam o DWG bem maior. Para o IFC não são necessários: o C3DIFC cria os dele só durante a exportação.");
                 string padrao = alvo != null ? "Marcados" : "Todos";
                 var op = new PromptKeywordOptions(alvo != null
                     ? $"\nSólidos das camadas de {alvo.Count} trecho(s)" : $"\nSólidos das camadas dos {s.Dados.Trechos.Count} trechos") { AllowNone = true };
@@ -863,6 +851,25 @@ public sealed class PavimentoCommands
         PavSessao.Avisar();
     }
 
+    /// <summary>Surfaces do topo do pavimento: as gravadas ou, na primeira vez, a escolha na janela. Nulo = nao ha ou cancelou.</summary>
+    internal static List<string>? SurfacesDoTopo(Document doc, PavSessao s)
+    {
+        List<string> noDesenho = PavimentoSolidos.SurfacesDoDesenho(doc.Database);
+        if (noDesenho.Count == 0)
+        {
+            doc.Editor.WriteMessage("\n  O desenho não tem TIN Surface. Traga a surface do topo do pavimento (pode ser por data shortcut).");
+            return null;
+        }
+        List<string> surfaces = (s.Dados.Config.SurfacesTopo ?? new List<string>()).Where(n => noDesenho.Contains(n, StringComparer.CurrentCultureIgnoreCase)).ToList();
+        if (surfaces.Count > 0) return surfaces;
+        var sugestao = noDesenho.Where(n => n.Contains("TOPO", StringComparison.CurrentCultureIgnoreCase)).ToList();
+        List<string>? escolha = !SemJanelas() ? EscolherSurfaces(noDesenho, sugestao) : (sugestao.Count > 0 ? sugestao : noDesenho);
+        if (escolha == null || escolha.Count == 0) return null;
+        s.Dados.Config.SurfacesTopo = escolha;
+        s.Gravar();
+        return escolha;
+    }
+
     private static List<string>? EscolherSurfaces(IReadOnlyList<string> nomes, IReadOnlyCollection<string> marcadas)
     {
         var (janela, resultado) = PavimentoDialogos.CriarSurfaces(nomes, marcadas);
@@ -875,7 +882,7 @@ public sealed class PavimentoCommands
         Editor ed = doc.Editor;
         PavimentoSolidos.Resultado r;
         var relogio = System.Diagnostics.Stopwatch.StartNew();
-        ed.WriteMessage($"\n  Gerando os sólidos de {trechos.Count} trecho(s). Trecho grande leva alguns segundos por camada; Esc interrompe entre um trecho e outro.");
+        ed.WriteMessage($"\n  Gerando os sólidos de {trechos.Count} trecho(s). Esc interrompe entre um trecho e outro.");
         using (new EsperaCursor())
         using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
         {

@@ -41,6 +41,9 @@ public sealed class IfcExportCommands
         public DateTime Started;
         public object? FileDia;
         public List<ObjectId> Corridors = new();
+#if !PASSAGEM_RAMPA
+        public Pavimento.PavimentoIfc.Lote? Pavimento;
+#endif
     }
 
     private static Pending? _pending;
@@ -303,7 +306,7 @@ public sealed class IfcExportCommands
                 ids.AddRange(travs.Where(x => !ids.Contains(x)));
                 what.Add($"{travs.Count} peca(s) de lombofaixa");
             }
-            if (ids.Count == 0)
+            if (ids.Count == 0 && criteria.PavimentoSolucoes.Count == 0)
             {
                 ed.WriteMessage("\nNada para exportar com esses criterios.\n");
                 return;
@@ -337,6 +340,42 @@ public sealed class IfcExportCommands
             PluginLog.Aviso("IFC", $"C3DIFC: {dropped} objeto(s) da lista nao existem mais (apagados ou substituidos); exportados os outros {ids.Count}.");
             ed.WriteMessage($"\n{dropped} objeto(s) da lista nao existem mais (apagados ou substituidos) e ficaram de fora.");
         }
+        List<IfcMapRow> mapa = criteria.Mapeamento;
+#if !PASSAGEM_RAMPA
+        Pavimento.PavimentoIfc.Lote? pavimento = null;
+        if (criteria.PavimentoSolucoes.Count > 0)
+        {
+            pavimento = Pavimento.PavimentoIfc.Criar(doc, criteria.PavimentoSolucoes, out string motivo);
+            if (pavimento is null)
+            {
+                string aviso = "Nada exportado. Camadas do pavimento: " + motivo + ".";
+                PluginLog.Aviso("IFC", "C3DIFC: " + aviso);
+                ed.WriteMessage("\n" + aviso + "\n");
+                return motivo == "cancelado" ? "" : aviso;
+            }
+            ids.AddRange(pavimento.Solidos);
+            selection = (selection.Length > 0 ? selection + Environment.NewLine : "") + pavimento.Resumo;
+            mapa = mapa.Concat(pavimento.Layers
+                .Where(l => !criteria.Mapeamento.Any(m => m.Mapeamento == "LayerName" && m.Nome.Trim().Equals(l, StringComparison.OrdinalIgnoreCase)))
+                .Select(l => new IfcMapRow { Mapeamento = "LayerName", Nome = l, ClasseIfc = "IfcCourse.PAVEMENT" })).ToList();
+        }
+        try
+        {
+            return Exportar(doc, criteria, criteriaPath, ifc, ids, selection, mapa, pavimento);
+        }
+        catch
+        {
+            if (pavimento is not null)
+                Pavimento.PavimentoIfc.Apagar(doc.Database, pavimento);
+            throw;
+        }
+    }
+
+    private static string Exportar(Autodesk.AutoCAD.ApplicationServices.Document doc, IfcCriteria criteria, string criteriaPath, string ifc, List<ObjectId> ids, string selection,
+        List<IfcMapRow> mapa, Pavimento.PavimentoIfc.Lote? pavimento)
+    {
+        Editor ed = doc.Editor;
+#endif
         if (ids.Count == 0)
         {
             ed.WriteMessage("\nNada para exportar.\n");
@@ -345,7 +384,7 @@ public sealed class IfcExportCommands
         // A extensao le sozinha "<nome do ifc>-IfcInfraExportMapping-IFC4X3_ADD2.xlsx" ao lado do .ifc.
         // A planilha e temporaria: apagada depois da exportacao (pedido do Heyvid em 19/11/2026: so o .ifc na pasta).
         string mapping = MappingPath(ifc);
-        IfcMappingWriter.Write(mapping, criteria.Mapeamento);
+        IfcMappingWriter.Write(mapping, mapa);
         _pending = new Pending
         {
             IfcPath = ifc,
@@ -354,7 +393,10 @@ public sealed class IfcExportCommands
             Selected = ids.Count,
             Selection = selection,
             Started = DateTime.Now,
-            Corridors = CorridorIdsOf(ids)
+            Corridors = CorridorIdsOf(ids),
+#if !PASSAGEM_RAMPA
+            Pavimento = pavimento
+#endif
         };
         _lastReport = "";
         ed.WriteMessage($"\nExportando {ids.Count} objetos para {ifc}...");
@@ -594,6 +636,10 @@ public sealed class IfcExportCommands
             ed.WriteMessage("\nC3DIFCRELATORIO roda sozinho depois do C3DIFC.\n");
             return;
         }
+#if !PASSAGEM_RAMPA
+        if (p.Pavimento is not null)
+            Pavimento.PavimentoIfc.Apagar(doc.Database, p.Pavimento);
+#endif
         if (p.FileDia is not null)
         {
             try

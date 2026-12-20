@@ -16,6 +16,7 @@
 - MFREBAIXO v1.30.0: **uniao das lombofaixas nivelada**: plato = superficie de topo + altura de cada travessia (sem altura media), rampas dos bracos saindo da borda do plato, borda encostando no topo do meio-fio rebaixado (tolerancia 1 cm, ajuste ate 4 cm na Configuracao); grelha/tampa so na plataforma (sem a ponta sobre a rampa).
 - MFREBAIXO v1.29.0: **uma declividade para cada rampa** (entrada e saida) e caixinha **A prumo** em cada lado (sem rampa, o meio-fio desce na vertical: degrau de 1 cm de transicao; nao acessivel, sem aviso de 8,33%). Painel: dois campos e duas caixinhas em Propriedades > Tamanho e rampas; na lista, colunas **Rampa entrada** e **Rampa saida** (% ou `prumo`; varias linhas com Ctrl/Shift). `MFREBAIXO` > Declividade pergunta as duas (`Prumo` ou `8.33/6` ainda valem). A escolha fica no rebaixo e passa por Reaplicar, Acertar altura final, Reposicionar, travessia e cadeia de regions. Rampa de rebaixo novo nao entra mais noutro rebaixo do mesmo lado (2.120.1).
 - MFREBAIXO v1.28.0: **altura final exata**. A altura pedida (inclusive 0 e meio-fio levantado) sai igual em todas as secoes do trecho rebaixado, mesmo com alvos de topo e de flowline (antes o REB era um so, calculado na ponta: pedia 0 e ficava 1,9 / 7,7 cm). Com o **MFSARJETA 1.27** a altura vai direta na peca (REB_K + ALT_FINAL); com peca antiga o REB e acertado secao por secao (um Rebuild a mais, so quando precisa). Painel: altura pedida / obtida nas Propriedades, aviso quando diferem mais de 2 mm e botao **Acertar altura final** (tambem MFREBAIXOACERTAR) para os rebaixos ja feitos.
+- C3DIFC v1.8.0: camadas do pavimento por faixas (C3DPAVIMENTO): solidos criados so para a exportacao, com Property Set, e apagados em seguida.
 - C3DIFC v1.5.1: desenho sem zona (Units and Zone) nao sai mais "invisivel": o C3DIFC acrescenta o georreferenciamento que a Autodesk nao grava; a janela avisa "desenho sem zona".
 - C3DIFC v1.5.0: **ponto base** no IFC (marcador vermelho PONTO BASE no IFC Project Base Point do desenho) e SRC pelo EPSG (padrao 31983); opcao de gerar o DWG do ponto base.
 - C3DIFC v1.4.1: meio-fio corrigido pelo volume, pecas omitidas recriadas do solido, sarjeta como IfcKerb pelo code, cascas de link retiradas, alinhamentos compartilhados entre corredores marcados.
@@ -347,7 +348,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.11.1)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.12.0)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -387,9 +388,11 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
 - `C3DPAVSELECIONAR`: clique nos trechos, faixas ou areas no desenho (ou selecione as hachuras antes) para marca-los no painel.
 - `C3DPAVNUMERAR` (numero da faixa), `C3DPAVUNIR` (faixa abrange uma area, ou isola; com a area unida o trecho da faixa
   pode ir ate o fim dela, ex. abertura de canteiro), `C3DPAVAPAGAR` (clique dentro dos trechos no desenho e Enter; opcao
-  Hachuras para selecionar objetos), `C3DPAVHACHURA` (redesenha), `C3DPAVIMPLANTAR` (Implantacao na via toda: propoe um trecho de Alargamento para cada intervalo com pavimento novo, com lista para conferir), `C3DPAVSOLIDOS` (solidos 3D das camadas dos trechos, abaixo da TIN Surface do topo do pavimento, com Property Set `C3D_PAVIMENTO`), `C3DPAVRELER` (le o Corridor e os XREFs de novo),
+  Hachuras para selecionar objetos), `C3DPAVHACHURA` (redesenha), `C3DPAVIMPLANTAR` (Implantacao na via toda: propoe um trecho de Alargamento para cada intervalo com pavimento novo, com lista para conferir), `C3DPAVSOLIDOS` (solidos 3D das camadas dos trechos, abaixo da TIN Surface do topo do pavimento, com Property Set `C3D_PAVIMENTO`; deixa o DWG bem maior e nao e necessario para o IFC), `C3DPAVRELER` (le o Corridor e os XREFs de novo),
   `C3DPAVLAYER` (layer do XREF por clique). Em `C3DPAVTRECHO`, Solucao e uma lista de opcoes na linha de comando.
 - Listas: clique no cabecalho ordena; botao direito no cabecalho filtra a coluna (texto, ou um valor da propria coluna). Ao lado das listas, o quadro Propriedades / Camadas mostra os dados do que esta marcado (somas quando sao varias linhas, volumes por camada, placas e juntas do PED); Ctrl+C copia; liga e desliga em Exibir.
+- Cada hachura leva o Property Set `C3D_PAVIMENTO_TRECHO` (solucao, faixa, estacas, camadas, espessura, area, volume), sempre em dia com o painel. Em desenho antigo, use Redesenhar hachuras.
+- IFC: no `C3DIFC`, marque as solucoes em "Camadas do pavimento". Os solidos existem so durante a exportacao.
 - Dados no proprio DWG. Nada no Corridor nem nos XREFs e alterado.
 - Testes da logica (sem Civil): `dotnet test tests/Pavimento.Calc.Tests`. Fotos do visor fora do Civil (Windows):
   `dotnet run -c Release --project tests/Pavimento.Visor.Foto`.

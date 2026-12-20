@@ -1,12 +1,8 @@
-using System.Collections.Specialized;
 using System.Globalization;
 using Autodesk.AutoCAD.Geometry;
-using Autodesk.AutoCAD.Runtime;
 using Autodesk.Civil.ApplicationServices;
 using Civil3D2026Plugin.Infrastructure;
 using Civil3D2026Plugin.Modules.Pavimento.Calc;
-using AecPropData = Autodesk.Aec.PropertyData;
-using AecPropDb = Autodesk.Aec.PropertyData.DatabaseServices;
 
 namespace Civil3D2026Plugin.Modules.Pavimento;
 
@@ -23,7 +19,7 @@ internal static class PavimentoSolidos
 {
     private const string Modulo = "PAVIMENTO";
     private const string Marca = "SOLIDO";
-    public const string PropertySet = "C3D_PAVIMENTO";
+    private const string MarcaTemporaria = "SOLIDO-IFC";
 
     public sealed record Resultado(int Trechos, int Solidos, double Volume, List<string> Avisos);
 
@@ -204,10 +200,12 @@ internal static class PavimentoSolidos
 
     /// <summary>
     /// Gera os solidos dos trechos (apaga antes os que o trecho ja tinha). Tudo na transacao recebida: um U desfaz.
-    /// <paramref name="cancelar"/> e consultado entre um trecho e outro.
+    /// <paramref name="cancelar"/> e consultado entre um trecho e outro. Com <paramref name="temporarios"/> (exportacao IFC) os solidos
+    /// vao para essa lista e os do trecho nao sao tocados; quem chamou apaga depois.
     /// </summary>
     public static Resultado Gerar(AcadDb.Database db, AcadDb.Transaction tr, PavSessao s, IReadOnlyList<PavTrecho> trechos,
-        IReadOnlyCollection<string> surfaces, Func<bool> cancelar, Action<string> dizer)
+        IReadOnlyCollection<string> surfaces, Func<bool> cancelar, Action<string> dizer,
+        List<AcadDb.ObjectId>? temporarios = null)
     {
         var avisos = new List<string>();
         int feitos = 0, solidos = 0; double volume = 0;
@@ -218,7 +216,7 @@ internal static class PavimentoSolidos
 
         PavimentoHatch.GarantirRegAppPublico(tr, db);
         AcadDb.ObjectId definicao = AcadDb.ObjectId.Null;
-        try { definicao = GarantirDefinicao(tr, db); }
+        try { definicao = PavimentoPropriedades.DefinicaoSolido(tr, db); }
         catch (System.Exception ex) { avisos.Add("Property Set não criado: " + ex.Message); PluginLog.Aviso(Modulo, "Sólidos: Property Set: " + ex.Message); }
 
         int k = 0;
@@ -232,7 +230,7 @@ internal static class PavimentoSolidos
             List<PavCamada> camadas = CamadasSolidas(sol);
             if (camadas.Count == 0) { avisos.Add($"Trecho {t.Id}: a solução {sol.Nome} não tem camada com espessura."); continue; }
             dizer($"\n  {k}/{trechos.Count}: trecho {t.Id} ({sol.Nome}, {t.AlvoTexto})...");
-            Apagar(db, tr, t);
+            if (temporarios == null) Apagar(db, tr, t);
             int antes = solidos;
             List<string> layers = camadas.Select(x => LayerDaCamada(s.Dados.Config, sol, x)).ToList();
             List<AcadDb.ObjectId> layerIds = layers.Select(x => GarantirLayer(tr, db, x, sol)).ToList();
@@ -249,12 +247,13 @@ internal static class PavimentoSolidos
                     ent.ColorIndex = 256;
                     ent.XData = new AcadDb.ResultBuffer(
                         new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataRegAppName, PavimentoHatch.RegApp),
-                        new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataAsciiString, Marca),
+                        new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataAsciiString, temporarios == null ? Marca : MarcaTemporaria),
                         new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataInteger32, t.Id));
-                    t.ListaSolidos().Add(ent.Handle.Value.ToString("X"));
+                    if (temporarios == null) t.ListaSolidos().Add(ent.Handle.Value.ToString("X"));
+                    else temporarios.Add(ent.ObjectId);
                     volume += vol; solidos++;
                     if (definicao.IsNull) continue;
-                    try { Propriedades(tr, ent, definicao, t, sol, camadas[c], c + 1, topos[c], vol); }
+                    try { PavimentoPropriedades.NoSolido(tr, ent, definicao, t, sol, camadas[c], c + 1, topos[c], vol); }
                     catch (System.Exception ex) { PluginLog.Diag(Modulo, $"Sólidos: Property Set do trecho {t.Id}: {ex.Message}"); }
                 }
             }
@@ -307,84 +306,5 @@ internal static class PavimentoSolidos
             if (solidos > antes) feitos++;
         }
         return new Resultado(feitos, solidos, volume, avisos);
-    }
-
-    // ------------------------------------------------------------------ Property Set
-
-    private static readonly (string Nome, AecPropData.DataType Tipo, string Descricao)[] Campos =
-    {
-        ("Trecho", AecPropData.DataType.Integer, "Número do trecho no painel de pavimentação."),
-        ("Solucao", AecPropData.DataType.Text, "Solução de pavimentação."),
-        ("Descricao", AecPropData.DataType.Text, "Descrição da solução."),
-        ("Faixa", AecPropData.DataType.Text, "Faixa ou área do trecho."),
-        ("Limite", AecPropData.DataType.Text, "Faixa inteira ou Alargamento."),
-        ("Estaca_inicial", AecPropData.DataType.Text, "Estaca inicial do trecho."),
-        ("Estaca_final", AecPropData.DataType.Text, "Estaca final do trecho."),
-        ("Camada", AecPropData.DataType.Text, "Material da camada."),
-        ("Ordem", AecPropData.DataType.Integer, "Posição da camada, de cima para baixo."),
-        ("Espessura_cm", AecPropData.DataType.Real, "Espessura da camada, em centímetros."),
-        ("Profundidade_topo_cm", AecPropData.DataType.Real, "Distância do topo do pavimento ao topo da camada, em centímetros."),
-        ("Area_m2", AecPropData.DataType.Real, "Área do trecho em planta."),
-        ("Volume_m3", AecPropData.DataType.Real, "Volume do sólido."),
-    };
-
-    private static AcadDb.ObjectId GarantirDefinicao(AcadDb.Transaction tr, AcadDb.Database db)
-    {
-        var dic = new AecPropDb.DictionaryPropertySetDefinitions(db);
-        AecPropDb.PropertySetDefinition def;
-        AcadDb.ObjectId id;
-        void Completar()
-        {
-            var tem = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (AecPropDb.PropertyDefinition p in def.Definitions) tem.Add(p.Name);
-            foreach ((string nome, AecPropData.DataType tipo, string descricao) in Campos)
-            {
-                if (tem.Contains(nome)) continue;
-                var p = new AecPropDb.PropertyDefinition();
-                p.SetToStandard(db);
-                p.SubSetDatabaseDefaults(db);
-                p.Name = nome; p.Description = descricao; p.DataType = tipo; p.IsVisible = true;
-                def.Definitions.Add(p);
-            }
-        }
-        if (dic.Has(PropertySet, tr))
-        {
-            id = dic.GetAt(PropertySet);
-            def = (AecPropDb.PropertySetDefinition)tr.GetObject(id, AcadDb.OpenMode.ForWrite, false);
-            Completar();
-            return id;
-        }
-        def = new AecPropDb.PropertySetDefinition();
-        def.SetToStandard(db);
-        def.SubSetDatabaseDefaults(db);
-        def.Description = "Camada de pavimento gerada pelo painel de pavimentação por faixas (Civil3D2026Plugin).";
-        def.SetAppliesToFilter(new StringCollection { RXObject.GetClass(typeof(AcadDb.Solid3d)).Name }, false);
-        Completar();   // os campos entram antes de registrar a definicao
-        dic.AddNewRecord(PropertySet, def);
-        tr.AddNewlyCreatedDBObject(def, true);
-        return def.ObjectId;
-    }
-
-    private static void Propriedades(AcadDb.Transaction tr, AcadDb.Entity e, AcadDb.ObjectId definicao, PavTrecho t, PavSolucao sol, PavCamada cam,
-        int ordem, double acima, double volume)
-    {
-        AcadDb.ObjectId psId;
-        try { psId = AecPropDb.PropertyDataServices.GetPropertySet(e, definicao); }
-        catch (System.Exception) { psId = AcadDb.ObjectId.Null; }
-        if (psId.IsNull)
-        {
-            AecPropDb.PropertyDataServices.AddPropertySet(e, definicao);
-            psId = AecPropDb.PropertyDataServices.GetPropertySet(e, definicao);
-        }
-        if (psId.IsNull || tr.GetObject(psId, AcadDb.OpenMode.ForWrite, false) is not AecPropDb.PropertySet ps) return;
-        var valores = new Dictionary<string, object>
-        {
-            ["Trecho"] = t.Id, ["Solucao"] = sol.Nome, ["Descricao"] = sol.Descricao, ["Faixa"] = t.AlvoTexto,
-            ["Limite"] = t.Modo == PavTrecho.Fatia ? "Alargamento" : "Faixa inteira",
-            ["Estaca_inicial"] = Estaca.Texto(t.Inicio), ["Estaca_final"] = Estaca.Texto(t.Fim),
-            ["Camada"] = cam.Material, ["Ordem"] = ordem, ["Espessura_cm"] = cam.Espessura, ["Profundidade_topo_cm"] = acima * 100.0,
-            ["Area_m2"] = t.Area, ["Volume_m3"] = volume,
-        };
-        foreach ((string nome, object valor) in valores) ps.SetAt(ps.PropertyNameToId(nome), valor);
     }
 }

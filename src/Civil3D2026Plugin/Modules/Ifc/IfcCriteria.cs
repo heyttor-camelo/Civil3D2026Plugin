@@ -104,6 +104,9 @@ internal sealed class IfcCriteria
     /// <summary>Grava também "&lt;ifc&gt; - PONTO BASE.dwg" (só o ponto, em coordenadas reais, para inserir em 0,0,0). Desligado por padrão.</summary>
     public bool PontoBaseDwg { get; set; }
 
+    /// <summary>Solucoes de pavimentacao cujas camadas saem no .ifc (solidos criados so para a exportacao). Vazio = nenhuma.</summary>
+    public List<string> PavimentoSolucoes { get; set; } = new();
+
     // Marcacoes da janela do C3DIFC (gravadas para a proxima vez). Nomes/ids; vazio = padrao.
     public List<string> CorredoresDesmarcados { get; set; } = new();
 

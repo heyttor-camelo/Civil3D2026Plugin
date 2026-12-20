@@ -28,9 +28,10 @@ internal static class PavimentoStore
         catch (FormatException) { return PavDados.DeJson(null); }
     }
 
-    /// <summary>Grava dentro da transacao dada (o documento ja deve estar travado).</summary>
+    /// <summary>Grava dentro da transacao dada (o documento ja deve estar travado) e poe em dia o Property Set das hachuras.</summary>
     public static void Gravar(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados)
     {
+        PavimentoPropriedades.Atualizar(db, tr, dados);
         var nod = (AcadDb.DBDictionary)tr.GetObject(db.NamedObjectsDictionaryId, AcadDb.OpenMode.ForRead);
         AcadDb.DBDictionary dic;
         if (nod.Contains(Dicionario))
