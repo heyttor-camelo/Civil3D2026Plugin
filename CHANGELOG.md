@@ -1,3 +1,10 @@
+## 2.191.2 - PAVIMENTO v0.6.2: emenda da hachura entre faixa e area unida, icones redesenhados
+
+- Defeito da 2.191.1 achado no teste do notebook: o Alargamento de uma faixa com area unida saia com contornos internos de area quase zero na emenda entre a parte da faixa e a da area (ate 12 contornos), e o AutoCAD deixava de dar a Area dessa hachura. A area calculada pelo plugin estava certa. Corrigido: a emenda e fechada depois de juntar as duas partes (`OpcoesModelo.EmendaDaAreaUnida`, 15 mm) e aneis menores que 0,01 m2 sao descartados (`AreaMinAnel`); a hachura tambem deixa de receber furo menor que isso, em qualquer trecho.
+- Icones redesenhados: numerar faixas (algarismos 1 e 2 na pista), unir e isolar area (faixa com a esquina cheia x faixa com a esquina so em contorno), ler o desenho (pista com a seta de reler), editar trecho (grip no limite com a seta de esticar), pendencias (triangulo maior). Novo `pav-apagar` para o `C3DPAVAPAGAR` na Ribbon; `C3DPAVIMENTO` e `C3DPAVAPAGAR` sem selo no canto (cobria o desenho em 16 px).
+- Tema claro do painel: a marca ambar dos icones fica mais escura (`ToolIcons.AmbarNoClaro`); a clara sumia no fundo branco.
+- Testes da logica: 46 (novo: a parte nova de faixa com area unida sai sem anel de emenda).
+
 ## 2.191.1 - PAVIMENTO v0.6.1: abertura de canteiro unida a faixa, apagar clicando no trecho, solucao em lista, icones de pavimentacao
 
 - Pedidos do Heyvid no teste em tela de 19/12/2026 (19h43 a 19h48).

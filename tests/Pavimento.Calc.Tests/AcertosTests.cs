@@ -1,3 +1,4 @@
+using Clipper2Lib;
 using Civil3D2026Plugin.Modules.Pavimento.Calc;
 using Xunit;
 using Xunit.Abstractions;
@@ -286,5 +287,36 @@ public class AcertosTests
             var m3 = ModeloPavimento.Montar(e3, op);
             Assert.Equal(solta.FatiaNovaFaixa(o.FaixaVizinha, 0, 2000).Area + solta.FatiaNovaArea(o).Area, m3.FatiaNovaFaixa(o.FaixaVizinha, 0, 2000).Area, 1);
         }
+    }
+
+    /// <summary>
+    /// A parte nova de uma faixa com area unida sai sem aneis de emenda (fiapos de area quase zero entre a parte da faixa
+    /// e a da area): com eles o Hatch nasce com contornos internos degenerados e Hatch.Area deixa de responder.
+    /// </summary>
+    [Fact]
+    public void AlargamentoDeFaixaComAreaUnidaNaoTemAnelDeEmenda()
+    {
+        var e = WaldyrTests.Carregar();
+        if (e == null) return;
+        var op = new OpcoesModelo { LarguraMinFaixa = 0.5 };
+        var solta = ModeloPavimento.Montar(e, op);
+        int casos = 0;
+        foreach (AreaAParte o in solta.Areas.Where(x => x.FaixaVizinha > 0))
+        {
+            var e2 = WaldyrTests.Carregar()!;
+            e2.Unioes.Add(new AjusteArea(o.Referencia.Estaca, o.Referencia.Afast, o.FaixaVizinha));
+            var m = ModeloPavimento.Montar(e2, op);
+            var (de, ate) = m.ExtensaoDaFaixa(o.FaixaVizinha)!.Value;
+            foreach (var (a, b) in new[] { (de, ate), (o.De - 15, o.Ate + 15), (o.De - 15, 0.5 * (o.De + o.Ate)) })
+            {
+                Regiao r = m.FatiaNovaFaixa(o.FaixaVizinha, a, b);
+                if (r.Vazia) continue;
+                casos++;
+                var areas = r.Caminhos.Select(c => Clipper.Area(c) / (Regiao.Escala * Regiao.Escala)).ToList();
+                _out.WriteLine($"A{o.Id} + faixa {o.FaixaVizinha} [{a:0.0} a {b:0.0}]: {r.Area:0.00} m2, aneis {string.Join(" ", areas.Select(x => x.ToString("0.0000")))}");
+                Assert.DoesNotContain(areas, x => Math.Abs(x) < 0.02);
+            }
+        }
+        Assert.True(casos >= 6);
     }
 }

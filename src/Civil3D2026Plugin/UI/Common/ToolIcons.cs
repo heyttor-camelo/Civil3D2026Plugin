@@ -19,13 +19,19 @@ internal static class ToolIcons
         return b;
     }
 
+    /// <summary>Ambar mais escuro, para icone sobre fundo claro (o ambar da casa some no branco).</summary>
+    public static readonly WM.Brush AmbarNoClaro = Congelado(new WM.SolidColorBrush(WM.Color.FromRgb(200, 120, 0)));
+
     /// <summary>Icone no tom do texto (traco) e do destaque (detalhes e massa), com a marca ambar. Chave desconhecida usa "generico".</summary>
-    public static WM.ImageSource Create(string? key, WM.Brush traco, WM.Brush destaque)
+    public static WM.ImageSource Create(string? key, WM.Brush traco, WM.Brush destaque) => Create(key, traco, destaque, Ambar);
+
+    /// <summary>Igual, com a cor da marca ambar escolhida (tema claro: <see cref="AmbarNoClaro"/>).</summary>
+    public static WM.ImageSource Create(string? key, WM.Brush traco, WM.Brush destaque, WM.Brush ambar)
     {
         var group = new WM.DrawingGroup();
         // Moldura transparente para o icone ocupar sempre 16x16.
         group.Children.Add(new WM.GeometryDrawing(WM.Brushes.Transparent, null, new WM.RectangleGeometry(new System.Windows.Rect(0, 0, 16, 16))));
-        group.Children.Add(IconArt.Desenho(key, traco, destaque, Ambar));
+        group.Children.Add(IconArt.Desenho(key, traco, destaque, ambar));
         var image = new WM.DrawingImage(group);
         image.Freeze();
         return image;

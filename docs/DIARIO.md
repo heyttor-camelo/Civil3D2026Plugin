@@ -8,6 +8,18 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 - nuvem (Claude) - 2.191.2 Pavimento 0.6.2: emenda da hachura com area unida, icones redesenhados
+
+- Defeito achado pelo notebook na 2.191.1 (contornos internos de area quase zero no Alargamento de faixa com area unida; o
+  AutoCAD nao dava a Area da hachura): reproduzido na nuvem com os dados do KM 01 (A6 unida a faixa 1 = 5 aneis de emenda).
+  Corrigido em `FatiaNovaFaixa` (fecha 15 mm depois de juntar, corta pela faixa com as areas, descarta anel menor que 0,01 m2) e,
+  por seguranca, em `PavimentoHatch` (furo menor que 0,01 m2 nao entra na hachura). Teste novo exige que nao sobre anel de emenda.
+- Icones fracos em 16 px (opiniao do notebook) redesenhados: numerar, unir, isolar, ler, editar trecho, pendencias; `pav-apagar`
+  novo; selo tirado de `C3DPAVIMENTO` e `C3DPAVAPAGAR` na Ribbon; ambar mais escuro no tema claro do painel.
+- Conferido na nuvem: 0 erros de compilacao, 46 testes, previa dos icones nos dois temas. Nada rodou no Civil.
+- Nao mexido: digitar so "T" na lista de solucoes escolhe Tipo1 sem avisar do Tipo2 (visto no accoreconsole; conferir em tela).
+- Pendente: build, teste da hachura com area unida (1 contorno, Area do AutoCAD respondendo) e entrega pelo notebook.
+
 ## 19/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - 2.191.1 Pavimento 0.6.1: testado sem tela e entregue, com um defeito na hachura
 
 - Copia do VR742-PLA-001 no accoreconsole. A7 unida a F7, F3 ou F2 soma so a parte nova dela (10,79 de 22,57 m2); trecho da F7 vai ate 30+13,23 no comando e em Editar trecho; sem uniao o teto segue 30+04,91. Numeros fixos iguais aos da 2.190.3.

@@ -35,8 +35,8 @@ COMANDOS = {
     "C3DUNIRHACHURAS": ("hachura", "juntar"), "C3DBYBLOCK": ("bloco", None),
     "C3DCOPIARPERFIL": ("perfilcopiar", None),
     "C3DLISP": ("lisp", None), "C3DLISPLIST": ("lisp", "lista"), "C3DLISPCARREGAR": ("lisp", "atualizar"),
-    "C3DPAVIMENTO": ("pavimento", "painel"), "C3DPAVTRECHO": ("pav-trecho-novo", None), "C3DPAVNUMERAR": ("pav-numerar", None),
-    "C3DPAVUNIR": ("pav-unir", None), "C3DPAVAPAGAR": ("pav-trechos", "corte"), "C3DPAVHACHURA": ("pav-redesenhar", None),
+    "C3DPAVIMENTO": ("pavimento", None), "C3DPAVTRECHO": ("pav-trecho-novo", None), "C3DPAVNUMERAR": ("pav-numerar", None),
+    "C3DPAVUNIR": ("pav-unir", None), "C3DPAVAPAGAR": ("pav-apagar", None), "C3DPAVHACHURA": ("pav-redesenhar", None),
     "C3DPAVRELER": ("pav-ler", None), "C3DPAVLAYER": ("pav-layer", None), "C3DPAVSELECIONAR": ("pav-selecionar", None),
     "TESTEDLL": ("teste", None),
 }

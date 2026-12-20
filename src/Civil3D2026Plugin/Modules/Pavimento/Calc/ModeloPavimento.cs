@@ -38,6 +38,13 @@ public sealed class OpcoesModelo
     /// (m), mesmo com <see cref="LarguraMinFaixa"/> menor. 0 = como ate a 2.190.1 (a ligacao vale como linha desenhada).
     /// </summary>
     public double LigacaoPertoDoBordo { get; set; } = 1.8;
+    /// <summary>
+    /// Fresta fechada na emenda entre a parte nova da faixa e a da area unida a ela (m): as duas encostam por uma aresta
+    /// que nao coincide ao milimetro.
+    /// </summary>
+    public double EmendaDaAreaUnida { get; set; } = 0.015;
+    /// <summary>Anel (furo ou ilha) da parte nova menor que isto e descartado (m2).</summary>
+    public double AreaMinAnel { get; set; } = 0.01;
     /// <summary>Area a parte menor que isto e ignorada (m2).</summary>
     public double AreaMinParte { get; set; } = 2.0;
     /// <summary>Largura media minima de uma area a parte ou fatia (m).</summary>
@@ -674,12 +681,30 @@ public sealed class ModeloPavimento
             int antes = soma.Count;
             foreach (var ar in Areas.Where(ar => ar.UnidaAFaixa == numero))
                 soma.AddRange(FatiaNovaArea(ar).Caminhos);
-            if (soma.Count > antes) toda = R(Clipper.Union(soma, FillRule.NonZero));
+            if (soma.Count > antes)
+            {
+                // a parte da faixa e a da area encostam por uma aresta que nao coincide ao milimetro: sem fechar a emenda
+                // sobram aneis de area quase zero, e o Hatch nasce com contornos internos degenerados
+                var limite = RegiaoFaixa(numero, Eixo.Inicio, Eixo.Fim);
+                double f = Opcoes.EmendaDaAreaUnida * Regiao.Escala;
+                var uni = Clipper.InflatePaths(Clipper.InflatePaths(Clipper.Union(soma, FillRule.NonZero), f, JoinType.Miter, EndType.Polygon), -f, JoinType.Miter, EndType.Polygon);
+                toda = R(SemFiapos(Clipper.Intersect(uni, limite.Caminhos, FillRule.NonZero)));
+            }
             _fatiaDaFaixa[numero] = toda;
         }
         if (toda.Vazia) return toda;
         var reg = RegiaoFaixa(numero, s1, s2);
-        return reg.Vazia ? reg : R(Clipper.Intersect(toda.Caminhos, reg.Caminhos, FillRule.NonZero));
+        return reg.Vazia ? reg : R(SemFiapos(Clipper.Intersect(toda.Caminhos, reg.Caminhos, FillRule.NonZero)));
+    }
+
+    /// <summary>Tira os aneis (furos ou ilhas) de area desprezivel, menor que Opcoes.AreaMinAnel.</summary>
+    private Paths64 SemFiapos(Paths64 caminhos)
+    {
+        double min = Opcoes.AreaMinAnel * Regiao.Escala * Regiao.Escala;
+        if (min <= 0 || caminhos.All(c => Math.Abs(Clipper.Area(c)) >= min)) return caminhos;
+        var limpo = new Paths64(caminhos.Count);
+        foreach (var c in caminhos) if (Math.Abs(Clipper.Area(c)) >= min) limpo.Add(c);
+        return limpo;
     }
 
     /// <summary>

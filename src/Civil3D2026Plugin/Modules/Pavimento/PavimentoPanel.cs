@@ -249,7 +249,7 @@ internal sealed class PavimentoPanel : SW.Window
     private WM.ImageSource IconeDe(string chave)
     {
         if (!_icones.TryGetValue(chave, out WM.ImageSource? img))
-            _icones[chave] = img = ToolIcons.Create(chave, T.Text, T.Accent);
+            _icones[chave] = img = TemaClaro ? ToolIcons.Create(chave, T.Text, T.Accent, ToolIcons.AmbarNoClaro) : ToolIcons.Create(chave, T.Text, T.Accent);
         return img;
     }
 

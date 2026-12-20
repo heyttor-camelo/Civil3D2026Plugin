@@ -295,6 +295,8 @@ internal static class PavimentoHatch
             h.HatchStyle = AcadDb.HatchStyle.Normal;
             for (int i = 0; i < aneis.Count; i++)
             {
+                // furo de area desprezivel (fiapo de emenda): com ele o Hatch.Area deixa de responder
+                if (i > 0 && AreaDoAnel(aneis[i]) < 0.01) continue;
                 var (loop, bulges) = Laco(aneis[i]);
                 if (loop.Count < 4) continue;
                 h.AppendLoop((i == 0 ? AcadDb.HatchLoopTypes.External : AcadDb.HatchLoopTypes.Default) | AcadDb.HatchLoopTypes.Polyline, loop, bulges);
@@ -342,6 +344,19 @@ internal static class PavimentoHatch
             catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Ordem de desenho: " + ex.Message); }
         }
         return criadas.Count;
+    }
+
+    private static double AreaDoAnel(List<Pt> anel)
+    {
+        if (anel.Count < 3) return 0;
+        // relativo ao primeiro ponto: com coordenadas UTM o produto direto perde os milimetros
+        double a = 0, ox = anel[0].X, oy = anel[0].Y;
+        for (int i = 0; i < anel.Count; i++)
+        {
+            Pt p = anel[i], q = anel[(i + 1) % anel.Count];
+            a += (p.X - ox) * (q.Y - oy) - (q.X - ox) * (p.Y - oy);
+        }
+        return Math.Abs(a) / 2;
     }
 
     internal static (Point2dCollection, DoubleCollection) Laco(List<Pt> anel)
