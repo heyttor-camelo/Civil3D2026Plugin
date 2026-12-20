@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - 2.191.1 Pavimento 0.6.1: testado sem tela e entregue, com um defeito na hachura
+
+- Copia do VR742-PLA-001 no accoreconsole. A7 unida a F7, F3 ou F2 soma so a parte nova dela (10,79 de 22,57 m2); trecho da F7 vai ate 30+13,23 no comando e em Editar trecho; sem uniao o teto segue 30+04,91. Numeros fixos iguais aos da 2.190.3.
+- `C3DPAVAPAGAR`: clique, desmarcar, ponto fora, opcao Hachuras, confirmacao Sim e Nao, e U: certos. Solucao em lista funciona; digitar so "T" escolhe Tipo1 sem avisar que ha Tipo2 (no accoreconsole).
+- **Defeito novo (regressao):** Alargamento de faixa com area unida sai com contornos internos de area quase zero na emenda faixa/area (F7+A7 4 contornos, F1+A6 12) e o AutoCAD nao da mais a Area dessa hachura (na 2.190.3 dava: F1 27+15 a 31+00 = 172,05). A area do plugin esta certa. Causa em `FatiaNovaFaixa` (uniao sem fechar a emenda); na bancada, fechar 15 mm resolveu. Correcao com a nuvem.
+- 0 erros, nenhum aviso novo, 45 de 45 testes. Civil aberto: so a DLL com numero; a oficial segue 2.190.3. Fotos e saidas em `diag\pavimento\teste-2.191.1`.
+- **Nao testado:** nada com mouse dentro do Civil (contorno aceso ao clicar, lista de solucoes por clique, Ribbon).
+
 ## 20/12/2026 - nuvem (Claude) - 2.191.1 Pavimento 0.6.1: abertura de canteiro, apagar no desenho, solucao em lista, icones
 
 - Pedidos do Heyvid das 19h43 a 19h48 de 19/12 (os de painel sairam na 2.191.0, pelo notebook).
