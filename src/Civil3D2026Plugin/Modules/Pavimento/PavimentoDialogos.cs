@@ -459,4 +459,66 @@ internal static class PavimentoDialogos
         d.Validar = () => { resultado = MarcarLayers(padroes, layers, marcados); return true; };
         return (d.Form, () => resultado);
     }
+
+    /// <summary>
+    /// Importar nota de servico: as linhas da planilha com caixa de marcar (marcada = vira trecho) e a situacao de cada
+    /// uma. Linha que nao pode entrar (fora da via, faixa que nao existe, em cima de trecho ja lancado, nao entendida)
+    /// fica cinza, sem marcar. Devolve as linhas marcadas.
+    /// </summary>
+    internal static (WF.Form Janela, Func<List<ItemImport>?> Resultado) CriarImportacao(string arquivo, IReadOnlyList<ItemImport> itens,
+        IReadOnlyList<(int Linha, string Motivo)> recusadas, IReadOnlyCollection<string> solucoesNovas)
+    {
+        var d = new DialogoNativo("Importar nota de serviço - " + System.IO.Path.GetFileName(arquivo),
+            "Linhas da planilha: Faixa, Estaca inicial, Estaca final e Solução. Marcada = vira trecho, com a hachura da solução.\n\n" +
+            "Linha cinza não entra. Situação diz o motivo: fora da via deste desenho, faixa que não existe aqui, em cima de um trecho " +
+            "do mesmo limite já lançado, ou linha não entendida.\n" +
+            "Cortada: a linha passa do começo ou do fim da faixa neste desenho e entra só até lá.\n" +
+            "Solução nova: ainda não existe no desenho e é criada com a descrição da planilha.\n" +
+            "Limite: Faixa inteira, ou Alargamento quando a planilha tem a coluna Limite.\n\n" +
+            "Espaço marca ou desmarca as linhas selecionadas. U desfaz a importação inteira.",
+            "Importar", "Cria os trechos marcados e as hachuras deles. U desfaz.");
+        WF.ListView lista = d.ListaMarcar("Linha", "Faixa", "Início", "Fim", "Solução", "Limite", "Situação");
+        var novas = new HashSet<string>(solucoesNovas, StringComparer.CurrentCultureIgnoreCase);
+        var linhas = new List<(int Linha, WF.ListViewItem Item)>();
+        foreach (ItemImport it in itens)
+        {
+            NotaLinhaLida o = it.Origem;
+            string situacao = it.Situacao;
+            if (it.Pode && novas.Contains(o.Solucao)) situacao = situacao.Length == 0 ? "Solução nova" : situacao + "; solução nova";
+            var li = new WF.ListViewItem(o.Linha.ToString(Br)) { Checked = it.Pode, Tag = it };
+            li.SubItems.Add(it.Area != null ? it.Area.Codigo : o.Alvo);
+            li.SubItems.Add(Estaca.Texto(it.Pode ? it.Inicio : o.Inicio));
+            li.SubItems.Add(Estaca.Texto(it.Pode ? it.Fim : o.Fim));
+            li.SubItems.Add(o.Solucao);
+            li.SubItems.Add(o.Modo == NotaImport.Fatia ? "Alargamento" : "Faixa inteira");
+            li.SubItems.Add(situacao);
+            if (!it.Pode) DialogoNativo.Bloquear(li);
+            linhas.Add((o.Linha, li));
+        }
+        foreach ((int linha, string motivo) in recusadas)
+        {
+            var li = new WF.ListViewItem(linha.ToString(Br));
+            for (int k = 0; k < 5; k++) li.SubItems.Add("");
+            li.SubItems.Add(motivo);
+            DialogoNativo.Bloquear(li);
+            linhas.Add((linha, li));
+        }
+        lista.Items.AddRange(linhas.OrderBy(x => x.Linha).Select(x => x.Item).ToArray());
+        DialogoNativo.AjustarLista(lista, 22, 6);
+        d.Dica(lista, "Marcada = vira trecho.");
+        d.Esticar(lista);
+        d.LarguraMinima = 420;
+        d.Acao.Enabled = itens.Any(x => x.Pode);
+        List<ItemImport>? resultado = null;
+        d.Validar = () =>
+        {
+            var marcadas = new List<ItemImport>();
+            foreach (WF.ListViewItem li in lista.Items)
+                if (li.Checked && li.Tag is ItemImport it && it.Pode) marcadas.Add(it);
+            if (marcadas.Count == 0) { d.Aviso("Marque ao menos uma linha."); return false; }
+            resultado = marcadas;
+            return true;
+        };
+        return (d.Form, () => resultado);
+    }
 }

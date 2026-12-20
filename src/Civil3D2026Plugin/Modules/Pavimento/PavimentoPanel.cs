@@ -409,6 +409,8 @@ internal sealed class PavimentoPanel : SW.Window
             C3DCommands.Pavimento.Trecho, () => NovoTrecho(null)));
         b.Children.Add(Icone("pav-trecho-editar", "Editar trecho", "Solução, limite e estacas do trecho marcado.", null, EditarTrechoMarcado));
         b.Children.Add(Icone("excluir", "Apagar", "Apaga os trechos marcados e as hachuras deles, com confirmação. Sem trecho marcado, clique nos trechos no desenho. U desfaz.", C3DCommands.Pavimento.Apagar, () => ApagarTrechos(TrechosMarcados())));
+        b.Children.Add(Icone("pav-importar", "Importar nota de serviço", "Lê a planilha .xlsx (Faixa, Estaca inicial, Estaca final, Solução) e cria os trechos. Mostra as linhas antes de lançar. U desfaz.",
+            C3DCommands.Pavimento.Importar, () => Enviar(C3DCommands.Pavimento.Importar)));
         b.Children.Add(Separador());
         b.Children.Add(Icone("pav-selecionar", "Selecionar em planta", "Clique nos trechos, faixas ou áreas no desenho para marcá-los aqui. Com hachuras já selecionadas, marca os trechos delas.",
             C3DCommands.Pavimento.Selecionar, () => Enviar(C3DCommands.Pavimento.Selecionar)));
@@ -460,6 +462,8 @@ internal sealed class PavimentoPanel : SW.Window
         WC.StackPanel b = Bandeja();
         b.Children.Add(Icone("excel", "Exportar para Excel", "Grava a nota de serviço em .xlsx com as fórmulas: estacas, extensão, largura média, " +
             "área por solução e volume por camada. Abre o arquivo ao terminar.", null, ExportarExcel));
+        b.Children.Add(Icone("pav-importar", "Importar nota de serviço", "Lê a planilha .xlsx (Faixa, Estaca inicial, Estaca final, Solução) e cria os trechos. Mostra as linhas antes de lançar. U desfaz.",
+            C3DCommands.Pavimento.Importar, () => Enviar(C3DCommands.Pavimento.Importar)));
         b.Children.Add(Icone("copiar", "Copiar", "Copia as duas tabelas, com os valores, para colar no Excel.", null, CopiarPlanilha));
         b.Children.Add(Separador());
         b.Children.Add(Icone("pav-camadas", "Camadas", "Material e espessura das camadas da solução da linha marcada: é o que dá o volume.", null, EditarCamadasDaMarcada));

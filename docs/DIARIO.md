@@ -8,6 +8,20 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 - nuvem (Claude) - 2.192.0 Pavimento 0.7.0: importar a nota de servico
+
+- Heyvid (19/12, 21h25): "consegue controlar o computador e reproduzir as solucoes que estao naquela planilha da waldyr soeiro? ou
+  entao, ter uma forma de importar". Feita a importacao (controlar o Civil dele por cliques seria lento e mexeria no Civil em uso).
+- `C3DPAVIMPORTAR` + botao no painel + janela de conferencia (WinForms, lista de marcar). Logica em `Calc/XlsxLeitor.cs` e
+  `Calc/NotaImport.cs`; comando em `PavimentoCommands.cs` (`Importar`, `ImportarItens`); janela em `PavimentoDialogos.CriarImportacao`.
+- Planilha real da Waldyr (56 linhas, 2+9,50 a 143+4,60, faixas 1 a 4) contra os dados do KM 01: 17 linhas entram (5 cortadas no
+  comeco ou no fim da via, que vai de ~3+0 a 35+10), 39 ficam fora da via deste desenho. A planilha nao vai para o git
+  (teste `PlanilhaReal` so roda com NOTA_XLSX=caminho).
+- Conferido na nuvem: 0 erros de compilacao, sem aviso novo, 51 testes. Nada rodou no Civil: nem a janela, nem a criacao dos
+  trechos. Pendente: build, teste sem tela (FILEDIA 0) na copia do VR742-PLA-001 com a planilha do Drive, foto da janela e entrega.
+- Decisoes minhas, a confirmar com ele no uso: linha em cima de trecho ja lancado (mesmo limite) nao entra; a Implantacao da
+  observacao 2 da planilha continua sendo lancada a mao como Alargamento (a planilha nao tem linha para ela).
+
 ## 19/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - 2.191.2 Pavimento 0.6.2: testado sem tela e entregue
 
 - Defeito da 2.191.1 corrigido, conferido no accoreconsole com copia do VR742-PLA-001: F7 29+10 a 30+13,23 com A7 unida = 1 contorno, Area 38,507; F1 27+15 a 31+00 com A6 = 1 contorno, Area 172,045. Igual depois de `C3DPAVHACHURA`.

@@ -1,3 +1,12 @@
+## 2.192.0 - PAVIMENTO v0.7.0: importar a nota de servico (planilha .xlsx)
+
+- Pedido do Heyvid (19/12/2026, 21h25): reproduzir no desenho as solucoes da planilha da Av. Waldyr Soeiro, ou ter como importa-la.
+- Novo `C3DPAVIMPORTAR` e botao "Importar nota de servico" nas abas Trechos e Planilha. Le o .xlsx sem biblioteca externa (`Calc/XlsxLeitor`), acha a tabela pela linha de titulos (Faixa, Estaca inicial, Estaca final, Solucao; opcionais Descricao da solucao, Limite, Inicio (m), Fim (m)) e para na linha Total. Serve para a planilha de projeto e para a que o painel exporta (nesta as estacas sao formula: valem os metros; Faixa pode ser o codigo de uma area).
+- Antes de lancar, a janela mostra cada linha com caixa de marcar e a Situacao (`Calc/NotaImport.Conferir`): linha que passa do comeco ou do fim da faixa neste desenho entra cortada; fica de fora a que cai fora da via, numa faixa que nao existe, sem area de pavimento, em cima de um trecho do mesmo limite ja lancado ou de uma linha anterior da planilha, e a que nao foi entendida.
+- Importar cria os trechos e as hachuras numa transacao so (um U desfaz tudo); os de Alargamento primeiro, para os de faixa inteira ja nascerem com o desconto. Solucao que nao existe no desenho e criada com a descricao da planilha, as camadas padrao do nome e a primeira cor livre.
+- Com FILEDIA = 0 (script, teste sem tela) o caminho do arquivo e a confirmacao vao pela linha de comando.
+- Icone `pav-importar`. Testes da logica: 51 (leitor de .xlsx, tabela da nota, ida e volta com a planilha exportada, conferencia com as faixas).
+
 ## 2.191.2 - PAVIMENTO v0.6.2: emenda da hachura entre faixa e area unida, icones redesenhados
 
 - Defeito da 2.191.1 achado no teste do notebook: o Alargamento de uma faixa com area unida saia com contornos internos de area quase zero na emenda entre a parte da faixa e a da area (ate 12 contornos), e o AutoCAD deixava de dar a Area dessa hachura. A area calculada pelo plugin estava certa. Corrigido: a emenda e fechada depois de juntar as duas partes (`OpcoesModelo.EmendaDaAreaUnida`, 15 mm) e aneis menores que 0,01 m2 sao descartados (`AreaMinAnel`); a hachura tambem deixa de receber furo menor que isso, em qualquer trecho.

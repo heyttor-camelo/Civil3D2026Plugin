@@ -208,6 +208,7 @@ public static class CommandCatalog
                     new CommandDefinition(C3DCommands.Pavimento.Reler, "Ler o desenho", "Le de novo o Corridor e os xrefs e remonta as faixas (nao altera o Corridor)."),
                     new CommandDefinition(C3DCommands.Pavimento.Layer, "Layer do xref", "Clique numa linha do xref para usar o layer dela como divisa de faixa ou bordo existente."),
                     new CommandDefinition(C3DCommands.Pavimento.Selecionar, "Selecionar em planta", "Clique nos trechos, faixas ou areas no desenho (ou selecione as hachuras antes) para marca-los no painel."),
+                    new CommandDefinition(C3DCommands.Pavimento.Importar, "Importar nota de servico", "Le a nota de servico em .xlsx (Faixa, Estaca inicial, Estaca final, Solucao) e cria os trechos, com confirmacao."),
                     new CommandDefinition(C3DCommands.Pavimento.Executar, "Acao do painel", "Executa a acao pedida no painel de pavimentacao.", ShowInRibbon: false)
                 }),
 

@@ -377,3 +377,17 @@ naqueles projetos" (pranchas PAV-PLA, geradas pela LISP LOTE_PED do escritorio).
   contraria).
 - Linhas de canalizacao (LCA) continuam ignoradas: testado contar a LCA que continua a divisa do canteiro, o ganho foi de 1 m2
   e as outras LCA criavam faixas falsas entre as estacas 14+15 e 16.
+
+## 7.11 Importar a nota de servico (plugin 2.192.0, Pavimento 0.7.0)
+
+- Entrada: .xlsx com a tabela Faixa / Estaca inicial / Estaca final / Solucao (planilha de projeto, ou a exportada pelo
+  painel). A linha de titulos e achada pelo nome das colunas, em qualquer aba; a tabela acaba na linha "Total".
+- Estaca: o texto digitado ("27+15,40") vale mais que a coluna de metros; se a estaca e formula (planilha exportada), valem os
+  metros. Coluna Limite com "Alargamento" = so a parte nova; sem a coluna, faixa inteira. Faixa com o codigo de uma area (A6)
+  = trecho da area.
+- Conferencia com o desenho (`NotaImport.Conferir`): corta no comeco e no fim da faixa (`ExtensaoDaFaixa`); recusa fora da
+  via, faixa que nao existe, sem area, sobre trecho do mesmo limite ja lancado e sobre linha anterior da planilha. Quem decide
+  o que entra e o usuario, na lista de marcar; nada e lancado sem a janela (ou, com FILEDIA = 0, sem o Sim na linha de comando).
+- A importacao nao apaga nem altera trecho existente. Um U desfaz tudo (uma transacao, um comando).
+- A Implantacao das observacoes da nota (pavimento novo que prevalece sobre a solucao da faixa) nao tem linha na planilha:
+  continua sendo lancada como Alargamento, que desconta a area dos trechos importados.

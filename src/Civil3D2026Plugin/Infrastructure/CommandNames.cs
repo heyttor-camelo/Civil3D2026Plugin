@@ -97,6 +97,7 @@ public static class CommandNames
         public const string Reler = "C3DPAVRELER";
         public const string Layer = "C3DPAVLAYER";
         public const string Selecionar = "C3DPAVSELECIONAR";
+        public const string Importar = "C3DPAVIMPORTAR";
         public const string Executar = "C3DPAVEXEC";
     }
 

@@ -665,6 +665,179 @@ public sealed class PavimentoCommands
             System.Windows.Forms.MessageBoxIcon.Question, System.Windows.Forms.MessageBoxDefaultButton.Button2) == System.Windows.Forms.DialogResult.Yes;
     }
 
+    // ------------------------------------------------------------------ importar nota de servico
+
+    /// <summary>
+    /// Importar nota de servico: le a planilha (.xlsx) com Faixa, Estaca inicial, Estaca final e Solucao, mostra as
+    /// linhas conferidas com o desenho e cria os trechos marcados. Um U desfaz a importacao inteira. Com FILEDIA = 0
+    /// (script) o arquivo e a confirmacao vao pela linha de comando.
+    /// </summary>
+    [CommandMethod(C3DCommands.Pavimento.Importar, CommandFlags.Modal)]
+    public void Importar()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        Editor ed = doc.Editor;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            if (!Garantir(s, ed) || s.Modelo == null) return;
+            bool janelas = SemJanelas() == false;
+            string? arquivo = EscolherNota(doc, janelas);
+            if (arquivo == null) return;
+            NotaLida? nota;
+            try { nota = NotaImport.Ler(arquivo); }
+            catch (System.Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            {
+                PluginLog.Aviso(Modulo, "Importar nota: " + ex.Message);
+                ed.WriteMessage("\n  Não consegui abrir a planilha: " + ex.Message);
+                return;
+            }
+            catch (System.Exception ex) when (ex is System.IO.InvalidDataException or System.Xml.XmlException)
+            {
+                PluginLog.Aviso(Modulo, "Importar nota: " + ex.Message);
+                ed.WriteMessage("\n  O arquivo não é uma planilha .xlsx válida.");
+                return;
+            }
+            if (nota == null || nota.Linhas.Count + nota.Recusadas.Count == 0)
+            {
+                ed.WriteMessage("\n  A planilha não tem a tabela da nota de serviço: colunas Faixa, Estaca inicial, Estaca final e Solução.");
+                return;
+            }
+            List<ItemImport> itens = NotaImport.Conferir(nota, s.Modelo,
+                s.Dados.Trechos.Select(t => new TrechoExistente(t.Id, t.Faixa, t.AreaCodigo, t.Inicio, t.Fim, t.Modo)));
+            var novas = itens.Where(i => i.Pode && s.Dados.Solucao(i.Origem.Solucao) == null)
+                .Select(i => i.Origem.Solucao).Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
+            PluginLog.Info(Modulo, $"Importar nota: {arquivo}, aba {nota.Aba}, {nota.Linhas.Count} linha(s), {itens.Count(i => i.Pode)} podem entrar, " +
+                $"{nota.Recusadas.Count} não entendida(s)");
+
+            List<ItemImport>? escolhidos;
+            if (janelas)
+            {
+                var (janela, resultado) = PavimentoDialogos.CriarImportacao(arquivo, itens, nota.Recusadas, novas);
+                using (janela)
+                    escolhidos = AcApp.ShowModalDialog(janela) == System.Windows.Forms.DialogResult.OK ? resultado() : null;
+            }
+            else escolhidos = ConfirmarImportacaoNaLinha(ed, itens, nota);
+            if (escolhidos == null || escolhidos.Count == 0) return;
+            ImportarItens(doc, s, escolhidos);
+        }
+        catch (System.Exception ex) { Falha(ex, "importar a nota de serviço"); }
+        PavSessao.Avisar();
+    }
+
+    // FILEDIA = 0 (script, accoreconsole): sem janelas
+    private static bool SemJanelas()
+    {
+        try { return Convert.ToInt32(AcApp.GetSystemVariable("FILEDIA")) == 0; }
+        catch (System.Exception) { return false; }
+    }
+
+    private static string? EscolherNota(Document doc, bool janelas)
+    {
+        if (!janelas)
+        {
+            var op = new PromptStringOptions("\nPlanilha da nota de serviço (.xlsx): ") { AllowSpaces = true };
+            PromptResult r = doc.Editor.GetString(op);
+            if (r.Status != PromptStatus.OK) return null;
+            string c = r.StringResult.Trim().Trim('"');
+            if (c.Length == 0) return null;
+            if (!System.IO.File.Exists(c)) { doc.Editor.WriteMessage("\n  Arquivo não encontrado."); return null; }
+            return c;
+        }
+        string pasta = "";
+        try { pasta = System.IO.Path.IsPathRooted(doc.Name) ? System.IO.Path.GetDirectoryName(doc.Name) ?? "" : ""; }
+        catch (System.ArgumentException) { }
+        using var dlg = new System.Windows.Forms.OpenFileDialog
+        {
+            Title = "Importar nota de serviço",
+            Filter = "Excel (*.xlsx)|*.xlsx",
+            CheckFileExists = true,
+            Multiselect = false,
+        };
+        if (pasta.Length > 0 && System.IO.Directory.Exists(pasta)) dlg.InitialDirectory = pasta;
+        return dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK ? dlg.FileName : null;
+    }
+
+    private static List<ItemImport>? ConfirmarImportacaoNaLinha(Editor ed, List<ItemImport> itens, NotaLida nota)
+    {
+        foreach (ItemImport i in itens.Where(i => !i.Pode))
+            ed.WriteMessage($"\n  Linha {i.Origem.Linha} ({i.Origem.Alvo}, {Estaca.Texto(i.Origem.Inicio)} a {Estaca.Texto(i.Origem.Fim)}, {i.Origem.Solucao}): {i.Situacao}.");
+        foreach ((int linha, string motivo) in nota.Recusadas) ed.WriteMessage($"\n  Linha {linha}: {motivo}.");
+        var podem = itens.Where(i => i.Pode).ToList();
+        if (podem.Count == 0) { ed.WriteMessage("\n  Nenhuma linha da planilha entra neste desenho."); return null; }
+        var op = new PromptKeywordOptions($"\nImportar {podem.Count} trecho(s) da planilha?") { AllowNone = true };
+        op.Keywords.Add("Sim"); op.Keywords.Add("Nao", "Nao", "Não");
+        op.Keywords.Default = "Sim";
+        PromptResult r = ed.GetKeywords(op);
+        bool sim = r.Status == PromptStatus.None || (r.Status == PromptStatus.OK && r.StringResult == "Sim");
+        return sim ? podem : null;
+    }
+
+    // cores das solucoes criadas pela importacao: a primeira ainda nao usada
+    private static readonly int[] CoresNovas = { 2, 3, 4, 5, 6, 30, 40, 50, 140, 200, 210, 1 };
+
+    /// <summary>Cria os trechos das linhas escolhidas (e as solucoes que faltam), numa transacao so.</summary>
+    internal static List<PavTrecho> ImportarItens(Document doc, PavSessao s, IReadOnlyList<ItemImport> itens)
+    {
+        Editor ed = doc.Editor;
+        var novas = new List<string>();
+        foreach (ItemImport i in itens)
+        {
+            PavSolucao? sol = s.Dados.Solucao(i.Origem.Solucao);
+            if (sol == null)
+            {
+                string nome = i.Origem.Solucao;
+                var usadas = new HashSet<int>(s.Dados.Solucoes.Where(x => x.Rgb == null).Select(x => x.Cor));
+                s.Dados.Solucoes.Add(new PavSolucao
+                {
+                    Nome = nome, Descricao = i.Origem.Descricao,
+                    Cor = CoresNovas.FirstOrDefault(c => !usadas.Contains(c), 7),
+                    Camadas = PavCamada.Padrao(nome), Placa = PavSolucao.PlacaPadrao(nome),
+                });
+                novas.Add(nome);
+            }
+            else if (string.IsNullOrWhiteSpace(sol.Descricao) && i.Origem.Descricao.Length > 0) sol.Descricao = i.Origem.Descricao;
+        }
+
+        var criados = new List<PavTrecho>();
+        var semArea = new List<int>();
+        using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+        {
+            // os de Alargamento primeiro: os de faixa inteira ja nascem com o desconto deles
+            foreach (ItemImport i in itens.OrderBy(i => i.Origem.Modo == NotaImport.Fatia ? 0 : 1))
+            {
+                var t = new PavTrecho
+                {
+                    Solucao = s.Dados.Solucao(i.Origem.Solucao)!.Nome, Faixa = i.Faixa, Inicio = i.Inicio, Fim = i.Fim,
+                    Modo = i.Origem.Modo == NotaImport.Fatia ? PavTrecho.Fatia : PavTrecho.Inteira,
+                };
+                if (i.Area is AreaAParte a) { t.AreaCodigo = a.Codigo; t.AreaEstaca = a.Referencia.Estaca; t.AreaAfast = a.Referencia.Afast; }
+                Regiao? reg = s.RegiaoDoTrecho(t);
+                if (reg == null || reg.Vazia || reg.Area < 0.01) { semArea.Add(i.Origem.Linha); continue; }
+                t.Id = s.Dados.ProximoId++;
+                s.Referenciar(t);
+                PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim), s.PlacasDoTrecho(t, reg));
+                s.Dados.Trechos.Add(t);
+                criados.Add(t);
+            }
+            PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+            tr.Commit();
+        }
+        ed.WriteMessage($"\n  {criados.Count} trecho(s) importado(s), {Estaca.N(criados.Sum(t => t.Area), "0.0")} m². U desfaz." +
+            (novas.Count > 0 ? $" Solução nova: {string.Join(", ", novas)}." : ""));
+        if (semArea.Count > 0)
+            ed.WriteMessage($"\n  Linha(s) {string.Join(", ", semArea.OrderBy(x => x))} da planilha sem área de pavimento: não entraram.");
+        // trechos de faixa inteira que ja existiam e ficam debaixo de um Alargamento importado
+        List<PavTrecho> dep = s.Dependentes(criados.Where(t => t.Modo == PavTrecho.Fatia)).Where(o => !criados.Contains(o)).ToList();
+        if (dep.Count > 0)
+            Redesenhar(doc, s, dep, $"\n  Alargamento descontado do trecho {string.Join(", ", dep.Select(o => o.Id + " (" + o.Solucao + ")"))}.");
+        PluginLog.Info(Modulo, $"Nota importada: {criados.Count} trecho(s), {Estaca.N(criados.Sum(t => t.Area), "0.00")} m2" +
+            (novas.Count > 0 ? ", soluções novas: " + string.Join(", ", novas) : "") +
+            (semArea.Count > 0 ? ", linhas sem área: " + string.Join(", ", semArea) : ""));
+        return criados;
+    }
+
     // ------------------------------------------------------------------ selecionar em planta
 
     /// <summary>Alvo do proximo C3DPAVTRECHO escolhido no painel: numero da faixa, ou ponto de referencia da area.</summary>

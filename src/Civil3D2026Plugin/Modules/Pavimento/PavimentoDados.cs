@@ -193,23 +193,5 @@ internal static class Estaca
     }
 
     /// <summary>Aceita "27+15,40", "27+15.4", "27" (estaca inteira) e "555,40m" / "555.4 m" (metros).</summary>
-    public static bool Ler(string? texto, out double s)
-    {
-        s = 0;
-        if (string.IsNullOrWhiteSpace(texto)) return false;
-        string t = texto.Trim().ToLowerInvariant().Replace(" ", "");
-        bool metros = t.EndsWith('m');
-        if (metros) t = t[..^1];
-        static bool Num(string x, out double v)
-            => double.TryParse(x.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
-        int i = t.IndexOf('+');
-        if (i > 0)
-        {
-            if (!Num(t[..i], out double e) || !Num(t[(i + 1)..], out double r)) return false;
-            s = e * 20.0 + r; return true;
-        }
-        if (!Num(t, out double v)) return false;
-        s = metros ? v : v * 20.0;
-        return true;
-    }
+    public static bool Ler(string? texto, out double s) => NotaImport.LerEstaca(texto, out s);
 }

@@ -335,7 +335,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.6.2)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.7.0)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -366,6 +366,12 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
   junta (II, IV, V) no layer `PAV-SOL-<solucao>-COTAS`. Ex.: trecho reto de 19 m = 4 placas de 4,75 m; em curva o numero de
   placas vem do comprimento pelo meio da faixa e a cota mostra a medida real no bordo externo. Altura do texto na
   Configuracao (Text height, 0,30 m = 2 mm em 1:150). Juntas e cotas sao refeitas com a hachura.
+- `C3DPAVIMPORTAR` (botao "Importar nota de servico" em Trechos e em Planilha): le a nota de servico em .xlsx (colunas Faixa,
+  Estaca inicial, Estaca final e Solucao; opcionais Descricao, Limite, Inicio (m) e Fim (m)), tanto a planilha de projeto quanto
+  a que o painel exporta. Mostra as linhas com caixa de marcar e a situacao de cada uma (cortada no fim da faixa, fora da via
+  deste desenho, faixa que nao existe, em cima de trecho ja lancado) e cria os trechos marcados com as hachuras. Solucao que
+  nao existe e criada com a descricao da planilha. Um U desfaz a importacao inteira. Com FILEDIA = 0 o arquivo e a confirmacao
+  vao pela linha de comando.
 - `C3DPAVSELECIONAR`: clique nos trechos, faixas ou areas no desenho (ou selecione as hachuras antes) para marca-los no painel.
 - `C3DPAVNUMERAR` (numero da faixa), `C3DPAVUNIR` (faixa abrange uma area, ou isola; com a area unida o trecho da faixa
   pode ir ate o fim dela, ex. abertura de canteiro), `C3DPAVAPAGAR` (clique dentro dos trechos no desenho e Enter; opcao
