@@ -475,8 +475,29 @@ internal static class PavimentoDialogos
     /// </summary>
     internal static (WF.Form Janela, Func<List<ItemImport>?> Resultado) CriarImportacao(string arquivo, IReadOnlyList<ItemImport> itens,
         IReadOnlyList<(int Linha, string Motivo)> recusadas, IReadOnlyCollection<string> solucoesNovas)
+        => CriarImportacao(itens, recusadas, solucoesNovas, null, arquivo);
+
+    /// <summary>Janela de conferencia da Implantacao na via toda: a mesma lista de marcar, com os intervalos de pavimento novo.</summary>
+    internal static (WF.Form Janela, Func<List<ItemImport>?> Resultado) CriarImplantacao(IReadOnlyList<ItemImport> itens, IReadOnlyCollection<string> solucoesNovas)
+        => CriarImportacao(itens, Array.Empty<(int, string)>(), solucoesNovas, ("Implantação na via toda",
+            "Onde há pavimento novo (fora do bordo existente), faixa por faixa e nas áreas fora das faixas. " +
+            "Marcada = vira trecho de Alargamento com a solução mostrada.\n\n" +
+            "Situação: área do pavimento novo no intervalo. Onde já existe trecho de Alargamento na faixa, nada é proposto.\n" +
+            "O Alargamento prevalece sobre o trecho de faixa inteira no mesmo lugar: a hachura dele é descontada.\n\n" +
+            "Espaço marca ou desmarca as linhas selecionadas. U desfaz tudo.",
+            "Lançar", "Cria os trechos de Alargamento marcados e as hachuras deles. U desfaz.", "Nº"));
+
+    private static (WF.Form Janela, Func<List<ItemImport>?> Resultado) CriarImportacao(IReadOnlyList<ItemImport> itens,
+        IReadOnlyList<(int Linha, string Motivo)> recusadas, IReadOnlyCollection<string> solucoesNovas,
+        (string Titulo, string Ajuda, string Acao, string Dica, string Coluna)? textos, string arquivo = "")
     {
-        var d = new DialogoNativo("Importar nota de serviço - " + System.IO.Path.GetFileName(arquivo),
+        if (textos is { } tx)
+            return MontarImportacao(new DialogoNativo(tx.Titulo, tx.Ajuda, tx.Acao, tx.Dica), tx.Coluna, itens, recusadas, solucoesNovas);
+        return MontarImportacao(NotaDialogo(arquivo), "Linha", itens, recusadas, solucoesNovas);
+    }
+
+    private static DialogoNativo NotaDialogo(string arquivo)
+        => new DialogoNativo("Importar nota de serviço - " + System.IO.Path.GetFileName(arquivo),
             "Linhas da planilha: Faixa, Estaca inicial, Estaca final e Solução. Marcada = vira trecho, com a hachura da solução.\n\n" +
             "As linhas que entram vêm primeiro. Linha cinza não entra. Situação diz o motivo: fora da via deste desenho, faixa que " +
             "não existe aqui, toda coberta por trecho do mesmo limite já lançado, ou linha não entendida.\n" +
@@ -486,7 +507,11 @@ internal static class PavimentoDialogos
             "Limite: Faixa inteira, ou Alargamento quando a planilha tem a coluna Limite.\n\n" +
             "Espaço marca ou desmarca as linhas selecionadas. U desfaz a importação inteira.",
             "Importar", "Cria os trechos marcados e as hachuras deles. U desfaz.");
-        WF.ListView lista = d.ListaMarcar("Linha", "Faixa", "Início", "Fim", "Solução", "Limite", "Situação");
+
+    private static (WF.Form Janela, Func<List<ItemImport>?> Resultado) MontarImportacao(DialogoNativo d, string coluna, IReadOnlyList<ItemImport> itens,
+        IReadOnlyList<(int Linha, string Motivo)> recusadas, IReadOnlyCollection<string> solucoesNovas)
+    {
+        WF.ListView lista = d.ListaMarcar(coluna, "Faixa", "Início", "Fim", "Solução", "Limite", "Situação");
         var novas = new HashSet<string>(solucoesNovas, StringComparer.CurrentCultureIgnoreCase);
         // as que entram primeiro; depois as cinzas
         var linhas = new List<(int Ordem, int Linha, WF.ListViewItem Item)>();

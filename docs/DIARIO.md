@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 - nuvem (Claude) - 2.194.0 Pavimento 0.9.0: Implantacao na via toda
+
+- Heyvid confirmou em tela (19/12 23h31) os tres Corridors e a importacao (56 trechos, 34.160,68 m2) e escolheu os proximos passos: Implantacao automatica, acabamento do painel, solidos 3D.
+- `C3DPAVIMPLANTAR` (`Calc/Implantacao.cs`, `PavimentoCommands.Implantar`, `PavimentoDialogos.CriarImplantacao`, reaproveita `ImportarItens`). Dados do KM 01: 8 itens, 313,07 m2 (F1 63,86; F2 11,62; F3 22,38 e 1,17; F7 82,74; A5 5,15; A6 114,87; A7 11,29), 3,3 s.
+- Nuvem: 0 erros, 53 testes. Nada rodou no Civil. Pendente: build, teste sem tela (KM 01 e tres Corridors) e entrega.
+
 ## 19/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - 2.193.2 Pavimento 0.8.2: faixas certas ao juntar Corridors
 
 - Corrigida a ligacao falsa de 948 m entre bordos (CHANGELOG 2.193.2 e PAVIMENTO-PLANO 7.12). Com 2 e com 3 Corridors: F6 acaba em 20+01,00, trecho 14 da F4 = 843,62 m2, F4 com borda no bordo do pavimento de 57+15 a 60+04, faixas 1 a 9, F1 a F4 seguidas.

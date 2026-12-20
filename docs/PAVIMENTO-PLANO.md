@@ -408,3 +408,11 @@ naqueles projetos" (pranchas PAV-PLA, geradas pela LISP LOTE_PED do escritorio).
   fixo mais baixo nao serve: ha vaos verdadeiros de 172 e 313 m.
 - Bordo que acaba numa boca de rua e volta so como linha de sinalizacao (o bordo volta adiante, do lado de fora de uma faixa
   adicional): emenda ate `OpcoesModelo.VaoEntreTipos` (60 m); acima de 20 m, so sem outra linha a menos de 1 m.
+
+## 7.13 Implantacao na via toda (plugin 2.194.0, Pavimento 0.9.0)
+
+- `C3DPAVIMPLANTAR`: para cada faixa, `FatiaNovaFaixa` na extensao toda; cada parte ligada com 0,5 m2 ou mais da um
+  intervalo de estacas (projecao dos vertices no eixo); intervalos a menos de 1 m sao juntados; sai o que ja tem trecho
+  de Alargamento. Areas fora das faixas (nao unidas) entram inteiras. Solucao: Implantacao. Limites 0,5 m2 e 1 m sao
+  escolhas da implementacao, nao do Heyvid.
+- A lista de conferencia e a mesma janela da importacao da nota; criar passa por `ImportarItens`.

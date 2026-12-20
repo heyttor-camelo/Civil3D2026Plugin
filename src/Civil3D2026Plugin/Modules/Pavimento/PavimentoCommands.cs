@@ -726,6 +726,51 @@ public sealed class PavimentoCommands
         PavSessao.Avisar();
     }
 
+    /// <summary>
+    /// Implantacao na via toda: propoe um trecho de Alargamento para cada intervalo com pavimento novo (faixas e areas),
+    /// mostra a lista para conferir e cria os marcados numa transacao so (um U desfaz).
+    /// </summary>
+    [CommandMethod(C3DCommands.Pavimento.Implantar, CommandFlags.Modal)]
+    public void Implantar()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        Editor ed = doc.Editor;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            if (!Garantir(s, ed) || s.Modelo == null) return;
+            string solucao = s.Dados.Solucao("Implantação")?.Nome ?? "Implantação";
+            List<ItemImport> itens;
+            using (PluginLog.Medir(Modulo, "Implantação na via toda"))
+                itens = Implantacao.Conferir(s.Modelo,
+                    s.Dados.Trechos.Select(t => new TrechoExistente(t.Id, t.Faixa, t.AreaCodigo, t.Inicio, t.Fim, t.Modo, t.Solucao)), solucao);
+            if (itens.Count == 0) { ed.WriteMessage("\n  Nenhum pavimento novo sem Alargamento lançado."); return; }
+            var novas = s.Dados.Solucao(solucao) == null ? new List<string> { solucao } : new List<string>();
+            List<ItemImport>? escolhidos;
+            if (!SemJanelas())
+            {
+                var (janela, resultado) = PavimentoDialogos.CriarImplantacao(itens, novas);
+                using (janela)
+                    escolhidos = AcApp.ShowModalDialog(janela) == System.Windows.Forms.DialogResult.OK ? resultado() : null;
+            }
+            else
+            {
+                foreach (ItemImport i in itens)
+                    ed.WriteMessage($"\n  {(i.Area != null ? i.Area.Codigo : "Faixa " + i.Faixa)}: {Estaca.Texto(i.Inicio)} a {Estaca.Texto(i.Fim)}, {i.Situacao}.");
+                var op = new PromptKeywordOptions($"\nLançar {itens.Count} trecho(s) de Alargamento ({solucao})?") { AllowNone = true };
+                op.Keywords.Add("Sim"); op.Keywords.Add("Nao", "Nao", "Não");
+                op.Keywords.Default = "Sim";
+                PromptResult r = ed.GetKeywords(op);
+                escolhidos = r.Status == PromptStatus.None || (r.Status == PromptStatus.OK && r.StringResult == "Sim") ? itens : null;
+            }
+            if (escolhidos == null || escolhidos.Count == 0) return;
+            ImportarItens(doc, s, escolhidos, "lançado(s)");
+        }
+        catch (System.Exception ex) { Falha(ex, "lançar a Implantação"); }
+        PavSessao.Avisar();
+    }
+
     // FILEDIA = 0 (script, accoreconsole): sem janelas
     private static bool SemJanelas()
     {
@@ -780,7 +825,7 @@ public sealed class PavimentoCommands
     private static readonly int[] CoresNovas = { 2, 3, 4, 5, 6, 30, 40, 50, 140, 200, 210, 1 };
 
     /// <summary>Cria os trechos das linhas escolhidas (e as solucoes que faltam), numa transacao so.</summary>
-    internal static List<PavTrecho> ImportarItens(Document doc, PavSessao s, IReadOnlyList<ItemImport> itens)
+    internal static List<PavTrecho> ImportarItens(Document doc, PavSessao s, IReadOnlyList<ItemImport> itens, string feito = "importado(s)")
     {
         Editor ed = doc.Editor;
         var novas = new List<string>();
@@ -843,7 +888,7 @@ public sealed class PavimentoCommands
         }
         var partes = new List<string>();
         if (criados.Count > 0)
-            partes.Add($"{criados.Count} trecho(s) importado(s), {Estaca.N(criados.Sum(t => t.Area), "0.0")} m²");
+            partes.Add($"{criados.Count} trecho(s) {feito}, {Estaca.N(criados.Sum(t => t.Area), "0.0")} m²");
         if (estendidos.Count > 0)
             partes.Add($"Trecho(s) {string.Join(", ", estendidos.Select(t => t.Id).OrderBy(x => x))} continuado(s) até a estaca da planilha, " +
                 $"{Estaca.N(estendidos.Sum(t => t.Area) - areaAntes, "+0.0;-0.0;0.0")} m²");

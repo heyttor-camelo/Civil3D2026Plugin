@@ -1,3 +1,10 @@
+## 2.194.0 - PAVIMENTO v0.9.0: Implantacao na via toda
+
+- Pedido do Heyvid (19/12/2026, 23h37). A nota de servico nao tem linha de Implantacao (ela prevalece sobre a solucao da faixa), entao cada Alargamento era lancado a mao.
+- Novo `C3DPAVIMPLANTAR` e botao "Implantacao na via toda" na aba Trechos: acha, faixa por faixa e nas areas fora das faixas, os intervalos de estaca com pavimento novo (`Calc/Implantacao.Conferir`; minimo 0,5 m2; pedacos a menos de 1 m um do outro viram um trecho) e mostra a lista de marcar com a area de cada um. Lancar cria os trechos de Alargamento com a solucao Implantacao numa transacao so (um U desfaz) e desconta a parte nova dos trechos de faixa inteira que estao por baixo.
+- Onde a faixa ja tem trecho de Alargamento, so e proposto o que sobra; area que ja tem, nao e proposta. FILEDIA = 0: lista e confirmacao pela linha de comando.
+- Icone novo `pav-implantar`.
+
 ## 2.193.2 - PAVIMENTO v0.8.2: faixas certas ao juntar Corridors
 
 - Com o KM 01 e o KM 02 marcados, o bordo direito que acabava no meio do KM 01 era ligado a um bordo do KM 02 quase 950 m adiante. A faixa 6 perdia o fim dela para a faixa 4 (uns 13 m2 perto da 20+0), e a faixa 4 ficava larga demais de 57+15 a 60+04, com um pedaco da boca da rua e uma segunda hachura de 1 m2 no mesmo trecho.
