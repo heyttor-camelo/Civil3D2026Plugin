@@ -43,6 +43,10 @@ public sealed class PluginApplication : IExtensionApplication
         if (ModuleSettings.IsCommandEnabled(C3DCommands.Corridor.OcultarPlanta))
             PlanVisibilityManager.Initialize();
 
+        // Ordem dos fills do Corridor (C3DORDEMFILL): redesenha os Corridors com ordem propria gravada no DWG.
+        if (ModuleSettings.IsCommandEnabled(C3DCommands.Corridor.OrdemFill))
+            Civil3D2026Plugin.Modules.CorridorTools.FillOrder.FillOrderManager.Initialize();
+
         // Rede viaria (C3DVIARIO): bordos e intersecoes associativos aos eixos.
         if (ModuleSettings.IsCategoryEnabled("Viario"))
             ViarioSync.Initialize();
@@ -118,6 +122,7 @@ public sealed class PluginApplication : IExtensionApplication
         Civil3D2026Plugin.Modules.Hydro.HydroSync.Terminate();
         ViarioSync.Terminate();
         PlanVisibilityManager.Terminate();
+        Civil3D2026Plugin.Modules.CorridorTools.FillOrder.FillOrderManager.Terminate();
         SolidLinkTooltip.Terminate();
         RibbonUiManager.Terminate();
         PluginLog.Encerrar();

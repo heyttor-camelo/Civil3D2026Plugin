@@ -304,6 +304,15 @@ public static class CommandCatalog
 
             new(
                 "Corridor",
+                "Ordem dos fills",
+                C3DVersions.FillOrder,
+                new[]
+                {
+                    new CommandDefinition(C3DCommands.Corridor.OrdemFill, "Ordem dos fills", "Escolhe qual Material Area Fill do Code Set Style fica por cima em planta: o plugin redesenha o Corridor na tela e na plotagem com os fills na ordem da lista (so com o plugin carregado).")
+                }),
+
+            new(
+                "Corridor",
                 "Passagem semi-elevada",
                 C3DVersions.RaisedCrossing,
                 new[]

@@ -309,6 +309,18 @@ C3DOCULTARPLANTA  -> [Ligar/Desligar/Prefixos]; prefixos separados por ;
 
 Combine com um estilo de corredor que mostre links/shapes/feature lines apenas na aba Plan para ter o corredor em planta e os solidos no 3D.
 
+## Ordem dos fills do Corridor (C3DORDEMFILL v1.0.0)
+
+Modulo em `Modules/CorridorTools/FillOrder`. Escolhe qual Material Area Fill do Code Set Style fica por cima em planta. O Civil decide essa ordem sozinho (baseline, region e offset da borda de cada link, sem opcao para mudar); o plugin redesenha o Corridor na tela e na plotagem com os fills na ordem da lista. O Corridor e o Code Set Style nao mudam.
+
+```text
+C3DORDEMFILL  -> selecione os Corridors; janela com os fills (Topo/Subir/Descer/Fundo), Linhas por cima, Ordem do Civil
+```
+
+- A ordem fica gravada no DWG (um U desfaz) e e refeita sozinha depois de cada rebuild do Corridor.
+- Vale so com o plugin carregado: em xref, em outro computador sem o plugin ou em PDF gerado sem ele aparece a ordem do Civil.
+- Com `FILEDIA` = 0 a lista e a nova ordem vao pela linha de comando (ex. `2,1,3`, ou `Civil`).
+
 ## Quadro de ruas (C3DQUADRORUAS v1.0.0)
 
 Modulo em `Modules/Quadros`. Exporta o quadro de ruas em .xlsx (layout da planilha RTA/TCE): rua, estaqueamento inicial/final, extensao, largura da pista, area e coordenadas geograficas (DD°MM'SS.ss") de inicio e fim.

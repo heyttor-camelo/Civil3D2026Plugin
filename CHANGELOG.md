@@ -1,3 +1,10 @@
+## 2.196.0 - CORRIDOR C3DORDEMFILL v1.0.0: ordem dos Material Area Fill em planta
+
+- Pedido do Heyvid (20/12/2026): controlar qual Material Area Fill do Code Set Style fica por cima (viaduto de Indaiatuba: vigas `pre-laje` listrando a laje e barreira New Jersey coberta).
+- Regra do Civil medida antes (copia do C3D_PB_VIA_5_GEO_V0_ e 34 corredores de teste): baseline, region, offset da borda do link mais perto do eixo, elevacao, ordem da subassembly; nao ha opcao no Civil.
+- Novo `C3DORDEMFILL`: janela com os fills encontrados no desenho dos Corridors escolhidos (nome do estilo, layer, codes, cor), Topo/Subir/Descer/Fundo, Linhas por cima e Ordem do Civil. Um DrawableOverrule redesenha o Corridor com as pecas do EXPLODE (em memoria, nada e gravado no Corridor) e os fills na ordem da lista, na tela e na plotagem. Refeito sozinho depois do rebuild. Ordem gravada no DWG (NOD `C3D_ORDEMFILL`); um U desfaz.
+- So com o plugin carregado; xref e outro PC sem o plugin mostram a ordem do Civil.
+
 ## 2.195.1 - PAVIMENTO v0.10.1: acertos do teste da Implantacao e do quadro Propriedades
 
 - Implantacao na via toda: avisa na linha de comando e mostra o cursor de espera enquanto procura (ate ~45 s com tres Corridors). Area fora das faixas entra com as estacas do pavimento novo, nao as da area inteira (a Extensao da planilha saia errada). Intervalo com menos de 3 m2 vem desmarcado. A janela mostra a coluna "Area (m2)".

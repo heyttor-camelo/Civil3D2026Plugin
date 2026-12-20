@@ -23,6 +23,7 @@ using Autodesk.AutoCAD.Runtime;
 [assembly: CommandClass(typeof(Civil3D2026Plugin.Modules.CorridorTools.SolidArray.C3DSolidArrayCommands))]
 [assembly: CommandClass(typeof(Civil3D2026Plugin.Modules.CorridorTools.SolidArray.C3DSolidLinkCommands))]
 [assembly: CommandClass(typeof(Civil3D2026Plugin.Modules.CorridorTools.PlanVisibility.PlanVisibilityCommands))]
+[assembly: CommandClass(typeof(Civil3D2026Plugin.Modules.CorridorTools.FillOrder.FillOrderCommands))]
 [assembly: CommandClass(typeof(Civil3D2026Plugin.Modules.Quadros.StreetTableCommands))]
 [assembly: CommandClass(typeof(Civil3D2026Plugin.Modules.CorridorTools.RaisedCrossing.RaisedCrossingCommands))]
 [assembly: CommandClass(typeof(Civil3D2026Plugin.Modules.Viario.ViarioCommands))]
