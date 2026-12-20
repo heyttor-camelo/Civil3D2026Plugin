@@ -1,3 +1,12 @@
+## 2.193.2 - PAVIMENTO v0.8.2: faixas certas ao juntar Corridors
+
+- Com o KM 01 e o KM 02 marcados, o bordo direito que acabava no meio do KM 01 era ligado a um bordo do KM 02 quase 950 m adiante. A faixa 6 perdia o fim dela para a faixa 4 (uns 13 m2 perto da 20+0), e a faixa 4 ficava larga demais de 57+15 a 60+04, com um pedaco da boca da rua e uma segunda hachura de 1 m2 no mesmo trecho.
+- Vao de bordo com mais de 150 m so e ligado quando nenhum outro bordo corre ali, do mesmo lado do eixo, a ate 4 m da ligacao, em metade do vao ou mais (`OpcoesCadeia.VaoLongo`, `VaoLongoPerto`). Os vaos verdadeiros (172 e 313 m na Waldyr) continuam ligados.
+- O bordo que acaba numa boca de rua emenda na linha de sinalizacao que o continua ate 60 m adiante (era 20 m), se nenhuma outra linha correr a menos de 1 m dali (`OpcoesModelo.VaoEntreTipos`).
+- Com um Corridor so (KM 01) as faixas e as areas nao mudam. Desenho que ja tenha trechos lancados com dois ou mais Corridors: rodar `C3DPAVHACHURA`.
+- Importar nota de servico: quando so ha trecho continuado, a mensagem diz quais e quanto a area mudou, em vez de "0 trecho(s) importado(s)".
+- Teste novo com os dados do KM 01 + KM 02, por variavel de ambiente (`PAVIMENTO_KM02`): os dados nao vao para o git.
+
 ## 2.193.1 - PAVIMENTO v0.8.1: importacao so continua trecho que cabe na linha da planilha
 
 - Na 2.193.0 um trecho lancado a mao que passava do comeco da linha (PED de 10+13,44 a 12+00,56 contra a linha de 20 m) era esticado ate o fim dela e ficava maior que o pedido. Agora so continua o trecho que esta dentro das estacas da linha (o que nasceu dela, cortado no fim da via antiga); nos outros casos vale a regra da 2.192.1 (pedaco pequeno vem desmarcado).

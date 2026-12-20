@@ -401,5 +401,10 @@ naqueles projetos" (pranchas PAV-PLA, geradas pela LISP LOTE_PED do escritorio).
 - Os trechos ja lancados nao mudam: guardam estaca e ponto de referencia e seguem a faixa se o numero dela mudar (7.9).
 - Reimportar a nota depois de marcar mais um Corridor: pedaco de linha que encosta num trecho da mesma solucao, faixa e
   limite, criado da mesma linha, estica esse trecho (`ItemImport.Estende`), em vez de criar outro.
-- Nao conferido em DWG real com dois Corridors ate 20/12/2026 (so havia o KM 01): emenda com folga ou sobreposicao de
-  estacas entre Corridors e a numeracao das faixas ao longo da via inteira.
+- Conferido em 19/12/2026 numa copia do DWG do KM 02, que tem os KMs 01, 02 e 03: faixas 1 a 4 seguidas de ~3+0 a ~143+0.
+- Ligacao de bordos (2.193.2, Pavimento 0.8.2): vao maior que `OpcoesCadeia.VaoLongo` (150 m) so e ligado se nenhum outro
+  bordo correr no meio, do mesmo lado do eixo, a ate `VaoLongoPerto` (4 m) da ligacao, em metade do vao ou mais. Sem isso um
+  bordo que acabava no KM 01 ia ate outro no KM 02, 948 m adiante, e a linha desse vao trocava a ordem das faixas. Limite
+  fixo mais baixo nao serve: ha vaos verdadeiros de 172 e 313 m.
+- Bordo que acaba numa boca de rua e volta so como linha de sinalizacao (o bordo volta adiante, do lado de fora de uma faixa
+  adicional): emenda ate `OpcoesModelo.VaoEntreTipos` (60 m); acima de 20 m, so sem outra linha a menos de 1 m.

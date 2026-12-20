@@ -38,9 +38,10 @@ public class WaldyrTests
         return r;
     }
 
-    internal static EntradaPavimento? Carregar()
+    internal static EntradaPavimento? Carregar() => Carregar(Arquivo());
+
+    internal static EntradaPavimento? Carregar(string? arq)
     {
-        string? arq = Arquivo();
         if (arq == null) return null;
         using var doc = JsonDocument.Parse(File.ReadAllText(arq));
         var raiz = doc.RootElement;

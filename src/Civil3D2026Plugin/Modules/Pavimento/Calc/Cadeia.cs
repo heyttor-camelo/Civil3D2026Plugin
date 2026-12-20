@@ -63,6 +63,13 @@ public sealed class OpcoesCadeia
     public double TolAfast { get; set; } = 0.6;
     /// <summary>Maior vao ligado seguindo o eixo (m).</summary>
     public double VaoMax { get; set; } = 150;
+    /// <summary>
+    /// Vao maior que isto (m) so e ligado se nenhuma outra cadeia do mesmo tipo correr ali do mesmo lado do eixo, a menos de
+    /// <see cref="VaoLongoPerto"/> da ligacao, em metade do vao ou mais: a linha que acabou nao e a que comeca la na frente,
+    /// porque quem faz o bordo nesse meio e a outra. 0 = sem esta conferencia.
+    /// </summary>
+    public double VaoLongo { get; set; } = 0;
+    public double VaoLongoPerto { get; set; } = 4.0;
     /// <summary>Pontos mais longe do eixo que isto sao ignorados (m).</summary>
     public double AfastMax { get; set; } = 80;
     /// <summary>Uma linha so entra inteira: se menos desta fracao dela for longitudinal, e descartada (curvas de esquina).</summary>
@@ -143,7 +150,9 @@ public static class CadeiaBuilder
     }
 
     /// <summary>Emenda o fim de uma cadeia com o comeco de outra de TIPO diferente (bordo que continua como linha pintada).</summary>
-    public static void EmendarTipos(List<Cadeia> cadeias, double vaoMax, double tol)
+    /// <param name="vaoLivre">Vao maior que <paramref name="vaoMax"/>, ate este valor (m), so e emendado se nenhuma outra linha
+    /// correr a menos de 1 m da ligacao em metade do vao ou mais.</param>
+    public static void EmendarTipos(List<Cadeia> cadeias, double vaoMax, double tol, double vaoLivre = 0)
     {
         while (true)
         {
@@ -154,9 +163,10 @@ public static class CadeiaBuilder
                     var a = cadeias[i]; var b = cadeias[j];
                     if (i == j || a.Tipo == b.Tipo) continue;
                     double vao = b.Inicio - a.Fim;
-                    if (vao < -0.05 || vao > vaoMax) continue;
+                    if (vao < -0.05 || vao > Math.Max(vaoMax, vaoLivre)) continue;
                     double dif = Math.Abs(b.Pontos[0].Afast - a.Pontos[^1].Afast);
                     if (dif > tol) continue;
+                    if (vao > vaoMax && VaoOcupado(cadeias, a, b, 1.0)) continue;
                     double nota = dif * 20 + Math.Max(0, vao);
                     if (nota < melhor) { melhor = nota; mi = i; mj = j; }
                 }
@@ -278,6 +288,21 @@ public static class CadeiaBuilder
         return outra.Cobre(m) && !outra.Vaos.Any(o => m >= o.De && m <= o.Ate);
     }
 
+    // Outra cadeia (fora dos vaos dela) corre perto da reta de ligacao, do mesmo lado do eixo, em metade do vao ou mais.
+    private static bool VaoOcupado(List<Cadeia> cadeias, Cadeia a, Cadeia b, double perto)
+    {
+        double de = a.Fim, ate = b.Inicio, o0 = a.Pontos[^1].Afast, o1 = b.Pontos[0].Afast;
+        var outras = cadeias.Where(c => c != a && c != b && c.Fim > de && c.Inicio < ate).ToList();
+        int n = Math.Max(10, (int)Math.Ceiling((ate - de) / 5)), ocupado = 0;
+        for (int k = 0; k < n; k++)
+        {
+            double t = (k + 0.5) / n, s = de + (ate - de) * t, o = o0 + (o1 - o0) * t;
+            if (outras.Any(c => c.Cobre(s) && !c.Vaos.Any(v => s > v.De && s < v.Ate)
+                    && c.Afast(s) * o > 0 && Math.Abs(c.Afast(s) - o) <= perto)) ocupado++;
+        }
+        return 2 * ocupado >= n;
+    }
+
     // Emenda o fim de uma com o comeco da seguinte quando o afastamento bate; o vao fica anotado.
     private static void EmendarSeguidas(List<Cadeia> cadeias, OpcoesCadeia op)
     {
@@ -294,6 +319,7 @@ public static class CadeiaBuilder
                     double dif = Math.Abs(b.Pontos[0].Afast - a.Pontos[^1].Afast);
                     double tol = Math.Min(1.5, op.TolAfast + 0.02 * Math.Max(0, vao));
                     if (dif > tol) continue;
+                    if (op.VaoLongo > 0 && vao > op.VaoLongo && VaoOcupado(cadeias, a, b, op.VaoLongoPerto)) continue;
                     double nota = dif * 20 + Math.Max(0, vao); // prefere o afastamento que bate, depois o vao menor
                     if (nota < melhor) { melhor = nota; mi = i; mj = j; }
                 }

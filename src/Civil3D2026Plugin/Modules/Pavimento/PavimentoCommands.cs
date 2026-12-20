@@ -805,6 +805,7 @@ public sealed class PavimentoCommands
         var criados = new List<PavTrecho>();
         var estendidos = new List<PavTrecho>();
         var semArea = new List<int>();
+        double areaAntes = 0;   // dos trechos continuados
         using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
         {
             // continuacao de trecho ja lancado (a via cresceu): o trecho ganha a estaca nova e e redesenhado
@@ -816,9 +817,9 @@ public sealed class PavimentoCommands
                 t.Inicio = Math.Min(t.Inicio, i.Inicio); t.Fim = Math.Max(t.Fim, i.Fim);
                 Regiao? reg = s.RegiaoDoTrecho(t);
                 if (reg == null || reg.Vazia || reg.Area < 0.01) { (t.Inicio, t.Fim) = (ini, fim); semArea.Add(i.Origem.Linha); continue; }
+                if (!estendidos.Contains(t)) { estendidos.Add(t); areaAntes += t.Area; }
                 s.Referenciar(t);
                 PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim), s.PlacasDoTrecho(t, reg));
-                if (!estendidos.Contains(t)) estendidos.Add(t);
             }
             // os de Alargamento primeiro: os de faixa inteira ja nascem com o desconto deles
             foreach (ItemImport i in itens.Where(i => i.Estende <= 0).OrderBy(i => i.Origem.Modo == NotaImport.Fatia ? 0 : 1))
@@ -840,10 +841,14 @@ public sealed class PavimentoCommands
             PavimentoStore.Gravar(doc.Database, tr, s.Dados);
             tr.Commit();
         }
-        ed.WriteMessage($"\n  {criados.Count} trecho(s) importado(s), {Estaca.N(criados.Sum(t => t.Area), "0.0")} m². U desfaz." +
-            (novas.Count > 0 ? $" Solução nova: {string.Join(", ", novas)}." : ""));
+        var partes = new List<string>();
+        if (criados.Count > 0)
+            partes.Add($"{criados.Count} trecho(s) importado(s), {Estaca.N(criados.Sum(t => t.Area), "0.0")} m²");
         if (estendidos.Count > 0)
-            ed.WriteMessage($"\n  Trecho(s) {string.Join(", ", estendidos.Select(t => t.Id).OrderBy(x => x))} continuado(s) até a estaca da planilha.");
+            partes.Add($"Trecho(s) {string.Join(", ", estendidos.Select(t => t.Id).OrderBy(x => x))} continuado(s) até a estaca da planilha, " +
+                $"{Estaca.N(estendidos.Sum(t => t.Area) - areaAntes, "+0.0;-0.0;0.0")} m²");
+        ed.WriteMessage("\n  " + (partes.Count > 0 ? string.Join(". ", partes) + ". U desfaz." : "Nenhum trecho importado.") +
+            (novas.Count > 0 ? $" Solução nova: {string.Join(", ", novas)}." : ""));
         if (semArea.Count > 0)
             ed.WriteMessage($"\n  Linha(s) {string.Join(", ", semArea.OrderBy(x => x))} da planilha sem área de pavimento: não entraram.");
         // trechos de faixa inteira que ja existiam e ficam debaixo de um Alargamento importado

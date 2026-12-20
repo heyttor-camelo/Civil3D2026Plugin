@@ -96,7 +96,12 @@ public sealed class OpcoesModelo
     /// <summary>Uma sequencia de faixas mais curta que esta fracao da maior e "faixa adicional": numerada depois das principais.</summary>
     public double FracaoFaixaAdicional { get; set; } = 0.25;
     public OpcoesCadeia Divisas { get; set; } = new() { TolAfast = 0.6 };
-    public OpcoesCadeia Guias { get; set; } = new() { TolAfast = 1.0, VaoMax = 1e9, FracaoLongitudinalMin = 0.9 };
+    public OpcoesCadeia Guias { get; set; } = new() { TolAfast = 1.0, VaoMax = 1e9, VaoLongo = 150, FracaoLongitudinalMin = 0.9 };
+    /// <summary>
+    /// Maior vao entre o bordo que acaba e a linha de sinalizacao que o continua, ou o contrario (m): a boca de uma rua em que
+    /// o bordo do corredor so volta adiante, do lado de fora de uma faixa adicional. Acima de 20 m, so com o caminho livre de outra linha.
+    /// </summary>
+    public double VaoEntreTipos { get; set; } = 60;
 }
 
 /// <summary>Espaco entre duas linhas longitudinais vizinhas, num intervalo de estacas.</summary>
@@ -190,7 +195,7 @@ public sealed class ModeloPavimento
         divisas.RemoveAll(c => c.Fim - c.Inicio < op.DivisaMin);
         m.Cadeias.AddRange(guias); m.Cadeias.AddRange(divisas);
         // bordo que acaba e continua como linha de sinalizacao (ou o contrario) e uma linha so
-        CadeiaBuilder.EmendarTipos(m.Cadeias, 20, 0.6);
+        CadeiaBuilder.EmendarTipos(m.Cadeias, 20, 0.6, op.VaoEntreTipos);
         m.Cadeias.Sort((a, b) => a.AfastMedio().CompareTo(b.AfastMedio()));
         for (int i = 0; i < m.Cadeias.Count; i++) m.Cadeias[i].Id = i + 1;
 
