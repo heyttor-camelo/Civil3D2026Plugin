@@ -8,6 +8,25 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 (noite, 2) - LAPTOP-11TNS6P8 - teste na tela do diagrama linear (2.199.1)
+
+- Abri um Civil só com a cópia `C:\Temp\hydro-build\teste-pavimento\vr\TELA3-VR742.dwg` e a 2.199.1 (o Civil do Heyvid estava fechado). Fechei só esse processo no fim.
+- Fotos em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento\teste-tela-2.199.1` (1 a 7):
+  - 1: o diagrama inteiro;
+  - 2, 4: zoom de ~30 estacas;
+  - 3, 6: as dicas do tracking;
+  - 5: a linha magenta no diagrama com o cursor na via;
+  - 7: o Property Set na paleta Properties.
+- Visto e ok:
+  - título, régua ESTACAS em cima e embaixo, FAIXA 1-9 e ÁREAS, barras SOLID nas cores das soluções;
+  - Station tracking: o cursor na planta põe a linha magenta fina no diagrama; o cursor no diagrama mostra a dica com a estaca e o trecho (solução, faixa, limite, estacas, extensão e área). Não pesou;
+  - Property Set `C3D_PAVIMENTO_DIAGRAMA` completo no hatch da barra, com valores coerentes.
+- Gosto (só relatado):
+  - o texto 1.5 das barras e os códigos das áreas ficam pequenos e com pouco contraste sobre o verde e o laranja;
+  - na paleta, Descricao e Camadas ficam cortadas.
+- Não deu para ver: o botão do painel e o ícone (o mouse passou a ser movido por outra mão e parei), Alargamento sobre faixa inteira de perto e a convivência com C3DPAVTRECHO.
+- Nenhum defeito para corrigir; sem versão nova.
+
 ## 20/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - teste do diagrama linear (2.199.0, nuvem) e 2.199.1
 
 - Diagrama linear no DWG (`C3DPAVDIAGRAMA`, código da nuvem) testado na bancada (cópia do VR742, sem tela): 672 entidades, 12 linhas (9 faixas + 3 de áreas), 56 barras com o Property Set `C3D_PAVIMENTO_DIAGRAMA` iguais aos trechos e todas na estaca e na linha certas; MText MiddleLeft centrado na altura.
