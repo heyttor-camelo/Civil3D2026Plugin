@@ -13,6 +13,7 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 - `PavimentoSolidos.cs` (gerador + Property Set), `PavimentoCommands.Solidos/GerarSolidos`, `PavimentoDialogos.CriarSurfaces`, botao e icone `pav-solidos`. Receita vinda da pesquisa do notebook (teste-2.195.1\console-solidos.txt).
 - Nuvem: so compilacao (0 erros) e 53 testes. NADA rodou no Civil. Pontos de risco a testar: contorno nao fechado no AddBoundaries, furo com Hide, RaiseSurface na mesma surface temporaria, trecho que cruza duas surfaces (cola as duas), Erase da temporaria, tempo total, Property Set.
 - No desenho dele D, PED e Implantacao nao tem camadas com espessura: esses trechos nao geram solido ate ele cadastrar.
+
 ## 20/12/2026 (madrugada) - CAMELO - 2.196.0 C3DORDEMFILL testado sem tela e entregue
 
 - Build Release x64 net8: 0 erros, 11 avisos antigos, nenhum no modulo. `ValidateProject` OK. `LayerDoFill` certo (`ShapeStyle.GetDisplayStylePlan(ShapeDisplayStyleType.AreaFill).Layer`).
