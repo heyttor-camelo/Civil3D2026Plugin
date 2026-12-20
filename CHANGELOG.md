@@ -1,3 +1,12 @@
+## 2.197.0 - PAVIMENTO v0.11.0: solidos 3D das camadas com Property Set
+
+- Pedido do Heyvid (19/12/2026, 23h37). Novo `C3DPAVSOLIDOS` e botao "Solidos das camadas" na aba Trechos: gera um Solid3d por camada de cada trecho (os marcados no painel, as hachuras selecionadas ou todos), abaixo da TIN Surface do topo do pavimento (pode ser por data shortcut; no desenho da Waldyr Soeiro, TOPO-WALDYR_SOEIRO_KM_01/02/03). Um U desfaz. Opcoes na linha de comando: Marcados, Todos, Surfaces (troca a surface), Apagar.
+- Como e feito (`PavimentoSolidos.Gerar`): surface temporaria por parte do trecho (cola a de topo, recorta pelo contorno com boundary nao destrutivo, furos com Hide), `CreateSolidsAtDepth` na espessura da camada de cima, abaixa a surface e repete; a temporaria e apagada. Receita conferida no Civil 3D 2026 pelo notebook.
+- Camadas: so as que tem espessura; fresagem, remocao, demolicao e escavacao sao servicos e nao viram solido; a ultima camada da lista da solucao e a de cima (capa). Layer `<layer da solucao>-3D-<material>`, cor da solucao. Leituras da implementacao, a confirmar com o Heyvid.
+- Property Set `C3D_PAVIMENTO` em cada solido: Trecho, Solucao, Descricao, Faixa, Limite, Estaca_inicial, Estaca_final, Camada, Ordem, Espessura_cm, Profundidade_topo_cm, Area_m2, Volume_m3.
+- Os solidos ficam gravados no trecho (`PavTrecho.Solidos`): gerar de novo troca; apagar o trecho apaga os solidos. As surfaces escolhidas ficam na Configuracao do DWG (`PavConfig.SurfacesTopo`).
+- Painel: janela padrao mais larga (1120) para a lista caber ao lado do quadro Propriedades. Implantacao: 3,00 m2 arredondado ja vem marcado.
+
 ## 2.196.0 - CORRIDOR C3DORDEMFILL v1.0.0: ordem dos Material Area Fill em planta
 
 - Pedido do Heyvid (20/12/2026): controlar qual Material Area Fill do Code Set Style fica por cima (viaduto de Indaiatuba: vigas `pre-laje` listrando a laje e barreira New Jersey coberta).

@@ -416,3 +416,13 @@ naqueles projetos" (pranchas PAV-PLA, geradas pela LISP LOTE_PED do escritorio).
   de Alargamento. Areas fora das faixas (nao unidas) entram inteiras. Solucao: Implantacao. Limites 0,5 m2 e 1 m sao
   escolhas da implementacao, nao do Heyvid.
 - A lista de conferencia e a mesma janela da importacao da nota; criar passa por `ImportarItens`.
+
+## 7.14 Solidos 3D das camadas (plugin 2.197.0, Pavimento 0.11.0)
+
+- Decisao pendente do Heyvid no cartao de 20/12/2026 (elevacao pela surface do topo x solido plano); feito pela surface do
+  topo, que era a recomendada. Topo = TIN Surface escolhida pelo usuario (`PavConfig.SurfacesTopo`), nao a Corridor
+  Surface: Corridor por data shortcut mostra CorridorSurfaces = 0.
+- Receita e limites em `PavimentoSolidos.cs`. Nao usar `CreateSolidsAtSurface` (falha com recorte nao destrutivo) nem
+  `CreateByCropping` (nao aceita o proprio DWG).
+- Em aberto: ordem das camadas e o que e servico (fresagem) sao leitura da implementacao; solidos em planta cobrem a
+  hachura (usar C3DOCULTARPLANTA com o prefixo do layer); barras de transferencia do PED.

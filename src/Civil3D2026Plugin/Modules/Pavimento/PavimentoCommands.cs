@@ -645,7 +645,12 @@ public sealed class PavimentoCommands
         List<PavTrecho> dep = s.Modelo != null ? s.Dependentes(lista) : new List<PavTrecho>();
         using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
         {
-            foreach (PavTrecho t in lista) { PavimentoHatch.Apagar(doc.Database, tr, t); s.Dados.Trechos.Remove(t); }
+            foreach (PavTrecho t in lista)
+            {
+                PavimentoHatch.Apagar(doc.Database, tr, t);
+                PavimentoSolidos.Apagar(doc.Database, tr, t);
+                s.Dados.Trechos.Remove(t);
+            }
             PavimentoStore.Gravar(doc.Database, tr, s.Dados);
             tr.Commit();
         }
@@ -773,6 +778,117 @@ public sealed class PavimentoCommands
         }
         catch (System.Exception ex) { Falha(ex, "lançar a Implantação"); }
         PavSessao.Avisar();
+    }
+
+    // ------------------------------------------------------------------ solidos 3D das camadas
+
+    /// <summary>Trechos escolhidos no painel para o proximo C3DPAVSOLIDOS (ids).</summary>
+    internal static List<int>? AlvoSolidos;
+
+    /// <summary>
+    /// Solidos das camadas: um Solid3d por camada de cada trecho, abaixo da surface do topo do pavimento, com Property Set.
+    /// Vale para as hachuras ja selecionadas, para os trechos marcados no painel ou para todos. Um U desfaz.
+    /// </summary>
+    [CommandMethod(C3DCommands.Pavimento.Solidos, CommandFlags.Modal | CommandFlags.UsePickSet | CommandFlags.Redraw)]
+    public void Solidos()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        Editor ed = doc.Editor;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            List<int>? doPainel = AlvoSolidos; AlvoSolidos = null;
+            if (s.Dados.Trechos.Count == 0) { ed.WriteMessage("\n  Nenhum trecho no desenho."); return; }
+            if (!Garantir(s, ed) || s.Modelo == null) return;
+            List<PavTrecho>? alvo = null;
+            PromptSelectionResult imp = ed.SelectImplied();
+            if (imp.Status == PromptStatus.OK && imp.Value.Count > 0)
+            {
+                alvo = TrechosDasEntidades(doc, s, imp.Value.GetObjectIds());
+                ed.SetImpliedSelection(Array.Empty<AcadDb.ObjectId>());
+                if (alvo.Count == 0) alvo = null;
+            }
+            if (alvo == null && doPainel is { Count: > 0 }) alvo = s.Dados.Trechos.Where(t => doPainel.Contains(t.Id)).ToList();
+
+            List<string> noDesenho = PavimentoSolidos.SurfacesDoDesenho(doc.Database);
+            if (noDesenho.Count == 0) { ed.WriteMessage("\n  O desenho não tem TIN Surface. Traga a surface do topo do pavimento (pode ser por data shortcut)."); return; }
+            bool janelas = !SemJanelas();
+            while (true)
+            {
+                List<string> surfaces = (s.Dados.Config.SurfacesTopo ?? new List<string>()).Where(n => noDesenho.Contains(n, StringComparer.CurrentCultureIgnoreCase)).ToList();
+                if (surfaces.Count == 0)
+                {
+                    var sugestao = noDesenho.Where(n => n.Contains("TOPO", StringComparison.CurrentCultureIgnoreCase)).ToList();
+                    List<string>? escolha = janelas ? EscolherSurfaces(noDesenho, sugestao) : (sugestao.Count > 0 ? sugestao : noDesenho);
+                    if (escolha == null || escolha.Count == 0) return;
+                    s.Dados.Config.SurfacesTopo = surfaces = escolha;
+                    using AcadDb.Transaction tg = doc.Database.TransactionManager.StartTransaction();
+                    PavimentoStore.Gravar(doc.Database, tg, s.Dados);
+                    tg.Commit();
+                }
+                int comSolido = s.Dados.Trechos.Count(t => t.ListaSolidos().Count > 0);
+                ed.WriteMessage($"\n  Surface do topo: {string.Join(", ", surfaces)}.");
+                string padrao = alvo != null ? "Marcados" : "Todos";
+                var op = new PromptKeywordOptions(alvo != null
+                    ? $"\nSólidos das camadas de {alvo.Count} trecho(s)" : $"\nSólidos das camadas dos {s.Dados.Trechos.Count} trechos") { AllowNone = true };
+                if (alvo != null) op.Keywords.Add("Marcados");
+                op.Keywords.Add("Todos"); op.Keywords.Add("Surfaces");
+                if (comSolido > 0) op.Keywords.Add("Apagar");
+                op.Keywords.Add("Cancelar");
+                op.Keywords.Default = padrao;
+                PromptResult r = ed.GetKeywords(op);
+                if (r.Status != PromptStatus.OK && r.Status != PromptStatus.None) return;
+                string k = r.Status == PromptStatus.None ? padrao : r.StringResult;
+                if (k == "Cancelar") return;
+                if (k == "Surfaces") { s.Dados.Config.SurfacesTopo = null; continue; }
+                List<PavTrecho> lista = k == "Marcados" && alvo != null ? alvo : s.Dados.Trechos.ToList();
+                if (k == "Apagar")
+                {
+                    int n = 0;
+                    using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+                    {
+                        foreach (PavTrecho t in alvo ?? lista) n += PavimentoSolidos.Apagar(doc.Database, tr, t);
+                        PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+                        tr.Commit();
+                    }
+                    ed.WriteMessage($"\n  {n} sólido(s) apagado(s). U desfaz.");
+                    break;
+                }
+                GerarSolidos(doc, s, lista, surfaces);
+                break;
+            }
+        }
+        catch (System.Exception ex) { Falha(ex, "gerar os sólidos das camadas"); }
+        PavSessao.Avisar();
+    }
+
+    private static List<string>? EscolherSurfaces(IReadOnlyList<string> nomes, IReadOnlyCollection<string> marcadas)
+    {
+        var (janela, resultado) = PavimentoDialogos.CriarSurfaces(nomes, marcadas);
+        using (janela)
+            return AcApp.ShowModalDialog(janela) == System.Windows.Forms.DialogResult.OK ? resultado() : null;
+    }
+
+    internal static void GerarSolidos(Document doc, PavSessao s, IReadOnlyList<PavTrecho> trechos, IReadOnlyCollection<string> surfaces)
+    {
+        Editor ed = doc.Editor;
+        PavimentoSolidos.Resultado r;
+        var relogio = System.Diagnostics.Stopwatch.StartNew();
+        ed.WriteMessage($"\n  Gerando os sólidos de {trechos.Count} trecho(s). Trecho grande leva alguns segundos por camada; Esc interrompe entre um trecho e outro.");
+        using (new EsperaCursor())
+        using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+        {
+            r = PavimentoSolidos.Gerar(doc.Database, tr, s, trechos, surfaces,
+                () => AcadDb.HostApplicationServices.Current.UserBreak(), m => ed.WriteMessage(m));
+            PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+            tr.Commit();
+        }
+        ed.WriteMessage($"\n  {r.Solidos} sólido(s) em {r.Trechos} trecho(s), {Estaca.N(r.Volume, "#,##0.00")} m³, {relogio.Elapsed.TotalSeconds:0} s. U desfaz.");
+        foreach (string a in r.Avisos.Take(15)) ed.WriteMessage("\n  " + a);
+        if (r.Avisos.Count > 15) ed.WriteMessage($"\n  ... e mais {r.Avisos.Count - 15} aviso(s) no log (C3DLOG).");
+        PluginLog.Info(Modulo, $"Sólidos: {r.Solidos} em {r.Trechos} de {trechos.Count} trecho(s), {Estaca.N(r.Volume, "0.00")} m3, {relogio.Elapsed.TotalSeconds:0.0} s, surfaces {string.Join(", ", surfaces)}");
+        foreach (string a in r.Avisos) PluginLog.Aviso(Modulo, "Sólidos: " + a);
     }
 
     /// <summary>Cursor de espera do Windows enquanto um calculo demorado roda.</summary>

@@ -41,7 +41,7 @@ internal static class Implantacao
                     Regiao reg = m.FatiaNovaFaixa(n, p1, p2);
                     if (reg.Vazia || reg.Area < AreaMin) continue;
                     var o = new NotaLinhaLida(++linha, n.ToString(CultureInfo.InvariantCulture), p1, p2, solucao, "", NotaImport.Fatia);
-                    r.Add(new ItemImport(o, n, null, p1, p2, true, NotaImport.N(reg.Area)) { Marcar = reg.Area >= AreaMarcar });
+                    r.Add(new ItemImport(o, n, null, p1, p2, true, NotaImport.N(reg.Area)) { Marcar = Math.Round(reg.Area, 2) >= AreaMarcar });
                 }
             }
         }
@@ -54,7 +54,7 @@ internal static class Implantacao
             var ints = Intervalos(m, reg, area.De, area.Ate);
             double x1 = ints.Count > 0 ? ints[0].De : area.De, x2 = ints.Count > 0 ? ints[^1].Ate : area.Ate;
             var o = new NotaLinhaLida(++linha, area.Codigo, x1, x2, solucao, "", NotaImport.Fatia);
-            r.Add(new ItemImport(o, 0, area, x1, x2, true, NotaImport.N(reg.Area)) { Marcar = reg.Area >= AreaMarcar });
+            r.Add(new ItemImport(o, 0, area, x1, x2, true, NotaImport.N(reg.Area)) { Marcar = Math.Round(reg.Area, 2) >= AreaMarcar });
         }
         return r;
     }

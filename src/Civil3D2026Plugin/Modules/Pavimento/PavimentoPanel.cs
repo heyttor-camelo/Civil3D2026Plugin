@@ -86,7 +86,7 @@ internal sealed class PavimentoPanel : SW.Window
         LogView.Atalho(this, Modulo);
         Estilos();
         Title = Nome;
-        Width = 900; Height = 680; MinWidth = 620; MinHeight = 420;
+        Width = 1120; Height = 680; MinWidth = 620; MinHeight = 420;
         FontFamily = new WM.FontFamily("Segoe UI");
         FontSize = 12;
         Background = T.Back; Foreground = T.Text;
@@ -430,6 +430,13 @@ internal sealed class PavimentoPanel : SW.Window
             C3DCommands.Pavimento.Importar, () => Enviar(C3DCommands.Pavimento.Importar)));
         b.Children.Add(Icone("pav-implantar", "Implantação na via toda", "Propõe um trecho de Alargamento para cada intervalo com pavimento novo, nas faixas e nas áreas. Mostra a lista antes de lançar. U desfaz.",
             C3DCommands.Pavimento.Implantar, () => Enviar(C3DCommands.Pavimento.Implantar)));
+        b.Children.Add(Icone("pav-solidos", "Sólidos das camadas", "Gera um sólido 3D por camada dos trechos marcados (ou de todos), abaixo da surface do topo do pavimento, com Property Set. U desfaz.",
+            C3DCommands.Pavimento.Solidos, () =>
+            {
+                List<PavTrecho> ts = TrechosMarcados();
+                PavimentoCommands.AlvoSolidos = ts.Count > 0 ? ts.Select(t => t.Id).ToList() : null;
+                Enviar(C3DCommands.Pavimento.Solidos);
+            }));
         b.Children.Add(Separador());
         b.Children.Add(Icone("pav-selecionar", "Selecionar em planta", "Clique nos trechos, faixas ou áreas no desenho para marcá-los aqui. Com hachuras já selecionadas, marca os trechos delas.",
             C3DCommands.Pavimento.Selecionar, () => Enviar(C3DCommands.Pavimento.Selecionar)));

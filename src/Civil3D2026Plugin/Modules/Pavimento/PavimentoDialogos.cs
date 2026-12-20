@@ -477,6 +477,32 @@ internal static class PavimentoDialogos
         IReadOnlyList<(int Linha, string Motivo)> recusadas, IReadOnlyCollection<string> solucoesNovas)
         => CriarImportacao(itens, recusadas, solucoesNovas, null, arquivo);
 
+    /// <summary>Surfaces do topo do pavimento usadas nos solidos das camadas (lista de marcar).</summary>
+    internal static (WF.Form Janela, Func<List<string>?> Resultado) CriarSurfaces(IReadOnlyList<string> nomes, IReadOnlyCollection<string> marcadas)
+    {
+        var d = new DialogoNativo("Surface do topo do pavimento",
+            "TIN Surface do topo do pavimento: os sólidos das camadas ficam abaixo dela. Pode ser por data shortcut; é só lida.\n" +
+            "Com um Corridor por trecho da via, marque a surface de cada um.",
+            "OK", "Usa as surfaces marcadas nos sólidos das camadas. Fica gravado no DWG.");
+        WF.ListView lista = d.ListaMarcar("Surface");
+        foreach (string n in nomes)
+            lista.Items.Add(new WF.ListViewItem(n) { Checked = marcadas.Contains(n, StringComparer.CurrentCultureIgnoreCase) });
+        DialogoNativo.AjustarLista(lista, 12, 3);
+        d.Dica(lista, "Marcada = usada como topo do pavimento.");
+        d.Esticar(lista);
+        d.LarguraMinima = 320;
+        List<string>? resultado = null;
+        d.Validar = () =>
+        {
+            var r = new List<string>();
+            foreach (WF.ListViewItem li in lista.Items) if (li.Checked) r.Add(li.Text);
+            if (r.Count == 0) { d.Aviso("Marque ao menos uma surface."); return false; }
+            resultado = r;
+            return true;
+        };
+        return (d.Form, () => resultado);
+    }
+
     /// <summary>Janela de conferencia da Implantacao na via toda: a mesma lista de marcar, com os intervalos de pavimento novo.</summary>
     internal static (WF.Form Janela, Func<List<ItemImport>?> Resultado) CriarImplantacao(IReadOnlyList<ItemImport> itens, IReadOnlyCollection<string> solucoesNovas)
         => CriarImportacao(itens, Array.Empty<(int, string)>(), solucoesNovas, ("Implantação na via toda",

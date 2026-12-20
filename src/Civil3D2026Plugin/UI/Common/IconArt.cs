@@ -110,6 +110,7 @@ internal static class IconArt
         ["pav-planilha"] = new (char, string)[] { ('F', "M2,2.8 H6 V5.4 H2 Z"), ('A', "M2,6.9 H6 V9.5 H2 Z"), ('L', "M2,11 H6 V13.6 H2 Z M8,4.1 H14 M8,8.2 H14 M8,12.3 H14") },
         ["pav-importar"] = new (char, string)[] { ('L', "M1.5,1.8 H9 V8.4 H1.5 Z M1.5,4 H9 M1.5,6.2 H9 M4,1.8 V8.4 M1.5,11 H14.5 M1.5,14.6 H14.5"), ('F', "M5.4,11 H12 V14.6 H5.4 Z"), ('S', "M11,2.6 h2.4 v3.2 h1.7 l-2.9,3.4 l-2.9,-3.4 h1.7 Z") },
         ["pav-implantar"] = new (char, string)[] { ('L', "M1.5,2.5 H14.5 M1.5,8.5 H4"), ('A', "M1.5,5.5 H3.8 M6.2,5.5 H9.8 M12.2,5.5 H14.5"), ('F', "M4,8.5 H14.5 V12.5 H7.5 Z"), ('S', "M2.2,11.2 h1.4 v-1.4 h1.3 v1.4 h1.4 v1.3 h-1.4 v1.4 h-1.3 v-1.4 h-1.4 Z") },
+        ["pav-solidos"] = new (char, string)[] { ('F', "M2,4.6 L8,1.8 L14,4.6 L8,7.4 Z"), ('L', "M2,4.6 V11.2 L8,14.2 L14,11.2 V4.6 M8,7.4 V14.2"), ('A', "M2,7.9 L8,10.8 L14,7.9") },
         ["pav-pendencias"] = new (char, string)[] { ('L', "M8,1.4 L14.2,12.2 H1.8 Z"), ('A', "M1.5,14.6 H5.4 M10.6,14.6 H14.5"), ('S', "M7.2,5 h1.6 l-0.3,3.9 h-1 Z M7.2,9.6 h1.6 v1.5 h-1.6 Z") },
         ["pav-ler"] = new (char, string)[] { ('L', "M1.5,2.2 H14.5 M1.5,6.4 H14.5"), ('A', "M1.5,4.3 H3.8 M6.2,4.3 H9.8 M12.2,4.3 H14.5 M11.2,11.6 A3.2,3.2 0 1 1 10.1,9.2"), ('F', "M11.6,7.4 L11.6,10.6 L8.4,10.6 Z") },
         ["pav-redesenhar"] = new (char, string)[] { ('L', "M2,2 H9.4 V9.4 H2 Z M13,5 A8.6,8.6 0 0 1 5,13"), ('A', "M2,5.7 L5.7,2 M2,9.4 L9.4,2 M5.7,9.4 L9.4,5.7"), ('F', "M13,2.6 L15,5.6 H11 Z M2.6,13 L5.6,11 V15 Z") },
@@ -259,6 +260,7 @@ internal static class IconArt
         ["C3DPAVSELECIONAR"] = ("pav-selecionar", null),
         ["C3DPAVIMPORTAR"] = ("pav-importar", null),
         ["C3DPAVIMPLANTAR"] = ("pav-implantar", null),
+        ["C3DPAVSOLIDOS"] = ("pav-solidos", null),
         ["TESTEDLL"] = ("teste", null),
     };
 

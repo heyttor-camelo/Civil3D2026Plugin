@@ -16,6 +16,8 @@ internal sealed class PavConfig
     /// shortcut). Vazio em desenho anterior a 2.193.0: vale so <see cref="Corridor"/>.
     /// </summary>
     public List<string> Corridors { get; set; } = new();
+    /// <summary>Surfaces do topo do pavimento (TinSurface, podem ser por data shortcut) usadas nos solidos das camadas.</summary>
+    public List<string>? SurfacesTopo { get; set; }
 
     /// <summary>Os Corridors a ler, sem repetir.</summary>
     public List<string> ListaCorridors()
@@ -130,6 +132,9 @@ internal sealed class PavTrecho
     public double Perimetro { get; set; }
     /// <summary>Handles das hachuras deste trecho no desenho.</summary>
     public List<string> Hachuras { get; set; } = new();
+    /// <summary>Handles dos solidos 3D das camadas deste trecho (C3DPAVSOLIDOS). Nulo em desenho antigo.</summary>
+    public List<string>? Solidos { get; set; }
+    public List<string> ListaSolidos() => Solidos ??= new();
 
     public bool DeArea => Faixa <= 0;
     public string AlvoTexto => DeArea ? "Área " + AreaCodigo : "Faixa " + Faixa.ToString(CultureInfo.InvariantCulture);

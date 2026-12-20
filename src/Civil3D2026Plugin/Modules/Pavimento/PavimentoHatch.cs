@@ -22,6 +22,8 @@ internal static class PavimentoHatch
         return nome;
     }
 
+    internal static void GarantirRegAppPublico(AcadDb.Transaction tr, AcadDb.Database db) => GarantirRegApp(tr, db);
+
     private static void GarantirRegApp(AcadDb.Transaction tr, AcadDb.Database db)
     {
         var tab = (AcadDb.RegAppTable)tr.GetObject(db.RegAppTableId, AcadDb.OpenMode.ForRead);

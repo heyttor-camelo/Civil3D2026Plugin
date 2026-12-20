@@ -37,7 +37,7 @@ COMANDOS = {
     "C3DLISP": ("lisp", None), "C3DLISPLIST": ("lisp", "lista"), "C3DLISPCARREGAR": ("lisp", "atualizar"),
     "C3DPAVIMENTO": ("pavimento", None), "C3DPAVTRECHO": ("pav-trecho-novo", None), "C3DPAVNUMERAR": ("pav-numerar", None),
     "C3DPAVUNIR": ("pav-unir", None), "C3DPAVAPAGAR": ("pav-apagar", None), "C3DPAVHACHURA": ("pav-redesenhar", None),
-    "C3DPAVRELER": ("pav-ler", None), "C3DPAVLAYER": ("pav-layer", None), "C3DPAVSELECIONAR": ("pav-selecionar", None), "C3DPAVIMPORTAR": ("pav-importar", None), "C3DPAVIMPLANTAR": ("pav-implantar", None),
+    "C3DPAVRELER": ("pav-ler", None), "C3DPAVLAYER": ("pav-layer", None), "C3DPAVSELECIONAR": ("pav-selecionar", None), "C3DPAVIMPORTAR": ("pav-importar", None), "C3DPAVIMPLANTAR": ("pav-implantar", None), "C3DPAVSOLIDOS": ("pav-solidos", None),
     "TESTEDLL": ("teste", None),
 }
 
