@@ -28,6 +28,10 @@ public sealed class Regiao
         return r;
     }
 
+    /// <summary>A mesma regiao recuada para dentro (m).</summary>
+    internal Regiao Encolher(double m)
+        => new(Clipper.InflatePaths(Caminhos, -m * Escala, JoinType.Miter, EndType.Polygon), Ox, Oy);
+
     public double Perimetro()
     {
         double t = 0;

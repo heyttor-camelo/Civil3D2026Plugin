@@ -1,3 +1,9 @@
+## 2.197.1 - PAVIMENTO v0.11.1: solidos das camadas na altura certa e em todos os trechos
+
+- Primeiro teste do `C3DPAVSOLIDOS` (copia do VR742-PLA-001, sem tela). `CreateSolidsAtDepth` com valor positivo sobe a partir da surface: a capa ficava acima do topo do pavimento e as camadas se sobrepunham. Agora a surface temporaria desce primeiro a espessura da camada.
+- Com o contorno completo (um vertice a cada poucos centimetros) 17 dos 56 trechos nao geravam solido e 2 saiam com volume muito maior, sem aviso. O contorno vai simplificado (desvio maximo de 5 mm) e o volume de cada camada e conferido com area x espessura; se nao bater, tenta outra simplificacao, depois recua o contorno de 2 a 5 mm e, por fim, divide o pedaco ao meio na estaca (`ModeloPavimento.DividirNoMeio`).
+- Os avisos dizem quantos m2 do trecho ficaram sem solido, ou fora das surfaces de topo.
+
 ## 2.197.0 - PAVIMENTO v0.11.0: solidos 3D das camadas com Property Set
 
 - Pedido do Heyvid (19/12/2026, 23h37). Novo `C3DPAVSOLIDOS` e botao "Solidos das camadas" na aba Trechos: gera um Solid3d por camada de cada trecho (os marcados no painel, as hachuras selecionadas ou todos), abaixo da TIN Surface do topo do pavimento (pode ser por data shortcut; no desenho da Waldyr Soeiro, TOPO-WALDYR_SOEIRO_KM_01/02/03). Um U desfaz. Opcoes na linha de comando: Marcados, Todos, Surfaces (troca a surface), Apagar.

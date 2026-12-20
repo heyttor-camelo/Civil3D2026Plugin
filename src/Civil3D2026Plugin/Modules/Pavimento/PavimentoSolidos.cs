@@ -13,8 +13,10 @@ namespace Civil3D2026Plugin.Modules.Pavimento;
 /// <summary>
 /// Solidos 3D das camadas de cada trecho. O topo e a surface do topo do pavimento (TinSurface, pode ser por data
 /// shortcut): para cada parte do trecho cria uma surface temporaria (cola a de topo, recorta pelo contorno com boundary
-/// nao destrutivo), gera o solido da camada de cima com <c>CreateSolidsAtDepth</c>, abaixa a surface da espessura e
-/// repete para a camada seguinte. A surface temporaria e apagada. Cada solido leva o Property Set C3D_PAVIMENTO.
+/// nao destrutivo), abaixa a surface da espessura da camada de cima e gera o solido com <c>CreateSolidsAtDepth</c> (que
+/// sobe a partir da surface), e repete para a camada seguinte. A surface temporaria e apagada. Cada solido leva o
+/// Property Set C3D_PAVIMENTO. O contorno vai simplificado em milimetros: com um vertice a cada poucos centimetros o
+/// Civil nao gera o solido em parte dos trechos, ou gera com volume errado sem avisar; por isso o volume e conferido.
 /// Receita conferida no Civil 3D 2026 em 20/12/2026 (CreateSolidsAtSurface e CreateByCropping falham neste uso).
 /// </summary>
 internal static class PavimentoSolidos
@@ -70,11 +72,110 @@ internal static class PavimentoSolidos
         return n;
     }
 
+    /// <summary>
+    /// Tentativas, em ordem: desvio maximo do contorno simplificado e recuo do contorno para dentro (m). A divisa da faixa
+    /// corre em cima de arestas da surface de topo, e ha lugares em que o Civil nao fecha o solido ali: recuar uns
+    /// milimetros resolve. Pedaco de mais de 20 m2: so as tres primeiras, depois divide ao meio.
+    /// </summary>
+    private static readonly (double Tol, double Recuo)[] Tentativas =
+        { (0.005, 0), (0.002, 0.002), (0.002, 0.005), (0.002, 0), (0.01, 0), (0.002, 0.01), (0.002, 0.02) };
+
     private static Point2dCollection Pontos(List<Pt> anel)
     {
         var c = new Point2dCollection(anel.Count);
         foreach (Pt p in anel) c.Add(new Point2d(p.X, p.Y));
         return c;
+    }
+
+    /// <summary>Tira do anel fechado os vertices que ficam a menos de <paramref name="tol"/> da linha que sobra (Douglas-Peucker).</summary>
+    internal static List<Pt> Simplificar(List<Pt> anel, double tol)
+    {
+        int n = anel.Count;
+        if (tol <= 0 || n < 5) return anel;
+        int longe = 0; double maior = 0;
+        for (int i = 1; i < n; i++)
+        {
+            double d = Math.Pow(anel[i].X - anel[0].X, 2) + Math.Pow(anel[i].Y - anel[0].Y, 2);
+            if (d > maior) { maior = d; longe = i; }
+        }
+        var fica = new bool[n];
+        fica[0] = fica[longe] = true;
+        var pilha = new Stack<(int De, int Ate)>();
+        pilha.Push((0, longe)); pilha.Push((longe, n));
+        while (pilha.Count > 0)
+        {
+            (int de, int ate) = pilha.Pop();
+            Pt a = anel[de], b = anel[ate % n];
+            double dx = b.X - a.X, dy = b.Y - a.Y, l2 = dx * dx + dy * dy, pior = 0;
+            int k = -1;
+            for (int i = de + 1; i < ate; i++)
+            {
+                double t = l2 > 0 ? Math.Clamp(((anel[i].X - a.X) * dx + (anel[i].Y - a.Y) * dy) / l2, 0, 1) : 0;
+                double ex = a.X + t * dx - anel[i].X, ey = a.Y + t * dy - anel[i].Y, d = Math.Sqrt(ex * ex + ey * ey);
+                if (d > pior) { pior = d; k = i; }
+            }
+            if (k >= 0 && pior > tol) { fica[k] = true; pilha.Push((de, k)); pilha.Push((k, ate)); }
+        }
+        var r = new List<Pt>();
+        for (int i = 0; i < n; i++) if (fica[i]) r.Add(anel[i]);
+        return r.Count >= 3 ? r : anel;
+    }
+
+    /// <summary>Surface temporaria: as de topo coladas e recortadas pelo contorno do pedaco.</summary>
+    private static CivilDb.TinSurface Recortar(AcadDb.Database db, AcadDb.Transaction tr, IEnumerable<CivilDb.TinSurface> topo,
+        List<List<Pt>> aneis, double tol, string nome)
+    {
+        AcadDb.ObjectId id = CivilDb.TinSurface.Create(db, nome);
+        var tmp = (CivilDb.TinSurface)tr.GetObject(id, AcadDb.OpenMode.ForWrite);
+        try
+        {
+            foreach (CivilDb.TinSurface x in topo) tmp.PasteSurface(x.ObjectId);
+            // nao destrutivo = recorta os triangulos na linha do contorno (destrutivo esvaziava a surface)
+            tmp.BoundariesDefinition.AddBoundaries(Pontos(Simplificar(aneis[0], tol)), 0.05, Autodesk.Civil.SurfaceBoundaryType.Outer, true);
+            for (int i = 1; i < aneis.Count; i++)
+                if (aneis[i].Count >= 3) tmp.BoundariesDefinition.AddBoundaries(Pontos(Simplificar(aneis[i], tol)), 0.05, Autodesk.Civil.SurfaceBoundaryType.Hide, true);
+            tmp.Rebuild();
+            return tmp;
+        }
+        catch (System.Exception) { ApagarTemporaria(tmp); throw; }
+    }
+
+    private static void ApagarTemporaria(CivilDb.TinSurface? tmp)
+    {
+        try { if (tmp != null && !tmp.IsErased) tmp.Erase(); }
+        catch (System.Exception ex) { PluginLog.Aviso(Modulo, "Sólidos: surface temporária não apagada: " + ex.Message); }
+    }
+
+    /// <summary>
+    /// Solidos das camadas de um pedaco, de cima para baixo. Devolve nulo, sem deixar nada no desenho, se algum nao sair ou
+    /// sair com volume diferente de area x espessura.
+    /// </summary>
+    private static List<(AcadDb.Entity Ent, int Camada, double Volume)>? Camadas(AcadDb.Transaction tr, CivilDb.TinSurface tmp, double area,
+        IReadOnlyList<PavCamada> camadas, IReadOnlyList<string> layers, out string motivo)
+    {
+        var r = new List<(AcadDb.Entity Ent, int Camada, double Volume)>();
+        motivo = "";
+        try
+        {
+            for (int c = 0; c < camadas.Count; c++)
+            {
+                double e = camadas[c].Espessura / 100.0, soma = 0;
+                tmp.RaiseSurface(-e);   // a surface vai para o fundo da camada: o solido sobe dali a espessura
+                foreach (AcadDb.ObjectId id in tmp.CreateSolidsAtDepth(e, layers[c], 256))
+                {
+                    if (tr.GetObject(id, AcadDb.OpenMode.ForWrite) is not AcadDb.Entity ent) continue;
+                    double vol = 0;
+                    if (ent is AcadDb.Solid3d s3) { try { vol = s3.MassProperties.Volume; } catch (System.Exception) { } }
+                    r.Add((ent, c, vol));
+                    soma += vol;
+                }
+                if (Math.Abs(soma - area * e) > 0.005 * area * e) { motivo = $"volume {soma:0.00} m³ em vez de {area * e:0.00}"; break; }
+            }
+        }
+        catch (System.Exception ex) { motivo = ex.Message; }
+        if (motivo.Length == 0) return r;
+        foreach (var x in r) x.Ent.Erase();
+        return null;
     }
 
     private static bool Cobre(CivilDb.TinSurface s, List<Pt> anel, Pt dentro)
@@ -133,67 +234,76 @@ internal static class PavimentoSolidos
             dizer($"\n  {k}/{trechos.Count}: trecho {t.Id} ({sol.Nome}, {t.AlvoTexto})...");
             Apagar(db, tr, t);
             int antes = solidos;
-            int parte = 0;
-            foreach (Regiao pedaco in reg.Partes())
+            List<string> layers = camadas.Select(x => LayerDaCamada(s.Dados.Config, sol, x)).ToList();
+            List<AcadDb.ObjectId> layerIds = layers.Select(x => GarantirLayer(tr, db, x, sol)).ToList();
+            var topos = new double[camadas.Count];
+            for (int c = 1; c < camadas.Count; c++) topos[c] = topos[c - 1] + camadas[c - 1].Espessura / 100.0;
+            double semSolido = 0, semSurface = 0;
+            string motivo = "";
+
+            void Guardar(List<(AcadDb.Entity Ent, int Camada, double Volume)> feito)
             {
-                parte++;
-                List<List<Pt>> aneis = pedaco.Aneis();
-                if (aneis.Count == 0 || aneis[0].Count < 3) continue;
-                var cobrem = topo.Where(x => Cobre(x, aneis[0], pedaco.PontoInterno())).ToList();
-                if (cobrem.Count == 0) { avisos.Add($"Trecho {t.Id}: fora das surfaces de topo."); continue; }
-                CivilDb.TinSurface? tmp = null;
-                try
+                foreach (var (ent, c, vol) in feito)
                 {
-                    AcadDb.ObjectId tmpId = CivilDb.TinSurface.Create(db, $"C3DPAV-TMP-{t.Id}-{parte}-{Guid.NewGuid():N}"[..40]);
-                    tmp = (CivilDb.TinSurface)tr.GetObject(tmpId, AcadDb.OpenMode.ForWrite);
-                    foreach (CivilDb.TinSurface x in cobrem) tmp.PasteSurface(x.ObjectId);
-                    // nao destrutivo = recorta os triangulos na linha do contorno (destrutivo esvaziava a surface)
-                    tmp.BoundariesDefinition.AddBoundaries(Pontos(aneis[0]), 0.05, Autodesk.Civil.SurfaceBoundaryType.Outer, true);
-                    for (int i = 1; i < aneis.Count; i++)
-                        if (aneis[i].Count >= 3) tmp.BoundariesDefinition.AddBoundaries(Pontos(aneis[i]), 0.05, Autodesk.Civil.SurfaceBoundaryType.Hide, true);
-                    tmp.Rebuild();
-                    double acima = 0;
-                    for (int c = 0; c < camadas.Count; c++)
-                    {
-                        PavCamada cam = camadas[c];
-                        double e = cam.Espessura / 100.0;
-                        string layer = LayerDaCamada(s.Dados.Config, sol, cam);
-                        AcadDb.ObjectId layerId = GarantirLayer(tr, db, layer, sol);
-                        AcadDb.ObjectIdCollection ids = tmp.CreateSolidsAtDepth(e, layer, 256);
-                        foreach (AcadDb.ObjectId id in ids)
-                        {
-                            if (tr.GetObject(id, AcadDb.OpenMode.ForWrite) is not AcadDb.Entity ent) continue;
-                            ent.LayerId = layerId;
-                            ent.ColorIndex = 256;
-                            ent.XData = new AcadDb.ResultBuffer(
-                                new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataRegAppName, PavimentoHatch.RegApp),
-                                new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataAsciiString, Marca),
-                                new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataInteger32, t.Id));
-                            t.ListaSolidos().Add(ent.Handle.Value.ToString("X"));
-                            double vol = 0;
-                            if (ent is AcadDb.Solid3d s3) { try { vol = s3.MassProperties.Volume; } catch (System.Exception) { } }
-                            volume += vol; solidos++;
-                            if (!definicao.IsNull)
-                            {
-                                try { Propriedades(tr, ent, definicao, t, sol, cam, c + 1, acima, vol); }
-                                catch (System.Exception ex) { PluginLog.Diag(Modulo, $"Sólidos: Property Set do trecho {t.Id}: {ex.Message}"); }
-                            }
-                        }
-                        acima += e;
-                        if (c < camadas.Count - 1) tmp.RaiseSurface(-e);
-                    }
-                }
-                catch (System.Exception ex)
-                {
-                    avisos.Add($"Trecho {t.Id}: sólido não gerado ({ex.Message}).");
-                    PluginLog.Aviso(Modulo, $"Sólidos: trecho {t.Id}, parte {parte}: {ex.Message}");
-                }
-                finally
-                {
-                    try { if (tmp != null && !tmp.IsErased) tmp.Erase(); }
-                    catch (System.Exception ex) { PluginLog.Aviso(Modulo, "Sólidos: surface temporária não apagada: " + ex.Message); }
+                    ent.LayerId = layerIds[c];
+                    ent.ColorIndex = 256;
+                    ent.XData = new AcadDb.ResultBuffer(
+                        new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataRegAppName, PavimentoHatch.RegApp),
+                        new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataAsciiString, Marca),
+                        new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataInteger32, t.Id));
+                    t.ListaSolidos().Add(ent.Handle.Value.ToString("X"));
+                    volume += vol; solidos++;
+                    if (definicao.IsNull) continue;
+                    try { Propriedades(tr, ent, definicao, t, sol, camadas[c], c + 1, topos[c], vol); }
+                    catch (System.Exception ex) { PluginLog.Diag(Modulo, $"Sólidos: Property Set do trecho {t.Id}: {ex.Message}"); }
                 }
             }
+
+            void Fazer(Regiao pedaco, int nivel)
+            {
+                List<List<Pt>> aneis = pedaco.Aneis();
+                if (aneis.Count == 0 || aneis[0].Count < 3) return;
+                double certa = pedaco.Area;
+                var cobrem = topo.Where(x => Cobre(x, aneis[0], pedaco.PontoInterno())).ToList();
+                if (cobrem.Count == 0) { semSurface += certa; return; }
+                // contorno simplificado de outro jeito ate a area e os volumes baterem; se nao bater, divide ao meio
+                foreach ((double tol, double recuo) in certa > 20 ? Tentativas.Take(3) : Tentativas)
+                {
+                    CivilDb.TinSurface? tmp = null;
+                    List<(AcadDb.Entity Ent, int Camada, double Volume)>? feito = null;
+                    double area = 0;
+                    try
+                    {
+                        Regiao alvo = recuo > 0 ? pedaco.Encolher(recuo) : pedaco;
+                        if (alvo.Vazia) break;
+                        tmp = Recortar(db, tr, cobrem, recuo > 0 ? alvo.Aneis() : aneis, tol, $"C3DPAV-TMP-{t.Id}-{Guid.NewGuid():N}");
+                        area = tmp.GetTerrainProperties().SurfaceArea2D;
+                        if (area > 1.01 * certa) motivo = $"a surface recortada tem {area:0.0} m² em vez de {certa:0.0}";
+                        else
+                        {
+                            feito = Camadas(tr, tmp, area, camadas, layers, out string m);
+                            if (feito == null) motivo = m;
+                        }
+                    }
+                    catch (System.Exception ex) { motivo = ex.Message; }
+                    finally { ApagarTemporaria(tmp); }
+                    if (feito != null)
+                    {
+                        // a surface de topo pode nao cobrir o pedaco todo
+                        if (recuo <= 0 && area < 0.99 * certa) semSurface += certa - area;
+                        Guardar(feito);
+                        return;
+                    }
+                    PluginLog.Diag(Modulo, $"Sólidos: trecho {t.Id}, pedaço de {certa:0.0} m² perto de {aneis[0][0].X:0.00},{aneis[0][0].Y:0.00}, contorno a {tol * 1000:0} mm, recuo {recuo * 1000:0} mm: {motivo}");
+                }
+                List<Regiao> metades = nivel < 9 ? s.Modelo!.DividirNoMeio(pedaco, 2.0) : new List<Regiao>();
+                if (metades.Count == 0) { semSolido += certa; return; }
+                foreach (Regiao r in metades) Fazer(r, nivel + 1);
+            }
+
+            foreach (Regiao pedaco in reg.Partes()) Fazer(pedaco, 0);
+            if (semSurface > 0.05) avisos.Add($"Trecho {t.Id}: {semSurface:0.0} de {reg.Area:0.0} m² fora das surfaces de topo, sem sólido.");
+            if (semSolido > 0.05) avisos.Add($"Trecho {t.Id}: {semSolido:0.0} de {reg.Area:0.0} m² sem sólido ({motivo}).");
             if (solidos > antes) feitos++;
         }
         return new Resultado(feitos, solidos, volume, avisos);

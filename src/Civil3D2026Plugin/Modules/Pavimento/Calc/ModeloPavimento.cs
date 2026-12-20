@@ -656,6 +656,23 @@ public sealed class ModeloPavimento
         return R(Clipper.Intersect(a.Area.Caminhos, jan, FillRule.NonZero));
     }
 
+    /// <summary>Corta a regiao em duas na estaca do meio dela (para a surface que o Civil nao transforma em solido de uma vez).</summary>
+    public List<Regiao> DividirNoMeio(Regiao regiao, double comprimentoMin)
+    {
+        var r = new List<Regiao>();
+        if (regiao.Vazia) return r;
+        var pr = regiao.Aneis().SelectMany(x => x).Select(p => Eixo.Projetar(p)).ToList();
+        double s1 = pr.Min(x => x.Estaca), s2 = pr.Max(x => x.Estaca), o1 = pr.Min(x => x.Afast) - 0.5, o2 = pr.Max(x => x.Afast) + 0.5;
+        if (s2 - s1 < comprimentoMin) return r;
+        // corta em estaca inteira quando da
+        double meio = (s1 + s2) / 2;
+        if (s2 - s1 > 40) meio = Math.Round(meio / 20) * 20;
+        Paths64 janela = Janela(s1 - 1, meio, o1, o2);
+        foreach (Paths64 c in new[] { Clipper.Intersect(regiao.Caminhos, janela, FillRule.NonZero), Clipper.Difference(regiao.Caminhos, janela, FillRule.NonZero) })
+            if (c.Count > 0) r.AddRange(R(c).Partes().Where(p => p.Area > 0.01));
+        return r.Count > 1 ? r : new List<Regiao>();
+    }
+
     /// <summary>
     /// Implantacao "so a fatia nova": o que sobra da regiao do lado de fora do asfalto existente. O bordo existente
     /// corta a regiao em pedacos; saem os pedacos que encostam no lado de dentro da faixa (as sementes).
