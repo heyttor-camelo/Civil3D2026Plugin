@@ -482,17 +482,17 @@ internal static class PavimentoDialogos
         => CriarImportacao(itens, Array.Empty<(int, string)>(), solucoesNovas, ("Implantação na via toda",
             "Onde há pavimento novo (fora do bordo existente), faixa por faixa e nas áreas fora das faixas. " +
             "Marcada = vira trecho de Alargamento com a solução mostrada.\n\n" +
-            "Situação: área do pavimento novo no intervalo. Onde já existe trecho de Alargamento na faixa, nada é proposto.\n" +
+            "Onde já existe trecho de Alargamento na faixa, nada é proposto. Intervalo com menos de 3 m² vem desmarcado.\n" +
             "O Alargamento prevalece sobre o trecho de faixa inteira no mesmo lugar: a hachura dele é descontada.\n\n" +
             "Espaço marca ou desmarca as linhas selecionadas. U desfaz tudo.",
-            "Lançar", "Cria os trechos de Alargamento marcados e as hachuras deles. U desfaz.", "Nº"));
+            "Lançar", "Cria os trechos de Alargamento marcados e as hachuras deles. U desfaz.", "Nº", "Área (m²)"));
 
     private static (WF.Form Janela, Func<List<ItemImport>?> Resultado) CriarImportacao(IReadOnlyList<ItemImport> itens,
         IReadOnlyList<(int Linha, string Motivo)> recusadas, IReadOnlyCollection<string> solucoesNovas,
-        (string Titulo, string Ajuda, string Acao, string Dica, string Coluna)? textos, string arquivo = "")
+        (string Titulo, string Ajuda, string Acao, string Dica, string Coluna, string Situacao)? textos, string arquivo = "")
     {
         if (textos is { } tx)
-            return MontarImportacao(new DialogoNativo(tx.Titulo, tx.Ajuda, tx.Acao, tx.Dica), tx.Coluna, itens, recusadas, solucoesNovas);
+            return MontarImportacao(new DialogoNativo(tx.Titulo, tx.Ajuda, tx.Acao, tx.Dica), tx.Coluna, itens, recusadas, solucoesNovas, tx.Situacao);
         return MontarImportacao(NotaDialogo(arquivo), "Linha", itens, recusadas, solucoesNovas);
     }
 
@@ -509,9 +509,11 @@ internal static class PavimentoDialogos
             "Importar", "Cria os trechos marcados e as hachuras deles. U desfaz.");
 
     private static (WF.Form Janela, Func<List<ItemImport>?> Resultado) MontarImportacao(DialogoNativo d, string coluna, IReadOnlyList<ItemImport> itens,
-        IReadOnlyList<(int Linha, string Motivo)> recusadas, IReadOnlyCollection<string> solucoesNovas)
+        IReadOnlyList<(int Linha, string Motivo)> recusadas, IReadOnlyCollection<string> solucoesNovas, string colunaSituacao = "Situação")
     {
-        WF.ListView lista = d.ListaMarcar(coluna, "Faixa", "Início", "Fim", "Solução", "Limite", "Situação");
+        bool soArea = colunaSituacao != "Situação";
+        WF.ListView lista = d.ListaMarcar(coluna, "Faixa", "Início", "Fim", "Solução", "Limite", colunaSituacao);
+        if (soArea) lista.Columns[lista.Columns.Count - 1].TextAlign = WF.HorizontalAlignment.Right;
         var novas = new HashSet<string>(solucoesNovas, StringComparer.CurrentCultureIgnoreCase);
         // as que entram primeiro; depois as cinzas
         var linhas = new List<(int Ordem, int Linha, WF.ListViewItem Item)>();
@@ -519,7 +521,7 @@ internal static class PavimentoDialogos
         {
             NotaLinhaLida o = it.Origem;
             string situacao = it.Situacao;
-            if (it.Pode && novas.Contains(o.Solucao)) situacao = situacao.Length == 0 ? "Solução nova" : situacao + "; solução nova";
+            if (!soArea && it.Pode && novas.Contains(o.Solucao)) situacao = situacao.Length == 0 ? "Solução nova" : situacao + "; solução nova";
             var li = new WF.ListViewItem(o.Linha.ToString(Br)) { Checked = it.Marcar, Tag = it };
             li.SubItems.Add(it.Area != null ? it.Area.Codigo : o.Alvo);
             li.SubItems.Add(Estaca.Texto(it.Pode ? it.Inicio : o.Inicio));

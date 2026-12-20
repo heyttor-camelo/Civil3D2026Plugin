@@ -16,6 +16,8 @@ internal static class Implantacao
     public const double AreaMin = 0.5;
     /// <summary>Dois pedacos de parte nova a menos disto (m de estaca) um do outro viram um trecho so.</summary>
     public const double Juntar = 1.0;
+    /// <summary>Item com menos area que isto (m2) vem desmarcado: canto de boca de rua, para o usuario decidir.</summary>
+    public const double AreaMarcar = 3.0;
 
     public static List<ItemImport> Conferir(ModeloPavimento m, IEnumerable<TrechoExistente> existentes, string solucao)
     {
@@ -39,7 +41,7 @@ internal static class Implantacao
                     Regiao reg = m.FatiaNovaFaixa(n, p1, p2);
                     if (reg.Vazia || reg.Area < AreaMin) continue;
                     var o = new NotaLinhaLida(++linha, n.ToString(CultureInfo.InvariantCulture), p1, p2, solucao, "", NotaImport.Fatia);
-                    r.Add(new ItemImport(o, n, null, p1, p2, true, NotaImport.N(reg.Area) + " m²"));
+                    r.Add(new ItemImport(o, n, null, p1, p2, true, NotaImport.N(reg.Area)) { Marcar = reg.Area >= AreaMarcar });
                 }
             }
         }
@@ -48,8 +50,11 @@ internal static class Implantacao
             if (ja.Any(o => o.Faixa <= 0 && o.AreaCodigo.Equals(area.Codigo, StringComparison.OrdinalIgnoreCase))) continue;
             Regiao reg = m.FatiaNovaArea(area);
             if (reg.Vazia || reg.Area < AreaMin) continue;
-            var o = new NotaLinhaLida(++linha, area.Codigo, area.De, area.Ate, solucao, "", NotaImport.Fatia);
-            r.Add(new ItemImport(o, 0, area, area.De, area.Ate, true, NotaImport.N(reg.Area) + " m²"));
+            // estacas do pavimento novo, nao as da area inteira (a extensao vai para a planilha)
+            var ints = Intervalos(m, reg, area.De, area.Ate);
+            double x1 = ints.Count > 0 ? ints[0].De : area.De, x2 = ints.Count > 0 ? ints[^1].Ate : area.Ate;
+            var o = new NotaLinhaLida(++linha, area.Codigo, x1, x2, solucao, "", NotaImport.Fatia);
+            r.Add(new ItemImport(o, 0, area, x1, x2, true, NotaImport.N(reg.Area)) { Marcar = reg.Area >= AreaMarcar });
         }
         return r;
     }

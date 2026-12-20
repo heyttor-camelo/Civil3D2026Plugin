@@ -742,6 +742,8 @@ public sealed class PavimentoCommands
             if (!Garantir(s, ed) || s.Modelo == null) return;
             string solucao = s.Dados.Solucao("Implantação")?.Nome ?? "Implantação";
             List<ItemImport> itens;
+            ed.WriteMessage("\n  Procurando pavimento novo na via toda (pode levar até um minuto)...");
+            using (new EsperaCursor())
             using (PluginLog.Medir(Modulo, "Implantação na via toda"))
                 itens = Implantacao.Conferir(s.Modelo,
                     s.Dados.Trechos.Select(t => new TrechoExistente(t.Id, t.Faixa, t.AreaCodigo, t.Inicio, t.Fim, t.Modo, t.Solucao)), solucao);
@@ -757,7 +759,9 @@ public sealed class PavimentoCommands
             else
             {
                 foreach (ItemImport i in itens)
-                    ed.WriteMessage($"\n  {(i.Area != null ? i.Area.Codigo : "Faixa " + i.Faixa)}: {Estaca.Texto(i.Inicio)} a {Estaca.Texto(i.Fim)}, {i.Situacao}.");
+                    ed.WriteMessage($"\n  {(i.Area != null ? i.Area.Codigo : "Faixa " + i.Faixa)}: {Estaca.Texto(i.Inicio)} a {Estaca.Texto(i.Fim)}, {i.Situacao} m²{(i.Marcar ? "" : " (menos de 3 m², não entra)")}.");
+                itens = itens.Where(i => i.Marcar).ToList();
+                if (itens.Count == 0) return;
                 var op = new PromptKeywordOptions($"\nLançar {itens.Count} trecho(s) de Alargamento ({solucao})?") { AllowNone = true };
                 op.Keywords.Add("Sim"); op.Keywords.Add("Nao", "Nao", "Não");
                 op.Keywords.Default = "Sim";
@@ -769,6 +773,14 @@ public sealed class PavimentoCommands
         }
         catch (System.Exception ex) { Falha(ex, "lançar a Implantação"); }
         PavSessao.Avisar();
+    }
+
+    /// <summary>Cursor de espera do Windows enquanto um calculo demorado roda.</summary>
+    private sealed class EsperaCursor : IDisposable
+    {
+        private readonly System.Windows.Forms.Cursor? _antes = System.Windows.Forms.Cursor.Current;
+        public EsperaCursor() { try { System.Windows.Forms.Cursor.Current = System.Windows.Forms.Cursors.WaitCursor; } catch (System.Exception) { } }
+        public void Dispose() { try { System.Windows.Forms.Cursor.Current = _antes ?? System.Windows.Forms.Cursors.Default; } catch (System.Exception) { } }
     }
 
     // FILEDIA = 0 (script, accoreconsole): sem janelas

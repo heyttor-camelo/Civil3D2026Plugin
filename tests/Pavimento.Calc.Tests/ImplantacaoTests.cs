@@ -27,7 +27,10 @@ public class ImplantacaoTests
             Regiao r = i.Area != null ? m.FatiaNovaArea(i.Area) : m.FatiaNovaFaixa(i.Faixa, i.Inicio, i.Fim);
             total += r.Area;
             _out.WriteLine($"{(i.Area != null ? i.Area.Codigo : "F" + i.Faixa)} {NotaServico.Estaca(i.Inicio)} a {NotaServico.Estaca(i.Fim)} {r.Area:0.00} m2");
-            Assert.True(i.Pode && i.Marcar);
+            Assert.True(i.Pode);
+            Assert.Equal(r.Area >= Implantacao.AreaMarcar, i.Marcar);
+            // area a parte: as estacas do item sao as do pavimento novo e o recorte por elas da a mesma area
+            if (i.Area != null) Assert.InRange(m.FatiaNovaArea(i.Area, i.Inicio, i.Fim).Area, r.Area - 0.05, r.Area + 0.001);
             Assert.Equal(NotaImport.Fatia, i.Origem.Modo);
             Assert.True(r.Area >= Implantacao.AreaMin);
         }

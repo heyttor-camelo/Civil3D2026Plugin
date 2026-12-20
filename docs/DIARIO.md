@@ -8,6 +8,11 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 - nuvem (Claude) - 2.195.1 Pavimento 0.10.1: acertos do teste da 2.195.0
+
+- Do relato do notebook: espera sem aviso (43 s), Hatch sem Area na A25 e A38, estacas das areas, fiapos, quadro largo demais, tres totais diferentes. Corrigido como no CHANGELOG. A lentidao em si nao foi atacada (FatiaNovaArea 0,5 a 2 s por area).
+- Nuvem: 0 erros, 53 testes (KM 01: 8 itens, 313,04 m2). A25 e A38 so conferiveis no notebook.
+
 ## 20/12/2026 (madrugada) - trabalho (LAPTOP-11TNS6P8) - 2.195.0 Pavimento 0.10.0 (com a 2.194.0) testado sem tela e entregue
 
 - **Implantacao na via toda** (codigo da 2.194.0), copia do VR742-PLA-001 salvo as 23h33: 29 trechos, 585,06 m2. Soma final 34536,66 m2 = 34160,68 + 274,32 (areas) + 101,77 (faixa 7), com 0,11 de diferenca. De novo: nada a propor. U volta aos 56 trechos. So KM 01: 9 trechos, 458,84 m2.

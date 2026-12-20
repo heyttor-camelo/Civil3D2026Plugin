@@ -1,3 +1,9 @@
+## 2.195.1 - PAVIMENTO v0.10.1: acertos do teste da Implantacao e do quadro Propriedades
+
+- Implantacao na via toda: avisa na linha de comando e mostra o cursor de espera enquanto procura (ate ~45 s com tres Corridors). Area fora das faixas entra com as estacas do pavimento novo, nao as da area inteira (a Extensao da planilha saia errada). Intervalo com menos de 3 m2 vem desmarcado. A janela mostra a coluna "Area (m2)".
+- Parte nova de area a parte: fendas e pescocos de menos de 4 mm sao fechados ou tirados (`OpcoesModelo.LimpezaDaFatia`). Em duas esquinas (A25 e A38 do KM 02/03) o contorno quase encostava em si mesmo e o Hatch ficava sem Area.
+- Painel: quadro Propriedades com 260 de largura, coluna Valor acompanha o quadro, sem barra horizontal; as somas usam os valores exatos dos trechos; com filtro ligado a linha Total some (a soma das marcadas esta em Propriedades).
+
 ## 2.195.0 - PAVIMENTO v0.10.0: filtro e ordem por coluna, quadro Propriedades / Camadas
 
 - Pedido do Heyvid (19/12/2026, 23h37: acabamento do painel; abas de propriedades e filtro por coluna estavam na fila desde 19/12 14h46).

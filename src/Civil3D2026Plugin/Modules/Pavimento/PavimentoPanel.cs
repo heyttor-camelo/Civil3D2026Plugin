@@ -394,7 +394,7 @@ internal sealed class PavimentoPanel : SW.Window
         var baixo = new WC.Grid();
         baixo.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(1, SW.GridUnitType.Star), MinWidth = 200 });
         baixo.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = SW.GridLength.Auto });
-        _colProps = new WC.ColumnDefinition { Width = new SW.GridLength(330) };
+        _colProps = new WC.ColumnDefinition { Width = new SW.GridLength(260) };
         baixo.ColumnDefinitions.Add(_colProps);
         baixo.Children.Add(listas);
         _divisorProps = new WC.GridSplitter
@@ -804,7 +804,7 @@ internal sealed class PavimentoPanel : SW.Window
                 var fs = _filtros.Where(f => ReferenceEquals(f.Key.Lista, lv)).Select(f => (f.Key.Campo, Texto: f.Value)).ToList();
                 bool Passa(object o)
                 {
-                    if (LinhaFixa(o)) return true;
+                    if (LinhaFixa(o)) return false;   // com filtro o Total (de tudo) confundiria; a soma das marcadas esta em Propriedades
                     foreach ((string campo, string texto) in fs)
                     {
                         string c = Celula(o, campo);
@@ -843,8 +843,12 @@ internal sealed class PavimentoPanel : SW.Window
     {
         var gv = new WC.GridView();
         gv.Columns.Add(new WC.GridViewColumn { Header = "Propriedade", Width = 120, DisplayMemberBinding = new WD.Binding("Nome") });
-        gv.Columns.Add(new WC.GridViewColumn { Header = "Valor", Width = 190, DisplayMemberBinding = new WD.Binding("Valor") });
+        var colValor = new WC.GridViewColumn { Header = "Valor", Width = 120, DisplayMemberBinding = new WD.Binding("Valor") };
+        gv.Columns.Add(colValor);
         _lvProps.View = gv;
+        // a coluna Valor acompanha a largura do quadro: sem barra horizontal
+        WC.ScrollViewer.SetHorizontalScrollBarVisibility(_lvProps, WC.ScrollBarVisibility.Disabled);
+        _lvProps.SizeChanged += (_, _) => colValor.Width = Math.Max(60, _lvProps.ActualWidth - gv.Columns[0].ActualWidth - 30);
         _lvProps.Background = T.Pane; _lvProps.Foreground = T.Text; _lvProps.BorderBrush = T.Line;
         _lvProps.SelectionMode = WC.SelectionMode.Extended;
         void Copiar()
@@ -877,7 +881,7 @@ internal sealed class PavimentoPanel : SW.Window
     {
         if (_colProps == null) return;
         _areaProps.Visibility = _divisorProps.Visibility = _verProps ? SW.Visibility.Visible : SW.Visibility.Collapsed;
-        _colProps.Width = _verProps ? new SW.GridLength(330) : new SW.GridLength(0);
+        _colProps.Width = _verProps ? new SW.GridLength(260) : new SW.GridLength(0);
         _colProps.MinWidth = _verProps ? 140 : 0;
         if (_verProps) MostrarPropriedades();
     }
@@ -935,7 +939,13 @@ internal sealed class PavimentoPanel : SW.Window
             if (campo is "Extensao" or "Area" or "Volume" or "Comprimento")
             {
                 double soma = 0; bool tem = false;
-                foreach (object o in linhas) if (double.TryParse(Celula(o, campo), NumberStyles.Number, Br, out double v)) { soma += v; tem = true; }
+                foreach (object o in linhas)
+                {
+                    // trechos: soma os valores exatos, nao os arredondados das celulas
+                    PavTrecho? t = o switch { LinhaTrecho l => l.Trecho, LinhaNota l => l.Trecho, _ => null };
+                    if (t != null && campo is "Area" or "Extensao") { soma += campo == "Area" ? t!.Area : t!.Fim - t.Inicio; tem = true; }
+                    else if (double.TryParse(Celula(o, campo), NumberStyles.Number, Br, out double v)) { soma += v; tem = true; }
+                }
                 if (tem) r.Add(new LinhaProp(titulo, N(soma, "#,##0.00")));
             }
             else if (campo is "Solucao" or "Alvo" or "Faixa" or "Limite" or "Tipo")

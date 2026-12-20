@@ -43,6 +43,11 @@ public sealed class OpcoesModelo
     /// que nao coincide ao milimetro.
     /// </summary>
     public double EmendaDaAreaUnida { get; set; } = 0.015;
+    /// <summary>
+    /// Parte nova de uma area a parte: fendas e pescocos mais estreitos que o dobro disto (m) sao fechados ou tirados.
+    /// Contorno que quase encosta em si mesmo (decimos de milimetro) gerava Hatch sem Area. 0 = desligado.
+    /// </summary>
+    public double LimpezaDaFatia { get; set; } = 0.002;
     /// <summary>Anel (furo ou ilha) da parte nova menor que isto e descartado (m2).</summary>
     public double AreaMinAnel { get; set; } = 0.01;
     /// <summary>Area a parte menor que isto e ignorada (m2).</summary>
@@ -761,6 +766,15 @@ public sealed class ModeloPavimento
                 Math.Abs(Clipper.Area(Clipper.Intersect(parte.Caminhos, existente, FillRule.NonZero))) > 0.5 * Math.Abs(Clipper.Area(parte.Caminhos)),
                 Opcoes.SarjetaSozinhaMin);
             toda = FecharVao(a.Area, toda, Faixas.Select(t => t.Area));
+            double f = Opcoes.LimpezaDaFatia * Regiao.Escala;
+            if (f > 0 && !toda.Vazia)
+            {
+                // fecha as fendas (cresce e encolhe) e tira os pescocos (encolhe e cresce), sem sair da area
+                Paths64 p = Clipper.InflatePaths(toda.Caminhos, f, JoinType.Miter, EndType.Polygon);
+                p = Clipper.InflatePaths(p, -2 * f, JoinType.Miter, EndType.Polygon);
+                p = Clipper.InflatePaths(p, f, JoinType.Miter, EndType.Polygon);
+                toda = R(SemFiapos(Clipper.Intersect(p, a.Area.Caminhos, FillRule.NonZero)));
+            }
             _fatiaDaArea[a.Id] = toda;
         }
         if (toda.Vazia || s1 == null || s2 == null) return toda;
