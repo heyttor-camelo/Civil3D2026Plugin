@@ -153,14 +153,19 @@ public class NotaImportTests
         List<ItemImport> itens = NotaImport.Conferir(nota, m, existentes);
         foreach (ItemImport i in itens) _out.WriteLine($"{i.Origem.Linha}: {(i.Pode ? "entra" : "fora ")} F{i.Faixa} {i.Inicio:0.00}-{i.Fim:0.00} {i.Situacao}");
         ItemImport I(int linha) => itens.Single(i => i.Origem.Linha == linha);
-        Assert.Equal(10, itens.Count);
+        Assert.Equal(11, itens.Count);
         Assert.True(I(6).Pode); Assert.Equal(de, I(6).Inicio, 6); Assert.Equal(200, I(6).Fim, 6); Assert.StartsWith("Cortada: início em", I(6).Situacao);
         Assert.True(I(7).Pode); Assert.Equal("", I(7).Situacao);
         Assert.True(I(8).Pode); Assert.Equal(ate, I(8).Fim, 6); Assert.StartsWith("Cortada: fim em", I(8).Situacao);
         Assert.False(I(9).Pode); Assert.Equal("Fora da via deste desenho", I(9).Situacao);
         Assert.False(I(10).Pode); Assert.Contains("não existe", I(10).Situacao);
-        Assert.False(I(11).Pode); Assert.Equal("Sobre o trecho 42", I(11).Situacao);
-        Assert.Equal("Sobre a linha 6 da planilha", I(13).Situacao);
+        // linha 11 (300 a 400) com o trecho 42 (350 a 380) no meio: entram os dois pedacos; o de 20 m vem desmarcado
+        var p11 = itens.Where(i => i.Origem.Linha == 11).OrderBy(i => i.Inicio).ToList();
+        Assert.Equal(2, p11.Count);
+        Assert.Equal(300, p11[0].Inicio, 6); Assert.Equal(350, p11[0].Fim, 6); Assert.True(p11[0].Pode && p11[0].Marcar);
+        Assert.Equal(380, p11[1].Inicio, 6); Assert.Equal(400, p11[1].Fim, 6); Assert.True(p11[1].Pode); Assert.False(p11[1].Marcar);
+        Assert.Contains("sobre o trecho 42", p11[0].Situacao);
+        Assert.False(I(13).Pode); Assert.Equal("Sobre a linha 6 da planilha, linha 7 da planilha", I(13).Situacao);
         Assert.True(I(14).Pode); Assert.Same(area, I(14).Area); Assert.Equal(0, I(14).Faixa);
         Assert.Equal(area.De, I(14).Inicio, 6); Assert.Equal(area.Ate, I(14).Fim, 6);
         Assert.False(I(15).Pode);

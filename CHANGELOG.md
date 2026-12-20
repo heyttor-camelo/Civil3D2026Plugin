@@ -1,3 +1,9 @@
+## 2.192.1 - PAVIMENTO v0.7.1: importacao corta a linha em volta de trecho ja lancado
+
+- Na 2.192.0 um trecho ja lancado derrubava a linha inteira da planilha (no desenho do Heyvid, um PED de 27 m na faixa 4 tirava 180 m de solucao D). Agora a linha e cortada em volta dos trechos do mesmo limite ja lancados e das linhas anteriores da planilha: entra cada pedaco que sobra (minimo 0,5 m), com "sobre o trecho N" na Situacao. Pedaco menor que metade da linha vem desmarcado (ex.: resto de um PED da planilha ao lado de um PED ja lancado). Linha toda coberta continua de fora.
+- Janela de importacao: as linhas que entram vem primeiro, as cinzas depois.
+- FILEDIA = 0: a linha de comando lista os cortes e so importa os pedacos que viriam marcados.
+
 ## 2.192.0 - PAVIMENTO v0.7.0: importar a nota de servico (planilha .xlsx)
 
 - Pedido do Heyvid (19/12/2026, 21h25): reproduzir no desenho as solucoes da planilha da Av. Waldyr Soeiro, ou ter como importa-la.

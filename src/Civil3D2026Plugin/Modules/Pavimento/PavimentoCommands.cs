@@ -764,7 +764,9 @@ public sealed class PavimentoCommands
         foreach (ItemImport i in itens.Where(i => !i.Pode))
             ed.WriteMessage($"\n  Linha {i.Origem.Linha} ({i.Origem.Alvo}, {Estaca.Texto(i.Origem.Inicio)} a {Estaca.Texto(i.Origem.Fim)}, {i.Origem.Solucao}): {i.Situacao}.");
         foreach ((int linha, string motivo) in nota.Recusadas) ed.WriteMessage($"\n  Linha {linha}: {motivo}.");
-        var podem = itens.Where(i => i.Pode).ToList();
+        foreach (ItemImport i in itens.Where(i => i.Pode && (!i.Marcar || i.Situacao.Length > 0)))
+            ed.WriteMessage($"\n  Linha {i.Origem.Linha} ({i.Origem.Alvo}, {Estaca.Texto(i.Inicio)} a {Estaca.Texto(i.Fim)}, {i.Origem.Solucao}): {i.Situacao}{(i.Marcar ? "" : " (pedaço pequeno, não entra)")}.");
+        var podem = itens.Where(i => i.Pode && i.Marcar).ToList();
         if (podem.Count == 0) { ed.WriteMessage("\n  Nenhuma linha da planilha entra neste desenho."); return null; }
         var op = new PromptKeywordOptions($"\nImportar {podem.Count} trecho(s) da planilha?") { AllowNone = true };
         op.Keywords.Add("Sim"); op.Keywords.Add("Nao", "Nao", "Não");

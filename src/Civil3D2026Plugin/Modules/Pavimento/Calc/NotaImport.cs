@@ -21,7 +21,11 @@ internal sealed record TrechoExistente(int Id, int Faixa, string AreaCodigo, dou
 /// Linha da planilha conferida com o desenho. <see cref="Pode"/> = vira trecho; <see cref="Situacao"/> diz o que
 /// acontece com ela (vazio = entra como esta). <see cref="Faixa"/> 0 = trecho de area (<see cref="Area"/>).
 /// </summary>
-internal sealed record ItemImport(NotaLinhaLida Origem, int Faixa, AreaAParte? Area, double Inicio, double Fim, bool Pode, string Situacao);
+internal sealed record ItemImport(NotaLinhaLida Origem, int Faixa, AreaAParte? Area, double Inicio, double Fim, bool Pode, string Situacao)
+{
+    /// <summary>Ja vem marcada na janela. Falso no pedaco pequeno que sobra de uma linha quase toda coberta por trecho ja lancado.</summary>
+    public bool Marcar { get; init; } = Pode;
+}
 
 /// <summary>
 /// Importacao da nota de servico (.xlsx): le a tabela Faixa / Estaca inicial / Estaca final / Solucao (a planilha de
@@ -33,6 +37,9 @@ internal static class NotaImport
     public const string Inteira = "inteira", Fatia = "fatia";
 
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
+
+    /// <summary>Pedaco de linha menor que isto (m), entre trechos ja lancados, nao vira trecho.</summary>
+    public const double PedacoMin = 0.5;
 
     /// <summary>Le a primeira aba do arquivo que tem a tabela da nota; null quando nenhuma tem.</summary>
     public static NotaLida? Ler(string caminho)
@@ -149,9 +156,9 @@ internal static class NotaImport
     }
 
     /// <summary>
-    /// Confere as linhas com o desenho. Linha de faixa e cortada no comeco e no fim da faixa; fica de fora a que cai
-    /// fora da via, numa faixa que nao existe, sem area de pavimento, ou em cima de um trecho do mesmo limite ja
-    /// lancado (ou de uma linha anterior da propria planilha).
+    /// Confere as linhas com o desenho. Linha de faixa e cortada no comeco e no fim da faixa e em volta dos trechos do
+    /// mesmo limite ja lancados (e das linhas anteriores da planilha): cada pedaco que sobra e um item. Fica de fora a
+    /// que cai fora da via, numa faixa que nao existe, sem area de pavimento, ou toda coberta.
     /// </summary>
     public static List<ItemImport> Conferir(NotaLida nota, ModeloPavimento m, IEnumerable<TrechoExistente> existentes)
     {
@@ -169,16 +176,33 @@ internal static class NotaImport
                 (double de, double ate) = m.ExtensaoDaFaixa(n) ?? (double.MaxValue, double.MinValue);
                 double a = Math.Max(l.Inicio, de), b = Math.Min(l.Fim, ate);
                 if (b - a < 0.01) { r.Add(Nao("Fora da via deste desenho", n)); continue; }
-                TrechoExistente? sobre = ja.FirstOrDefault(o => o.Faixa == n && o.Modo == l.Modo && Cruza(a, b, o.Inicio, o.Fim));
-                if (sobre != null) { r.Add(Nao($"Sobre o trecho {sobre.Id}", n)); continue; }
-                ItemImport? antes = r.FirstOrDefault(o => o.Pode && o.Faixa == n && o.Origem.Modo == l.Modo && Cruza(a, b, o.Inicio, o.Fim));
-                if (antes != null) { r.Add(Nao($"Sobre a linha {antes.Origem.Linha} da planilha", n)); continue; }
-                Regiao reg = fatia ? m.FatiaNovaFaixa(n, a, b) : m.RegiaoFaixa(n, a, b);
-                if (reg.Vazia || reg.Area < 0.01) { r.Add(Nao(fatia ? "Sem alargamento neste trecho" : "Sem pavimento neste trecho", n)); continue; }
-                var corte = new List<string>();
-                if (a > l.Inicio + 0.01) corte.Add("início em " + NotaServico.Estaca(a));
-                if (b < l.Fim - 0.01) corte.Add("fim em " + NotaServico.Estaca(b));
-                r.Add(new ItemImport(l, n, null, a, b, true, corte.Count == 0 ? "" : "Cortada: " + string.Join(", ", corte)));
+                // o que ja esta coberto (trecho do mesmo limite no desenho, linha anterior da planilha) sai da linha:
+                // entram os pedacos que sobram
+                var cobre = new List<(double De, double Ate, string Quem)>();
+                foreach (TrechoExistente o in ja.Where(o => o.Faixa == n && o.Modo == l.Modo && Cruza(a, b, o.Inicio, o.Fim)))
+                    cobre.Add((o.Inicio, o.Fim, "trecho " + o.Id.ToString(CultureInfo.InvariantCulture)));
+                foreach (ItemImport o in r.Where(o => o.Pode && o.Faixa == n && o.Origem.Modo == l.Modo && Cruza(a, b, o.Inicio, o.Fim)))
+                    cobre.Add((o.Inicio, o.Fim, $"linha {o.Origem.Linha} da planilha"));
+                var pedacos = new List<(double De, double Ate)> { (a, b) };
+                foreach ((double cd, double ca, _) in cobre)
+                    pedacos = pedacos.SelectMany(p => new[] { (De: p.De, Ate: Math.Min(p.Ate, cd)), (De: Math.Max(p.De, ca), Ate: p.Ate) })
+                        .Where(p => p.Ate - p.De >= PedacoMin).ToList();
+                string sobre = cobre.Count == 0 ? "" : "sobre " + (cobre[0].Quem.StartsWith('t') ? "o " : "a ") + string.Join(", ", cobre.Select(c => c.Quem).Distinct());
+                if (pedacos.Count == 0) { r.Add(Nao(char.ToUpperInvariant(sobre[0]) + sobre[1..], n)); continue; }
+                int antes = r.Count;
+                foreach ((double p1, double p2) in pedacos)
+                {
+                    Regiao reg = fatia ? m.FatiaNovaFaixa(n, p1, p2) : m.RegiaoFaixa(n, p1, p2);
+                    if (reg.Vazia || reg.Area < 0.01) continue;
+                    var corte = new List<string>();
+                    if (p1 > l.Inicio + 0.01) corte.Add("início em " + NotaServico.Estaca(p1));
+                    if (p2 < l.Fim - 0.01) corte.Add("fim em " + NotaServico.Estaca(p2));
+                    string sit = corte.Count == 0 ? "" : "Cortada: " + string.Join(", ", corte);
+                    if (sobre.Length > 0) sit += (sit.Length > 0 ? "; " : "") + sobre;
+                    // pedaco pequeno de uma linha quase toda coberta: entra so se o usuario marcar
+                    r.Add(new ItemImport(l, n, null, p1, p2, true, sit) { Marcar = cobre.Count == 0 || p2 - p1 >= 0.5 * (b - a) });
+                }
+                if (r.Count == antes) r.Add(Nao(fatia ? "Sem alargamento neste trecho" : "Sem pavimento neste trecho", n));
                 continue;
             }
             AreaAParte? area = m.Areas.FirstOrDefault(x => x.Codigo.Equals(l.Alvo, StringComparison.OrdinalIgnoreCase));

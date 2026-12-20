@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 - nuvem (Claude) - 2.192.1 Pavimento 0.7.1: importacao corta em volta de trecho existente
+
+- Achado do notebook no teste da 2.192.0: o trecho 12 do desenho (PED, faixa 4) derrubava as linhas 44 e 45 inteiras.
+  `NotaImport.Conferir` agora tira da linha o que ja esta coberto e devolve os pedacos (`ItemImport.Marcar` = falso no pedaco
+  menor que metade da linha). Janela com as linhas que entram primeiro.
+- Nuvem: 0 erros, 51 testes. Nada rodou no Civil. Pendente: build, teste na copia com os 2 trechos dele e entrega.
+
 ## 19/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - 2.192.0 Pavimento 0.7.0: importacao da nota testada sem tela e entregue
 
 - Copia do VR742-PLA-001 salvo as 20h41 (ja com 2 trechos dele: 11 Alargamento A na faixa 2 e 12 PED na faixa 4, 10+13,44 a 12+00,56), accoreconsole, FILEDIA 0, copia da planilha real.
