@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 (madrugada) - trabalho (LAPTOP-11TNS6P8) - 2.198.0 Pavimento 0.12.0 / IFC 1.8.0: dados nas hachuras, solido so no IFC
+
+- Pedido do Heyvid: no DWG so a hachura, com as propriedades nela; solido em ultimo caso e na exportacao do IFC.
+- Property Set `C3D_PAVIMENTO_TRECHO` nas hachuras, conferido em `PavimentoStore.Gravar` (`PavimentoPropriedades.cs`). Copia do VR742-PLA-001: 56 de 56 hachuras, dados iguais aos do painel, 1 a 2 ms por gravacao; U desfaz.
+- `C3DIFC`: grupo "Camadas do pavimento" (`PavimentoIfc.cs`). Os 56 trechos: 103 solidos, 103 IfcCourse com `C3D_PAVIMENTO`, 4858,07 m3, IFC de 25 MB, uns 9 minutos (3,5 dos solidos e 5,5 da extensao da Autodesk). Depois: nenhum solido, surface temporaria ou layer novo no desenho. Cancelar no meio deixa o desenho como estava.
+- A extensao da Autodesk NAO exporta Hatch (73 objetos dos layers das hachuras: nenhum elemento no .ifc).
+- Espessuras de D e PED eram de teste, so na copia. Civil aberto: so a DLL com numero. Saidas em `diag\pavimento\teste-2.198.0`. **Nao testado:** no Civil com mouse (janela ate Exportar, tecla Esc, Properties e Schedule Table com a hachura); IFC aberto num visualizador.
+
 ## 20/12/2026 (madrugada) - trabalho (LAPTOP-11TNS6P8) - 2.197.1 Pavimento 0.11.1: solidos das camadas testados, corrigidos e entregues
 
 - A 2.197.0 criava os solidos na altura errada (`CreateSolidsAtDepth` positivo SOBE a partir da surface), nao gerava 17 dos 56 trechos e em 2 dava volume muito maior sem avisar (contorno com vertice a cada poucos centimetros). Corrigido na 2.197.1 (ver CHANGELOG). A receita que o notebook passou antes nao tinha conferido a altura.
