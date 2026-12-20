@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - 2.193.0 Pavimento 0.8.0: varios Corridors testado sem tela e entregue
+
+- Copia do VR742-PLA-001 (salvo as 20h41, 2 trechos): numeros fixos iguais. Trechos encurtados 20 m em F3 e F4: a importacao os estica de volta, sem trecho novo, mesma area total (8639,85 m2 nas duas vezes), e U desfaz.
+- **KM 01 + 02 + 03 juntos**, em copia do `PB_OFICINA_WALDYR_SOEIRO_KM_02_R00_V00.dwg` (tem os 3 Corridors, o Alignment `1_WALDIR_SOEIRO` e os mesmos 2 xrefs): faixas 1 a 4 seguidas de ~3+0 a ~142+0, sem vao, largura continua na emenda da 35+10, numeracao igual. Planilha inteira: 56 linhas = 56 trechos, 33918,9 m2, 8 s (leitura 9 s). KM por KM: 17, depois 15 novos + 4 continuados, depois 24 novos + 4 continuados.
+- Ao somar o KM 02, a faixa 6 perdeu 13,0 m2 (fim de 20+01,00 para 19+15,34) e a faixa 4 ganhou 13,2 m2 ali; a hachura do trecho 14 ficou com a area antiga (843,62; agora 856,80) ate redesenhar. Causa nao investigada.
+- 0 erros, nenhum aviso novo, 51 de 51 testes. Civil aberto: so a DLL com numero; a oficial segue 2.192.0. Saidas em `diag\pavimento\teste-2.193.0`.
+- **Nao testado:** com mouse no Civil; a prancha dele com os novos Corridors por data shortcut.
+
 ## 20/12/2026 - nuvem (Claude) - 2.193.0 Pavimento 0.8.0: varios Corridors do mesmo viario
 
 - Pedido do Heyvid: mais Corridors do mesmo viario (data shortcut), no mesmo Alignment. Configuracao com lista de marcar
