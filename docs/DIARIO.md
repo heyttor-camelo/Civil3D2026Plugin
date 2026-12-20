@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 19/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - 2.193.1 Pavimento 0.8.1 entregue; causa da F6/F4 achada
+
+- Copia do VR742-PLA-001 (trechos 11 e 12 a mao): o PED 12 fica de 10+13,44 a 12+00,56; o resto da linha 45 (12+00,56 a 12+09,30) vem desmarcado. Entram 16 trechos, 8522,7 m2. Encurtados 20 m, os das linhas 39 e 50 continuam ate 35+10,86 e U desfaz.
+- **Causa da F6/F4 (nao corrigida):** `OpcoesModelo.Guias.VaoMax = 1e9`. Com o KM 02, o bordo direito que parava em 271,73 e ligado a um bordo do KM 02 que comeca em 1219,99 (vao de 948 m). So com o KM 01 esse bordo emendava na divisa que vai ate 401,00. Em 395,34 a linha do vao cruza o bordo verdadeiro no meio da tira, e a F6 passa para a F4 (~13 m2).
+- O mesmo vao alarga a F4 de 57+15,16 a 60+04,29 (6,30 m; o pavimento da pista vai ate ~7,1 de afastamento): entra um pedaco da boca da rua, e dali vem a 2a hachura (1,14 m2) do trecho 48.
+- Conta refeita fora do Civil: com VaoMax 400 a F6 volta a 401,00, mas a F4 fica sem tira de 57+15 a 60+04; com 200 ou 100 a numeracao quebra nos vaos longos verdadeiros (172 e 313 m). Baixar o limite nao basta.
+- 0 erros, 51 de 51. Civil aberto: so a DLL com numero; a oficial segue 2.192.0. Saidas e JSON reduzido em `diag\pavimento\teste-2.193.1`. **Nao testado:** com mouse no Civil.
+
 ## 19/12/2026 (noite) - trabalho (LAPTOP-11TNS6P8) - 2.193.0 Pavimento 0.8.0: varios Corridors testado sem tela e entregue
 
 - Copia do VR742-PLA-001 (salvo as 20h41, 2 trechos): numeros fixos iguais. Trechos encurtados 20 m em F3 e F4: a importacao os estica de volta, sem trecho novo, mesma area total (8639,85 m2 nas duas vezes), e U desfaz.
