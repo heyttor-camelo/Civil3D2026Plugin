@@ -391,9 +391,26 @@ internal sealed class PavimentoPanel : SW.Window
         var listas = new WC.Grid();
         MontarListas();
         foreach (SW.FrameworkElement v in _vistas.Values) listas.Children.Add(v);
-        WC.Grid.SetRow(listas, 2);
-        _areaListas = listas;
-        _centro.Children.Add(listas);
+        var baixo = new WC.Grid();
+        baixo.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(1, SW.GridUnitType.Star), MinWidth = 200 });
+        baixo.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = SW.GridLength.Auto });
+        _colProps = new WC.ColumnDefinition { Width = new SW.GridLength(330) };
+        baixo.ColumnDefinitions.Add(_colProps);
+        baixo.Children.Add(listas);
+        _divisorProps = new WC.GridSplitter
+        {
+            Width = 6, HorizontalAlignment = SW.HorizontalAlignment.Center, VerticalAlignment = SW.VerticalAlignment.Stretch, Background = T.Back,
+            ResizeDirection = WC.GridResizeDirection.Columns, ResizeBehavior = WC.GridResizeBehavior.PreviousAndNext,
+        };
+        WC.Grid.SetColumn(_divisorProps, 1);
+        baixo.Children.Add(_divisorProps);
+        _areaProps = MontarPropriedades();
+        WC.Grid.SetColumn(_areaProps, 2);
+        baixo.Children.Add(_areaProps);
+        WC.Grid.SetRow(baixo, 2);
+        _areaListas = baixo;
+        _centro.Children.Add(baixo);
+        AplicarPropriedades();
         root.Children.Add(_centro);
         AplicarVistas();
         Abrir(Trechos);
@@ -672,7 +689,312 @@ internal sealed class PavimentoPanel : SW.Window
             f.SetValue(WC.TextBlock.TextAlignmentProperty, SW.TextAlignment.Right);
             f.SetValue(SW.FrameworkElement.MarginProperty, new SW.Thickness(0, 0, 10, 0));
         }
-        return new WC.GridViewColumn { Header = titulo, Width = largura, CellTemplate = new SW.DataTemplate { VisualTree = f } };
+        var cab = new WC.GridViewColumnHeader { Content = titulo, Tag = (titulo, campo), ToolTip = "Clique: ordenar. Botão direito: filtrar." };
+        return new WC.GridViewColumn { Header = cab, Width = largura, CellTemplate = new SW.DataTemplate { VisualTree = f } };
+    }
+
+    // ------------------------------------------------------------------ filtro e ordem por coluna
+
+    private readonly Dictionary<(WC.ListView Lista, string Campo), string> _filtros = new();
+    private readonly Dictionary<WC.ListView, (string Campo, bool Desc)> _ordens = new();
+    private readonly Dictionary<WC.ListView, List<WC.GridViewColumnHeader>> _cabecalhos = new();
+
+    /// <summary>Linha de total (nota de servico, quantidades): fica sempre, no fim.</summary>
+    private static bool LinhaFixa(object? o) => o is LinhaNota { Trecho: null } or LinhaQuant { Sol: null };
+
+    private static string Celula(object? o, string campo)
+        => o?.GetType().GetProperty(campo)?.GetValue(o) as string ?? "";
+
+    /// <summary>Numero no formato do painel ("8.639,87"), estaca ("27+15,40") ou texto.</summary>
+    private static bool NumeroDaCelula(string t, out double v)
+    {
+        v = 0;
+        t = t.Trim();
+        if (t.Length == 0) return false;
+        if (Estaca.Ler(t, out double est) && t.Contains('+')) { v = est; return true; }
+        return double.TryParse(t, NumberStyles.Number, Br, out v);
+    }
+
+    private sealed class OrdemDaColuna : System.Collections.IComparer
+    {
+        private readonly string _campo; private readonly bool _desc;
+        public OrdemDaColuna(string campo, bool desc) { _campo = campo; _desc = desc; }
+        public int Compare(object? x, object? y)
+        {
+            bool fx = LinhaFixa(x), fy = LinhaFixa(y);
+            if (fx || fy) return fx.CompareTo(fy);
+            string a = Celula(x, _campo), b = Celula(y, _campo);
+            bool na = NumeroDaCelula(a, out double va), nb = NumeroDaCelula(b, out double vb);
+            int c = na && nb ? va.CompareTo(vb)
+                : na != nb ? (na ? -1 : 1)
+                : string.Compare(a, b, StringComparison.CurrentCultureIgnoreCase);
+            return _desc ? -c : c;
+        }
+    }
+
+    private void LigarCabecalhos(WC.ListView lv, WC.GridView gv)
+    {
+        var lista = new List<WC.GridViewColumnHeader>();
+        foreach (WC.GridViewColumn c in gv.Columns)
+        {
+            if (c.Header is not WC.GridViewColumnHeader { Tag: (string, string campo) } h) continue;
+            lista.Add(h);
+            h.Click += (_, _) =>
+            {
+                if (_ordens.TryGetValue(lv, out var o) && o.Campo == campo) { if (o.Desc) _ordens.Remove(lv); else _ordens[lv] = (campo, true); }
+                else _ordens[lv] = (campo, false);
+                AplicarFiltros(lv);
+            };
+            h.MouseRightButtonUp += (_, e) => { MenuDoCabecalho(lv, h, campo); e.Handled = true; };
+        }
+        _cabecalhos[lv] = lista;
+    }
+
+    private void MenuDoCabecalho(WC.ListView lv, WC.GridViewColumnHeader h, string campo)
+    {
+        (string titulo, _) = ((string, string))h.Tag;
+        var menu = new WC.ContextMenu { PlacementTarget = h, Placement = WC.Primitives.PlacementMode.Bottom };
+        bool tem = _filtros.ContainsKey((lv, campo));
+        menu.Items.Add(Item("Filtrar...", () =>
+        {
+            (WF.Form f, Func<string?> r) = Viario.ViarioDialogos.CriarFiltroTexto(titulo, tem ? _filtros[(lv, campo)] : "");
+            string? valor;
+            using (f) valor = AcApp.ShowModalDialog(f) == WF.DialogResult.OK ? r() : null;
+            if (valor == null) return;
+            if (valor.Length == 0) _filtros.Remove((lv, campo)); else _filtros[(lv, campo)] = valor;
+            AplicarFiltros(lv);
+        }));
+        // valores da coluna, para filtrar com um clique (ate 15 diferentes)
+        var valores = (lv.ItemsSource?.Cast<object>() ?? Array.Empty<object>()).Where(o => !LinhaFixa(o)).Select(o => Celula(o, campo))
+            .Where(v => v.Length > 0).Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (valores.Count is > 1 and <= 15)
+        {
+            var sub = new WC.MenuItem { Header = "Só" };
+            foreach (string v in valores.OrderBy(v => v, StringComparer.CurrentCultureIgnoreCase))
+            {
+                string valor = v;
+                sub.Items.Add(Item(valor, () => { _filtros[(lv, campo)] = "=" + valor; AplicarFiltros(lv); }));
+            }
+            menu.Items.Add(sub);
+        }
+        WC.MenuItem limpar = Item("Limpar filtro", () => { _filtros.Remove((lv, campo)); AplicarFiltros(lv); });
+        limpar.IsEnabled = tem;
+        menu.Items.Add(limpar);
+        WC.MenuItem tudo = Item("Limpar filtros e ordem", () =>
+        {
+            foreach (var k in _filtros.Keys.Where(k => ReferenceEquals(k.Lista, lv)).ToList()) _filtros.Remove(k);
+            _ordens.Remove(lv);
+            AplicarFiltros(lv);
+        });
+        tudo.IsEnabled = _ordens.ContainsKey(lv) || _filtros.Keys.Any(k => ReferenceEquals(k.Lista, lv));
+        menu.Items.Add(tudo);
+        menu.Items.Add(new WC.Separator());
+        menu.Items.Add(Item("Ordenar crescente", () => { _ordens[lv] = (campo, false); AplicarFiltros(lv); }));
+        menu.Items.Add(Item("Ordenar decrescente", () => { _ordens[lv] = (campo, true); AplicarFiltros(lv); }));
+        menu.IsOpen = true;
+    }
+
+    /// <summary>Aplica na lista os filtros e a ordem escolhidos nos cabecalhos ("=valor" = igual; senao, contem).</summary>
+    private void AplicarFiltros(WC.ListView lv)
+    {
+        try
+        {
+            if (lv.ItemsSource != null && WD.CollectionViewSource.GetDefaultView(lv.ItemsSource) is WD.ListCollectionView v)
+            {
+                var fs = _filtros.Where(f => ReferenceEquals(f.Key.Lista, lv)).Select(f => (f.Key.Campo, Texto: f.Value)).ToList();
+                bool Passa(object o)
+                {
+                    if (LinhaFixa(o)) return true;
+                    foreach ((string campo, string texto) in fs)
+                    {
+                        string c = Celula(o, campo);
+                        bool ok = texto.StartsWith('=') ? c.Equals(texto[1..], StringComparison.CurrentCultureIgnoreCase)
+                            : c.Contains(texto, StringComparison.CurrentCultureIgnoreCase);
+                        if (!ok) return false;
+                    }
+                    return true;
+                }
+                v.Filter = fs.Count == 0 ? null : Passa;
+                v.CustomSort = _ordens.TryGetValue(lv, out var o) ? new OrdemDaColuna(o.Campo, o.Desc) : null;
+            }
+            if (!_cabecalhos.TryGetValue(lv, out List<WC.GridViewColumnHeader>? cabs)) return;
+            foreach (WC.GridViewColumnHeader h in cabs)
+            {
+                (string titulo, string campo) = ((string, string))h.Tag;
+                string t = titulo;
+                if (_ordens.TryGetValue(lv, out var ord) && ord.Campo == campo) t += ord.Desc ? " ▼" : " ▲";
+                if (_filtros.ContainsKey((lv, campo))) t += " ⌕";
+                h.Content = t;
+            }
+        }
+        catch (System.Exception ex) { PluginLog.Aviso(Modulo, "Painel: filtro por coluna: " + ex.Message); }
+    }
+
+    // ------------------------------------------------------------------ propriedades do que esta marcado
+
+    private sealed record LinhaProp(string Nome, string Valor);
+    private readonly WC.ListView _lvProps = new();
+    private readonly WC.Button _btProps = new(), _btCamadas = new();
+    private SW.FrameworkElement _areaProps = null!, _divisorProps = null!;
+    private WC.ColumnDefinition _colProps = null!;
+    private bool _verProps = LerPreferencia("ver_propriedades") != "0", _propsCamadas;
+
+    private SW.FrameworkElement MontarPropriedades()
+    {
+        var gv = new WC.GridView();
+        gv.Columns.Add(new WC.GridViewColumn { Header = "Propriedade", Width = 120, DisplayMemberBinding = new WD.Binding("Nome") });
+        gv.Columns.Add(new WC.GridViewColumn { Header = "Valor", Width = 190, DisplayMemberBinding = new WD.Binding("Valor") });
+        _lvProps.View = gv;
+        _lvProps.Background = T.Pane; _lvProps.Foreground = T.Text; _lvProps.BorderBrush = T.Line;
+        _lvProps.SelectionMode = WC.SelectionMode.Extended;
+        void Copiar()
+        {
+            var linhas = (_lvProps.SelectedItems.Count > 0 ? _lvProps.SelectedItems.Cast<LinhaProp>() : _lvProps.Items.Cast<LinhaProp>()).ToList();
+            if (linhas.Count == 0) return;
+            try { SW.Clipboard.SetText(string.Join("\r\n", linhas.Select(l => l.Nome + "\t" + l.Valor))); Status("Propriedades copiadas."); }
+            catch (System.Exception ex) { PluginLog.Aviso(Modulo, "Painel: copiar propriedades: " + ex.Message); }
+        }
+        _lvProps.KeyDown += (_, e) => { if (e.Key == WI.Key.C && WI.Keyboard.Modifiers == WI.ModifierKeys.Control) { Copiar(); e.Handled = true; } };
+        _lvProps.ContextMenu = new WC.ContextMenu();
+        _lvProps.ContextMenu.Items.Add(Item("Copiar", Copiar));
+        var abas = new WC.StackPanel { Orientation = WC.Orientation.Horizontal, Margin = new SW.Thickness(0, 0, 0, 3) };
+        void Aba(WC.Button b, string texto, string dica, bool camadas)
+        {
+            b.Content = texto; b.ToolTip = dica; b.Padding = new SW.Thickness(8, 2, 8, 2); b.Margin = new SW.Thickness(0, 0, 2, 0); b.MinHeight = 22;
+            b.Click += (_, _) => { _propsCamadas = camadas; MostrarPropriedades(); };
+            abas.Children.Add(b);
+        }
+        Aba(_btProps, "Propriedades", "Dados do que está marcado na lista. Ctrl+C copia.", false);
+        Aba(_btCamadas, "Camadas", "Camadas, áreas e volumes dos trechos marcados. Ctrl+C copia.", true);
+        var painel = new WC.DockPanel { Margin = new SW.Thickness(0) };
+        WC.DockPanel.SetDock(abas, WC.Dock.Top);
+        painel.Children.Add(abas);
+        painel.Children.Add(_lvProps);
+        return painel;
+    }
+
+    private void AplicarPropriedades()
+    {
+        if (_colProps == null) return;
+        _areaProps.Visibility = _divisorProps.Visibility = _verProps ? SW.Visibility.Visible : SW.Visibility.Collapsed;
+        _colProps.Width = _verProps ? new SW.GridLength(330) : new SW.GridLength(0);
+        _colProps.MinWidth = _verProps ? 140 : 0;
+        if (_verProps) MostrarPropriedades();
+    }
+
+    private void MostrarPropriedades()
+    {
+        if (!_verProps || _colProps == null) return;
+        _btProps.FontWeight = _propsCamadas ? SW.FontWeights.Normal : SW.FontWeights.Bold;
+        _btCamadas.FontWeight = _propsCamadas ? SW.FontWeights.Bold : SW.FontWeights.Normal;
+        var r = new List<LinhaProp>();
+        try
+        {
+            if (_propsCamadas) PropriedadesDeCamadas(r); else PropriedadesDaSelecao(r);
+        }
+        catch (System.Exception ex) { PluginLog.Aviso(Modulo, "Painel: propriedades: " + ex.Message); }
+        _lvProps.ItemsSource = r;
+    }
+
+    private void PropriedadesDaSelecao(List<LinhaProp> r)
+    {
+        if (_s == null || !_listas.TryGetValue(_categoria, out WC.ListView? lv)) return;
+        if (_categoria == Planilha && _lvNota.SelectedItems.Count == 0 && _lvQuant.SelectedItems.Count > 0) lv = _lvQuant;
+        var linhas = lv.SelectedItems.Cast<object>().Where(o => !LinhaFixa(o)).ToList();
+        if (linhas.Count == 0 || !_cabecalhos.TryGetValue(lv, out List<WC.GridViewColumnHeader>? cabs)) return;
+        var colunas = cabs.Select(h => ((string Titulo, string Campo))h.Tag).ToList();
+        if (linhas.Count == 1)
+        {
+            foreach ((string titulo, string campo) in colunas)
+            {
+                string v = Celula(linhas[0], campo);
+                if (v.Length > 0) r.Add(new LinhaProp(titulo, v));
+            }
+            PavTrecho? t = linhas[0] switch { LinhaTrecho l => l.Trecho, LinhaNota l => l.Trecho, _ => null };
+            if (t != null)
+            {
+                PavSolucao? sol = _s.Dados.Solucao(t.Solucao);
+                r.Add(new LinhaProp("Perímetro (m)", N(t.Perimetro, "#,##0.00")));
+                if (t.Fim - t.Inicio > 1e-6) r.Add(new LinhaProp("Largura média (m)", N(t.Area / (t.Fim - t.Inicio), "0.00")));
+                if (sol != null)
+                {
+                    if (sol.Descricao.Length > 0) r.Add(new LinhaProp("Descrição", sol.Descricao));
+                    r.Add(new LinhaProp("Layer", PavimentoHatch.LayerDe(_s.Dados.Config, sol)));
+                    r.Add(new LinhaProp("Hatch pattern", sol.Padrao));
+                    string cam = PavCamada.Resumo(sol.Camadas);
+                    if (cam.Length > 0) r.Add(new LinhaProp("Camadas (cm)", cam));
+                }
+                JuntasDosTrechos(new[] { t }, r);
+            }
+            return;
+        }
+        r.Add(new LinhaProp("Linhas marcadas", linhas.Count.ToString(Br)));
+        // colunas de texto com poucos valores: lista; colunas de extensao, area e volume: soma
+        foreach ((string titulo, string campo) in colunas)
+        {
+            if (campo is "Extensao" or "Area" or "Volume" or "Comprimento")
+            {
+                double soma = 0; bool tem = false;
+                foreach (object o in linhas) if (double.TryParse(Celula(o, campo), NumberStyles.Number, Br, out double v)) { soma += v; tem = true; }
+                if (tem) r.Add(new LinhaProp(titulo, N(soma, "#,##0.00")));
+            }
+            else if (campo is "Solucao" or "Alvo" or "Faixa" or "Limite" or "Tipo")
+            {
+                var vs = linhas.Select(o => Celula(o, campo)).Where(v => v.Length > 0).Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
+                if (vs.Count > 0) r.Add(new LinhaProp(titulo, vs.Count <= 8 ? string.Join(", ", vs) : vs.Count.ToString(Br) + " diferentes"));
+            }
+        }
+    }
+
+    private void PropriedadesDeCamadas(List<LinhaProp> r)
+    {
+        if (_s == null) return;
+        List<PavTrecho> ts = _categoria == Solucoes && SolucaoMarcada() is { } sm ? TrechosDa(sm.Nome)
+            : _categoria is Trechos or Planilha ? TrechosDaSelecao() : new List<PavTrecho>();
+        if (ts.Count == 0) return;
+        r.Add(new LinhaProp("Trechos", ts.Count.ToString(Br)));
+        r.Add(new LinhaProp("Área (m²)", N(ts.Sum(t => t.Area), "#,##0.00")));
+        foreach (var g in ts.GroupBy(t => t.Solucao, StringComparer.CurrentCultureIgnoreCase))
+        {
+            PavSolucao? sol = _s.Dados.Solucao(g.Key);
+            double area = g.Sum(t => t.Area);
+            r.Add(new LinhaProp("Solução " + g.Key, N(area, "#,##0.00") + " m²"));
+            foreach (PavCamada c in sol?.Camadas ?? new List<PavCamada>())
+                r.Add(new LinhaProp("  " + c.Material, c.Espessura > 0
+                    ? N(c.Espessura, "0.##") + " cm = " + N(area * c.Espessura / 100.0, "#,##0.00") + " m³"
+                    : N(area, "#,##0.00") + " m²"));
+        }
+        JuntasDosTrechos(ts, r);
+    }
+
+    /// <summary>Pavimento rigido (solucao com Placa): numero de placas e comprimento das juntas por tipo, dos trechos dados.</summary>
+    private void JuntasDosTrechos(IReadOnlyCollection<PavTrecho> ts, List<LinhaProp> r)
+    {
+        if (_s == null) return;
+        int placas = 0; double comp = 0; int n = 0;
+        var porTipo = new SortedDictionary<string, double>(StringComparer.Ordinal);
+        foreach (PavTrecho t in ts)
+        {
+            if ((_s.Dados.Solucao(t.Solucao)?.PlacaM ?? 0) < 0.1) continue;
+            PlacasPed? pl = _s.PlacasDoTrecho(t, _s.RegiaoEmCache(t));
+            if (pl == null || pl.Placas <= 0) continue;
+            n++; placas += pl.Placas; comp = pl.Comprimento;
+            foreach (JuntaPed j in pl.Juntas)
+            {
+                double d = Math.Sqrt((j.B.X - j.A.X) * (j.B.X - j.A.X) + (j.B.Y - j.A.Y) * (j.B.Y - j.A.Y));
+                porTipo[j.Tipo] = porTipo.TryGetValue(j.Tipo, out double v) ? v + d : d;
+            }
+        }
+        if (n == 0) return;
+        r.Add(new LinhaProp("Placas", n == 1 ? $"{placas} de {N(comp, "0.00")} m" : placas.ToString(Br)));
+        foreach ((string tipo, double m) in porTipo)
+            r.Add(new LinhaProp(tipo switch
+            {
+                PlacasPed.Transversal => "Junta II, transversal serrada (m)",
+                PlacasPed.Longitudinal => "Junta IV, longitudinal de construção (m)",
+                PlacasPed.Construcao => "Junta V, transversal de construção (m)",
+                _ => "Junta " + tipo + " (m)",
+            }, N(m, "#,##0.00")));
     }
 
     /// <summary>Caixa de marcar por linha (marcada = entra na acao). No cabecalho, marca ou desmarca todas.</summary>
@@ -731,6 +1053,7 @@ internal sealed class PavimentoPanel : SW.Window
         if (varios) gv.Columns.Add(ColunaMarcar(lv));
         foreach (WC.GridViewColumn c in colunas) gv.Columns.Add(c);
         lv.View = gv;
+        LigarCabecalhos(lv, gv);
         lv.Background = T.Pane; lv.Foreground = T.Text; lv.BorderBrush = T.Line;
         lv.SelectionMode = varios ? WC.SelectionMode.Extended : WC.SelectionMode.Single;
         lv.SelectionChanged += (_, _) => { if (!_carregando && _categoria == categoria) AoMudarSelecao(); };
@@ -1025,6 +1348,7 @@ internal sealed class PavimentoPanel : SW.Window
                 marcadas[cat] = chaves;
                 if (_categoria != cat) Abrir(cat);
             }
+            foreach (WC.ListView lv in new[] { _lvTrechos, _lvFaixas, _lvSolucoes, _lvPend, _lvNota, _lvQuant }) AplicarFiltros(lv);
             foreach (var (k, lv) in _listas) Remarcar(lv, marcadas[k]);
 
             if (!s.Configurado) Status("Corridor e Alignment não definidos: Configuração.", true);
@@ -1088,6 +1412,7 @@ internal sealed class PavimentoPanel : SW.Window
             else v.InvalidateVisual();
         }
         PavimentoDestaque.Mostrar(PavimentoDestaque.Selecao, _doc, Contornos(chaves));
+        MostrarPropriedades();
     }
 
     /// <summary>Highlight do que esta sob o cursor (linha da lista, objeto do visor ou solucao da legenda).</summary>
@@ -1340,6 +1665,7 @@ internal sealed class PavimentoPanel : SW.Window
         Op("Planta", _verPlanta, _ => AlternarVista(planta: true));
         Op("Diagrama linear", _verLinear, _ => AlternarVista(planta: false));
         r.Add(new WC.Separator());
+        r.Add(Marca("Propriedades", _verProps, () => { _verProps = !_verProps; GravarPreferencia("ver_propriedades", _verProps ? "1" : "0"); AplicarPropriedades(); }));
         Op("Legenda", _verLegenda, v => _verLegenda = v);
         Op("Números das faixas", _visor.VerNumeros, v => Todos(x => x.VerNumeros = v));
         Op("Trechos", _visor.VerTrechos, v => Todos(x => x.VerTrechos = v));

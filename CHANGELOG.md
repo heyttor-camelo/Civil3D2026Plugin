@@ -1,3 +1,9 @@
+## 2.195.0 - PAVIMENTO v0.10.0: filtro e ordem por coluna, quadro Propriedades / Camadas
+
+- Pedido do Heyvid (19/12/2026, 23h37: acabamento do painel; abas de propriedades e filtro por coluna estavam na fila desde 19/12 14h46).
+- Listas do painel: clique no cabecalho ordena (de novo inverte, a terceira vez tira); botao direito no cabecalho abre Filtrar..., "So" com os valores da coluna (ate 15), Limpar filtro, Limpar filtros e ordem, Ordenar crescente/decrescente. Numeros e estacas ordenam como numero. As linhas de Total ficam sempre no fim. O cabecalho mostra a seta da ordem e a lupa do filtro.
+- Quadro ao lado das listas, com duas abas: Propriedades (uma linha marcada: todos os campos, mais perimetro, largura media, descricao, layer, Hatch pattern e camadas; varias: quantidade e somas de extensao, area e volume) e Camadas (por solucao dos trechos marcados: area e volume de cada camada). Em trecho de pavimento rigido mostra o numero de placas e o comprimento das juntas. Ctrl+C ou botao direito copia. Exibir > Propriedades liga e desliga; lembrado neste computador.
+
 ## 2.194.0 - PAVIMENTO v0.9.0: Implantacao na via toda
 
 - Pedido do Heyvid (19/12/2026, 23h37). A nota de servico nao tem linha de Implantacao (ela prevalece sobre a solucao da faixa), entao cada Alargamento era lancado a mao.

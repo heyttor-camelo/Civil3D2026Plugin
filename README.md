@@ -335,7 +335,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.9.0)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.10.0)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -377,6 +377,7 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
   pode ir ate o fim dela, ex. abertura de canteiro), `C3DPAVAPAGAR` (clique dentro dos trechos no desenho e Enter; opcao
   Hachuras para selecionar objetos), `C3DPAVHACHURA` (redesenha), `C3DPAVIMPLANTAR` (Implantacao na via toda: propoe um trecho de Alargamento para cada intervalo com pavimento novo, com lista para conferir), `C3DPAVRELER` (le o Corridor e os XREFs de novo),
   `C3DPAVLAYER` (layer do XREF por clique). Em `C3DPAVTRECHO`, Solucao e uma lista de opcoes na linha de comando.
+- Listas: clique no cabecalho ordena; botao direito no cabecalho filtra a coluna (texto, ou um valor da propria coluna). Ao lado das listas, o quadro Propriedades / Camadas mostra os dados do que esta marcado (somas quando sao varias linhas, volumes por camada, placas e juntas do PED); Ctrl+C copia; liga e desliga em Exibir.
 - Dados no proprio DWG. Nada no Corridor nem nos XREFs e alterado.
 - Testes da logica (sem Civil): `dotnet test tests/Pavimento.Calc.Tests`. Fotos do visor fora do Civil (Windows):
   `dotnet run -c Release --project tests/Pavimento.Visor.Foto`.

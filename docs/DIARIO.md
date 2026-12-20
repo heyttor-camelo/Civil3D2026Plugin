@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 - nuvem (Claude) - 2.195.0 Pavimento 0.10.0: filtro por coluna e quadro Propriedades / Camadas
+
+- So `PavimentoPanel.cs`: `LigarCabecalhos`, `MenuDoCabecalho`, `AplicarFiltros` (ListCollectionView: Filter + CustomSort), `MontarPropriedades`, `MostrarPropriedades`, `JuntasDosTrechos`. O filtro de texto usa `ViarioDialogos.CriarFiltroTexto`.
+- Nuvem: so compilacao (0 erros). NADA de tela foi visto: escrito as cegas. Pendente: build, fotos do painel (tema claro e escuro, com filtro, ordem e o quadro), entrega.
+- Nao feito do "acabamento": juntas na Planilha/Excel e barras de transferencia (falta a especificacao dele: diametro e espacamento).
+
 ## 20/12/2026 - nuvem (Claude) - 2.194.0 Pavimento 0.9.0: Implantacao na via toda
 
 - Heyvid confirmou em tela (19/12 23h31) os tres Corridors e a importacao (56 trechos, 34.160,68 m2) e escolheu os proximos passos: Implantacao automatica, acabamento do painel, solidos 3D.
