@@ -175,7 +175,7 @@ public class DivisaManualTests
     }
 
     [Fact]
-    public void TiraCobertaEmParte_ComLarguraDeFaixa_EFaixa()
+    public void TiraCobertaEmParte_FicaForaDaNumeracao()
     {
         // entre os bordos de 0 e 6 so ha pavimento de 2,5 a 6 (ciclovia junto do canteiro): 58% da tira
         var e = new EntradaPavimento();
@@ -184,7 +184,11 @@ public class DivisaManualTests
             e.Quads.Add(new List<Pt> { new(s, 2.5), new(s + 5, 2.5), new(s + 5, 6), new(s, 6) });
         e.Guias.Add(new List<Pt> { new(0, 0), new(300, 0) });
         e.Guias.Add(new List<Pt> { new(0, 6), new(300, 6) });
-        Assert.Single(ModeloPavimento.Montar(e).NumerosDeFaixa);
-        Assert.Empty(ModeloPavimento.Montar(e, new OpcoesModelo { CoberturaFaixaParcial = 2 }).NumerosDeFaixa);
+        // padrao: a ciclovia fica fora da numeracao, como area a parte; com a opcao ligada ela vira faixa
+        var m = ModeloPavimento.Montar(e);
+        Assert.Empty(m.NumerosDeFaixa);
+        Assert.NotEmpty(m.Areas);
+        Assert.InRange(m.Areas.Sum(a => a.Area.Area), 0.95 * 3.5 * 300, 1.05 * 3.5 * 300);
+        Assert.Single(ModeloPavimento.Montar(e, new OpcoesModelo { CoberturaFaixaParcial = 0.3 }).NumerosDeFaixa);
     }
 }

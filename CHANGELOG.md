@@ -1,3 +1,8 @@
+## 2.211.0 - PAVIMENTO v0.25.0: ciclovia fora da numeracao das faixas
+
+- A pedido do Heyvid (21/12/2026), a ciclovia do meio da Tereza Cristina fica fora da numeracao: volta a ser area a parte (A3, 1.635 m2), que recebe solucao como as outras areas. Regra: a tira entre dois bordos coberta so em parte pelo pavimento do Corridor nao e faixa. A opcao CoberturaFaixaParcial (desligada) ainda deixa numera-la.
+- Conferido na copia do SL21: faixas 1 e 2 de um lado do canteiro, 3 e 4 do outro, ciclovia como area; trecho lancado na area (inteira e entre estacas), textos das faixas (40) e diagrama certos. VR742 e SL11 iguais; testes 85 de 85.
+
 ## 2.210.0 - PAVIMENTO v0.24.0: o trecho arrastado toma o lugar do vizinho
 
 Pedido do Heyvid em 21/12/2026: o trecho "poderia ser movido para o lado e automaticamente tomar o lugar da onde estava outra solucao", porque com o diagrama todo preenchido o grip nao servia para nada (o trecho parava no vizinho).

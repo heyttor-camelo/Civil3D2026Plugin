@@ -38,9 +38,10 @@ public sealed class OpcoesModelo
     public double CoberturaFaixa { get; set; } = 0.6;
     /// <summary>
     /// Tira entre duas linhas coberta so em parte, mas com o pavimento numa peca so e largo o bastante (ciclovia junto do
-    /// canteiro, SL21 em 21/12/2026): conta como faixa a partir desta cobertura, so com o pavimento dela. Acima de 1 = desligado.
+    /// canteiro, SL21 em 21/12/2026): conta como faixa a partir desta cobertura, so com o pavimento dela. Acima de 1 = desligado,
+    /// o padrao: o Heyvid quer a ciclovia fora da numeracao, como area a parte (que ainda recebe solucao).
     /// </summary>
-    public double CoberturaFaixaParcial { get; set; } = 0.3;
+    public double CoberturaFaixaParcial { get; set; } = 2;
     public double LarguraMinFaixa { get; set; } = 1.8;
     /// <summary>
     /// No vao de uma divisa (sem linha desenhada, so a ligacao pelo eixo), a ligacao a menos disto do bordo nao divide faixa
