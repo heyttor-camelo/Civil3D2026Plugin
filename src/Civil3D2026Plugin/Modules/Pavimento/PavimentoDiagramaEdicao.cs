@@ -60,7 +60,7 @@ internal static class PavimentoEdicao
         foreach (PavTrecho t in alvo) PavimentoCommands.AvisarSobrepostos(doc.Editor, t, PavimentoCommands.Sobrepostos(s, t));
     }
 
-    private const double Colado = 0.02, Minimo = 0.10;
+    private const double Colado = ArrasteTrecho.Colado, Minimo = ArrasteTrecho.Minimo;
 
     private static bool MesmoAlvo(PavTrecho a, PavTrecho b)
         => a.DeArea == b.DeArea && a.Modo == b.Modo && (a.DeArea ? a.AreaCodigo == b.AreaCodigo : a.Faixa == b.Faixa);
@@ -90,34 +90,36 @@ internal static class PavimentoEdicao
 
     /// <summary>
     /// Estacas novas para o arraste de um grip (ds em metros de via): 0 = inicio, 1 = fim, 2 = mover, 3 = divisa com o
-    /// trecho anterior, 4 = divisa com o seguinte (mudam os dois). O trecho para no vizinho e na ponta da faixa.
+    /// trecho anterior, 4 = divisa com o seguinte (mudam os dois). O trecho so para na ponta da faixa: ao crescer ou ao
+    /// ser movido ele toma o lugar dos vizinhos da mesma faixa e limite, que encolhem; vizinho coberto inteiro sai (vem
+    /// na lista com Inicio = Fim). Ao mover, o vizinho que estava encostado atras estica e continua encostado
+    /// (pedido do Heyvid em 21/12/2026: com a via toda preenchida o arraste nao servia para nada).
     /// </summary>
     public static List<(PavTrecho Trecho, double Inicio, double Fim)> Calcular(PavSessao s, PavTrecho t, int grip, double ds)
     {
         var r = new List<(PavTrecho, double, double)>();
         if (s.Modelo == null || Limites(s.Modelo, t) is not var (de, ate)) return r;
         (PavTrecho? antes, PavTrecho? depois) = Vizinhos(s, t);
-        double lo = Math.Min(t.Inicio, Math.Max(de, antes?.Fim ?? de)), hi = Math.Max(t.Fim, Math.Min(ate, depois?.Inicio ?? ate));
         double ini = t.Inicio, fim = t.Fim;
         switch (grip)
         {
-            case 0: ini = Math.Clamp(ini + ds, lo, Math.Max(lo, fim - Minimo)); break;
-            case 1: fim = Math.Clamp(fim + ds, Math.Min(hi, ini + Minimo), hi); break;
+            case 0 or 1 or 2:
+                var outros = s.Dados.Trechos.Where(o => o.Id != t.Id && MesmoAlvo(o, t)).ToList();
+                foreach ((int id, double i, double f) in ArrasteTrecho.Calcular(t.Id, t.Inicio, t.Fim, de, ate, grip, ds, outros.Select(o => (o.Id, o.Inicio, o.Fim))))
+                    r.Add((id == t.Id ? t : outros.First(o => o.Id == id), i, f));
+                break;
             case 3 when antes != null && Math.Abs(antes.Fim - t.Inicio) <= Colado:
                 ini = Math.Clamp(ini + ds, Math.Min(ini, antes.Inicio + Minimo), Math.Max(ini, fim - Minimo));
+                r.Add((t, Math.Round(ini, 2), fim));
                 r.Add((antes, antes.Inicio, Math.Round(ini, 2)));
                 break;
             case 4 when depois != null && Math.Abs(depois.Inicio - t.Fim) <= Colado:
                 fim = Math.Clamp(fim + ds, Math.Min(fim, ini + Minimo), Math.Max(fim, depois.Fim - Minimo));
+                r.Add((t, ini, Math.Round(fim, 2)));
                 r.Add((depois, Math.Round(fim, 2), depois.Fim));
-                break;
-            case 2:
-                ds = Math.Clamp(ds, lo - ini, hi - fim);
-                ini += ds; fim += ds;
                 break;
             default: return r;
         }
-        r.Insert(0, (t, Math.Round(ini, 2), Math.Round(fim, 2)));
         r.RemoveAll(x => Math.Abs(x.Item2 - x.Item1.Inicio) < 0.005 && Math.Abs(x.Item3 - x.Item1.Fim) < 0.005);
         return r;
     }
@@ -142,8 +144,14 @@ internal static class PavimentoEdicao
         if (Limites(s.Modelo!, t) == null) { ed.WriteMessage($"\n  Trecho {t.Id}: {t.AlvoTexto} não existe na geometria lida."); return; }
         var novos = Calcular(s, t, grip, ds);
         if (novos.Count == 0) return;
+        // vizinho coberto inteiro pelo trecho arrastado: sai (o mesmo U do arraste traz de volta)
+        List<PavTrecho> cobertos = novos.Where(x => x.Fim - x.Inicio < 0.5 * Minimo).Select(x => x.Trecho).ToList();
+        novos.RemoveAll(x => cobertos.Contains(x.Trecho));
+        if (cobertos.Count > 0) PavimentoCommands.ApagarTrechos(doc, s, cobertos, confirmar: false);
         Dictionary<int, (double Ini, double Fim)> por = novos.ToDictionary(x => x.Trecho.Id, x => (x.Inicio, x.Fim));
-        Alterar(doc, s, por.Keys.ToList(), x => { x.Inicio = por[x.Id].Ini; x.Fim = por[x.Id].Fim; });
+        if (por.Count > 0) Alterar(doc, s, por.Keys.ToList(), x => { x.Inicio = por[x.Id].Ini; x.Fim = por[x.Id].Fim; });
+        if (cobertos.Count > 0)
+            ed.WriteMessage($"\n  Trecho {string.Join(", ", cobertos.Select(x => x.Id))} coberto inteiro: apagado.");
         foreach (var (x, _, _) in novos)
             ed.WriteMessage($"\n  Trecho {x.Id}: {Estaca.Texto(x.Inicio)} a {Estaca.Texto(x.Fim)}, {Estaca.N(x.Fim - x.Inicio, "0.00")} m, {Estaca.N(x.Area, "#,##0.00")} m².");
         ed.WriteMessage(" U desfaz.");
@@ -288,16 +296,17 @@ internal static class PavimentoEdicao
 
     private static PavTrecho? Um(PavSessao s, int id) => s.Dados.Trechos.FirstOrDefault(x => x.Id == id);
 
-    /// <summary>Estaca inicial (ponta 0) ou final (ponta 1) pedida na linha de comando; para no vizinho e na ponta da faixa.</summary>
+    /// <summary>
+    /// Estaca inicial (ponta 0) ou final (ponta 1) pedida na linha de comando. Vale a regra do arraste: so para na ponta
+    /// da faixa e toma o lugar dos vizinhos.
+    /// </summary>
     public static void MudarEstaca(Document doc, PavSessao s, int trecho, int ponta)
     {
         if (!PavimentoCommands.Garantir(s, doc.Editor) || Um(s, trecho) is not { } t || Limites(s.Modelo!, t) is not var (de, ate)) return;
-        (PavTrecho? antes, PavTrecho? depois) = Vizinhos(s, t);
-        double lo = ponta == 0 ? Math.Min(t.Inicio, Math.Max(de, antes?.Fim ?? de)) : t.Inicio + Minimo;
-        double hi = ponta == 0 ? t.Fim - Minimo : Math.Max(t.Fim, Math.Min(ate, depois?.Inicio ?? ate));
+        double lo = ponta == 0 ? Math.Min(t.Inicio, de) : t.Inicio + Minimo;
+        double hi = ponta == 0 ? t.Fim - Minimo : Math.Max(t.Fim, ate);
         if (PedirEstaca(doc, s, ponta == 0 ? "Estaca inicial" : "Estaca final", lo, hi) is not double v) return;
-        Alterar(doc, s, new[] { t.Id }, x => { if (ponta == 0) x.Inicio = v; else x.Fim = v; });
-        doc.Editor.WriteMessage($"\n  Trecho {t.Id}: {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}. U desfaz.");
+        ArrastarEstaca(doc, s, trecho, ponta, v - (ponta == 0 ? t.Inicio : t.Fim));
     }
 
     /// <summary>Leva o inicio (ponta 0) ou o fim (ponta 1) ate o trecho vizinho ou, sem vizinho, ate a ponta da faixa.</summary>

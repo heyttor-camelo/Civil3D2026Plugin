@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 21/12/2026 (fim da manha) - nuvem - 2.210.0 (Pavimento 0.24.0): arraste toma o lugar do vizinho
+
+- Pedido do Heyvid: com a via toda preenchida o grip nao servia. Agora inicio, fim e mover so param na ponta da faixa e os vizinhos da mesma faixa e limite encolhem; coberto inteiro e apagado; ao mover, o encostado de tras acompanha. Vale tambem para a estaca digitada no botao direito.
+- Regra em `Calc/ArrasteTrecho.cs` (8 testes, 85 no total). So compilado na nuvem.
+- Pendencias: build, conferencia na copia (diagrama e planta, U, tempos do arraste) e entrega no notebook. O notebook esta com a ciclovia fora da numeracao e o "Ignorar linha" (versao seguinte).
+
 ## 21/12/2026 (manha) - nuvem - 2.203.0 e 2.204.0 (Pavimento 0.17.0 e 0.18.0)
 
 - 2.203.0: cotas das placas do PED pelo eixo e estaca digitada com soma (33+18,87+20). Entregue pelo notebook, so numerada (Civil dele aberto).

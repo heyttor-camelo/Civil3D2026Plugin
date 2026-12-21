@@ -519,3 +519,14 @@ prefixo na numeracao e botao para inserir legenda automatica, atualizada conform
   contem o eixo; largura minima 2 m; bordos a menos de 0,6 m = um so.
 - Limites conhecidos: via sem sinalizacao e com canteiro no eixo sai errada (o canteiro vira pavimento); ilha de
   canalizacao sem divisa por perto pode abrir ou fechar pavimento; pontas de esquina seguem a ligacao de vao dos bordos.
+
+## 7.22 Arraste que toma o lugar do vizinho (plugin 2.210.0, Pavimento 0.24.0)
+
+Pedido de 21/12/2026. Troca a regra da 7.17 ("o trecho para no vizinho"), que era escolha do Claude.
+
+- Grips 0, 1 e 2 (inicio, fim, mover), no diagrama e em planta, e as estacas digitadas pelo botao direito: limite = pontas da faixa.
+- Outros trechos da mesma faixa (ou area) e do mesmo limite: o que estava a frente encolhe quando o trecho avanca sobre ele, o que estava atras idem. Sobra menor que 0,10 m: o vizinho e apagado (hachura, solido e Property Set vao junto).
+- Mover: o vizinho encostado do lado de onde o trecho saiu estica e continua encostado.
+- Trecho que ja se sobrepunha ao arrastado nao e mexido. Trechos de outro limite (Alargamento sobre faixa inteira) tambem nao.
+- Losango (grips 3 e 4) e "Estender ate o vizinho" continuam como eram.
+- Contas em `Calc/ArrasteTrecho.cs` (`ArrasteTests`); `PavimentoEdicao.Calcular` so traduz para os trechos e `ArrastarEstaca` apaga os cobertos antes de alterar os demais, no mesmo comando (um U).

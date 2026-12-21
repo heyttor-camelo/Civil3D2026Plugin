@@ -1,3 +1,13 @@
+## 2.210.0 - PAVIMENTO v0.24.0: o trecho arrastado toma o lugar do vizinho
+
+Pedido do Heyvid em 21/12/2026: o trecho "poderia ser movido para o lado e automaticamente tomar o lugar da onde estava outra solucao", porque com o diagrama todo preenchido o grip nao servia para nada (o trecho parava no vizinho).
+
+- Grips de inicio, fim e mover (no diagrama linear e na hachura em planta): o trecho so para na ponta da faixa. Ao crescer ou ao ser movido ele avanca sobre os trechos da mesma faixa e limite, que encolhem na mesma medida. Vizinho coberto inteiro e apagado, com aviso na linha de comando.
+- Ao mover, o vizinho que estava encostado atras estica e continua encostado: a faixa segue toda preenchida, so a divisa anda. Vizinho que nao estava encostado so muda quando e alcancado. Trecho que ja se sobrepunha fica como esta.
+- "Estaca inicial..." e "Estaca final..." do botao direito seguem a mesma regra. "Estender ate o vizinho" e o losango da divisa nao mudaram.
+- A previa em planta durante o arraste mostra tambem os vizinhos que encolhem. Um U desfaz tudo, inclusive o vizinho apagado.
+- Regra em `Calc/ArrasteTrecho.cs`, com 8 testes novos (85 no total). So compilado na nuvem; build, conferencia e tempos no notebook.
+
 ## 2.209.0 - PAVIMENTO v0.23.0: bordos das offset baselines, ciclovia como faixa e divisa manual (C3DPAVDIVISA)
 
 - Tereza Cristina (SL21, 21/12/2026): o canteiro central e a ciclovia vem de offset baselines do Corridor, e o leitor so lia as Feature lines da baseline principal. Sem o meio-fio do meio, as duas pistas viravam uma faixa so de 8,7 m. Agora as Feature lines de bordo das offset baselines tambem entram.
