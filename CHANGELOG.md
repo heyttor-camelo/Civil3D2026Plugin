@@ -1,3 +1,10 @@
+## 2.214.3 - LAYOUTS v1.46.3: "Separar por base" em coluna, marcar a base toda e Draw order por base no mapa-chave
+
+- Pedidos do Heyvid (21/12/2026, janela C3DMAPACHAVE):
+- "Separar por base" volta a ser em coluna: a lista ganha a coluna Base (xref, bloco ou corredor de onde a layer vem) e as linhas ficam juntas por base, sem as linhas de titulo em negrito da 2.212.3.
+- Marcar todas as layers de uma base de uma vez: clique na celula Base de qualquer linha (marca; clicando de novo, desmarca) ou botao direito > "Marcar as layers desta base" / "Desmarcar as layers desta base".
+- Draw order com "Separar por base" ligado: as setas mexem a layer dentro da base dela; com a base toda marcada, a base inteira passa pela vizinha. Bring to front e Send to back levam as marcadas para o topo ou o fim. As bases aparecem na ordem de desenho (a da layer mais na frente primeiro). A ordem gravada continua uma lista so de layers.
+- Corrige o build do master: o commit 2.214.2 levou esta mudanca pela metade (metodo e caixa "BaseToda" com o mesmo nome, CS0102). A DLL 2.214.2 do Drive nao tinha isso.
 ## 2.214.2 - LAYOUTS v1.46.2: titulo da base marca todas as layers e Draw order com Separar por base
 
 - Pedido do Heyvid (21/12/2026, C3DMAPACHAVE): marcar o titulo de uma base (ex. Xref CADASTRO_COMPLETO) marcava so a primeira layer. Ao marcar a primeira, o titulo era acertado de novo (ainda nao estavam todas marcadas) e desmarcava no meio do caminho. Agora o valor e guardado antes e todas as layers da base sao marcadas ou desmarcadas de uma vez (conferido abrindo a janela fora do Civil).

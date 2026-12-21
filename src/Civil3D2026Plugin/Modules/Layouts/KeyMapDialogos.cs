@@ -127,7 +127,7 @@ internal sealed class KeyMapForm : WF.Form
         Layers.Columns.Add("Base");
         Layers.Columns.Add("Transparency");
         Layers.Columns.Add("Lineweight");
-        Dica(Layers, "Marque as layers e use os botoes abaixo. Clique no quadrado de cor para trocar so aquela layer; botao direito volta ao original.");
+        Dica(Layers, "Marque as layers e use os botoes abaixo. A ordem da lista e o Draw order: a de cima fica na frente. Clique no quadrado de cor para trocar so aquela layer; na celula Base, marca todas as layers daquela base.");
         CorLayers = Botao("Cor...", "Cor das layers marcadas.");
         Originais = Botao("Originais", "Volta a cor, a transparencia e a espessura originais das layers marcadas.");
         ValorTransp = Numero(0, 90, 50, 0, 48, "Transparencia em %: 0 = opaca, 90 = quase invisivel. Ao clicar numa layer da lista, mostra a dela.");
@@ -361,7 +361,7 @@ internal sealed class KeyMapForm : WF.Form
         AcertarTodas();
     }
 
-    private bool BaseToda(string nomeBase) => Layers.Items.Cast<WF.ListViewItem>()
+    private bool BaseMarcada(string nomeBase) => Layers.Items.Cast<WF.ListViewItem>()
         .Where(i => i.SubItems[1].Text.Equals(nomeBase, StringComparison.OrdinalIgnoreCase)).All(i => i.Checked);
 
     private void LigarLista()
@@ -436,7 +436,7 @@ internal sealed class KeyMapForm : WF.Form
             if (h.Location == WF.ListViewHitTestLocations.Image && h.Item?.Tag is string n)
                 CorDaLayer?.Invoke(n);
             else if (_mostrarBase && h.Item is not null && h.SubItem is not null && h.Item.SubItems.IndexOf(h.SubItem) == 1 && h.SubItem.Text.Length > 0)
-                MarcarBase(h.SubItem.Text, !BaseToda(h.SubItem.Text)); // clique na celula Base: marca/desmarca a base toda
+                MarcarBase(h.SubItem.Text, !BaseMarcada(h.SubItem.Text)); // clique na celula Base: marca/desmarca a base toda
         };
         Layers.Resize += (_, _) => AjustarColunas();
     }

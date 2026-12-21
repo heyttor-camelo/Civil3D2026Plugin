@@ -378,50 +378,103 @@ internal static class KeyMapJanela
                 .ThenBy(l => l, StringComparer.OrdinalIgnoreCase));
             return lista;
         }
-        void PreencherLista()
+        // Linhas da lista na ordem de desenho (a de cima fica na frente). Com "Separar por base": coluna Base, linhas
+        // juntas por base, as bases na ordem da layer mais na frente de cada uma e, dentro da base, a ordem de desenho.
+        List<(string? Base, string Layer)> Linhas()
         {
             List<string> ordem = OrdemAtual();
+            if (!w.SepararPorBase.Checked || porOrigem.Count == 0)
+                return ordem.Select(l => ((string?)null, l)).ToList();
             var pos = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < ordem.Count; i++)
                 pos[ordem[i]] = i;
-            IEnumerable<string> Ordenar(IEnumerable<string> ls) => ls.OrderBy(l => pos.TryGetValue(l, out int p) ? p : int.MaxValue);
-            w.PreencherLayers(w.SepararPorBase.Checked && porOrigem.Count > 0
-                // grupos na ordem de desenho tambem: o da layer mais na frente primeiro
-                ? porOrigem.OrderBy(g => g.Value.Select(l => pos.TryGetValue(l, out int p) ? p : int.MaxValue).DefaultIfEmpty(int.MaxValue).Min())
-                    .Select(g => ((string?)g.Key, Ordenar(g.Value)))
-                : new[] { ((string?)null, (IEnumerable<string>)ordem) });
+            int P(string l) => pos.TryGetValue(l, out int p) ? p : int.MaxValue;
+            return porOrigem
+                .OrderBy(g => g.Value.Select(P).DefaultIfEmpty(int.MaxValue).Min())
+                .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .SelectMany(g => g.Value.OrderBy(P).Select(l => ((string?)g.Key, l)))
+                .ToList();
         }
-        // Setas de Draw order: mexem as layers marcadas na ordem de desenho (lista de cima = na frente).
+        void PreencherLista() => w.PreencherLayers(Linhas(), w.SepararPorBase.Checked && porOrigem.Count > 0);
+        // Setas de Draw order: mexem as layers marcadas na ordem de desenho (lista de cima = na frente). Com
+        // "Separar por base" a lista e a ordem: as setas mexem a layer dentro da base dela e, com a base toda
+        // marcada, a base inteira passa pela vizinha. A ordem gravada continua uma lista so de layers.
         void MoverOrdem(int passo, string nomeAcao)
         {
             if (!TemMarcada())
                 return;
-            // com Separar por base tambem: a ordem e uma so para o mapa todo; cada grupo mostra as layers dele nessa ordem, e
-            // marcar o titulo do grupo leva a base inteira (pedido de 21/12/2026)
-            List<string> ordem = OrdemAtual();
             var marc = new HashSet<string>(w.Marcadas, StringComparer.OrdinalIgnoreCase);
+            List<string> ordem = OrdemAtual();
+            bool porBase = w.SepararPorBase.Checked && porOrigem.Count > 0;
             if (passo == int.MinValue)
                 ordem = ordem.Where(marc.Contains).Concat(ordem.Where(l => !marc.Contains(l))).ToList();
             else if (passo == int.MaxValue)
                 ordem = ordem.Where(l => !marc.Contains(l)).Concat(ordem.Where(marc.Contains)).ToList();
-            else if (passo < 0)
+            else if (!porBase)
             {
-                for (int i = 1; i < ordem.Count; i++)
-                    if (marc.Contains(ordem[i]) && !marc.Contains(ordem[i - 1]))
-                        (ordem[i - 1], ordem[i]) = (ordem[i], ordem[i - 1]);
+                if (passo < 0)
+                {
+                    for (int i = 1; i < ordem.Count; i++)
+                        if (marc.Contains(ordem[i]) && !marc.Contains(ordem[i - 1]))
+                            (ordem[i - 1], ordem[i]) = (ordem[i], ordem[i - 1]);
+                }
+                else
+                {
+                    for (int i = ordem.Count - 2; i >= 0; i--)
+                        if (marc.Contains(ordem[i]) && !marc.Contains(ordem[i + 1]))
+                            (ordem[i + 1], ordem[i]) = (ordem[i], ordem[i + 1]);
+                }
             }
             else
             {
-                for (int i = ordem.Count - 2; i >= 0; i--)
-                    if (marc.Contains(ordem[i]) && !marc.Contains(ordem[i + 1]))
-                        (ordem[i + 1], ordem[i]) = (ordem[i], ordem[i + 1]);
+                // Blocos = bases na ordem da lista; dentro do bloco, troca com a vizinha; base toda marcada troca com a base vizinha.
+                List<(string Base, List<string> Layers)> blocos = Linhas()
+                    .GroupBy(r => r.Base ?? "")
+                    .Select(g => (g.Key, g.Select(r => r.Layer).ToList()))
+                    .ToList();
+                bool Toda(int b) => blocos[b].Layers.All(marc.Contains);
+                if (passo < 0)
+                {
+                    for (int b = 0; b < blocos.Count; b++)
+                    {
+                        List<string> ls = blocos[b].Layers;
+                        if (Toda(b))
+                        {
+                            if (b > 0 && !Toda(b - 1))
+                                (blocos[b - 1], blocos[b]) = (blocos[b], blocos[b - 1]);
+                            continue;
+                        }
+                        for (int i = 1; i < ls.Count; i++)
+                            if (marc.Contains(ls[i]) && !marc.Contains(ls[i - 1]))
+                                (ls[i - 1], ls[i]) = (ls[i], ls[i - 1]);
+                    }
+                }
+                else
+                {
+                    for (int b = blocos.Count - 1; b >= 0; b--)
+                    {
+                        List<string> ls = blocos[b].Layers;
+                        if (Toda(b))
+                        {
+                            if (b < blocos.Count - 1 && !Toda(b + 1))
+                                (blocos[b + 1], blocos[b]) = (blocos[b], blocos[b + 1]);
+                            continue;
+                        }
+                        for (int i = ls.Count - 2; i >= 0; i--)
+                            if (marc.Contains(ls[i]) && !marc.Contains(ls[i + 1]))
+                                (ls[i + 1], ls[i]) = (ls[i], ls[i + 1]);
+                    }
+                }
+                ordem = blocos.SelectMany(x => x.Layers).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             }
             aj.OrdemLayers = ordem;
+            if (porBase)
+                aj.OrdemLayers = Linhas().Select(r => r.Layer).Distinct(StringComparer.OrdinalIgnoreCase).ToList(); // ordem = a lista como aparece
             PreencherLista();
             Cores();
             Redesenhar();
             w.Status($"Draw order: {w.Marcadas.Count} layer(s) {nomeAcao}. Falta Aplicar nas pranchas.");
-            PluginLog.Info(Mod, $"Mapa-chave (janela): draw order {nomeAcao} ({string.Join(", ", w.Marcadas)}). Ordem: {string.Join(", ", ordem.Take(12))}{(ordem.Count > 12 ? ", ..." : "")}.");
+            PluginLog.Info(Mod, $"Mapa-chave (janela): draw order {nomeAcao}{(porBase ? " (separado por base)" : "")} ({string.Join(", ", w.Marcadas)}). Ordem: {string.Join(", ", aj.OrdemLayers.Take(12))}{(aj.OrdemLayers.Count > 12 ? ", ..." : "")}.");
         }
         w.Subir.Click += (_, _) => MoverOrdem(-1, "para a frente");
         w.Descer.Click += (_, _) => MoverOrdem(1, "para tras");
