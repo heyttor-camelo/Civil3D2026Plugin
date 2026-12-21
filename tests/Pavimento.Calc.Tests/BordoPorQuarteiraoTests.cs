@@ -1,0 +1,53 @@
+using Civil3D2026Plugin.Modules.Pavimento.Calc;
+using Xunit;
+
+namespace Civil3D2026Plugin.Modules.Pavimento.Tests;
+
+/// <summary>
+/// Bordo desenhado por quarteirao (SL11, 21/12/2026): cada Feature line de bordo corre ao longo da via e dobra as duas
+/// esquinas para dentro das ruas laterais. Pela fracao longitudinal a linha inteira saia, nao sobrava bordo nenhum e as
+/// faixas junto do meio-fio nao existiam. Geometria sintetica: via reta de 12 m com 4 faixas e quarteiroes de 60 m.
+/// </summary>
+public class BordoPorQuarteiraoTests
+{
+    private static EntradaPavimento Entrada()
+    {
+        var e = new EntradaPavimento();
+        for (double s = 0; s <= 300; s += 5) e.Eixo.Add((s, s, 0));
+        for (double s = 0; s < 300; s += 5)
+            e.Quads.Add(new List<Pt> { new(s, -6), new(s + 5, -6), new(s + 5, 6), new(s, 6) });
+        foreach (double y in new[] { -3.0, 0.0, 3.0 })
+            e.Divisas.Add(new List<Pt> { new(0, y), new(300, y) });
+        // quarteiroes de 60 m com rua lateral de 12 m entre eles, dos dois lados
+        for (double x0 = 6; x0 + 60 <= 300; x0 += 72)
+            foreach (double lado in new[] { -1.0, 1.0 })
+                e.Guias.Add(new List<Pt> { new(x0, 30 * lado), new(x0, 6 * lado), new(x0 + 60, 6 * lado), new(x0 + 60, 30 * lado) });
+        return e;
+    }
+
+    [Fact]
+    public void FaixasDeFora_Existem()
+    {
+        var m = ModeloPavimento.Montar(Entrada());
+        Assert.Contains(m.Cadeias, c => c.Tipo == Cadeia.Guia && c.AfastMedio() < -5);
+        Assert.Contains(m.Cadeias, c => c.Tipo == Cadeia.Guia && c.AfastMedio() > 5);
+        foreach (double a in new[] { -4.5, -1.5, 1.5, 4.5 })
+        {
+            Tira? f = m.FaixaEm(150, a);
+            Assert.NotNull(f);
+            Assert.InRange(f!.AfastDir(150) - f.AfastEsq(150), 2.9, 3.1);
+        }
+        Assert.Equal(4, m.NumerosDeFaixa.Count);
+    }
+
+    [Fact]
+    public void BordoContinuo_NaoMuda()
+    {
+        // com bordo continuo dos dois lados nao ha resgate: o resultado e o mesmo com e sem ele
+        var e = Entrada();
+        e.Guias = new List<IReadOnlyList<Pt>> { new List<Pt> { new(0, -6), new(300, -6) }, new List<Pt> { new(0, 6), new(300, 6) } };
+        var a = ModeloPavimento.Montar(e, new OpcoesModelo());
+        var b = ModeloPavimento.Montar(e, new OpcoesModelo { BordoResgatadoMin = 1e9 });
+        Assert.Equal(b.Tiras.Select(t => (t.De, t.Ate, t.EhFaixa)), a.Tiras.Select(t => (t.De, t.Ate, t.EhFaixa)));
+    }
+}

@@ -1,3 +1,8 @@
+## 2.205.1 - PAVIMENTO v0.19.1: bordo desenhado por quarteirao vira bordo da via
+
+- No SL11 (Sinfronio) cada Feature line de bordo (Flange) e um quarteirao: corre ao longo da via e dobra as duas esquinas para dentro das ruas laterais. A linha inteira era descartada (fracao longitudinal abaixo de 90%), nao sobrava bordo nenhum e as faixas junto do meio-fio nao existiam: so 2 a 3 faixas do meio. Agora o pedaco ao longo da via volta como bordo quando corre no limite do pavimento do Corridor, so no lado da via em que os bordos montados cobrem menos da metade de onde ha pavimento. Onde o bordo ja e continuo (VR742, Waldyr) nada muda.
+- Conferido na copia do SL11: de 3 para 15 faixas/trechos de faixa (3 faixas ate a 58+07, 4 da 60+03 a 74+10); VR742 com o mesmo resultado de antes (16 faixas, 73 itens iguais); testes 69 de 69, com 2 novos de geometria sintetica. Montagem das faixas do SL11: +0,1 s.
+
 ## 2.205.0 - PAVIMENTO v0.19.0: texto da faixa inserido por clique, com previa ao vivo
 
 Pedido do Heyvid em 21/12/2026, depois de ver a 2.204.0: "quero inserir pontual na faixa, com o preview in live do ponto de insercao, texto sempre no sentido da faixa".

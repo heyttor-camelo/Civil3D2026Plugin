@@ -98,6 +98,8 @@ public sealed class OpcoesModelo
     public double ColarDesvioMax { get; set; } = 0.10;
     /// <summary>Divisa (depois de emendada) mais curta que isto nao divide faixa (m).</summary>
     public double DivisaMin { get; set; } = 15;
+    /// <summary>Comprimento minimo (m) do pedaco de bordo resgatado de uma linha que dobra a esquina.</summary>
+    public double BordoResgatadoMin { get; set; } = 10;
     /// <summary>Uma sequencia de faixas mais curta que esta fracao da maior e "faixa adicional": numerada depois das principais.</summary>
     public double FracaoFaixaAdicional { get; set; } = 0.25;
     public OpcoesCadeia Divisas { get; set; } = new() { TolAfast = 0.6 };
@@ -191,6 +193,14 @@ public sealed class ModeloPavimento
 
         var soltas = new List<Cadeia>();
         var guias = CadeiaBuilder.Montar(m.Eixo, e.Guias, Cadeia.Guia, op.Guias, soltas);
+        // bordo desenhado por quarteirao (sobe a rua lateral nas duas pontas): a linha inteira sai pela fracao longitudinal,
+        // mas o pedaco ao longo da via e o bordo do pavimento. Ele volta como bordo onde nenhum outro bordo corre
+        var resgatados = m.BordosResgatados(soltas, guias);
+        if (resgatados.Count > 0)
+        {
+            soltas = new List<Cadeia>();
+            guias = CadeiaBuilder.Montar(m.Eixo, e.Guias.Concat(resgatados), Cadeia.Guia, op.Guias, soltas);
+        }
         var divisas = CadeiaBuilder.Montar(m.Eixo, e.Divisas, Cadeia.Divisa, op.Divisas);
         // onde o bordo nao existe (boca de rua, abertura de canteiro) ele atravessa paralelo a divisa vizinha e, onde ha
         // linha de continuidade ou bordo desenhado por perto, segue essa linha
@@ -209,6 +219,50 @@ public sealed class ModeloPavimento
         m.MontarAreas(e.Unioes);
         m.ListarPendencias();
         return m;
+    }
+
+    /// <summary>
+    /// Pedacos longitudinais de linhas de bordo descartadas (ver <see cref="OpcoesCadeia.FracaoLongitudinalMin"/>) que
+    /// correm no limite do pavimento do Corridor, num lado da via em que nenhum bordo foi montado ali. Caso do SL11 (Sinfronio, 21/12/2026):
+    /// cada Feature line de bordo e um quarteirao que dobra as duas esquinas; sem isto nao havia bordo nenhum e as faixas
+    /// de fora nao existiam. So vale para o lado da via em que os bordos montados cobrem menos da metade do eixo: onde o
+    /// bordo ja e continuo (VR742, Waldyr) nada muda.
+    /// </summary>
+    private List<IReadOnlyList<Pt>> BordosResgatados(List<Cadeia> soltas, List<Cadeia> guias)
+    {
+        var r = new List<IReadOnlyList<Pt>>();
+        if (soltas.Count == 0 || Pavimento.Vazia) return r;
+        // cobertura dos bordos montados em cada lado, de 5 em 5 m do eixo, contada so onde ha pavimento daquele lado
+        int totE = 0, totD = 0, esq = 0, dir = 0;
+        double[] amostra = { 1, 3, 5, 8, 12 };
+        for (double s = Eixo.Inicio; s <= Eixo.Fim; s += 5.0)
+        {
+            if (amostra.Any(a => Pavimento.Contem(Eixo.Ponto(s, -a))))
+            {
+                totE++;
+                if (guias.Any(g => g.Cobre(s) && g.Afast(s) < 0)) esq++;
+            }
+            if (amostra.Any(a => Pavimento.Contem(Eixo.Ponto(s, a))))
+            {
+                totD++;
+                if (guias.Any(g => g.Cobre(s) && g.Afast(s) > 0)) dir++;
+            }
+        }
+        bool LadoPobre(double afast) => afast < 0 ? totE > 0 && esq < 0.5 * totE : totD > 0 && dir < 0.5 * totD;
+        foreach (Cadeia c in soltas)
+        {
+            if (c.Fim - c.Inicio < Opcoes.BordoResgatadoMin || !LadoPobre(c.AfastMedio())) continue;
+            int n = Math.Max(4, (int)Math.Ceiling((c.Fim - c.Inicio) / 2.0)), noBordo = 0, ocupado = 0;
+            for (int k = 0; k <= n; k++)
+            {
+                double s = c.Inicio + (c.Fim - c.Inicio) * k / n, a = c.Afast(s);
+                if (guias.Any(g => g.Cobre(s) && Math.Sign(g.Afast(s)) == Math.Sign(a))) ocupado++;
+                if (Pavimento.Contem(Eixo.Ponto(s, a - 0.5)) != Pavimento.Contem(Eixo.Ponto(s, a + 0.5))) noBordo++;
+            }
+            if (ocupado > 0.3 * (n + 1) || noBordo < 0.7 * (n + 1)) continue;
+            r.Add(c.Pontos.Select(p => Eixo.Ponto(p)).ToList());
+        }
+        return r;
     }
 
     private Point64 P64(Pt p) => new((long)Math.Round((p.X - _ox) * Regiao.Escala), (long)Math.Round((p.Y - _oy) * Regiao.Escala));
