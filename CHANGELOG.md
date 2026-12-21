@@ -1,3 +1,10 @@
+## 2.213.0 - LAYOUTS v1.46.0: transparency por layer de xref, lineweight dos textos no Override e Draw order das layers no mapa-chave
+
+- Pedidos do Heyvid (21/12/2026, janela C3DMAPACHAVE):
+- Transparency (e cor e lineweight) por layer so pegava nas layers deste desenho: a lista da janela mostra as layers como estao na base ("CADASTRO_COMPLETO|TOP_MURO", do xref), mas dentro do bloco do mapa o objeto copiado vai para uma layer deste desenho (a de mesmo nome sem o prefixo do xref ou a MAPA_CHAVE_BASE), entao o nome nao batia e a escolha era ignorada; so mudando a layer MAPA_CHAVE_BASE no Layer manager aparecia. Agora o plugin guarda a layer de origem de cada objeto do bloco e aplica a transparency, a cor e o lineweight escolhidos por ela, direto no objeto.
+- "Override with current settings" e "Copiar de um mapa-chave" leem tambem o lineweight dos numeros das folhas (o mais comum), do titulo e da north arrow, e "Aplicar nas pranchas" desenha com ele em todas.
+- Draw order das layers: botoes ▲, ▼, Bring to front e Send to back abaixo da lista de layers mudam a ordem das layers marcadas. A lista mostra a ordem de desenho (a de cima fica na frente; sem escolha, a ordem do Model); a previa e o bloco do mapa seguem a mesma ordem. Com "Separar por base" ligado, desligue para mudar a ordem.
+- Log: linhas INFO no draw order (janela e montagem do bloco) e o lineweight lido no Override/Copiar.
 ## 2.212.4 - PAVIMENTO v0.25.2: pistas presas em offset baseline (SL21 com o GEO aberto)
 
 - O Heyvid viu (21/12/2026, SL21 Tereza Cristina) as faixas 3 e 4 sumirem do outro lado do canteiro, "como se nao existisse pavimento ali". O Corridor estava certo. Na Region SECAO_COMPLETA as subassemblies estao presas em offset baselines (LADO_BH, CONTAGEM): no Corridor nativo (GEO, ou PAV com o GEO aberto no mesmo Civil) a estaca e o afastamento dos pontos sao os do offset baseline, e o leitor convertia pela baseline principal. As pistas iam parar no eixo, umas sobre as outras.

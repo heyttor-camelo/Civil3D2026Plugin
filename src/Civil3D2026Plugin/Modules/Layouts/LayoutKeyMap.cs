@@ -2535,15 +2535,56 @@ internal static class LayoutKeyMap
         }
         bool nada = rec is { Length: < 3 };
 
-        // Corredores e objetos da base entram na ordem de desenho do desenho (o de baixo primeiro).
+        // Corredores e objetos da base entram na ordem de desenho do desenho (o de baixo primeiro). Com
+        // Draw order escolhido na janela (cfg.OrdemLayers, a primeira na frente), as layers da lista entram
+        // depois das outras, da ultima para a primeira; dentro da mesma layer vale a ordem do Model.
         int saneados = 0, cortados = 0, pedacos = 0, falhas = 0;
         string? primeiraFalha = null;
+        var rank = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int ri = 0; ri < cfg.OrdemLayers.Count; ri++)
+            rank.TryAdd(cfg.OrdemLayers[ri], ri);
+        var ltRank = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+        int Rank(IEnumerable<string> layers)
+        {
+            int r = int.MaxValue;
+            foreach (string l in layers)
+                if (rank.TryGetValue(l, out int v) && v < r)
+                    r = v;
+            return r;
+        }
+        int RankCorredor(KeyMapCorredor.CorDados dc) => !cfg.LayersOriginais ? Rank(new[] { LayerBase })
+            : Rank(dc.Faixas.Select(KeyMapCorredor.LayerDaFaixa).Concat(dc.Linhas.Select(l => KeyMapCorredor.NomeLayerLinha(ltRank, l, dc, true))));
+        int RankCopia(Entity e)
+        {
+            string l = LayerBase;
+            if (cfg.LayersOriginais)
+                try { l = e.Layer; } catch (System.Exception) { l = "0"; }
+            return Rank(new[] { l });
+        }
         var fila = Enumerable.Range(0, col.Corredores.Count)
-            .Select(i => (Ord: i < col.OrdemCorredores.Count ? col.OrdemCorredores[i] : long.MinValue, Cor: i, Cop: -1))
+            .Select(i => (Ord: i < col.OrdemCorredores.Count ? col.OrdemCorredores[i] : long.MinValue, Cor: i, Cop: -1, R: rank.Count > 0 ? RankCorredor(col.Corredores[i]) : int.MaxValue))
             .Concat(Enumerable.Range(0, col.Copias.Count)
-                .Select(i => (Ord: i < col.OrdemCopias.Count ? col.OrdemCopias[i] : long.MaxValue, Cor: -1, Cop: i)))
-            .OrderBy(t => t.Ord)
+                .Select(i => (Ord: i < col.OrdemCopias.Count ? col.OrdemCopias[i] : long.MaxValue, Cor: -1, Cop: i, R: rank.Count > 0 ? RankCopia(col.Copias[i]) : int.MaxValue)))
+            .OrderByDescending(t => t.R)
+            .ThenBy(t => t.Ord)
             .ToList();
+        if (rank.Count > 0)
+            Civil3D2026Plugin.Infrastructure.PluginLog.Info("Layouts", $"Mapa-chave: draw order das layers ({cfg.OrdemLayers.Count}, a primeira na frente): {string.Join(", ", cfg.OrdemLayers.Take(12))}{(cfg.OrdemLayers.Count > 12 ? ", ..." : "")}; {fila.Count(t => t.R != int.MaxValue)} de {fila.Count} objeto(s) na ordem escolhida");
+        // Layer de origem de cada objeto do bloco (a da previa e da lista da janela, ex. "XREF|layer"). O objeto
+        // copiado muda para uma layer deste desenho (Sanear/AcertarLayer), entao cor, transparency e lineweight
+        // por layer escolhidos na janela tem que procurar pelo nome de origem, senao nao pegam (2.213.0).
+        var layerOrig = new Dictionary<ObjectId, string>();
+        void Origem(Entity novo, Entity de)
+        {
+            try
+            {
+                if (!novo.ObjectId.IsNull)
+                    layerOrig[novo.ObjectId] = de.Layer;
+            }
+            catch (System.Exception)
+            {
+            }
+        }
 
         ObjectId layerUnica = ObjectId.Null;
         if (!cfg.LayersOriginais)
@@ -2560,6 +2601,7 @@ internal static class LayoutKeyMap
                 Hatch? nova = HachuraLimpa(tr, db, btr, origem, layerUnica.IsNull);
                 if (nova is null)
                     return;
+                Origem(nova, origem);
                 if (cfg.EspBase >= 0)
                     nova.LineWeight = LineWeight.ByBlock;
                 saneados++;
@@ -2568,8 +2610,12 @@ internal static class LayoutKeyMap
             }
             if (cfg.EspBase >= 0)
                 e.LineWeight = LineWeight.ByBlock;
+            string? layerAntes = null;
+            try { layerAntes = e.Layer; } catch (System.Exception) { }
             btr.AppendEntity(e);
             tr.AddNewlyCreatedDBObject(e, true);
+            if (layerAntes is { Length: > 0 })
+                layerOrig[e.ObjectId] = layerAntes;
             if (Sanear(tr, db, e))
                 saneados++;
             Unica(e);
@@ -2643,6 +2689,7 @@ internal static class LayoutKeyMap
                         hn.LineWeight = LineWeight.ByBlock;
                     btr.AppendEntity(hn);
                     tr.AddNewlyCreatedDBObject(hn, true);
+                    Origem(hn, hc);
                     Unica(hn);
                     if (layerUnica.IsNull)
                     {
@@ -2693,6 +2740,7 @@ internal static class LayoutKeyMap
                     // Primeiro entra no bloco, depois recebe layer/cor/tipo de linha do original: copiar as
                     // propriedades com a polilinha ainda fora do desenho falhava e a linha sumia do mapa (2.138.0).
                     Por(pl);
+                    Origem(pl, copia);
                     if (layerUnica.IsNull)
                     {
                         try { pl.Color = copia.Color; } catch (System.Exception) { }
@@ -2776,7 +2824,8 @@ internal static class LayoutKeyMap
                 {
                     if (tr.GetObject(id, OpenMode.ForWrite, false, true) is not Entity e)
                         continue;
-                    string ln = e.Layer;
+                    // Mesmo nome de layer da previa: o de origem (xref) ou, numa layer so, MAPA_CHAVE_BASE.
+                    string ln = layerUnica.IsNull && layerOrig.TryGetValue(id, out string? lo) ? lo : e.Layer;
                     // 0 % escolhido na janela = opaco (tira a transparencia propria do objeto); sem escolha = a original.
                     if (cfg.TranspLayer.TryGetValue(ln, out int tp) && tp >= 0)
                     {

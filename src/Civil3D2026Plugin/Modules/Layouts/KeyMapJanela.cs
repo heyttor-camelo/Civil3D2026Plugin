@@ -49,6 +49,12 @@ internal static class KeyMapJanela
         public Dictionary<string, int> TranspLayer = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, int> EspLayer = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>Draw order das layers no bloco (a primeira na frente; vazia = ordem do Model).</summary>
+        public List<string> OrdemLayers = new();
+
+        /// <summary>Lineweight dos numeros das folhas, do titulo e da north arrow (null = como esta).</summary>
+        public int? EspTexto, EspTitulo, EspNorte;
+
         /// <summary>Numeros de folha arrastados na previa (nome do layout -> posicao no Model) e pedido de voltar ao padrao.</summary>
         public Dictionary<string, Point2d> Textos = new(StringComparer.OrdinalIgnoreCase);
         public bool LimparTextos;
@@ -69,7 +75,9 @@ internal static class KeyMapJanela
             LayersOriginais = c.LayersOriginais, CorAci = c.CorDestaque, CorRgb = c.CorDestaqueRgb,
             CorBase = c.CorBaseRgb, CoresLayer = new Dictionary<string, int>(c.CoresLayer, StringComparer.OrdinalIgnoreCase),
             TranspLayer = new Dictionary<string, int>(c.TranspLayer, StringComparer.OrdinalIgnoreCase),
-            EspLayer = new Dictionary<string, int>(c.EspLayer, StringComparer.OrdinalIgnoreCase)
+            EspLayer = new Dictionary<string, int>(c.EspLayer, StringComparer.OrdinalIgnoreCase),
+            OrdemLayers = new List<string>(c.OrdemLayers),
+            EspTexto = c.EspTexto, EspTitulo = c.EspTitulo, EspNorte = c.EspNorte
         };
 
         public void Passar(KeyMapConfig c)
@@ -89,6 +97,11 @@ internal static class KeyMapJanela
             c.EspLayer.Clear();
             foreach (KeyValuePair<string, int> kv in EspLayer)
                 c.EspLayer[kv.Key] = kv.Value;
+            c.OrdemLayers.Clear();
+            c.OrdemLayers.AddRange(OrdemLayers);
+            c.EspTexto = EspTexto;
+            c.EspTitulo = EspTitulo;
+            c.EspNorte = EspNorte;
             if (LimparTextos)
             {
                 c.PosTexto.Clear();
@@ -263,7 +276,7 @@ internal static class KeyMapJanela
                 return;
             aj.Passar(cfg);
             vista = Desenhar(tela, d, PincelDestaque(aj, 110), (rgb, layer) => aj.CoresLayer.TryGetValue(layer, out int cl) ? cl : aj.CorBase >= 0 ? aj.CorBase : rgb,
-                layer => aj.TranspLayer.TryGetValue(layer, out int tp) ? tp : -1);
+                layer => aj.TranspLayer.TryGetValue(layer, out int tp) ? tp : -1, aj.OrdemLayers);
             lendo = true;
             // Barra em meios graus; o campo mostra o angulo exato.
             w.BarraRotacao.Value = Math.Clamp((int)Math.Round(aj.Rot * 2), w.BarraRotacao.Minimum, w.BarraRotacao.Maximum);
@@ -354,9 +367,67 @@ internal static class KeyMapJanela
                 porOrigem[grupo] = ls = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             ls.Add(it.Layer);
         }
-        void PreencherLista() => w.PreencherLayers(w.SepararPorBase.Checked && porOrigem.Count > 0
-            ? porOrigem.Select(g => ((string?)g.Key, (IEnumerable<string>)g.Value))
-            : new[] { ((string?)null, (IEnumerable<string>)originais.Keys) });
+        // Ordem de desenho que vale agora (a primeira na frente): a escolhida e, depois, as outras layers
+        // na ordem do Model (a mais na frente primeiro).
+        List<string> OrdemAtual()
+        {
+            var lista = aj.OrdemLayers.Where(originais.ContainsKey).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var ja = new HashSet<string>(lista, StringComparer.OrdinalIgnoreCase);
+            lista.AddRange(originais.Keys.Where(l => !ja.Contains(l))
+                .OrderByDescending(l => d.PosLayer.TryGetValue(l, out long p) ? p : long.MinValue)
+                .ThenBy(l => l, StringComparer.OrdinalIgnoreCase));
+            return lista;
+        }
+        void PreencherLista()
+        {
+            List<string> ordem = OrdemAtual();
+            var pos = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < ordem.Count; i++)
+                pos[ordem[i]] = i;
+            IEnumerable<string> Ordenar(IEnumerable<string> ls) => ls.OrderBy(l => pos.TryGetValue(l, out int p) ? p : int.MaxValue);
+            w.PreencherLayers(w.SepararPorBase.Checked && porOrigem.Count > 0
+                ? porOrigem.Select(g => ((string?)g.Key, Ordenar(g.Value)))
+                : new[] { ((string?)null, (IEnumerable<string>)ordem) });
+        }
+        // Setas de Draw order: mexem as layers marcadas na ordem de desenho (lista de cima = na frente).
+        void MoverOrdem(int passo, string nomeAcao)
+        {
+            if (!TemMarcada())
+                return;
+            if (w.SepararPorBase.Checked)
+            {
+                w.Status("Desmarque Separar por base para mudar o draw order (a lista mostra a ordem de desenho).");
+                return;
+            }
+            List<string> ordem = OrdemAtual();
+            var marc = new HashSet<string>(w.Marcadas, StringComparer.OrdinalIgnoreCase);
+            if (passo == int.MinValue)
+                ordem = ordem.Where(marc.Contains).Concat(ordem.Where(l => !marc.Contains(l))).ToList();
+            else if (passo == int.MaxValue)
+                ordem = ordem.Where(l => !marc.Contains(l)).Concat(ordem.Where(marc.Contains)).ToList();
+            else if (passo < 0)
+            {
+                for (int i = 1; i < ordem.Count; i++)
+                    if (marc.Contains(ordem[i]) && !marc.Contains(ordem[i - 1]))
+                        (ordem[i - 1], ordem[i]) = (ordem[i], ordem[i - 1]);
+            }
+            else
+            {
+                for (int i = ordem.Count - 2; i >= 0; i--)
+                    if (marc.Contains(ordem[i]) && !marc.Contains(ordem[i + 1]))
+                        (ordem[i + 1], ordem[i]) = (ordem[i], ordem[i + 1]);
+            }
+            aj.OrdemLayers = ordem;
+            PreencherLista();
+            Cores();
+            Redesenhar();
+            w.Status($"Draw order: {w.Marcadas.Count} layer(s) {nomeAcao}. Falta Aplicar nas pranchas.");
+            PluginLog.Info(Mod, $"Mapa-chave (janela): draw order {nomeAcao} ({string.Join(", ", w.Marcadas)}). Ordem: {string.Join(", ", ordem.Take(12))}{(ordem.Count > 12 ? ", ..." : "")}.");
+        }
+        w.Subir.Click += (_, _) => MoverOrdem(-1, "para a frente");
+        w.Descer.Click += (_, _) => MoverOrdem(1, "para tras");
+        w.Frente.Click += (_, _) => MoverOrdem(int.MinValue, "bring to front");
+        w.Fundo.Click += (_, _) => MoverOrdem(int.MaxValue, "send to back");
         int Original(string nome) => originais.TryGetValue(nome, out int o) ? o : -1;
         bool lendoBase = false;
         int ultimaBase = aj.CorBase;
@@ -785,6 +856,12 @@ internal static class KeyMapJanela
         }
         if (lido.FatorTexto is double ftLido)
             aj.FatorTexto = ftLido;
+        if (lido.EspTexto is int eTx)
+            aj.EspTexto = eTx;
+        if (lido.EspTitulo is int eTi)
+            aj.EspTitulo = eTi;
+        if (lido.EspNorte is int eNo)
+            aj.EspNorte = eNo;
         foreach (string nome in lido.NoPadrao)
         {
             aj.Textos.Remove(nome);
@@ -923,7 +1000,7 @@ internal static class KeyMapJanela
         }
     }
 
-    private static Vista Desenhar(WC.Canvas tela, LayoutKeyMap.DadosPrevia d, WM.Brush destaque, Func<int, string, int> cor, Func<string, int> transp)
+    private static Vista Desenhar(WC.Canvas tela, LayoutKeyMap.DadosPrevia d, WM.Brush destaque, Func<int, string, int> cor, Func<string, int> transp, IReadOnlyList<string> ordem)
     {
         tela.Children.Clear();
         KeyMapConfig cfg = d.Cfg;
@@ -956,10 +1033,19 @@ internal static class KeyMapJanela
         // objeto (ou da layer dele). Antes as areas saiam sempre meio transparentes na previa e opacas na prancha.
         byte Alfa(int tp) => (byte)Math.Round(255 * (100 - Math.Clamp(tp, 0, 90)) / 100.0);
         int Tp(string layer, int proprio) => transp(layer) is int t && t >= 0 ? t : proprio;
-        foreach (var g in d.Areas.GroupBy(a => (Cor: cor(a.Rgb, a.Layer), Tp: Tp(a.Layer, a.Tp))))
-            baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(a => a.Pts), Mod2Tela, true, true), Fill = Pincel(g.Key.Cor, Alfa(g.Key.Tp), CorArea) });
-        foreach (var g in d.Linhas.GroupBy(l => (Cor: cor(l.Rgb, l.Layer), Tp: Tp(l.Layer, l.Tp))))
-            baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(l => l.Pts), Mod2Tela, false, false), Stroke = Pincel(g.Key.Cor, Alfa(g.Key.Tp), CorBase), StrokeThickness = 0.9 });
+        // Draw order igual ao do bloco: layers fora da lista atras (areas e depois linhas, como antes); as da
+        // lista por cima, da ultima para a primeira (a primeira fica na frente).
+        var rank = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int ri = 0; ri < ordem.Count; ri++)
+            rank.TryAdd(ordem[ri], ri);
+        int Camada(string layer) => rank.TryGetValue(layer, out int r) ? r : int.MaxValue;
+        foreach (int camada in d.Areas.Select(a => Camada(a.Layer)).Concat(d.Linhas.Select(l => Camada(l.Layer))).Distinct().OrderByDescending(c => c))
+        {
+            foreach (var g in d.Areas.Where(a => Camada(a.Layer) == camada).GroupBy(a => (Cor: cor(a.Rgb, a.Layer), Tp: Tp(a.Layer, a.Tp))))
+                baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(a => a.Pts), Mod2Tela, true, true), Fill = Pincel(g.Key.Cor, Alfa(g.Key.Tp), CorArea) });
+            foreach (var g in d.Linhas.Where(l => Camada(l.Layer) == camada).GroupBy(l => (Cor: cor(l.Rgb, l.Layer), Tp: Tp(l.Layer, l.Tp))))
+                baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(l => l.Pts), Mod2Tela, false, false), Stroke = Pincel(g.Key.Cor, Alfa(g.Key.Tp), CorBase), StrokeThickness = 0.9 });
+        }
 
         // Folhas: contorno de todas; destaque da folha do layout atual.
         foreach ((string nome, List<Point2d[]> regioes) in d.Folhas)
