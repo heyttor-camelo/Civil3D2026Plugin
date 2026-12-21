@@ -472,3 +472,11 @@ Pedidos do Heyvid em 20/12/2026 depois de usar a 2.200.3 em tela ("ter o maximo 
 - **Botao direito**: estaca inicial/final, estender, dividir, unir, mover/copiar para a faixa, redesenhar hachura, novo trecho.
 - **Moldura** (retangulo de fora, grips 10 a 12): mover, escala horizontal, altura das linhas (`PavimentoEdicao.Redimensionar`).
 - Fica para a versao seguinte (pedido dele as 23:53): os mesmos grips nas hachuras em planta.
+
+## 7.18 Grips do trecho nas hachuras em planta (plugin 2.202.0, Pavimento 0.16.0)
+
+- `PavimentoPlantaGrips` (GripOverrule em Hatch, filtro de XData `C3D_PAVIMENTO`): pontos de `PavimentoEdicao.PontosEmPlanta` (meio da largura da faixa na estaca; area a parte = meio dos afastamentos dela), mesmos tipos do diagrama (0, 1, 2, 3, 4).
+- Arraste: estaca = projecao no eixo do ponto do grip mais o deslocamento; `PavimentoDiagramaGrips.AoVivoEmPlanta` (previa) e `PendenteEmPlanta` -> `PavimentoEdicao.ArrastarEstaca` dentro do comando interno.
+- Marcas: `PavimentoGripMarcas` gira a forma pelo sentido do eixo no ponto.
+- Sem modelo montado nao ha grips proprios (valem os da Hatch).
+

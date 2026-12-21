@@ -1,3 +1,9 @@
+## 2.202.0 - PAVIMENTO v0.16.0: os grips do trecho tambem nas hachuras em planta
+
+- Pedido do Heyvid em 20/12/2026 ("a mesma edicao poderia ser feita em planta?"): ao selecionar a hachura de um trecho em planta, no lugar dos grips da Hatch aparecem os do trecho, no meio da largura da faixa e virados para o eixo: triangulo no inicio e no fim, quadrado para mover e, onde dois trechos encostam, losango na divisa (muda os dois) com o triangulo de cada um um pouco para dentro. O ponto arrastado vira estaca pela projecao no eixo; valem as mesmas travas (vizinho e ponta da faixa), a previa do contorno na planta durante o arraste e um U para desfazer.
+- Os grips em planta precisam do modelo montado (qualquer comando do modulo monta); sem ele valem os grips normais da hachura.
+- Escrito na nuvem (0 erros, 55 testes de calculo); nao rodou no Civil antes da conferencia do notebook.
+
 ## 2.201.1 - PAVIMENTO v0.15.1: planta ao vivo sem engasgo; conferencia da 2.201.0 no notebook
 
 - Planta ao vivo no arraste: a uniao das partes da faixa (o que mais pesava em cada passo da previa) fica guardada pelas proprias partes. Cada passo caiu de 150 ms para 7 a 9 ms (losango entre dois trechos e trecho de 332 m, VR742). O mesmo ganho vale para o redesenho: arraste no losango de 275 para 125 ms.

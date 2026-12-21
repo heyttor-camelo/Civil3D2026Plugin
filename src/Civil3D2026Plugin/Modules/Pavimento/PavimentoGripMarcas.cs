@@ -31,6 +31,7 @@ internal static class PavimentoGripMarcas
     {
         public Point3d P;
         public int Tipo;            // 0 e 1 = triangulo do inicio e do fim, 2 = quadrado (mover), 3 e 4 = losango da divisa; 10 a 12 = moldura
+        public Vector3d Dir = Vector3d.XAxis;   // sentido crescente das estacas (em planta segue o eixo)
         public AcadDb.Solid? Forma;
         public AcadDb.Polyline? Borda;
     }
@@ -115,7 +116,18 @@ internal static class PavimentoGripMarcas
                     continue;
                 }
                 if (tr.GetObject(id, AcadDb.OpenMode.ForRead, false, true) is not AcadDb.Hatch h) continue;
-                if (PavimentoDiagramaDwg.TrechoDaBarra(h) <= 0) continue;
+                if (PavimentoDiagramaDwg.TrechoDaBarra(h) <= 0)
+                {
+                    // hachura de trecho em planta: os mesmos grips, no meio da faixa e virados para o eixo
+                    foreach ((int tipo, Calc.Pt ponto, Calc.Pt dir) in PavimentoPlantaGrips.Pontos(h))
+                    {
+                        var q = new Point3d(ponto.X, ponto.Y, 0);
+                        if (!Marcas.Any(x => x.Tipo == tipo && x.P.DistanceTo(q) < 1e-6))
+                            Marcas.Add(new Marca { Tipo = tipo, P = q, Dir = new Vector3d(dir.X, dir.Y, 0) });
+                    }
+                    if (++barras >= MaximoDeBarras) break;
+                    continue;
+                }
                 barras++;
                 foreach ((int tipo, Point3d ponto) in Pontos(h))
                     if (!Marcas.Any(x => x.Tipo >= 3 && tipo >= 3 && x.P.DistanceTo(ponto) < 1e-6))   // losango comum a duas barras marcadas
@@ -263,6 +275,11 @@ internal static class PavimentoGripMarcas
             // triangulo apontando para dentro do trecho dele, como nas regioes de um Corridor
             double s = m.Tipo is 0 or 11 ? 1 : -1;
             v = new[] { p + new Vector3d(s * 1.1 * u, 0, 0), p + new Vector3d(-s * 0.9 * u, 1.1 * u, 0), p + new Vector3d(-s * 0.9 * u, -1.1 * u, 0) };
+        }
+        if (Math.Abs(m.Dir.X - 1) > 1e-9 || Math.Abs(m.Dir.Y) > 1e-9)
+        {
+            Matrix3d gira = Matrix3d.Rotation(Math.Atan2(m.Dir.Y, m.Dir.X), Vector3d.ZAxis, p);
+            for (int k = 0; k < v.Length; k++) v[k] = v[k].TransformBy(gira);
         }
         // ordem do SOLID: o 3o e o 4o vertices sao trocados em relacao ao contorno
         Point3d a = v[0], b = v[1], c = v.Length == 4 ? v[3] : v[2], d = v[2];
