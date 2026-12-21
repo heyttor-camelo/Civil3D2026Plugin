@@ -75,7 +75,12 @@ internal static class PavimentoCliqueBarra
             IntPtr janela = doc.Window.Handle, alvo = e.Message.hwnd;
             if (alvo != janela && !IsChild(janela, alvo)) return;
             string comandos = Convert.ToString(AcApp.GetSystemVariable("CMDNAMES"), CultureInfo.InvariantCulture) ?? "";
-            if (comandos.Length > 0 || PavimentoGripMarcas.SobreMarca) return;
+            if (comandos.Length > 0) return;
+            // clique num grip: segue para o AutoCAD; na beirada da marca, fora da caixa do grip, nao faz nada (senao
+            // selecionava a linha que passa por baixo do grip)
+            int marca = PavimentoGripMarcas.Sobre(c.Ponto);
+            if (marca == 1) return;
+            if (marca == 2) { e.Handled = true; return; }
             PavSessao? s = PavSessao.Aberta(doc);
             PavDiagrama? d = s?.Dados.Diagrama;
             if (s == null || d == null || d.Entidades.Count == 0) return;

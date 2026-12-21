@@ -304,12 +304,14 @@ internal static class PavimentoHatch
         AcadDb.ObjectId layer = GarantirLayer(tr, db, LayerDe(dados.Config, sol), sol);
         var ms = (AcadDb.BlockTableRecord)tr.GetObject(AcadDb.SymbolUtilityServices.GetBlockModelSpaceId(db), AcadDb.OpenMode.ForWrite);
         var criadas = new AcadDb.ObjectIdCollection();
+        int feitas = 0;
         foreach (Regiao parte in regiao.Partes())
         {
             var aneis = parte.Aneis();
             if (aneis.Count == 0 || parte.Area < 0.01) continue;
             AcadDb.Hatch h;
-            if (velhas.Count > 0)
+            bool nova = velhas.Count == 0;
+            if (!nova)
             {
                 h = velhas.Dequeue();
                 while (h.NumberOfLoops > 0) h.RemoveLoopAt(0);
@@ -350,17 +352,19 @@ internal static class PavimentoHatch
                 new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataRegAppName, RegApp),
                 new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataAsciiString, Marca),
                 new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataInteger32, t.Id));
-            criadas.Add(h.ObjectId);
+            feitas++;
+            // so a hachura nova vai para tras; a reaproveitada numa edicao fica na ordem de desenho em que estava
+            if (nova) criadas.Add(h.ObjectId);
             t.Hachuras.Add(h.Handle.Value.ToString("X"));
         }
-        if (placas != null && criadas.Count > 0)
+        if (placas != null && feitas > 0)
         {
             // o contorno das placas ja tem as pontas
             pontas = null;
             try { DesenharPlacas(db, tr, ms, dados, sol, t, placas); }
             catch (System.Exception ex) { PluginLog.Erro("PAVIMENTO", $"Placas do trecho {t.Id}", ex); }
         }
-        if (pontas != null && criadas.Count > 0)
+        if (pontas != null && feitas > 0)
             foreach (var (a, b) in pontas)
             {
                 var linha = new AcadDb.Line(new Point3d(a.X, a.Y, 0), new Point3d(b.X, b.Y, 0));
@@ -385,7 +389,7 @@ internal static class PavimentoHatch
             }
             catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Ordem de desenho: " + ex.Message); }
         }
-        return criadas.Count;
+        return feitas;
     }
 
     private static double AreaDoAnel(List<Pt> anel)

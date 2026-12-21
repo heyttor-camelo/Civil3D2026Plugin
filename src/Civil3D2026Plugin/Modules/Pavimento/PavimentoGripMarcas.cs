@@ -64,6 +64,23 @@ internal static class PavimentoGripMarcas
 
     public static void Terminate() => Limpar();
 
+    /// <summary>
+    /// Onde o ponto esta em relacao as marcas: 1 = dentro da caixa do grip de verdade (o clique e do grip), 2 = na beirada
+    /// da marca, fora da caixa (o clique nao pegaria o grip e selecionaria a linha de baixo), 0 = fora.
+    /// </summary>
+    public static int Sobre(Point3d c)
+    {
+        if (Marcas.Count == 0 || _unidade <= 0) return 0;
+        int r = 0;
+        foreach (Marca m in Marcas)
+        {
+            double dx = Math.Abs(c.X - m.P.X), dy = Math.Abs(c.Y - m.P.Y);
+            if (dx <= _unidade && dy <= _unidade) return 1;
+            if (dx <= 2.2 * _unidade && dy <= 2.2 * _unidade) r = 2;
+        }
+        return r;
+    }
+
     /// <summary>True quando o cursor esta sobre uma das marcas (o clique ali e do grip, nao da selecao da barra).</summary>
     public static bool SobreMarca => _sobre >= 0;
 
@@ -252,7 +269,8 @@ internal static class PavimentoGripMarcas
     private static void Pintar(int i)
     {
         Marca m = Marcas[i];
-        double u = 1.5 * _unidade;
+        // pouco maior que a caixa do grip de verdade (GRIPSIZE): o que se ve e o que se clica
+        double u = 1.15 * _unidade;
         Point3d p = m.P;
         Point3d[] v;
         if (m.Tipo is 2 or 10)

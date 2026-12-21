@@ -1,3 +1,9 @@
+## 2.202.1 - PAVIMENTO v0.16.1: ordem de desenho mantida na edicao; clique na beirada do grip
+
+- Relato do Heyvid em tela (21/12/2026): depois de usar o grip a hachura ia para tras (draw order) e a linha que passa por baixo do grip acabava selecionada.
+- A hachura reaproveitada numa edicao fica na ordem de desenho em que estava; so hachura nova e mandada para tras.
+- A marca do grip ficou quase do tamanho da caixa do grip de verdade (GRIPSIZE; para grips maiores, aumente o Grip size nas opcoes do AutoCAD) e o clique na beirada da marca, fora da caixa, nao faz nada, em vez de selecionar a linha de baixo (contorno da barra, linha da ponta do trecho).
+
 ## 2.202.0 - PAVIMENTO v0.16.0: os grips do trecho tambem nas hachuras em planta
 
 - Pedido do Heyvid em 20/12/2026 ("a mesma edicao poderia ser feita em planta?"): ao selecionar a hachura de um trecho em planta, no lugar dos grips da Hatch aparecem os do trecho, no meio da largura da faixa e virados para o eixo: triangulo no inicio e no fim, quadrado para mover e, onde dois trechos encostam, losango na divisa (muda os dois) com o triangulo de cada um um pouco para dentro. O ponto arrastado vira estaca pela projecao no eixo; valem as mesmas travas (vizinho e ponta da faixa), a previa do contorno na planta durante o arraste e um U para desfazer.
