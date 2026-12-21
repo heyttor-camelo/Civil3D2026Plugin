@@ -1,3 +1,7 @@
+## 2.205.2 - PAVIMENTO v0.19.2: opcao Apagar atende pelo A
+
+- C3DPAVDIAGRAMA, C3DPAVTEXTOFAIXAS e C3DPAVLEGENDA: Altura e Apagar (e Areas e Apagar) tinham o mesmo atalho "A", que caia sempre em Altura/Areas, e nao dava para apagar digitando (teste do Heyvid em 21/12/2026). Agora A = Apagar, L = aLtura, R = aReas e TR = TRacking (Texto continua T). Conferido rodando os tres comandos por script.
+
 ## 2.205.1 - PAVIMENTO v0.19.1: bordo desenhado por quarteirao vira bordo da via
 
 - No SL11 (Sinfronio) cada Feature line de bordo (Flange) e um quarteirao: corre ao longo da via e dobra as duas esquinas para dentro das ruas laterais. A linha inteira era descartada (fracao longitudinal abaixo de 90%), nao sobrava bordo nenhum e as faixas junto do meio-fio nao existiam: so 2 a 3 faixas do meio. Agora o pedaco ao longo da via volta como bordo quando corre no limite do pavimento do Corridor, so no lado da via em que os bordos montados cobrem menos da metade de onde ha pavimento. Onde o bordo ja e continuo (VR742, Waldyr) nada muda.

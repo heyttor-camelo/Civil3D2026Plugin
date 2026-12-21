@@ -1087,8 +1087,8 @@ public sealed class PavimentoCommands
                 var op = new PromptPointOptions(atual == null
                     ? "\nCanto superior esquerdo do diagrama linear"
                     : "\nNovo canto superior esquerdo do diagrama linear <redesenhar no lugar>") { AllowNone = atual != null };
-                op.Keywords.Add("Texto"); op.Keywords.Add("Altura"); op.Keywords.Add("Escala");
-                if (atual != null) { op.Keywords.Add("Tracking"); op.Keywords.Add("Apagar"); }
+                op.Keywords.Add("Texto"); op.Keywords.Add("Altura", "aLtura", "aLtura"); op.Keywords.Add("Escala");
+                if (atual != null) { op.Keywords.Add("Tracking", "TRacking", "TRacking"); op.Keywords.Add("Apagar"); }
                 op.AppendKeywordsToMessage = true;
                 PromptPointResult r = ed.GetPoint(op);
                 if (r.Status == PromptStatus.Keyword)
@@ -1277,7 +1277,7 @@ public sealed class PavimentoCommands
                 var op = new PromptPointOptions(atual == null
                     ? "\nCanto superior esquerdo da legenda"
                     : "\nNovo canto superior esquerdo da legenda <redesenhar no lugar>") { AllowNone = atual != null };
-                op.Keywords.Add("Texto"); op.Keywords.Add("Areas", "Areas", "Áreas");
+                op.Keywords.Add("Texto"); op.Keywords.Add("Areas", "aReas", "áReas");
                 if (atual != null) op.Keywords.Add("Apagar");
                 op.AppendKeywordsToMessage = true;
                 PromptPointResult r = ed.GetPoint(op);

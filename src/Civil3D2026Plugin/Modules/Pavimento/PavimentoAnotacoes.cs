@@ -444,7 +444,7 @@ internal sealed class PavimentoTextoFaixaJig : DrawJig
         {
             UserInputControls = UserInputControls.Accept3dCoordinates | UserInputControls.NullResponseAccepted,
         };
-        op.Keywords.Add("Todas"); op.Keywords.Add("Prefixo"); op.Keywords.Add("Altura");
+        op.Keywords.Add("Todas"); op.Keywords.Add("Prefixo"); op.Keywords.Add("Altura", "aLtura", "aLtura");
         op.Keywords.Add("Espacamento", "Espacamento", "Espaçamento");
         if (_apagar) op.Keywords.Add("Apagar");
         op.AppendKeywordsToMessage = true;
