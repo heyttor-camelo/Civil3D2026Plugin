@@ -5,6 +5,7 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 
 using Civil3D2026Plugin.Infrastructure;
+using Civil3D2026Plugin.Modules.Pavimento.Calc;
 
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
@@ -14,12 +15,15 @@ namespace Civil3D2026Plugin.Modules.Pavimento;
 /// Clique em qualquer ponto de uma barra do diagrama linear seleciona a barra. No Civil 2026 a Hatch SOLID so e pega pela
 /// borda (teste em tela da 2.200.3: nem uma hachura nova do HATCH e pega pelo miolo) e o clique no miolo abria a janela
 /// de selecao. Sem comando ativo, o clique sobre uma barra soma a barra a selecao (Shift tira) e nao segue para o AutoCAD.
-/// Clique sobre um grip da barra segue normalmente.
+/// Clique sobre a marca de um grip do Pavimento (barra, moldura do diagrama ou hachura em planta) e sempre do grip, por
+/// cima de qualquer objeto (pedido de 21/12/2026: o clique as vezes pegava a linha, o xref ou o Corridor de baixo): o
+/// clique nao segue para o AutoCAD e o arraste e feito pelo plugin, num comando so (um U desfaz). Clique e clique, como
+/// nos grips do AutoCAD, ou apertar, arrastar e soltar. Shift ou Ctrl: segue para o AutoCAD.
 /// </summary>
 internal static class PavimentoCliqueBarra
 {
     private const string Modulo = "PAVIMENTO";
-    private const int WmLButtonDown = 0x0201, MkShift = 0x0004;
+    private const int WmLButtonDown = 0x0201, WmLButtonUp = 0x0202, MkShift = 0x0004, MkControl = 0x0008;
 
     private sealed record Barra(AcadDb.ObjectId Id, double X1, double Y1, double X2, double Y2);
 
@@ -31,6 +35,16 @@ internal static class PavimentoCliqueBarra
 
     [DllImport("user32.dll")]
     private static extern bool IsChild(IntPtr pai, IntPtr filho);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr janela, int mensagem, IntPtr wParam, IntPtr lParam);
+
+    private sealed record Alvo(int Fonte, int Trecho, int Tipo, Point3d P, AcadDb.ObjectId Id);
+
+    private static (Document Doc, Alvo Grip)? _grip;
+    // arraste do grip em curso: onde o botao desceu (pixels da janela), para soltar o botao terminar o arraste
+    private static (IntPtr Janela, int X, int Y)? _desde;
+    private static bool _soltouLonge;
 
     public static void Initialize()
     {
@@ -69,7 +83,10 @@ internal static class PavimentoCliqueBarra
     {
         try
         {
-            if (e.Message.message != WmLButtonDown || _pedido != null) return;
+            if (e.Message.message == WmLButtonUp) { AoSoltar(e); return; }
+            // segundo clique do clique-e-clique, ja no arraste: o soltar dele nao termina nada
+            if (e.Message.message == WmLButtonDown && _desde != null && _grip == null) _desde = null;
+            if (e.Message.message != WmLButtonDown || _pedido != null || _grip != null) return;
             Document? doc = AcApp.DocumentManager.MdiActiveDocument;
             if (doc == null || _cursor is not { } c || !ReferenceEquals(c.Doc, doc) || !doc.Database.TileMode) return;
             IntPtr janela = doc.Window.Handle, alvo = e.Message.hwnd;
@@ -78,6 +95,18 @@ internal static class PavimentoCliqueBarra
             if (comandos.Length > 0) return;
             // clique num grip: segue para o AutoCAD; na beirada da marca, fora da caixa do grip, nao faz nada (senao
             // selecionava a linha que passa por baixo do grip)
+            long botoes = e.Message.wParam.ToInt64();
+            if ((botoes & (MkShift | MkControl)) == 0 && PavimentoGripMarcas.MarcaEm(c.Ponto) is { } g)
+            {
+                // clique na marca: e do grip, seja o que for que esteja embaixo
+                long lp = e.Message.lParam.ToInt64();
+                _desde = (alvo, (short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF));
+                _soltouLonge = false;
+                _grip = (doc, new Alvo(g.Fonte, g.Trecho, g.Tipo, g.P, g.Id));
+                e.Handled = true;
+                AcApp.Idle += ComecarArraste;
+                return;
+            }
             int marca = PavimentoGripMarcas.Sobre(c.Ponto);
             if (marca == 1) return;
             if (marca == 2) { e.Handled = true; return; }
@@ -97,6 +126,123 @@ internal static class PavimentoCliqueBarra
             AcApp.Idle += Selecionar;
         }
         catch (System.Exception ex) { PluginLog.Diag(Modulo, "Clique na barra: " + ex.Message); }
+    }
+
+    // botao solto longe de onde desceu, com o arraste do grip em curso: apertar, arrastar e soltar termina o arraste
+    // (manda um clique no ponto em que soltou)
+    private static void AoSoltar(PreTranslateMessageEventArgs e)
+    {
+        if (_desde is not { } d || e.Message.hwnd != d.Janela) return;
+        long lp = e.Message.lParam.ToInt64();
+        int x = (short)(lp & 0xFFFF), y = (short)((lp >> 16) & 0xFFFF);
+        if (Math.Abs(x - d.X) + Math.Abs(y - d.Y) < 8) return;
+        _desde = null;
+        if (_grip != null) { _soltouLonge = true; return; }   // soltou antes de o arraste comecar: clica quando comecar
+        PostMessage(d.Janela, WmLButtonDown, new IntPtr(0x0001), e.Message.lParam);
+    }
+
+    private static void ComecarArraste(object? sender, EventArgs e)
+    {
+        AcApp.Idle -= ComecarArraste;
+        var pedido = _grip;
+        _grip = null;
+        if (pedido is not { } p || !ReferenceEquals(p.Doc, AcApp.DocumentManager.MdiActiveDocument)) { _desde = null; return; }
+        PavimentoEdicao.Executar((doc, s) => Arrastar(doc, s, p.Grip));
+    }
+
+    private static void Arrastar(Document doc, PavSessao s, Alvo g)
+    {
+        Editor ed = doc.Editor;
+        Autodesk.AutoCAD.GraphicsInterface.TransientManager tm = Autodesk.AutoCAD.GraphicsInterface.TransientManager.CurrentTransientManager;
+        var vps = new Autodesk.AutoCAD.Geometry.IntegerCollection();
+        AcadDb.Polyline? barra = null;
+        double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        try
+        {
+            if (!PavimentoCommands.Garantir(s, ed) || s.Modelo is not { } m) { _desde = null; return; }
+            Point3d origem = g.P;
+            if (g.Fonte == 0 && !g.Id.IsErased)
+            {
+                // previa da barra do diagrama: o retangulo novo, por cima
+                using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartOpenCloseTransaction())
+                {
+                    if (tr.GetObject(g.Id, AcadDb.OpenMode.ForRead) is AcadDb.Entity h)
+                    {
+                        AcadDb.Extents3d ex = h.GeometricExtents;
+                        x1 = ex.MinPoint.X; x2 = ex.MaxPoint.X; y1 = ex.MinPoint.Y; y2 = ex.MaxPoint.Y;
+                    }
+                    tr.Commit();
+                }
+                if (x2 > x1)
+                {
+                    barra = new AcadDb.Polyline(4) { Closed = true, Color = Autodesk.AutoCAD.Colors.Color.FromRgb(255, 159, 85) };
+                    for (int k = 0; k < 4; k++) barra.AddVertexAt(k, new Point2d(x1, y1), 0, 0, 0);
+                    Retangulo(barra, g.Tipo, 0, x1, x2, y1, y2);
+                    tm.AddTransient(barra, Autodesk.AutoCAD.GraphicsInterface.TransientDrawingMode.DirectTopmost, 130, vps);
+                }
+            }
+            double Estaca(Point3d q) => m.Eixo.Projetar(new Pt(q.X, q.Y)).Estaca;
+            double e0 = g.Fonte == 1 ? Estaca(origem) : 0;
+            void Previa(Point3d q)
+            {
+                if (g.Fonte == 0)
+                {
+                    double travado = PavimentoDiagramaGrips.AoVivoNaBarra(doc, g.Trecho, g.Tipo, q.X - origem.X);
+                    if (barra != null) { Retangulo(barra, g.Tipo, travado, x1, x2, y1, y2); tm.UpdateTransient(barra, vps); }
+                }
+                else if (g.Fonte == 1) PavimentoDiagramaGrips.AoVivoEmPlanta(doc, g.Trecho, g.Tipo, Estaca(q) - e0);
+            }
+            PointMonitorEventHandler monitor = (_, a) =>
+            {
+                try { Previa(a.Context.ComputedPoint); }
+                catch (System.Exception ex) { PluginLog.Diag(Modulo, "Previa do grip: " + ex.Message); }
+            };
+            Matrix3d ucs = ed.CurrentUserCoordinateSystem;
+            var op = new PromptPointOptions("\nNovo ponto do grip:") { UseBasePoint = true, BasePoint = origem.TransformBy(ucs.Inverse()), AllowNone = true };
+            PromptPointResult r;
+            ed.PointMonitor += monitor;
+            try
+            {
+                if (_soltouLonge && _desde == null)
+                {
+                    // ja soltou o botao longe: termina no ponto do cursor
+                    _soltouLonge = false;
+                    if (_cursor is { } c) { Previa(c.Ponto); Aplicar(doc, s, g, c.Ponto, origem, e0, Estaca); }
+                    return;
+                }
+                r = ed.GetPoint(op);
+            }
+            finally { ed.PointMonitor -= monitor; _desde = null; _soltouLonge = false; }
+            if (r.Status != PromptStatus.OK) return;
+            Aplicar(doc, s, g, r.Value.TransformBy(ucs), origem, e0, Estaca);
+        }
+        finally
+        {
+            PavimentoDiagramaGrips.LimparPrevia();
+            if (barra != null)
+            {
+                try { tm.EraseTransient(barra, vps); } catch (System.Exception) { /* so visual */ }
+                barra.Dispose();
+            }
+        }
+    }
+
+    private static void Aplicar(Document doc, PavSessao s, Alvo g, Point3d q, Point3d origem, double e0, Func<Point3d, double> estaca)
+    {
+        PavimentoDiagramaGrips.LimparPrevia();
+        if (g.Fonte == 2) PavimentoEdicao.Redimensionar(doc, s, g.Tipo, q.X - origem.X, q.Y - origem.Y);
+        else if (g.Fonte == 1) PavimentoEdicao.ArrastarEstaca(doc, s, g.Trecho, g.Tipo, estaca(q) - e0);
+        else PavimentoEdicao.Arrastar(doc, s, g.Trecho, g.Tipo, q.X - origem.X);
+    }
+
+    // previa da barra: a ponta (ou a barra toda) deslocada em x
+    private static void Retangulo(AcadDb.Polyline pl, int tipo, double dx, double x1, double x2, double y1, double y2)
+    {
+        if (tipo is 0 or 3) x1 = Math.Min(x1 + dx, x2 - 0.05);
+        else if (tipo is 1 or 4) x2 = Math.Max(x2 + dx, x1 + 0.05);
+        else { x1 += dx; x2 += dx; }
+        pl.SetPointAt(0, new Point2d(x1, y1)); pl.SetPointAt(1, new Point2d(x2, y1));
+        pl.SetPointAt(2, new Point2d(x2, y2)); pl.SetPointAt(3, new Point2d(x1, y2));
     }
 
     private static void Selecionar(object? sender, EventArgs e)

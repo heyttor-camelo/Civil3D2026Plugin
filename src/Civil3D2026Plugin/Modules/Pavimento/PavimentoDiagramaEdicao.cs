@@ -566,6 +566,16 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
         PavimentoDestaque.Mostrar(PavimentoDestaque.Cursor, doc, PavimentoEdicao.Previa(s, PavimentoEdicao.Calcular(s, t, grip, ds)), emComando: true);
     }
 
+    /// <summary>Previa do arraste de um grip de barra feito pelo plugin (clique na marca); devolve o deslocamento travado.</summary>
+    internal static double AoVivoNaBarra(Document doc, int trecho, int grip, double dx)
+    {
+        Ouvir(doc);
+        return AoVivo(doc, trecho, grip, dx);
+    }
+
+    /// <summary>Tira a previa do arraste.</summary>
+    internal static void LimparPrevia() => Soltar();
+
     private static (int Trecho, int Grip, double Dx, long Quando) _vivo;
     private static bool _previa;
 

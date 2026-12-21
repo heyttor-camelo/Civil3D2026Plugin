@@ -1,3 +1,9 @@
+## 2.213.2 - PAVIMENTO v0.25.3: clique na marca do grip e sempre do grip
+
+- Pedido do Heyvid (21/12/2026): os grips do Pavimento tem de ter prioridade na selecao sobre qualquer objeto. O clique na marca as vezes pegava a linha, o xref ou o Corridor que passa por baixo, porque so valia o clique dentro da caixa do grip do AutoCAD, menor que a marca.
+- Agora, sem comando ativo, o clique em qualquer ponto da marca (barra do diagrama linear, moldura do diagrama ou hachura do trecho em planta) e do grip, seja o que for que esteja embaixo: o arraste e feito pelo plugin, com a mesma previa ao vivo (planta e barra) e num comando so (um U desfaz). Clique e clique, como nos grips do AutoCAD, ou apertar, arrastar e soltar. Shift ou Ctrl seguem para o AutoCAD.
+- Copia do VR742: ponta da barra, mover em planta, losango da divisa em planta e na barra, mover e escala da moldura conferidos; U desfaz. O clique com o mouse na tela nao foi visto (o Civil do Heyvid estava em uso).
+
 ## 2.213.1 - LAYOUTS v1.46.1: corrige "Aplicar nas pranchas" do mapa-chave depois de mexer no Draw order
 
 - "Aplicar nas pranchas" falhava com "Unable to cast object of type 'System.String' to type 'System.Byte[]'" depois de usar as setas de Draw order: a ordem das layers era gravada no desenho com o codigo DXF 310, que e de dados binarios, e o AutoCAD recusava o texto. Agora usa um codigo de texto. Nada chegou a ser gravado com o codigo errado, entao a config do desenho continua como estava.

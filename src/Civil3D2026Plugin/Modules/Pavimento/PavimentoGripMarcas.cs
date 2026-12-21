@@ -30,6 +30,9 @@ internal static class PavimentoGripMarcas
     private sealed class Marca
     {
         public Point3d P;
+        public int Fonte;           // 0 = barra do diagrama, 1 = hachura em planta, 2 = moldura do diagrama
+        public int Trecho;
+        public AcadDb.ObjectId Id;
         public int Tipo;            // 0 e 1 = triangulo do inicio e do fim, 2 = quadrado (mover), 3 e 4 = losango da divisa; 10 a 12 = moldura
         public Vector3d Dir = Vector3d.XAxis;   // sentido crescente das estacas (em planta segue o eixo)
         public AcadDb.Solid? Forma;
@@ -81,6 +84,25 @@ internal static class PavimentoGripMarcas
         return r;
     }
 
+    /// <summary>
+    /// A marca de grip sob o cursor (a mesma area que acende com o cursor em cima), ou null. Usada para o clique ali ser
+    /// sempre do grip, por cima de qualquer objeto (pedido de 21/12/2026). Sem marcas na tela custa so o teste da lista.
+    /// </summary>
+    public static (int Fonte, int Trecho, int Tipo, Point3d P, AcadDb.ObjectId Id)? MarcaEm(Point3d c)
+    {
+        if (Marcas.Count == 0 || _unidade <= 0) return null;
+        double raio = 2.2 * _unidade, melhor = double.MaxValue;
+        Marca? achou = null;
+        foreach (Marca m in Marcas)
+        {
+            double dx = Math.Abs(c.X - m.P.X), dy = Math.Abs(c.Y - m.P.Y);
+            if (dx > raio || dy > raio) continue;
+            double d = dx * dx + dy * dy;
+            if (d < melhor) { melhor = d; achou = m; }
+        }
+        return achou == null ? null : (achou.Fonte, achou.Trecho, achou.Tipo, achou.P, achou.Id);
+    }
+
     /// <summary>True quando o cursor esta sobre uma das marcas (o clique ali e do grip, nao da selecao da barra).</summary>
     public static bool SobreMarca => _sobre >= 0;
 
@@ -129,7 +151,7 @@ internal static class PavimentoGripMarcas
                 if (!id.ObjectClass.IsDerivedFrom(hatch))
                 {
                     if (tr.GetObject(id, AcadDb.OpenMode.ForRead, false, true) is AcadDb.Polyline pl && PavimentoDiagramaDwg.EAncora(pl))
-                        foreach ((int tipo, Point3d ponto) in PontosDaMoldura(pl)) Marcas.Add(new Marca { Tipo = tipo, P = ponto });
+                        foreach ((int tipo, Point3d ponto) in PontosDaMoldura(pl)) Marcas.Add(new Marca { Fonte = 2, Id = id, Tipo = tipo, P = ponto });
                     continue;
                 }
                 if (tr.GetObject(id, AcadDb.OpenMode.ForRead, false, true) is not AcadDb.Hatch h) continue;
@@ -140,7 +162,7 @@ internal static class PavimentoGripMarcas
                     {
                         var q = new Point3d(ponto.X, ponto.Y, 0);
                         if (!Marcas.Any(x => x.Tipo == tipo && x.P.DistanceTo(q) < 1e-6))
-                            Marcas.Add(new Marca { Tipo = tipo, P = q, Dir = new Vector3d(dir.X, dir.Y, 0) });
+                            Marcas.Add(new Marca { Fonte = 1, Id = id, Trecho = PavimentoHatch.TrechoDe(h), Tipo = tipo, P = q, Dir = new Vector3d(dir.X, dir.Y, 0) });
                     }
                     if (++barras >= MaximoDeBarras) break;
                     continue;
@@ -148,7 +170,7 @@ internal static class PavimentoGripMarcas
                 barras++;
                 foreach ((int tipo, Point3d ponto) in Pontos(h))
                     if (!Marcas.Any(x => x.Tipo >= 3 && tipo >= 3 && x.P.DistanceTo(ponto) < 1e-6))   // losango comum a duas barras marcadas
-                        Marcas.Add(new Marca { Tipo = tipo, P = ponto });
+                        Marcas.Add(new Marca { Fonte = 0, Id = id, Trecho = PavimentoDiagramaDwg.TrechoDaBarra(h), Tipo = tipo, P = ponto });
             }
             tr.Commit();
         }
