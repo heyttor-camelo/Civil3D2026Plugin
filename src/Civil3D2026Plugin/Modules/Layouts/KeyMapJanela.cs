@@ -69,6 +69,7 @@ internal static class KeyMapJanela
 
         public void Passar(KeyMapConfig c)
         {
+            c.Molde = ""; // a previa (e o que ela aplica) e sempre o mapa gerado, nunca o copiado
             c.Rotacao = Rot; c.Tamanho = Zoom; c.PanX = PanX; c.PanY = PanY;
             c.TitX = TitX; c.TitY = TitY; c.NorX = NorX; c.NorY = NorY; c.Norte = Norte;
             c.NomeAba = NomeAba; c.TotalManual = TotalManual; c.Digitos = Digitos; c.Inicio = Inicio;
@@ -662,8 +663,16 @@ internal static class KeyMapJanela
         w.Aplicar.Click += (_, _) =>
         {
             int pranchas = d.Folhas.Count + cfg.Extras.Count;
+            // As pranchas seguem a previa: quem tinha aparencia propria (estilo ou mapa copiado com
+            // "Copiar do layout atual") passa a usar a da janela (pedido de 21/12/2026: "o do preview e o certo").
+            KeyMapConfig lida = LayoutKeyMap.Ler(doc.Database);
+            int proprias = lida.Estilos.Count;
+            bool comMolde = lida.Molde.Length > 0 || lida.Estilos.Values.Any(e => e.Molde.Length > 0);
+            string aviso = proprias > 0 || comMolde
+                ? $"\n{(proprias > 0 ? $"{proprias} prancha(s) com aparencia propria" : "O mapa copiado")}{(comMolde ? " (mapa copiado de um layout)" : "")} passa(m) a seguir esta previa."
+                : "";
             if (WF.MessageBox.Show(w,
-                    $"Redesenhar o mapa-chave nas pranchas (cerca de {pranchas}) com os ajustes desta janela?\n\nRotacao {aj.Rot:0.##} graus, encaixe {aj.Zoom * 100:0} %{(aj.Norte ? ", com north arrow" : "")}{(cfg.TemMascara ? ", cortado pela mascara" : "")}{(aj.FatorTexto is double fa ? $", altura dos numeros x{fa:0.##}" : "")}.\nAs viewports nao mudam. U (desfazer) volta ao mapa anterior.",
+                    $"Redesenhar o mapa-chave nas pranchas (cerca de {pranchas}) igual a previa desta janela?{aviso}\n\nRotacao {aj.Rot:0.##} graus, encaixe {aj.Zoom * 100:0} %{(aj.Norte ? ", com north arrow" : "")}{(cfg.TemMascara ? ", cortado pela mascara" : "")}{(aj.FatorTexto is double fa ? $", altura dos numeros x{fa:0.##}" : "")}.\nAs viewports nao mudam. U (desfazer) volta ao mapa anterior.",
                     "Mapa-chave", WF.MessageBoxButtons.OKCancel, WF.MessageBoxIcon.Question) != WF.DialogResult.OK)
                 return;
             try
@@ -671,6 +680,8 @@ internal static class KeyMapJanela
                 LerNumeracao();
                 KeyMapConfig atual = LayoutKeyMap.Ler(doc.Database);
                 aj.Passar(atual);
+                atual.Estilos.Clear();
+                atual.Molde = "";
                 if (!atual.Automatico)
                     atual.Automatico = true; // depois de apagar, aplicar religa a atualizacao automatica
                 LayoutKeyMap.Gravar(doc, atual);

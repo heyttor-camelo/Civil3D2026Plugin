@@ -1,3 +1,9 @@
+## 2.212.1 - LAYOUTS v1.45.1: pranchas iguais a previa do mapa-chave
+
+- O Heyvid viu (21/12/2026, SL15 PAV) que o mapa nas pranchas saia diferente da previa da janela, e a previa e a certa. Causa (log do notebook): o mapa da "01" tinha sido copiado ("Copiar do layout atual"), salvo como estilo e aplicado em 4 pranchas. Essas 4 desenhavam o mapa copiado guardado (molde) e nao seguiam a previa.
+- Agora "Aplicar nas pranchas", na janela, faz todas as pranchas seguirem a previa: as que tinham aparencia propria ou mapa copiado passam a usar a da janela (a confirmacao diz quantas). O lugar proprio de cada prancha continua. U desfaz.
+- A previa nunca usa o mapa copiado: mostra sempre o mapa gerado, com os numeros das folhas.
+
 ## 2.212.0 - LAYOUTS v1.45.0: "Override with current settings" na previa do mapa-chave
 
 - Pedido do Heyvid (21/12/2026): na janela de previa do mapa-chave (C3DMAPACHAVE), botao "Override with current settings", como o do VP overrides. Ele le o mapa-chave do layout aberto como foi editado a mao e leva para a previa:
