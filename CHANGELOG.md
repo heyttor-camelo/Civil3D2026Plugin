@@ -1,3 +1,7 @@
+## 2.214.5 - LAYOUTS v1.46.5: destaque da folha com uma hachura por viewport no mapa-chave
+
+- Pedido do Heyvid (21/12/2026, prancha 05/05): o destaque da folha da prancha juntava todas as regioes dela (uma por viewport) como lacos de uma hachura so, e onde duas regioes se sobrepunham a regra par/impar do AutoCAD abria um vazio. Agora cada regiao ganha a sua hachura (mesma layer MAPA_CHAVE_DESTAQUE, cor, padrao, escala, angulo, fundo e transparency, com o mesmo corte pela mascara), no mesmo grupo do mapa. A previa da janela faz igual (um destaque por regiao).
+- "Copiar de um mapa-chave"/estilo copiado continuam lendo o destaque pela primeira hachura da layer MAPA_CHAVE_DESTAQUE.
 ## 2.214.4 - LAYOUTS v1.46.4: janela do mapa-chave nao cai mais ao abrir/redimensionar
 
 - A janela do mapa-chave da 2.214.3 caia com NullReferenceException em KeyMapForm.AjustarColunas (Resize da lista de layers): o Windows dispara o Resize tambem enquanto cria ou recria a lista (mudanca de tamanho, de DPI ou de monitor), com linhas ainda nulas, e a 2.214.3 passou a percorrer as linhas nesse momento para medir a coluna Base. Agora a lista e percorrida sem as linhas nulas, o ajuste das colunas nao roda enquanto a lista e recriada e, se algo falhar ali, so fica um aviso no log (a janela continua).

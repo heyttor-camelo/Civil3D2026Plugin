@@ -1701,27 +1701,13 @@ internal static class LayoutKeyMap
             }, TagFolha + outra.Nome);
         }
 
-        // Hachura da propria folha (so se ela mostra a base).
+        // Hachura da propria folha (so se ela mostra a base): uma por regiao (viewport). Antes todas as regioes eram
+        // lacos de uma hachura so, e onde duas se sobrepunham a regra par/impar abria um vazio (pedido de 21/12/2026).
         if (folha.Regioes.Count > 0 && cfg.Destaque)
         {
-            var h = new Hatch { Layer = LayerDestaque };
-            Add(h);
             bool solida = string.Equals(cfg.Padrao, "SOLID", StringComparison.OrdinalIgnoreCase);
-            h.SetHatchPattern(HatchPatternType.PreDefined, solida ? "SOLID" : cfg.Padrao.ToUpperInvariant());
-            h.Associative = false;
-            h.Color = cfg.CorDestaqueRgb >= 0
-                ? AcColor.FromRgb((byte)(cfg.CorDestaqueRgb >> 16), (byte)(cfg.CorDestaqueRgb >> 8), (byte)cfg.CorDestaqueRgb)
-                : AcColor.FromColorIndex(AcColorMethod.ByAci, cfg.CorDestaque);
-            if (!solida)
-            {
-                Point2d[] ref0 = folha.Regioes[0].Select(Papel).ToArray();
-                h.PatternScale = Math.Max(0.001, cfg.EscalaHachura * Math.Max(ref0[0].GetDistanceTo(ref0[1]) / 25.0, 0.05) * 0.25);
-                h.PatternAngle = AnguloMaior(ref0) + cfg.AnguloHachura * Math.PI / 180.0;
-                if (cfg.CorFundo >= 0)
-                    h.BackgroundColor = AcColor.FromColorIndex(AcColorMethod.ByAci, cfg.CorFundo);
-            }
-            h.Transparency = new Autodesk.AutoCAD.Colors.Transparency((byte)Math.Round(255 * (1 - Math.Clamp(cfg.Transparencia, 0, 90) / 100.0)));
-            int lacos = 0;
+            Point2d[] ref0 = folha.Regioes[0].Select(Papel).ToArray();
+            int postas = 0;
             foreach (Point2d[] reg0 in folha.Regioes)
             {
                 Point2d[] reg = reg0;
@@ -1736,15 +1722,37 @@ internal static class LayoutKeyMap
                     if (reg.Length < 3)
                         continue;
                 }
+                var h = new Hatch { Layer = LayerDestaque };
+                Add(h);
+                h.SetHatchPattern(HatchPatternType.PreDefined, solida ? "SOLID" : cfg.Padrao.ToUpperInvariant());
+                h.Associative = false;
+                h.Color = cfg.CorDestaqueRgb >= 0
+                    ? AcColor.FromRgb((byte)(cfg.CorDestaqueRgb >> 16), (byte)(cfg.CorDestaqueRgb >> 8), (byte)cfg.CorDestaqueRgb)
+                    : AcColor.FromColorIndex(AcColorMethod.ByAci, cfg.CorDestaque);
+                if (!solida)
+                {
+                    // escala e angulo da primeira regiao em todas: o padrao fica continuo entre as viewports
+                    h.PatternScale = Math.Max(0.001, cfg.EscalaHachura * Math.Max(ref0[0].GetDistanceTo(ref0[1]) / 25.0, 0.05) * 0.25);
+                    h.PatternAngle = AnguloMaior(ref0) + cfg.AnguloHachura * Math.PI / 180.0;
+                    if (cfg.CorFundo >= 0)
+                        h.BackgroundColor = AcColor.FromColorIndex(AcColorMethod.ByAci, cfg.CorFundo);
+                }
+                h.Transparency = new Autodesk.AutoCAD.Colors.Transparency((byte)Math.Round(255 * (1 - Math.Clamp(cfg.Transparencia, 0, 90) / 100.0)));
                 var pts = new Point2dCollection(reg.Select(Papel).Append(Papel(reg[0])).ToArray());
                 var bulges = new DoubleCollection(Enumerable.Repeat(0.0, pts.Count).ToArray());
-                h.AppendLoop(HatchLoopTypes.Default, pts, bulges);
-                lacos++;
+                try
+                {
+                    h.AppendLoop(HatchLoopTypes.Default, pts, bulges);
+                    h.EvaluateHatch(true);
+                    postas++;
+                }
+                catch (Autodesk.AutoCAD.Runtime.Exception)
+                {
+                    h.Erase();
+                }
             }
-            if (lacos > 0)
-                h.EvaluateHatch(true);
-            else
-                h.Erase();
+            if (folha.Regioes.Count > 1)
+                Civil3D2026Plugin.Infrastructure.PluginLog.Info("Layouts", $"Mapa-chave: destaque da folha {folha.Nome} com {postas} hachura(s), uma por viewport");
         }
 
         if (molde is null && cfg.Titulo)

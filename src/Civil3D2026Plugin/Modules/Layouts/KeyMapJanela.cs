@@ -1103,13 +1103,16 @@ internal static class KeyMapJanela
         foreach ((string nome, List<Point2d[]> regioes) in d.Folhas)
         {
             bool atual = nome.Equals(d.LayoutAtual, StringComparison.OrdinalIgnoreCase);
-            baseGrupo.Children.Add(new WS.Path
-            {
-                Data = Geometria(regioes, Mod2Tela, true, atual),
-                Stroke = CorFolha,
-                StrokeThickness = 1,
-                Fill = atual ? destaque : null
-            });
+            // Folha atual: um destaque por regiao, como a prancha (uma hachura por viewport). Numa geometria so,
+            // a regra par/impar deixava vazio onde duas regioes se sobrepoem.
+            foreach (Point2d[][] parte in atual ? regioes.Select(r => new[] { r }) : new[] { regioes.ToArray() })
+                baseGrupo.Children.Add(new WS.Path
+                {
+                    Data = Geometria(parte, Mod2Tela, true, atual),
+                    Stroke = CorFolha,
+                    StrokeThickness = 1,
+                    Fill = atual ? destaque : null
+                });
         }
         tela.Children.Add(baseGrupo);
 
