@@ -105,7 +105,7 @@ internal sealed class KeyMapForm : WF.Form
         CorBase = Quadro("Cor da base toda.");
         var lCores = Linha(Rotulo("Destaque da folha", "Cor da hachura que marca a folha da prancha."), CorDestaque, BaseToda, CorBase);
         Todas = Caixa("Todas", false, "Marca ou desmarca todas as layers da lista.");
-        SepararPorBase = Caixa("Separar por base", d.SepararPorBase, "Agrupa as layers por objeto da base (xref, bloco, corredor). A cor continua valendo para a layer inteira.");
+        SepararPorBase = Caixa("Separar por base", d.SepararPorBase, "Agrupa as layers por objeto da base (xref, bloco, corredor), com o nome dele em negrito; marcar o nome marca as layers dele. A cor continua valendo para a layer inteira.");
         Layers = new WF.ListView
         {
             View = WF.View.Details,
@@ -126,8 +126,8 @@ internal sealed class KeyMapForm : WF.Form
         Dica(Layers, "Marque as layers e use os botoes abaixo. Clique no quadrado de cor para trocar so aquela layer; botao direito volta ao original.");
         CorLayers = Botao("Cor...", "Cor das layers marcadas.");
         Originais = Botao("Originais", "Volta a cor, a transparencia e a espessura originais das layers marcadas.");
-        ValorTransp = Numero(0, 90, 50, 0, 48, "Transparencia em % (0 tira).");
-        Transparencia = Botao("Transparency", "Aplica a transparencia nas layers marcadas.");
+        ValorTransp = Numero(0, 90, 50, 0, 48, "Transparencia em %: 0 = opaca, 90 = quase invisivel. Ao clicar numa layer da lista, mostra a dela.");
+        Transparencia = Botao("Transparency", "Aplica o % ao lado nas layers marcadas (0 = opacas). A previa mostra como sai na prancha. Originais volta a transparencia original.");
         ValorEsp = Dica(new WF.ComboBox { DropDownStyle = WF.ComboBoxStyle.DropDownList, FlatStyle = WF.FlatStyle.System, Width = 56, Anchor = WF.AnchorStyles.Left, Margin = new WF.Padding(3, 2, 3, 2) }, "Espessura em mm.");
         foreach (int v in d.Espessuras)
             ValorEsp.Items.Add(Mm(v));
@@ -281,20 +281,24 @@ internal sealed class KeyMapForm : WF.Form
         Layers.BeginUpdate();
         Layers.Items.Clear();
         Layers.Groups.Clear();
+        // Grupo = linha de titulo propria (em negrito), nao ListViewGroup: dentro do AutoCAD a lista roda sem
+        // visual styles e os ListViewGroups nao aparecem (por isso "Separar por base" parecia nao fazer nada).
         foreach ((string? grupo, IEnumerable<string> nomes) in grupos)
         {
-            WF.ListViewGroup? g = grupo is null ? null : new WF.ListViewGroup(grupo);
-            if (g is not null)
-                Layers.Groups.Add(g);
+            if (grupo is not null)
+                Layers.Items.Add(new WF.ListViewItem(new[] { grupo, "", "" })
+                {
+                    Tag = new TituloGrupo(grupo),
+                    Font = new SD.Font(Layers.Font, SD.FontStyle.Bold),
+                    BackColor = SD.SystemColors.ControlLight,
+                    ToolTipText = "Marca ou desmarca todas as layers deste objeto da base."
+                });
             foreach (string n in nomes)
-            {
-                var it = new WF.ListViewItem(new[] { n, "", "" }) { Tag = n, Checked = Marcadas.Contains(n), ToolTipText = n };
-                if (g is not null)
-                    it.Group = g;
-                Layers.Items.Add(it);
-            }
+                Layers.Items.Add(new WF.ListViewItem(new[] { n, "", "" }) { Tag = n, Checked = Marcadas.Contains(n), ToolTipText = n });
         }
-        Layers.ShowGroups = Layers.Groups.Count > 0;
+        foreach (WF.ListViewItem it in Layers.Items)
+            if (it.Tag is TituloGrupo)
+                it.Checked = LayersDoGrupo(it).Any() && LayersDoGrupo(it).All(i => i.Checked);
         Layers.EndUpdate();
         _lendo = false;
         AcertarTodas();
@@ -306,6 +310,8 @@ internal sealed class KeyMapForm : WF.Form
         Layers.BeginUpdate();
         foreach (WF.ListViewItem it in Layers.Items)
         {
+            if (it.Tag is not string)
+                continue; // titulo de grupo
             (int rgb, string transp, string esp) = valor((string)it.Tag!);
             string chave = Amostra(rgb);
             if (it.ImageKey != chave) it.ImageKey = chave;
@@ -341,6 +347,14 @@ internal sealed class KeyMapForm : WF.Form
     {
         Layers.ItemChecked += (_, e) =>
         {
+            if (!_lendo && !_carregando && e.Item?.Tag is TituloGrupo)
+            {
+                // Titulo do grupo: marca/desmarca as layers do objeto da base.
+                foreach (WF.ListViewItem it in LayersDoGrupo(e.Item).ToList())
+                    if (it.Checked != e.Item.Checked)
+                        it.Checked = e.Item.Checked;
+                return;
+            }
             if (_lendo || _carregando || e.Item?.Tag is not string nome)
                 return;
             if (e.Item.Checked) Marcadas.Add(nome); else Marcadas.Remove(nome);
@@ -408,8 +422,26 @@ internal sealed class KeyMapForm : WF.Form
     private void AcertarTodas()
     {
         _lendo = true;
-        Todas.Checked = Layers.Items.Count > 0 && Layers.Items.Cast<WF.ListViewItem>().All(i => i.Checked);
+        foreach (WF.ListViewItem g in Layers.Items)
+            if (g.Tag is TituloGrupo)
+            {
+                bool todas = LayersDoGrupo(g).Any() && LayersDoGrupo(g).All(i => i.Checked);
+                if (g.Checked != todas)
+                    g.Checked = todas;
+            }
+        var layers = Layers.Items.Cast<WF.ListViewItem>().Where(i => i.Tag is string).ToList();
+        Todas.Checked = layers.Count > 0 && layers.All(i => i.Checked);
         _lendo = false;
+    }
+
+    /// <summary>Linha de titulo de um grupo da lista ("Separar por base").</summary>
+    private sealed record TituloGrupo(string Nome);
+
+    /// <summary>Linhas de layer logo abaixo do titulo do grupo, ate o proximo titulo.</summary>
+    private IEnumerable<WF.ListViewItem> LayersDoGrupo(WF.ListViewItem titulo)
+    {
+        for (int i = titulo.Index + 1; i < Layers.Items.Count && Layers.Items[i].Tag is string; i++)
+            yield return Layers.Items[i];
     }
 
     /// <summary>Transparency e Lineweight na largura do titulo; Layer ocupa o resto.</summary>

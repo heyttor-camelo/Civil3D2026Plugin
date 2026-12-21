@@ -47,6 +47,9 @@ internal sealed class KeyMapEstilo
     /// <summary>Texto de folha movido a mao: nome do layout da folha -> posicao no Model (vale em qualquer caixa).</summary>
     public Dictionary<string, Point2d> PosTexto { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Texto de folha girado a mao: nome do layout da folha -> angulo no Model (radianos, relativo ao giro da base).</summary>
+    public Dictionary<string, double> RotTexto { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public KeyMapEstilo Copia()
     {
         var c = new KeyMapEstilo
@@ -57,6 +60,8 @@ internal sealed class KeyMapEstilo
         };
         foreach (KeyValuePair<string, Point2d> kv in PosTexto)
             c.PosTexto[kv.Key] = kv.Value;
+        foreach (KeyValuePair<string, double> kv in RotTexto)
+            c.RotTexto[kv.Key] = kv.Value;
         return c;
     }
 }
@@ -131,6 +136,9 @@ internal sealed class KeyMapConfig
     /// <summary>Textos de folha movidos a mao na aparencia geral (ver KeyMapEstilo.PosTexto).</summary>
     public Dictionary<string, Point2d> PosTexto { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Textos de folha girados a mao na aparencia geral (ver KeyMapEstilo.RotTexto).</summary>
+    public Dictionary<string, double> RotTexto { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public KeyMapEstilo Geral()
     {
         var g = new KeyMapEstilo
@@ -141,6 +149,8 @@ internal sealed class KeyMapConfig
         };
         foreach (KeyValuePair<string, Point2d> kv in PosTexto)
             g.PosTexto[kv.Key] = kv.Value;
+        foreach (KeyValuePair<string, double> kv in RotTexto)
+            g.RotTexto[kv.Key] = kv.Value;
         return g;
     }
 
@@ -152,6 +162,9 @@ internal sealed class KeyMapConfig
         PosTexto.Clear();
         foreach (KeyValuePair<string, Point2d> kv in e.PosTexto)
             PosTexto[kv.Key] = kv.Value;
+        RotTexto.Clear();
+        foreach (KeyValuePair<string, double> kv in e.RotTexto)
+            RotTexto[kv.Key] = kv.Value;
     }
 
     /// <summary>Aparencia que vale para o layout: a propria dele ou a geral.</summary>
@@ -329,6 +342,15 @@ internal static class LayoutKeyMap
                         int bar = v.IndexOf('|');
                         if (bar > 0 && int.TryParse(v.Substring(0, bar), out int eL) && bar + 1 < v.Length)
                             cfg.EspLayer[v.Substring(bar + 1)] = eL;
+                        break;
+                    }
+                    case 309:
+                    {
+                        // Giro de texto de folha: "angulo|nome" (radianos, invariante), no estilo aberto ou no geral.
+                        string v = Convert.ToString(tv.Value) ?? "";
+                        int bar = v.IndexOf('|');
+                        if (bar > 0 && bar + 1 < v.Length && double.TryParse(v.Substring(0, bar), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double aR))
+                            (est?.RotTexto ?? cfg.RotTexto)[v.Substring(bar + 1)] = aR;
                         break;
                     }
                     case 282: cfg.LayersOriginais = Convert.ToInt32(tv.Value) != 0; break;
@@ -549,6 +571,11 @@ internal static class LayoutKeyMap
                 dados.Add(new TypedValue(14, new Point3d(pt.Value.X, pt.Value.Y, 0)));
             }
         }
+        void Rotacoes(Dictionary<string, double> rot)
+        {
+            foreach (KeyValuePair<string, double> r in rot)
+                dados.Add(new TypedValue(309, r.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "|" + r.Key));
+        }
         void Estilo(int abre, string nome, KeyMapEstilo e)
         {
             dados.Add(new TypedValue(abre, nome));
@@ -571,9 +598,11 @@ internal static class LayoutKeyMap
                 dados.Add(new TypedValue(16, new Point3d(cxE.Max.X, cxE.Max.Y, 0)));
             }
             Posicoes(e.PosTexto);
+            Rotacoes(e.RotTexto);
         }
         // Ordem importa na leitura: geral primeiro; depois cada layout (code 6) e cada estilo salvo (code 300).
         Posicoes(cfg.PosTexto);
+        Rotacoes(cfg.RotTexto);
         foreach (KeyValuePair<string, KeyMapEstilo> le in cfg.Estilos)
             Estilo(6, le.Key, le.Value);
         foreach (KeyValuePair<string, KeyMapEstilo> pe in cfg.Presets)
@@ -892,6 +921,7 @@ internal static class LayoutKeyMap
         KeyMapConfig cfg = Ler(db);
         KeyMapEstilo est = cfg.Para(layout).Copia();
         est.PosTexto.Clear();
+        est.RotTexto.Clear();
         est.Nome = "";
         using DocumentLock _ = doc.LockDocument();
         using Transaction tr = db.TransactionManager.StartTransaction();
@@ -1054,6 +1084,12 @@ internal static class LayoutKeyMap
         /// <summary>Numeros de folha que estao na posicao automatica (perdem a posicao guardada).</summary>
         public HashSet<string> NoPadrao { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>Numeros de folha girados a mao: nome -> angulo no Model (radianos, relativo ao giro da base).</summary>
+        public Dictionary<string, double> Girados { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Numeros de folha no angulo automatico (perdem o giro guardado).</summary>
+        public HashSet<string> GiroPadrao { get; } = new(StringComparer.OrdinalIgnoreCase);
+
         public double? FatorTexto { get; set; }
         public Point2d? Titulo { get; set; }
         public Point2d? Norte { get; set; }
@@ -1153,6 +1189,12 @@ internal static class LayoutKeyMap
             double alt = geo.Item3;
             if (alt > 1e-12 && mt.TextHeight > 1e-12)
                 fatores.Add(mt.TextHeight / (alt * s));
+            // Giro: o do texto no papel menos o da base = angulo no Model; compara com o automatico.
+            double giro = mt.Rotation - baseRef.Rotation;
+            if (Math.Abs(Math.IEEERemainder(giro - geo.Item2, 2 * Math.PI)) > 0.5 * Math.PI / 180.0)
+                a.Girados[nome] = Math.IEEERemainder(giro, 2 * Math.PI);
+            else
+                a.GiroPadrao.Add(nome);
             if (noModel.GetDistanceTo(pos) > alt * 0.3)
                 a.Movidos[nome] = noModel;
             else
@@ -1173,7 +1215,7 @@ internal static class LayoutKeyMap
             a.Norte = Fracao(norte.Position);
         tr.Commit();
 
-        mensagem = $"Lido de \"{layout}\": {rotulos.Count} numero(s) de folha ({a.Movidos.Count} fora da posicao automatica)" +
+        mensagem = $"Lido de \"{layout}\": {rotulos.Count} numero(s) de folha ({a.Movidos.Count} fora da posicao automatica, {a.Girados.Count} girado(s))" +
                    (a.FatorTexto is double ft ? $", altura x{ft:0.##}" : "") +
                    (titulo is not null ? ", titulo" : "") + (norte is not null ? ", north arrow" : "") +
                    $", rotacao {Math.IEEERemainder(a.Rotacao, 360):0.##} graus." +
@@ -1608,6 +1650,8 @@ internal static class LayoutKeyMap
             alt *= Math.Max(0.1, cfg.FatorTexto);
             if (cfg.PosTexto.TryGetValue(outra.Nome, out Point2d movido))
                 pos = Papel(movido); // texto movido a mao e copiado para o estilo
+            if (cfg.RotTexto.TryGetValue(outra.Nome, out double girado))
+                ang = girado + enc.Ang; // texto girado a mao (guardado no Model, relativo ao giro da base)
             string texto = RotuloFolha(tr, dic, cfg, outra.Nome, NumeroDe(folhas, outra.Nome), totalFolhas);
             Add(new MText
             {
@@ -1744,8 +1788,9 @@ internal static class LayoutKeyMap
     internal sealed class DadosPrevia
     {
         /// <summary>Linhas com a cor (0xRRGGBB; -1 = cor padrao da previa).</summary>
-        public List<(Point2d[] Pts, int Rgb, string Layer, string Origem)> Linhas { get; } = new();
-        public List<(Point2d[] Pts, int Rgb, string Layer, string Origem)> Areas { get; } = new();
+        /// <summary>Tp = transparencia propria do objeto (ou da layer dele) em %, 0 = opaco, como sai na prancha.</summary>
+        public List<(Point2d[] Pts, int Rgb, string Layer, string Origem, int Tp)> Linhas { get; } = new();
+        public List<(Point2d[] Pts, int Rgb, string Layer, string Origem, int Tp)> Areas { get; } = new();
         public List<(string Nome, List<Point2d[]> Regioes)> Folhas { get; } = new();
         public Extents3d Ext { get; set; }
         public Point2d CaixaMin { get; set; }
@@ -1817,7 +1862,7 @@ internal static class LayoutKeyMap
                     int rgb = lt.Has(nomeLayer) ? Rgb(tr, AcColor.FromColorIndex(AcColorMethod.ByLayer, 256), lt[nomeLayer]) : -1;
                     foreach (Point2d[] laco in KeyMapCorredor.Lacos(f, null))
                         if (laco.Length >= 3)
-                            d.Areas.Add((Reduzir(laco, 1500), rgb, nomeLayer, "Corredor " + dc.Nome));
+                            d.Areas.Add((Reduzir(laco, 1500), rgb, nomeLayer, "Corredor " + dc.Nome, TranspPct(tr, null, lt.Has(nomeLayer) ? lt[nomeLayer] : ObjectId.Null)));
                 }
                 foreach (KeyMapCorredor.CorLinha l in dc.Linhas)
                 {
@@ -1827,7 +1872,7 @@ internal static class LayoutKeyMap
                     int rgb = cfg.LayersOriginais ? Rgb(tr, l.Cor, ObjectId.Null) : -1;
                     if (rgb < 0)
                         rgb = lt.Has(nomeLayer) ? Rgb(tr, AcColor.FromColorIndex(AcColorMethod.ByLayer, 256), lt[nomeLayer]) : -1;
-                    d.Linhas.Add((Reduzir(l.Pts, 2000), rgb, nomeLayer, "Corredor " + dc.Nome));
+                    d.Linhas.Add((Reduzir(l.Pts, 2000), rgb, nomeLayer, "Corredor " + dc.Nome, TranspPct(tr, null, lt.Has(nomeLayer) ? lt[nomeLayer] : ObjectId.Null)));
                 }
             }
             for (int ci = 0; ci < col.Copias.Count; ci++)
@@ -1838,6 +1883,7 @@ internal static class LayoutKeyMap
                 {
                     string nomeLayer = LayerBase;
                     int rgb;
+                    int tpProprio = TranspPct(tr, e, cfg.LayersOriginais ? e.LayerId : (lt.Has(LayerBase) ? lt[LayerBase] : ObjectId.Null));
                     if (cfg.LayersOriginais)
                     {
                         try { nomeLayer = e.Layer; } catch (System.Exception) { nomeLayer = "0"; }
@@ -1857,13 +1903,13 @@ internal static class LayoutKeyMap
                                     continue;
                                 Point2d[] pts = loop.Polyline.Cast<BulgeVertex>().Select(v => v.Vertex).ToArray();
                                 if (pts.Length >= 3)
-                                    d.Areas.Add((Reduzir(pts, 1500), rgb, nomeLayer, origemC));
+                                    d.Areas.Add((Reduzir(pts, 1500), rgb, nomeLayer, origemC, tpProprio));
                             }
                             break;
                         case Curve c:
                             Point2d[] linha = Amostrar(c);
                             if (linha.Length >= 2)
-                                d.Linhas.Add((Reduzir(linha, 2000), rgb, nomeLayer, origemC));
+                                d.Linhas.Add((Reduzir(linha, 2000), rgb, nomeLayer, origemC, tpProprio));
                             break;
                     }
                 }
@@ -2059,6 +2105,27 @@ internal static class LayoutKeyMap
         {
             Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", "Mapa-chave: XCLIPFRAME nao ajustado (" + ex.Message + ")");
         }
+    }
+
+    /// <summary>
+    /// Transparencia (%) com que o objeto sai na prancha: a dele (By alpha) ou, se ByLayer (ou sem objeto),
+    /// a da layer. ByBlock e o resto = 0 (opaco). Serve para a previa mostrar o mesmo que a prancha.
+    /// </summary>
+    private static int TranspPct(Transaction tr, Entity? e, ObjectId layerId)
+    {
+        try
+        {
+            Autodesk.AutoCAD.Colors.Transparency? t = e?.Transparency;
+            if (t is { IsByAlpha: true } ta)
+                return Math.Clamp((int)Math.Round((1 - ta.Alpha / 255.0) * 100), 0, 90);
+            if ((t is null || t.Value.IsByLayer) && !layerId.IsNull && layerId.IsValid
+                && tr.GetObject(layerId, OpenMode.ForRead) is LayerTableRecord ly && ly.Transparency.IsByAlpha)
+                return Math.Clamp((int)Math.Round((1 - ly.Transparency.Alpha / 255.0) * 100), 0, 90);
+        }
+        catch (System.Exception)
+        {
+        }
+        return 0;
     }
 
     /// <summary>Nome do objeto da base para agrupar a lista de layers da janela (bloco/xref pelo nome).</summary>
@@ -2636,7 +2703,7 @@ internal static class LayoutKeyMap
         // Cores escolhidas na janela: por layer (vale primeiro) ou a base toda, em RGB.
         if (cfg.CorBaseRgb >= 0 || cfg.CoresLayer.Count > 0 || cfg.TranspLayer.Count > 0 || cfg.EspLayer.Count > 0)
         {
-            int pintados = 0;
+            int pintados = 0, transpostos = 0;
             foreach (ObjectId id in btr)
             {
                 if (id.IsErased)
@@ -2646,8 +2713,12 @@ internal static class LayoutKeyMap
                     if (tr.GetObject(id, OpenMode.ForWrite, false, true) is not Entity e)
                         continue;
                     string ln = e.Layer;
-                    if (cfg.TranspLayer.TryGetValue(ln, out int tp) && tp > 0)
-                        e.Transparency = new Autodesk.AutoCAD.Colors.Transparency((byte)Math.Round(255 * (100 - tp) / 100.0));
+                    // 0 % escolhido na janela = opaco (tira a transparencia propria do objeto); sem escolha = a original.
+                    if (cfg.TranspLayer.TryGetValue(ln, out int tp) && tp >= 0)
+                    {
+                        e.Transparency = new Autodesk.AutoCAD.Colors.Transparency((byte)Math.Round(255 * (100 - Math.Clamp(tp, 0, 90)) / 100.0));
+                        transpostos++;
+                    }
                     if (cfg.EspLayer.TryGetValue(ln, out int lw) && Enum.IsDefined(typeof(LineWeight), lw))
                         e.LineWeight = (LineWeight)lw; // espessura da layer vale sobre a da base toda
                     int rgb = cfg.CoresLayer.TryGetValue(ln, out int rl) ? rl : cfg.CorBaseRgb;
@@ -2660,7 +2731,7 @@ internal static class LayoutKeyMap
                 {
                 }
             }
-            Civil3D2026Plugin.Infrastructure.PluginLog.Info("Layouts", $"Mapa-chave: {pintados} objeto(s) da base com cor escolhida (base toda {cfg.CorBaseRgb:X6}, {cfg.CoresLayer.Count} layer(s))");
+            Civil3D2026Plugin.Infrastructure.PluginLog.Info("Layouts", $"Mapa-chave: {pintados} objeto(s) da base com cor escolhida (base toda {cfg.CorBaseRgb:X6}, {cfg.CoresLayer.Count} layer(s)); transparency em {transpostos} objeto(s) ({string.Join(", ", cfg.TranspLayer.Select(k => k.Key + " " + k.Value + "%"))})");
         }
         if (longe > 0)
             Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", $"Mapa-chave: {longe} objeto(s) tirados da base por ficarem fora do contorno do mapa (longe ou com extensao invalida)");
@@ -3119,6 +3190,8 @@ internal static class LayoutKeyMap
             alt *= Math.Max(0.1, cfg.FatorTexto);
             if (cfg.PosTexto.TryGetValue(nome, out Point2d movido))
                 pos = movido;
+            if (cfg.RotTexto.TryGetValue(nome, out double girado))
+                ang = girado;
             string texto = RotuloFolha(null!, null!, cfg, nome, k + 1, total).Replace("\\P", "\n");
             lista.Add(new RotuloPrevia(nome, texto, enc.Papel(pos), ang + enc.Ang, alt * enc.S, Math.Max(larg, alt * 4) * enc.S));
         }

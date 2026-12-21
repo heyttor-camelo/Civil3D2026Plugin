@@ -57,6 +57,10 @@ internal static class KeyMapJanela
         public HashSet<string> TextosPadrao = new(StringComparer.OrdinalIgnoreCase);
         public double? FatorTexto;
 
+        /// <summary>Giro dos numeros lido do layout (nome -> angulo no Model) e os que voltam ao angulo automatico.</summary>
+        public Dictionary<string, double> Giros = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> GirosPadrao = new(StringComparer.OrdinalIgnoreCase);
+
         public static Ajuste De(KeyMapConfig c) => new()
         {
             Rot = Normalizar(c.Rotacao), Zoom = Math.Clamp(c.Tamanho, ZoomMin, ZoomMax), PanX = c.PanX, PanY = c.PanY,
@@ -88,8 +92,25 @@ internal static class KeyMapJanela
             if (LimparTextos)
             {
                 c.PosTexto.Clear();
+                c.RotTexto.Clear();
                 foreach (KeyMapEstilo e in c.Estilos.Values)
+                {
                     e.PosTexto.Clear();
+                    e.RotTexto.Clear();
+                }
+            }
+            // Giro lido do layout (Override / Copiar de um mapa-chave) vale para todas as pranchas.
+            foreach (string nome in GirosPadrao)
+            {
+                c.RotTexto.Remove(nome);
+                foreach (KeyMapEstilo e in c.Estilos.Values)
+                    e.RotTexto.Remove(nome);
+            }
+            foreach (KeyValuePair<string, double> kv in Giros)
+            {
+                c.RotTexto[kv.Key] = kv.Value;
+                foreach (KeyMapEstilo e in c.Estilos.Values)
+                    e.RotTexto[kv.Key] = kv.Value;
             }
             foreach (string nome in TextosPadrao)
             {
@@ -242,7 +263,7 @@ internal static class KeyMapJanela
                 return;
             aj.Passar(cfg);
             vista = Desenhar(tela, d, PincelDestaque(aj, 110), (rgb, layer) => aj.CoresLayer.TryGetValue(layer, out int cl) ? cl : aj.CorBase >= 0 ? aj.CorBase : rgb,
-                layer => aj.TranspLayer.TryGetValue(layer, out int tp) ? tp : 0);
+                layer => aj.TranspLayer.TryGetValue(layer, out int tp) ? tp : -1);
             lendo = true;
             // Barra em meios graus; o campo mostra o angulo exato.
             w.BarraRotacao.Value = Math.Clamp((int)Math.Round(aj.Rot * 2), w.BarraRotacao.Minimum, w.BarraRotacao.Maximum);
@@ -326,8 +347,11 @@ internal static class KeyMapJanela
         var porOrigem = new SortedDictionary<string, SortedSet<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var it in d.Linhas.Concat(d.Areas))
         {
-            if (!porOrigem.TryGetValue(it.Origem, out SortedSet<string>? ls))
-                porOrigem[it.Origem] = ls = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            // Layer de xref (inclusive aninhado dentro de um bloco da base) agrupa pelo xref dela.
+            int bar = it.Layer.IndexOf('|');
+            string grupo = bar > 0 ? "Xref " + it.Layer.Substring(0, bar) : it.Origem;
+            if (!porOrigem.TryGetValue(grupo, out SortedSet<string>? ls))
+                porOrigem[grupo] = ls = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             ls.Add(it.Layer);
         }
         void PreencherLista() => w.PreencherLayers(w.SepararPorBase.Checked && porOrigem.Count > 0
@@ -345,7 +369,7 @@ internal static class KeyMapJanela
             KeyMapForm.Pintar(w.CorBase, aj.CorBase);
             w.AtualizarLayers(nome => (
                 aj.CoresLayer.TryGetValue(nome, out int cl) ? cl : aj.CorBase >= 0 ? aj.CorBase : Original(nome),
-                aj.TranspLayer.TryGetValue(nome, out int tp) && tp > 0 ? tp + " %" : "",
+                aj.TranspLayer.TryGetValue(nome, out int tp) ? tp + " %" : "",
                 aj.EspLayer.TryGetValue(nome, out int lw) ? KeyMapForm.Mm(lw) : ""));
         }
         w.CorDaLayer += nome =>
@@ -391,6 +415,7 @@ internal static class KeyMapJanela
             _separarPorBase = w.SepararPorBase.Checked;
             PreencherLista();
             Cores();
+            PluginLog.Info(Mod, $"Mapa-chave (janela): separar por base {(_separarPorBase ? "ligado" : "desligado")}: {porOrigem.Count} grupo(s) ({string.Join(", ", porOrigem.Select(g => g.Key + " " + g.Value.Count))}).");
         };
         bool TemMarcada()
         {
@@ -417,14 +442,11 @@ internal static class KeyMapJanela
             if (!TemMarcada())
                 return;
             int v = (int)w.ValorTransp.Value;
+            // 0 % = opaca de proposito (tira a transparencia propria); "Originais" volta a original.
             foreach (string n in w.Marcadas)
-            {
-                if (v == 0)
-                    aj.TranspLayer.Remove(n);
-                else
-                    aj.TranspLayer[n] = v;
-            }
-            w.Status($"Transparency {v} % em {w.Marcadas.Count} layer(s). Falta Aplicar nas pranchas.");
+                aj.TranspLayer[n] = v;
+            w.Status($"Transparency {v} % em {w.Marcadas.Count} layer(s){(v == 0 ? " (opacas)" : "")}. Falta Aplicar nas pranchas.");
+            PluginLog.Info(Mod, $"Mapa-chave (janela): transparency {v} % em {string.Join(", ", w.Marcadas)}.");
             Cores();
             Redesenhar();
         };
@@ -451,6 +473,19 @@ internal static class KeyMapJanela
             w.Status($"Cor, transparency e lineweight originais em {w.Marcadas.Count} layer(s). Falta Aplicar nas pranchas.");
             Cores();
             Redesenhar();
+        };
+        // Transparencia original de cada layer (a do objeto/layer, como sai na prancha) para o campo de %.
+        var tpOriginal = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var it in d.Linhas.Concat(d.Areas))
+            if (!tpOriginal.TryGetValue(it.Layer, out int t0) || it.Tp > t0)
+                tpOriginal[it.Layer] = it.Tp;
+        // Clicou numa layer: o campo de % mostra a transparencia dela (a escolhida ou a original).
+        w.Layers.SelectedIndexChanged += (_, _) =>
+        {
+            if (w.Layers.FocusedItem is not { Selected: true, Tag: string nome })
+                return;
+            int atual = aj.TranspLayer.TryGetValue(nome, out int tpE) ? tpE : tpOriginal.TryGetValue(nome, out int tpO) ? tpO : 0;
+            w.ValorTransp.Value = Math.Clamp(atual, (int)w.ValorTransp.Minimum, (int)w.ValorTransp.Maximum);
         };
         PreencherLista();
         Cores();
@@ -490,7 +525,7 @@ internal static class KeyMapJanela
         w.Zero.Click += (_, _) => Girar(0);
         w.Viewport.Click += (_, _) => { if (d.GiroViewport is double g) Girar(g); };
         w.Enquadrar.Click += (_, _) => { aj.Zoom = 1; aj.PanX = 0; aj.PanY = 0; Redesenhar(); };
-        w.PosicoesPadrao.Click += (_, _) => { aj.TitX = aj.TitY = aj.NorX = aj.NorY = -1; aj.Textos.Clear(); aj.TextosPadrao.Clear(); aj.LimparTextos = true; Redesenhar(); };
+        w.PosicoesPadrao.Click += (_, _) => { aj.TitX = aj.TitY = aj.NorX = aj.NorY = -1; aj.Textos.Clear(); aj.TextosPadrao.Clear(); aj.Giros.Clear(); aj.GirosPadrao.Clear(); aj.LimparTextos = true; Redesenhar(); };
         // Como "VP overrides > Override with current settings": le o mapa do layout atual como foi editado
         // a mao (numeros movidos, altura dos textos, titulo, north arrow, giro) e leva para a previa;
         // Aplicar nas pranchas grava em todas.
@@ -760,6 +795,16 @@ internal static class KeyMapJanela
             aj.TextosPadrao.Remove(kv.Key);
             aj.Textos[kv.Key] = kv.Value;
         }
+        foreach (string nome in lido.GiroPadrao)
+        {
+            aj.Giros.Remove(nome);
+            aj.GirosPadrao.Add(nome);
+        }
+        foreach (KeyValuePair<string, double> kv in lido.Girados)
+        {
+            aj.GirosPadrao.Remove(kv.Key);
+            aj.Giros[kv.Key] = kv.Value;
+        }
     }
 
     /// <summary>
@@ -841,7 +886,7 @@ internal static class KeyMapJanela
         if (rgb < 0)
         {
             // Sem cor propria: cor padrao da previa, com a transparencia pedida.
-            if (alfa != 255 && alfa != 130 && padrao is WM.SolidColorBrush sb)
+            if (alfa != 255 && padrao is WM.SolidColorBrush sb)
                 return Congelado(WM.Color.FromArgb((byte)(sb.Color.A * alfa / 255), sb.Color.R, sb.Color.G, sb.Color.B));
             return padrao;
         }
@@ -907,11 +952,14 @@ internal static class KeyMapJanela
         }
 
         var baseGrupo = new WC.Canvas { Width = W, Height = H, Clip = recorte, IsHitTestVisible = false };
-        byte Alfa(int baseAlfa, int tp) => (byte)Math.Round(baseAlfa * (100 - Math.Clamp(tp, 0, 90)) / 100.0);
-        foreach (var g in d.Areas.GroupBy(a => (Cor: cor(a.Rgb, a.Layer), Tp: transp(a.Layer))))
-            baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(a => a.Pts), Mod2Tela, true, true), Fill = Pincel(g.Key.Cor, Alfa(130, g.Key.Tp), CorArea) });
-        foreach (var g in d.Linhas.GroupBy(l => (Cor: cor(l.Rgb, l.Layer), Tp: transp(l.Layer))))
-            baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(l => l.Pts), Mod2Tela, false, false), Stroke = Pincel(g.Key.Cor, Alfa(255, g.Key.Tp), CorBase), StrokeThickness = 0.9 });
+        // Mesma transparencia da prancha: a escolhida na janela para a layer ou, sem escolha, a do proprio
+        // objeto (ou da layer dele). Antes as areas saiam sempre meio transparentes na previa e opacas na prancha.
+        byte Alfa(int tp) => (byte)Math.Round(255 * (100 - Math.Clamp(tp, 0, 90)) / 100.0);
+        int Tp(string layer, int proprio) => transp(layer) is int t && t >= 0 ? t : proprio;
+        foreach (var g in d.Areas.GroupBy(a => (Cor: cor(a.Rgb, a.Layer), Tp: Tp(a.Layer, a.Tp))))
+            baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(a => a.Pts), Mod2Tela, true, true), Fill = Pincel(g.Key.Cor, Alfa(g.Key.Tp), CorArea) });
+        foreach (var g in d.Linhas.GroupBy(l => (Cor: cor(l.Rgb, l.Layer), Tp: Tp(l.Layer, l.Tp))))
+            baseGrupo.Children.Add(new WS.Path { Data = Geometria(g.Select(l => l.Pts), Mod2Tela, false, false), Stroke = Pincel(g.Key.Cor, Alfa(g.Key.Tp), CorBase), StrokeThickness = 0.9 });
 
         // Folhas: contorno de todas; destaque da folha do layout atual.
         foreach ((string nome, List<Point2d[]> regioes) in d.Folhas)

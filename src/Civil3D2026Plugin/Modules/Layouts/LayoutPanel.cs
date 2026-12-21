@@ -3803,6 +3803,7 @@ internal sealed partial class LayoutPanel : SW.Window
 
         // ---- Estilos salvos e "copiar do layout" (como o padrao de malha/norte/escala)
         var posTexto = new Dictionary<string, Autodesk.AutoCAD.Geometry.Point2d>(est.PosTexto, StringComparer.OrdinalIgnoreCase);
+        var rotTexto = new Dictionary<string, double>(est.RotTexto, StringComparer.OrdinalIgnoreCase);
         string moldeAtual = est.Molde, nomeAtual = est.Nome;
         // Lugar que o estilo leva: de inicio, o lugar atual do primeiro layout marcado (ou o geral).
         (Autodesk.AutoCAD.Geometry.Point2d Min, Autodesk.AutoCAD.Geometry.Point2d Max)? lugarAtual =
@@ -3850,6 +3851,9 @@ internal sealed partial class LayoutPanel : SW.Window
             posTexto.Clear();
             foreach (KeyValuePair<string, Autodesk.AutoCAD.Geometry.Point2d> kv in e.PosTexto)
                 posTexto[kv.Key] = kv.Value;
+            rotTexto.Clear();
+            foreach (KeyValuePair<string, double> kv in e.RotTexto)
+                rotTexto[kv.Key] = kv.Value;
             InfoPos();
         }
         KeyMapEstilo DoForm()
@@ -3872,6 +3876,8 @@ internal sealed partial class LayoutPanel : SW.Window
             };
             foreach (KeyValuePair<string, Autodesk.AutoCAD.Geometry.Point2d> kv in posTexto)
                 novo.PosTexto[kv.Key] = kv.Value;
+            foreach (KeyValuePair<string, double> kv in rotTexto)
+                novo.RotTexto[kv.Key] = kv.Value;
             return novo;
         }
         InfoPos();

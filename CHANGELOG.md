@@ -1,3 +1,10 @@
+## 2.212.3 - LAYOUTS v1.45.3: giro dos numeros das folhas, Separar por base e Transparency no mapa-chave
+
+- Pedidos do Heyvid (21/12/2026, janela C3DMAPACHAVE):
+- Giro dos numeros das folhas: girar um numero na prancha e usar "Override with current settings" ou "Copiar de um mapa-chave" agora guarda o giro dele (alem da posicao e da altura). "Aplicar nas pranchas" leva o giro para todas; a previa mostra o numero girado; "Posicoes padrao" volta tambem o giro ao automatico. Antes so a altura era copiada e o giro voltava ao automatico.
+- "Separar por base" parecia nao fazer nada: a lista usava os grupos do ListView do Windows, que dentro do AutoCAD nao aparecem (a janela roda sem visual styles). Agora cada objeto da base vira uma linha de titulo em negrito, com as layers dele embaixo; marcar o titulo marca as layers dele. Layers de xref (inclusive dentro de um bloco) ficam no grupo do xref.
+- Transparency: a previa mostrava as areas (hachuras) sempre meio transparentes e a prancha opacas, entao o % nao batia. Agora a previa usa a mesma transparencia da prancha: a escolhida para a layer ou a original do objeto/layer. Ao clicar numa layer o campo de % mostra a dela; 0 % deixa a layer opaca de proposito (antes 0 apagava a escolha sem avisar); "Originais" volta a original. A coluna mostra o % escolhido.
+- Log: linhas INFO em "Separar por base" (grupos), Transparency (layers e %), e o desenho registra em quantos objetos a transparencia foi posta.
 ## 2.212.2 - LAYOUTS v1.45.2: "Copiar de um mapa-chave" na previa
 
 - Pedido do Heyvid (21/12/2026): na janela de previa do mapa-chave (C3DMAPACHAVE), botao "Copiar de um mapa-chave" (secao Posicao). A janela fecha, pede um clique em qualquer parte do mapa-chave de uma prancha (base, numero, titulo, north arrow) e volta com as settings dele na previa: posicao e altura dos numeros das folhas, posicao do titulo e da north arrow e rotacao (a mesma leitura do Override with current settings, mas do mapa clicado).
