@@ -357,7 +357,7 @@ internal static class LayoutKeyMap
                     case 171: cfg.EspTexto = Convert.ToInt32(tv.Value); break;
                     case 172: cfg.EspTitulo = Convert.ToInt32(tv.Value); break;
                     case 173: cfg.EspNorte = Convert.ToInt32(tv.Value); break;
-                    case 310: if (Convert.ToString(tv.Value) is { Length: > 0 } ol) cfg.OrdemLayers.Add(ol); break;
+                    case 1: if (tv.Value is string ol && ol.Length > 0) cfg.OrdemLayers.Add(ol); break;
                     case 309:
                     {
                         // Giro de texto de folha: "angulo|nome" (radianos, invariante), no estilo aberto ou no geral.
@@ -558,7 +558,7 @@ internal static class LayoutKeyMap
         if (cfg.EspNorte is int eNo)
             dados.Add(new TypedValue(173, (short)eNo));
         foreach (string ol in cfg.OrdemLayers)
-            dados.Add(new TypedValue(310, ol));
+            dados.Add(new TypedValue(1, ol)); // codigo de texto (310 e binario: dava "String to Byte[]" no 2.213.0)
         foreach (KeyValuePair<string, int> kv in cfg.CoresLayer)
             dados.Add(new TypedValue(303, kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + kv.Key));
         foreach (KeyValuePair<string, int> kv in cfg.TranspLayer)

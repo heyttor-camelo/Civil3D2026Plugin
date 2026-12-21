@@ -1,3 +1,7 @@
+## 2.213.1 - LAYOUTS v1.46.1: corrige "Aplicar nas pranchas" do mapa-chave depois de mexer no Draw order
+
+- "Aplicar nas pranchas" falhava com "Unable to cast object of type 'System.String' to type 'System.Byte[]'" depois de usar as setas de Draw order: a ordem das layers era gravada no desenho com o codigo DXF 310, que e de dados binarios, e o AutoCAD recusava o texto. Agora usa um codigo de texto. Nada chegou a ser gravado com o codigo errado, entao a config do desenho continua como estava.
+
 ## 2.213.0 - LAYOUTS v1.46.0: transparency por layer de xref, lineweight dos textos no Override e Draw order das layers no mapa-chave
 
 - Pedidos do Heyvid (21/12/2026, janela C3DMAPACHAVE):
