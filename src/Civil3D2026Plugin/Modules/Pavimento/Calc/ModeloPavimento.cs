@@ -621,10 +621,10 @@ public sealed class ModeloPavimento
         if (s2 < s1) (s1, s2) = (s2, s1);
         s1 = Math.Max(s1, Eixo.Inicio); s2 = Math.Min(s2, Eixo.Fim);
         if (s2 - s1 < 1e-3) return Vazia();
-        var soma = new Paths64(); double oMin = double.MaxValue, oMax = double.MinValue;
+        var partes = new List<Regiao>(); double oMin = double.MaxValue, oMax = double.MinValue;
         foreach (var t in Faixas.Where(t => t.Numero == numero && t.De < s2 && t.Ate > s1))
         {
-            soma.AddRange(t.Area.Caminhos);
+            partes.Add(t.Area);
             double a = Math.Max(s1, t.De), b = Math.Min(s2, t.Ate);
             foreach (double s in Estacas(a, b, t.Esq, t.Dir))
             {
@@ -634,16 +634,32 @@ public sealed class ModeloPavimento
         if (comAreasUnidas)
             foreach (var ar in Areas.Where(ar => ar.UnidaAFaixa == numero && ar.De < s2 && ar.Ate > s1))
             {
-                soma.AddRange(ar.Area.Caminhos);
+                partes.Add(ar.Area);
                 oMin = Math.Min(oMin, ar.AfastMin); oMax = Math.Max(oMax, ar.AfastMax);
             }
-        if (soma.Count == 0) return Vazia();
+        if (partes.Count == 0) return Vazia();
+        Paths64 uni = Uniao(partes);
+        var jan = Janela(s1, s2, oMin - 0.5, oMax + 0.5);
+        return R(Clipper.Intersect(uni, jan, FillRule.NonZero));
+    }
+
+    // uniao das partes de uma faixa (o que mais pesa no RegiaoFaixa: no arraste do grip, 60 ms por trecho no VR742),
+    // guardada pelas proprias partes: o arraste repete as mesmas a cada passo
+    private readonly List<(List<Regiao> Partes, Paths64 Uniao)> _unioes = new();
+
+    private Paths64 Uniao(List<Regiao> partes)
+    {
+        foreach (var (p, u) in _unioes)
+            if (p.Count == partes.Count && p.Zip(partes).All(x => ReferenceEquals(x.First, x.Second))) return u;
+        var soma = new Paths64();
+        foreach (Regiao r in partes) soma.AddRange(r.Caminhos);
         var uni = Clipper.Union(soma, FillRule.NonZero);
         // as partes se tocam por uma aresta: fecha a fresta de 1 mm entre elas
         uni = Clipper.InflatePaths(uni, 2, JoinType.Miter, EndType.Polygon);
         uni = Clipper.InflatePaths(uni, -2, JoinType.Miter, EndType.Polygon);
-        var jan = Janela(s1, s2, oMin - 0.5, oMax + 0.5);
-        return R(Clipper.Intersect(uni, jan, FillRule.NonZero));
+        if (_unioes.Count >= 32) _unioes.RemoveAt(0);
+        _unioes.Add((partes, uni));
+        return uni;
     }
 
     /// <summary>Area a parte inteira, ou so o pedaco entre duas estacas.</summary>

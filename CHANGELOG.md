@@ -1,3 +1,9 @@
+## 2.201.1 - PAVIMENTO v0.15.1: planta ao vivo sem engasgo; conferencia da 2.201.0 no notebook
+
+- Planta ao vivo no arraste: a uniao das partes da faixa (o que mais pesava em cada passo da previa) fica guardada pelas proprias partes. Cada passo caiu de 150 ms para 7 a 9 ms (losango entre dois trechos e trecho de 332 m, VR742). O mesmo ganho vale para o redesenho: arraste no losango de 275 para 125 ms.
+- Conferido por script na copia do VR742: divisa muda os dois trechos e para a 10 cm do fim do vizinho; ponta e mover param no vizinho; um U desfaz arraste, Unir e moldura; Dividir, Estender e Mover/Copiar para a faixa; moldura move, muda escala e altura; barra encostada com 5 grips nos pontos das marcas; 56 barras selecionadas: marcas 5 ms, grips 4 ms; lista de barras do clique 4 ms; overrule em Polyline 6 ms para 118 polylines.
+- Sem tela ainda: clique no miolo da barra (PreTranslateMessage), menu e previa na planta aparecendo e sumindo.
+
 ## 2.201.0 - PAVIMENTO v0.15.0: edicao pelo diagrama linear: divisa entre trechos, planta ao vivo, mais botao direito, grips da moldura
 
 Pedidos do Heyvid em 20/12/2026, depois de testar a 2.200.3 em tela.
