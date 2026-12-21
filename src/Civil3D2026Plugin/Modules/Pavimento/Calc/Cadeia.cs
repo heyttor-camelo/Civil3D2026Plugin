@@ -106,6 +106,13 @@ public static class CadeiaBuilder
         return cadeias;
     }
 
+    /// <summary>Pedacos longitudinais das linhas (em estaca/afastamento), sem o filtro da fracao longitudinal e sem emenda.</summary>
+    public static List<List<EstAf>> Longitudinais(EixoRef eixo, IEnumerable<IReadOnlyList<Pt>> linhas, OpcoesCadeia? opcoes = null)
+    {
+        var op = opcoes ?? new OpcoesCadeia();
+        return linhas.Where(l => l != null && l.Count >= 2).SelectMany(l => Pedacos(eixo, l, op, out _, out _)).ToList();
+    }
+
     /// <summary>
     /// Tira de cada cadeia os trechos em que ela corre a menos de "dist" de alguma das outras (ex.: divisa colada no bordo).
     /// O que sobra vira cadeias separadas; sobras mais curtas que compMin saem.

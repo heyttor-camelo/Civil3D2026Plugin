@@ -51,3 +51,32 @@ public class BordoPorQuarteiraoTests
         Assert.Equal(b.Tiras.Select(t => (t.De, t.Ate, t.EhFaixa)), a.Tiras.Select(t => (t.De, t.Ate, t.EhFaixa)));
     }
 }
+
+/// <summary>Polylines de bordo (layers "Bordo do pavimento" da Configuracao, 21/12/2026): valem como as Feature lines.</summary>
+public class BordoPorPolylineTests
+{
+    [Fact]
+    public void PolylineQueDobraAEsquina_ViraBordo()
+    {
+        // so polylines de bordo, sem Feature line nenhuma: dobram as esquinas como as do SL11
+        var e = new EntradaPavimento();
+        for (double s = 0; s <= 300; s += 5) e.Eixo.Add((s, s, 0));
+        for (double s = 0; s < 300; s += 5)
+            e.Quads.Add(new List<Pt> { new(s, -6), new(s + 5, -6), new(s + 5, 6), new(s, 6) });
+        foreach (double y in new[] { -3.0, 0.0, 3.0 })
+            e.Divisas.Add(new List<Pt> { new(0, y), new(300, y) });
+        foreach (double lado in new[] { -1.0, 1.0 })
+            e.Bordos.Add(new List<Pt> { new(140, 30 * lado), new(140, 6 * lado), new(0, 6 * lado) });
+        foreach (double lado in new[] { -1.0, 1.0 })
+            e.Bordos.Add(new List<Pt> { new(300, 6 * lado), new(152, 6 * lado), new(152, 30 * lado) });
+        var m = ModeloPavimento.Montar(e, new OpcoesModelo { BordoResgatadoMin = 1e9 });
+        Assert.Equal(4, m.NumerosDeFaixa.Count);
+        foreach (double s in new[] { 50.0, 250.0 })
+            foreach (double a in new[] { -4.5, 4.5 })
+            {
+                Tira? f = m.FaixaEm(s, a);
+                Assert.NotNull(f);
+                Assert.InRange(f!.AfastDir(s) - f.AfastEsq(s), 2.9, 3.1);
+            }
+    }
+}

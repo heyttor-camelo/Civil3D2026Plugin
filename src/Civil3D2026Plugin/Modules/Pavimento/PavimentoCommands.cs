@@ -1413,8 +1413,8 @@ public sealed class PavimentoCommands
             bool mudou = false;
             while (true)
             {
-                var op = new PromptNestedEntityOptions($"\nClique numa linha do XREF para usar o layer dela como {NomeAlvo(alvo)}") { AllowNone = true };
-                op.Keywords.Add("Divisa"); op.Keywords.Add("Existente"); op.Keywords.Add("Sarjeta"); op.Keywords.Add("Ignorar");
+                var op = new PromptNestedEntityOptions($"\nClique numa linha do desenho ou do XREF para usar o layer dela como {NomeAlvo(alvo)}") { AllowNone = true };
+                op.Keywords.Add("Divisa"); op.Keywords.Add("Bordo"); op.Keywords.Add("Existente"); op.Keywords.Add("Sarjeta"); op.Keywords.Add("Ignorar");
                 PromptNestedEntityResult r = ed.GetNestedEntity(op);
                 if (r.Status == PromptStatus.Keyword) { alvo = r.StringResult; continue; }
                 if (r.Status != PromptStatus.OK) break;
@@ -1424,7 +1424,7 @@ public sealed class PavimentoCommands
                     if (tr.GetObject(r.ObjectId, AcadDb.OpenMode.ForRead) is not AcadDb.Entity e) continue;
                     layer = e.Layer.Split('|')[^1];
                 }
-                List<string> lista = alvo == "Existente" ? cfg.LayersExistente : alvo == "Sarjeta" ? cfg.LayersSarjeta
+                List<string> lista = alvo == "Bordo" ? cfg.LayersBordo : alvo == "Existente" ? cfg.LayersExistente : alvo == "Sarjeta" ? cfg.LayersSarjeta
                     : alvo == "Ignorar" ? cfg.LayersIgnorar : cfg.LayersDivisa;
                 if (PavConfig.Casa(layer, lista)) { ed.WriteMessage($"\n  {layer}: já está na lista."); continue; }
                 lista.Add(layer);
@@ -1441,11 +1441,11 @@ public sealed class PavimentoCommands
         PavSessao.Avisar();
     }
 
-    /// <summary>Lista que o proximo C3DPAVLAYER preenche (Divisa, Existente, Sarjeta ou Ignorar), escolhida no painel.</summary>
+    /// <summary>Lista que o proximo C3DPAVLAYER preenche (Divisa, Bordo, Existente, Sarjeta ou Ignorar), escolhida no painel.</summary>
     internal static string? AlvoLayer;
 
     private static string NomeAlvo(string alvo)
-        => alvo == "Existente" ? "bordo existente" : alvo == "Sarjeta" ? "sarjeta existente" : alvo == "Ignorar" ? "layer ignorado" : "divisa de faixa";
+        => alvo == "Bordo" ? "bordo do pavimento" : alvo == "Existente" ? "bordo existente" : alvo == "Sarjeta" ? "sarjeta existente" : alvo == "Ignorar" ? "layer ignorado" : "divisa de faixa";
 
     // ------------------------------------------------------------------ apoio
 
@@ -1473,7 +1473,7 @@ public sealed class PavimentoCommands
         if (l != null)
         {
             if (ler)
-                ed.WriteMessage($"\n  {l.Secoes} seções, {l.Guias} linhas de bordo, {l.Divisas} divisas, {l.Existente} linhas de bordo existente, {l.Sarjeta} de sarjeta existente" +
+                ed.WriteMessage($"\n  {l.Secoes} seções, {l.Guias} linhas de bordo, {l.Bordos} polylines de bordo, {l.Divisas} divisas, {l.Existente} linhas de bordo existente, {l.Sarjeta} de sarjeta existente" +
                     (l.CorridorPorReferencia ? " (Corridor por data shortcut)." : "."));
             foreach (string a in l.Avisos) ed.WriteMessage("\n  Atenção: " + a);
         }

@@ -26,6 +26,7 @@ PED; e "implantação" que prevalece sobre a solução da faixa em alguns trecho
 | Via | Corridor já modelado, com superfície de topo | No uso real chega por **data shortcut** no desenho de pavimentação. Só leitura: o plugin nunca altera nem reconstrói o Corridor. |
 | Referência de estacas | Alignment **do centro** da via | Existem também os Alignments de cada pista; usa-se o central para uniformizar. |
 | Limite externo da faixa | Feature line do Corridor, point code da **interface pavimento/sarjeta** | `GUIA` (perfil Brasil) = `Flange` (Metric), ver §7.2. É **sempre** o limite externo, em qualquer solução. |
+| Limite externo por polyline (opcional) | Layers "Bordo do pavimento" da Configuração, do desenho ou de xref | Desde a 2.206.0. Valem junto com as Feature lines; entram só os pedaços ao longo da via (a polyline pode dobrar a esquina). Sem Corridor: ver a parte 2. |
 | Bordo de projeto (para comparar com o existente) | Feature line de point code **Flowline** | No corredor lido chama-se `Flowline_Gutter`. |
 | Bordo existente | Layer do **xref do cadastro** (linha vermelha tracejada) | Na Waldyr: `TOP_SARJETA`. |
 | Divisas de faixa | Polilinhas do **xref da sinalização** | Na Waldyr: `LMS`, `LCO`, `sinC-SH_MFP(0.20)`. **Desconsiderar `LBO`.** |

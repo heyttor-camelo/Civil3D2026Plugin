@@ -35,6 +35,8 @@ internal sealed class PavConfig
     /// <summary>Layers (dentro dos xrefs) das divisas de faixa; aceita * e ?.</summary>
     public List<string> LayersDivisa { get; set; } = new() { "*SH_LMS*", "*SH_LCO*", "*SH_MFP*" };
     public List<string> LayersIgnorar { get; set; } = new() { "*SH_LBO*", "*SH_LRE*", "*SH_LCA*" };
+    /// <summary>Layers das polylines de bordo do pavimento (do desenho ou de xref); valem junto com as Feature lines do Corridor.</summary>
+    public List<string> LayersBordo { get; set; } = new();
     /// <summary>Layers do bordo existente (xref do cadastro).</summary>
     public List<string> LayersExistente { get; set; } = new() { "TOP_SARJETA" };
     /// <summary>Layers do contorno do conjunto meio-fio + sarjeta existentes (cadastro).</summary>

@@ -1,3 +1,9 @@
+## 2.206.0 - PAVIMENTO v0.20.0: bordo do pavimento por polyline, do desenho ou de xref
+
+- Configuracao ganha a linha "Bordo do pavimento" (Lista... e Selecionar, como as outras; C3DPAVLAYER opcao Bordo): as polylines, lines e arcs desses layers, no proprio desenho ou dentro dos xrefs, valem como as Feature lines de bordo do Corridor e completam onde elas faltam. Entram so os pedacos ao longo da via, entao a polyline pode dobrar a esquina. Pedido do Heyvid em 21/12/2026.
+- Sem layer escolhido nada muda (VR742 e KM02 iguais; testes 70 de 70, 1 novo). Conferido no SL11 com o meio-fio do cadastro (TOP_MF-EXISTENTE, 1325 polylines da cidade inteira): as faixas junto do meio-fio aparecem; leitura 1,3 s e montagem 1,4 s.
+- Proxima parte: pavimento so com polylines, sem Corridor.
+
 ## 2.205.2 - PAVIMENTO v0.19.2: opcao Apagar atende pelo A
 
 - C3DPAVDIAGRAMA, C3DPAVTEXTOFAIXAS e C3DPAVLEGENDA: Altura e Apagar (e Areas e Apagar) tinham o mesmo atalho "A", que caia sempre em Altura/Areas, e nao dava para apagar digitando (teste do Heyvid em 21/12/2026). Agora A = Apagar, L = aLtura, R = aReas e TR = TRacking (Texto continua T). Conferido rodando os tres comandos por script.

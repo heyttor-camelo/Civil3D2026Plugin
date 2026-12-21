@@ -302,6 +302,7 @@ internal static class PavimentoDialogos
         const string dGuia = "Point code da feature line do bordo do pavimento (Flange; GUIA).";
         const string dDivisa = "Layers das linhas de divisão de fluxo nos XREFs. Aceita * e ?; separados por ponto e vírgula.";
         const string dIgnorar = "Layers que casam com os de divisa mas não dividem faixa (bordo, retenção, canalização).";
+        const string dBordo = "Layers das polylines que limitam o pavimento, no desenho ou nos XREFs.\nValem como as Feature lines de bordo do Corridor e completam onde elas faltam.";
         const string dExistente = "Layer do bordo existente no XREF do cadastro (TOP_SARJETA).";
         const string dSarjeta = "Layer do contorno do meio-fio e sarjeta existentes no cadastro (TOP_BORDO).\nNo limite Alargamento a área começa na linha desse contorno voltada para a pista.";
         const string dLargSarjeta = "Largura da sarjeta existente onde o cadastro não tem o contorno dela.\n0 = o alargamento começa no bordo existente.";
@@ -321,7 +322,7 @@ internal static class PavimentoDialogos
         corridor.Height = corridor.ItemHeight * Math.Clamp(corridor.Items.Count, 2, 6) + 6;
         WF.TextBox link = Caixa(Juntar(atual.CodesPavimento), dLink, 260), guia = Caixa(Juntar(atual.CodesGuia), dGuia, 260);
         WF.TextBox divisa = Caixa(Juntar(atual.LayersDivisa), dDivisa, 260), ignorar = Caixa(Juntar(atual.LayersIgnorar), dIgnorar, 260),
-            existente = Caixa(Juntar(atual.LayersExistente), dExistente, 260), sarjeta = Caixa(Juntar(atual.LayersSarjeta), dSarjeta, 260);
+            bordo = Caixa(Juntar(atual.LayersBordo), dBordo, 260), existente = Caixa(Juntar(atual.LayersExistente), dExistente, 260), sarjeta = Caixa(Juntar(atual.LayersSarjeta), dSarjeta, 260);
         WF.TextBox vao = Caixa(atual.ToleranciaVao.ToString("0.##", Br), dVao, 60), largura = Caixa(atual.LarguraMinFaixa.ToString("0.##", Br), dLargura, 60),
             divisaMin = Caixa(atual.DivisaMin.ToString("0.##", Br), dDivisaMin, 60), largSarjeta = Caixa(atual.LarguraSarjeta.ToString("0.##", Br), dLargSarjeta, 60);
         WF.TextBox layer = Caixa(atual.LayerHachura, dLayer, 110), transp = Caixa(atual.Transparencia.ToString(Br), dTransp, 60),
@@ -336,7 +337,7 @@ internal static class PavimentoDialogos
             t.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.AutoSize));
             caixa.Anchor = WF.AnchorStyles.Left | WF.AnchorStyles.Right;
             WF.Button lista = d.Botao("Lista...", "Marca os layers numa lista com os layers dos XREFs.");
-            WF.Button pick = d.Botao("Selecionar", "Clique numa linha do XREF para usar o layer dela. Grava o que está na janela; ela volta ao terminar.");
+            WF.Button pick = d.Botao("Selecionar", "Clique numa linha do desenho ou do XREF para usar o layer dela. Grava o que está na janela; ela volta ao terminar.");
             lista.Enabled = layers.Count > 0;
             lista.Click += (_, _) =>
             {
@@ -359,6 +360,7 @@ internal static class PavimentoDialogos
 
         d.Adicionar(Grupo("Corridor", ("Corridors", corridor, dCorridor), ("Alignment", alignment, dAlignment), ("Link code", link, dLink), ("Feature line code", guia, dGuia)));
         d.Adicionar(Grupo("Layers dos XREFs", ("Divisa de faixa", Layers(divisa, "Divisa", "Divisa de faixa"), dDivisa), ("Ignorados", Layers(ignorar, "Ignorar", "Ignorados"), dIgnorar),
+            ("Bordo do pavimento", Layers(bordo, "Bordo", "Bordo do pavimento"), dBordo),
             ("Bordo existente", Layers(existente, "Existente", "Bordo existente"), dExistente), ("Sarjeta existente", Layers(sarjeta, "Sarjeta", "Sarjeta existente"), dSarjeta)));
         WF.GroupBox faixas = Grupo("Faixas", ("Gap tolerance (m)", vao, dVao), ("Largura mínima (m)", largura, dLargura), ("Divisa mínima (m)", divisaMin, dDivisaMin),
             ("Sarjeta existente (m)", largSarjeta, dLargSarjeta));
@@ -396,7 +398,7 @@ internal static class PavimentoDialogos
                 Corridor = corridor.CheckedItems.Cast<string>().FirstOrDefault() ?? "", Corridors = corridor.CheckedItems.Cast<string>().ToList(),
                 Alignment = alignment.SelectedItem as string ?? "",
                 CodesPavimento = Separar(link.Text), CodesGuia = Separar(guia.Text),
-                LayersDivisa = Separar(divisa.Text), LayersIgnorar = Separar(ignorar.Text), LayersExistente = Separar(existente.Text), LayersSarjeta = Separar(sarjeta.Text),
+                LayersDivisa = Separar(divisa.Text), LayersIgnorar = Separar(ignorar.Text), LayersBordo = Separar(bordo.Text), LayersExistente = Separar(existente.Text), LayersSarjeta = Separar(sarjeta.Text),
                 ToleranciaVao = v1, LarguraMinFaixa = v2, DivisaMin = v3, LarguraSarjeta = v4, Transparencia = (int)Math.Round(v5), TextoPlacas = v6,
                 LayerHachura = layer.Text.Trim().Length == 0 ? "PAV-SOL" : layer.Text.Trim(),
             }, alvo);

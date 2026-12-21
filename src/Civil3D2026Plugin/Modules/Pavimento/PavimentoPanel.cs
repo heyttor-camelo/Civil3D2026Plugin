@@ -2327,7 +2327,7 @@ internal sealed class PavimentoPanel : SW.Window
     {
         PavLeitura? l = _s?.Leitura;
         return l == null ? "" :
-            $"\n\nÚltima leitura: {l.Secoes} seções, {l.Guias} linhas de bordo, {l.Divisas} divisas, {l.Existente} linhas de bordo existente, " +
+            $"\n\nÚltima leitura: {l.Secoes} seções, {l.Guias} linhas de bordo, {l.Bordos} polylines de bordo, {l.Divisas} divisas, {l.Existente} linhas de bordo existente, " +
             $"{l.Sarjeta} de sarjeta existente, {l.Xrefs} XREFs" + (l.CorridorPorReferencia ? ", Corridor por data shortcut." : ".") +
             (l.Avisos.Count > 0 ? "\n" + string.Join("\n", l.Avisos) : "");
     }

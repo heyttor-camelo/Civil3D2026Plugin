@@ -11,6 +11,8 @@ public sealed class EntradaPavimento
     public List<IReadOnlyList<Pt>> Quads { get; set; } = new();
     /// <summary>Linhas do bordo do pavimento (GUIA/Flange), uma por baseline e Region.</summary>
     public List<IReadOnlyList<Pt>> Guias { get; set; } = new();
+    /// <summary>Polylines de bordo do pavimento (layers da Configuracao, do desenho ou de xref): valem como as Feature lines de bordo.</summary>
+    public List<IReadOnlyList<Pt>> Bordos { get; set; } = new();
     /// <summary>Linhas de divisa de faixa (sinalizacao).</summary>
     public List<IReadOnlyList<Pt>> Divisas { get; set; } = new();
     /// <summary>Linhas do bordo existente (cadastro).</summary>
@@ -191,15 +193,18 @@ public sealed class ModeloPavimento
 
         m.Pavimento = m.UnirQuads(e.Quads);
 
+        // polylines de bordo: entram so os pedacos ao longo da via (a que dobra a esquina nao sai inteira pela fracao)
+        IReadOnlyList<IReadOnlyList<Pt>> linhasGuia = e.Bordos.Count == 0 ? e.Guias
+            : e.Guias.Concat(CadeiaBuilder.Longitudinais(m.Eixo, e.Bordos, op.Guias).Select(p => (IReadOnlyList<Pt>)p.Select(m.Eixo.Ponto).ToList())).ToList();
         var soltas = new List<Cadeia>();
-        var guias = CadeiaBuilder.Montar(m.Eixo, e.Guias, Cadeia.Guia, op.Guias, soltas);
+        var guias = CadeiaBuilder.Montar(m.Eixo, linhasGuia, Cadeia.Guia, op.Guias, soltas);
         // bordo desenhado por quarteirao (sobe a rua lateral nas duas pontas): a linha inteira sai pela fracao longitudinal,
         // mas o pedaco ao longo da via e o bordo do pavimento. Ele volta como bordo onde nenhum outro bordo corre
         var resgatados = m.BordosResgatados(soltas, guias);
         if (resgatados.Count > 0)
         {
             soltas = new List<Cadeia>();
-            guias = CadeiaBuilder.Montar(m.Eixo, e.Guias.Concat(resgatados), Cadeia.Guia, op.Guias, soltas);
+            guias = CadeiaBuilder.Montar(m.Eixo, linhasGuia.Concat(resgatados), Cadeia.Guia, op.Guias, soltas);
         }
         var divisas = CadeiaBuilder.Montar(m.Eixo, e.Divisas, Cadeia.Divisa, op.Divisas);
         // onde o bordo nao existe (boca de rua, abertura de canteiro) ele atravessa paralelo a divisa vizinha e, onde ha
