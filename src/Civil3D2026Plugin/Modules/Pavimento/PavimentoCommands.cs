@@ -113,6 +113,7 @@ public sealed class PavimentoCommands
         try
         {
             PavSessao s = PavSessao.De(doc);
+            LayersDeApoio(doc);
             if (!Garantir(s, doc.Editor, reler: true)) return;
             int n = s.Dados.Trechos.Count;
             if (n > 0)
@@ -1262,6 +1263,58 @@ public sealed class PavimentoCommands
         }
         catch (System.Exception ex) { Falha(ex, "desenhar a divisa manual"); }
         PavSessao.Avisar();
+    }
+
+    /// <summary>
+    /// PAV-DIVISA e PAV-BORDO sao linhas de apoio: nao plotam e ficam com VP Freeze em todas as viewports (pedido do Heyvid
+    /// em 21/12/2026). Feito uma vez por layer, quando ele ainda plota ou ainda nasce visivel em viewport nova; depois disso
+    /// o que o usuario mudar a mao (descongelar numa viewport) fica.
+    /// </summary>
+    internal static void LayersDeApoio(Document doc)
+    {
+        try
+        {
+            AcadDb.Database db = doc.Database;
+            using AcadDb.Transaction tr = db.TransactionManager.StartTransaction();
+            var lt = (AcadDb.LayerTable)tr.GetObject(db.LayerTableId, AcadDb.OpenMode.ForRead);
+            var acertar = new AcadDb.ObjectIdCollection();
+            foreach (string nome in new[] { PavConfig.LayerDivisaManual, PavConfig.LayerBordoManual })
+            {
+                if (!lt.Has(nome)) continue;
+                var l = (AcadDb.LayerTableRecord)tr.GetObject(lt[nome], AcadDb.OpenMode.ForRead);
+                if (!l.IsPlottable && !l.ViewportVisibilityDefault) continue;
+                l.UpgradeOpen();
+                l.IsPlottable = false;
+                l.ViewportVisibilityDefault = false;   // viewport nova ja nasce com o layer congelado
+                acertar.Add(l.ObjectId);
+            }
+            if (acertar.Count == 0) return;
+            int vps = 0;
+            var layouts = (AcadDb.DBDictionary)tr.GetObject(db.LayoutDictionaryId, AcadDb.OpenMode.ForRead);
+            foreach (AcadDb.DBDictionaryEntry e in layouts)
+            {
+                var lay = (AcadDb.Layout)tr.GetObject(e.Value, AcadDb.OpenMode.ForRead);
+                if (lay.ModelType) continue;
+                var btr = (AcadDb.BlockTableRecord)tr.GetObject(lay.BlockTableRecordId, AcadDb.OpenMode.ForRead);
+                bool primeira = true;
+                foreach (AcadDb.ObjectId id in btr)
+                {
+                    if (id.ObjectClass.Name != "AcDbViewport") continue;
+                    if (primeira) { primeira = false; continue; }   // a primeira viewport do layout e a propria folha
+                    try
+                    {
+                        var vp = (AcadDb.Viewport)tr.GetObject(id, AcadDb.OpenMode.ForWrite);
+                        vp.FreezeLayersInViewport(acertar.GetEnumerator());
+                        vps++;
+                    }
+                    catch (System.Exception ex) { PluginLog.Diag(Modulo, "VP Freeze do layer de apoio: " + ex.Message); }
+                }
+            }
+            tr.Commit();
+            doc.Editor.WriteMessage($"\n  Layers de apoio (PAV-DIVISA, PAV-BORDO): não plotam e ficaram com VP Freeze em {vps} viewport(s).");
+            PluginLog.Info(Modulo, $"Layers de apoio sem plotar, VP Freeze em {vps} viewport(s)");
+        }
+        catch (System.Exception ex) { PluginLog.Erro(Modulo, "Layers de apoio não acertados", ex); }
     }
 
     private static void Marcar(Editor ed, List<Point3d> pts)

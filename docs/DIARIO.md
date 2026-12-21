@@ -11,6 +11,7 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 ## 21/12/2026 (tarde) - nuvem - 2.214.0 (Pavimento 0.26.0): Text style dos textos das faixas
 
 - Textos das faixas com Text style `PAV-FAIXAS` (criado em Arial se nao existir, nunca sobrescrito) e sem fonte dentro do conteudo. So `PavimentoAnotacoes.cs`.
+- `PAV-DIVISA` e `PAV-BORDO` sem plotar e com VP Freeze em todas as viewports (`PavimentoCommands.LayersDeApoio`, chamado no Reler).
 - Pendencias: build, conferencia na copia (textos antigos refeitos uma vez, mudar o estilo muda todos, previa do jig) e entrega no notebook.
 
 ## 21/12/2026 (fim da manha) - nuvem - 2.210.0 (Pavimento 0.24.0): arraste toma o lugar do vizinho

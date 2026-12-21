@@ -1,10 +1,11 @@
-## 2.214.0 - PAVIMENTO v0.26.0: Text style proprio dos textos das faixas
+## 2.214.0 - PAVIMENTO v0.26.0: Text style proprio dos textos das faixas; PAV-DIVISA sem plotar e com VP Freeze
 
 Pedido do Heyvid em 21/12/2026: "alem de layer proprio para os textos que vao nas faixas, quero que use apenas um estilo de texto, que ai eu posso alterar a vontade com mais facilidade".
 
 - Os textos das faixas (`C3DPAVTEXTOFAIXAS`) passam a usar o Text style `PAV-FAIXAS`, alem do layer `PAV-FAIXAS`. O texto nao leva mais a fonte Arial escrita dentro dele: mudar o Text style (fonte, Width factor, Oblique angle) muda todos de uma vez.
 - O plugin cria o Text style em Arial so quando ele nao existe e nunca mais mexe nele; o que for alterado no STYLE fica.
 - Textos de desenho antigo sao refeitos com o estilo na proxima gravacao do modulo. A altura continua na opcao Altura do comando. A previa no cursor usa o mesmo estilo.
+- Layers de apoio `PAV-DIVISA` e `PAV-BORDO` (pedido: "pav-divisa automaticamente desligado nas viewports, non plottable tambem"): nao plotam, ficam com VP Freeze em todas as viewports das pranchas e ja nascem congelados em viewport nova. Acertado no `C3DPAVRELER` e ao desenhar a divisa manual, uma vez por layer; depois disso o que for descongelado a mao numa viewport fica.
 - So compilado na nuvem; build e conferencia no notebook.
 
 ## 2.213.2 - PAVIMENTO v0.25.3: clique na marca do grip e sempre do grip
