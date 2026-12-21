@@ -1,3 +1,7 @@
+## 2.214.4 - LAYOUTS v1.46.4: janela do mapa-chave nao cai mais ao abrir/redimensionar
+
+- A janela do mapa-chave da 2.214.3 caia com NullReferenceException em KeyMapForm.AjustarColunas (Resize da lista de layers): o Windows dispara o Resize tambem enquanto cria ou recria a lista (mudanca de tamanho, de DPI ou de monitor), com linhas ainda nulas, e a 2.214.3 passou a percorrer as linhas nesse momento para medir a coluna Base. Agora a lista e percorrida sem as linhas nulas, o ajuste das colunas nao roda enquanto a lista e recriada e, se algo falhar ali, so fica um aviso no log (a janela continua).
+- Testado fora do Civil abrindo a janela de verdade (.NET 10, lista com 300 layers, Separar por base ligado e desligado, 30 trocas de tamanho e recriacoes da lista): a 2.214.3 caia, a 2.214.4 passa.
 ## 2.214.3 - LAYOUTS v1.46.3: "Separar por base" em coluna, marcar a base toda e Draw order por base no mapa-chave
 
 - Pedidos do Heyvid (21/12/2026, janela C3DMAPACHAVE):

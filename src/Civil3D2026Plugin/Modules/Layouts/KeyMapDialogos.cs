@@ -310,7 +310,7 @@ internal sealed class KeyMapForm : WF.Form
     public void AtualizarLayers(Func<string, (int Rgb, string Transp, string Esp)> valor)
     {
         Layers.BeginUpdate();
-        foreach (WF.ListViewItem it in Layers.Items)
+        foreach (WF.ListViewItem it in Itens())
         {
             if (it.Tag is not string nome)
                 continue;
@@ -348,11 +348,11 @@ internal sealed class KeyMapForm : WF.Form
     /// <summary>Marca (ou desmarca) todas as layers de uma base, em todas as linhas em que aparecem.</summary>
     public void MarcarBase(string nomeBase, bool marcar)
     {
-        var nomes = new HashSet<string>(Layers.Items.Cast<WF.ListViewItem>()
+        var nomes = new HashSet<string>(Itens()
             .Where(i => i.Tag is string && i.SubItems[1].Text.Equals(nomeBase, StringComparison.OrdinalIgnoreCase))
             .Select(i => (string)i.Tag!), StringComparer.OrdinalIgnoreCase);
         _lendo = true;
-        foreach (WF.ListViewItem it in Layers.Items)
+        foreach (WF.ListViewItem it in Itens())
             if (it.Tag is string n && nomes.Contains(n) && it.Checked != marcar)
                 it.Checked = marcar;
         _lendo = false;
@@ -361,7 +361,7 @@ internal sealed class KeyMapForm : WF.Form
         AcertarTodas();
     }
 
-    private bool BaseMarcada(string nomeBase) => Layers.Items.Cast<WF.ListViewItem>()
+    private bool BaseMarcada(string nomeBase) => Itens()
         .Where(i => i.SubItems[1].Text.Equals(nomeBase, StringComparison.OrdinalIgnoreCase)).All(i => i.Checked);
 
     private void LigarLista()
@@ -373,7 +373,7 @@ internal sealed class KeyMapForm : WF.Form
             if (e.Item.Checked) Marcadas.Add(nome); else Marcadas.Remove(nome);
             // Mesma layer em outra base: marca junto.
             _lendo = true;
-            foreach (WF.ListViewItem it in Layers.Items)
+            foreach (WF.ListViewItem it in Itens())
                 if (!ReferenceEquals(it, e.Item) && nome.Equals(it.Tag as string, StringComparison.OrdinalIgnoreCase) && it.Checked != e.Item.Checked)
                     it.Checked = e.Item.Checked;
             _lendo = false;
@@ -384,7 +384,7 @@ internal sealed class KeyMapForm : WF.Form
         {
             if (e.KeyCode == WF.Keys.A && e.Control)
             {
-                foreach (WF.ListViewItem it in Layers.Items)
+                foreach (WF.ListViewItem it in Itens())
                     it.Selected = true;
                 e.Handled = e.SuppressKeyPress = true;
             }
@@ -402,7 +402,7 @@ internal sealed class KeyMapForm : WF.Form
                 return;
             _lendo = true;
             Marcadas.Clear();
-            foreach (WF.ListViewItem it in Layers.Items)
+            foreach (WF.ListViewItem it in Itens())
             {
                 it.Checked = Todas.Checked;
                 if (Todas.Checked && it.Tag is string n)
@@ -444,13 +444,60 @@ internal sealed class KeyMapForm : WF.Form
     private void AcertarTodas()
     {
         _lendo = true;
-        var layers = Layers.Items.Cast<WF.ListViewItem>().Where(i => i.Tag is string).ToList();
+        var layers = Itens().Where(i => i.Tag is string).ToList();
         Todas.Checked = layers.Count > 0 && layers.All(i => i.Checked);
         _lendo = false;
     }
 
+    /// <summary>
+    /// Linhas da lista sem as nulas: enquanto o Windows cria a lista (ou muda o tamanho dela antes de a janela
+    /// aparecer) a colecao pode devolver linhas nulas, e AjustarColunas caia com NullReferenceException (2.214.3).
+    /// </summary>
+    private IEnumerable<WF.ListViewItem> Itens()
+    {
+        int n = Layers.Items.Count;
+        for (int i = 0; i < n && i < Layers.Items.Count; i++)
+        {
+            WF.ListViewItem? it;
+            try
+            {
+                it = Layers.Items[i];
+            }
+            catch (Exception ex) when (ex is NullReferenceException or ArgumentOutOfRangeException)
+            {
+                it = null; // lista sendo montada pelo Windows
+            }
+            if (it is not null && it.SubItems.Count >= 4)
+                yield return it;
+        }
+    }
+
     /// <summary>Base, Transparency e Lineweight na largura do conteudo/titulo; Layer ocupa o resto. Base so com "Separar por base".</summary>
     private void AjustarColunas()
+    {
+        // Chamado no Resize da lista, que o Windows dispara tambem enquanto cria/recria a lista (DPI, outro monitor),
+        // com linhas ainda nulas: na 2.214.3 a janela caia com NullReferenceException aqui. Nada de erro nesse meio
+        // tempo: a largura das colunas e acertada de novo no proximo Resize/atualizacao.
+        if (_ajustandoColunas || Layers is null || Layers.RecreatingHandle || Layers.Columns.Count < 4 || Layers.Font is null)
+            return;
+        _ajustandoColunas = true;
+        try
+        {
+            AjustarColunasAgora();
+        }
+        catch (Exception ex) when (ex is NullReferenceException or ArgumentOutOfRangeException or InvalidOperationException)
+        {
+            try { Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", "Mapa-chave (janela): largura das colunas da lista nao ajustada agora (" + ex.GetType().Name + "): " + ex.StackTrace?.Split('\n').FirstOrDefault()?.Trim()); } catch { }
+        }
+        finally
+        {
+            _ajustandoColunas = false;
+        }
+    }
+
+    private bool _ajustandoColunas;
+
+    private void AjustarColunasAgora()
     {
         int resto = Layers.ClientSize.Width;
         for (int i = 1; i < 4; i++)
@@ -462,7 +509,7 @@ internal sealed class KeyMapForm : WF.Form
                 if (_mostrarBase)
                 {
                     w = WF.TextRenderer.MeasureText(Layers.Columns[1].Text, Layers.Font).Width + 14;
-                    foreach (WF.ListViewItem it in Layers.Items)
+                    foreach (WF.ListViewItem it in Itens())
                         w = Math.Max(w, WF.TextRenderer.MeasureText(it.SubItems[1].Text, Layers.Font).Width + 14);
                     w = Math.Min(w, Math.Max(80, Layers.ClientSize.Width / 3));
                 }
