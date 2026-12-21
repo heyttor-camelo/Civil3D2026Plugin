@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 (noite, 2) - LAPTOP-11TNS6P8 - 2.200.2 (Pavimento 0.14.2): grips visiveis e edicao rapida
+
+- Grips do diagrama: provado em tela (4 modos de teste) que o Civil 2026 nao desenha GripData de programa numa Hatch, nem com o desenho padrao; os grips funcionam (hover Stretch, arraste) mas ficam invisiveis. Solucao: `PavimentoGripMarcas.cs` desenha setas e quadrado como transient enquanto a barra esta selecionada (GRIPCOLOR/GRIPHOVER/GRIPSIZE, refeitos no zoom).
+- Menu do botao direito agora dentro do submenu Pavimento; linha do tracking fina (1 px) na vista onde o cursor nao esta.
+- Lentidao: log mostrou 27 s por edicao, 15 s no Property Set (Hatch.Area lido porque a lista do trecho conta as linhas das pontas). Corrigido: so le a area com mais de uma hachura, so atualiza trechos mexidos, hachuras reaproveitadas no redesenho. Bancada: 2,5 s para 0,04-0,1 s por arraste. Tempos vao para o log.
+- Prints em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento\teste-tela-2.200.2`. Entregue so numerada (Civil dele aberto), sha 93a9d114785b.
+- Pendente: print do arraste com previa (Shift preso na automacao travou os cliques); confirmar em tela o tempo novo; clique dentro da barra nao selecionou no teste; quadrado do meio fica sobre o texto da barra; regra do vizinho (parar ou empurrar) espera o Heyvid.
+
 ## 20/12/2026 (noite) - LAPTOP-11TNS6P8 - teste em tela da 2.200.0 (diagrama: grips, menu, tracking) e 2.200.1
 
 - O teste foi feito num Civil meu, aberto so com uma copia do VR742 em C:\Temp. Fotos em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento\teste-tela-2.200.0`.
