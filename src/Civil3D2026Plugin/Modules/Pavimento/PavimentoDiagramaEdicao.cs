@@ -190,9 +190,11 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
             {
                 AcadDb.Extents3d ex = entity.GeometricExtents;
                 double y = 0.5 * (ex.MinPoint.Y + ex.MaxPoint.Y);
-                grips.Add(new GripDaBarra(0, new Point3d(ex.MinPoint.X, y, 0)));
-                grips.Add(new GripDaBarra(1, new Point3d(ex.MaxPoint.X, y, 0)));
-                grips.Add(new GripDaBarra(2, new Point3d(0.5 * (ex.MinPoint.X + ex.MaxPoint.X), y, 0)));
+                // tamanho do grip em unidades do desenho: o AutoCAD ja da o tamanho de um pixel na vista atual
+                double u = curViewUnitSize > 0 ? curViewUnitSize * Math.Max(3, gripSize) : 0;
+                grips.Add(new GripDaBarra(0, new Point3d(ex.MinPoint.X, y, 0), u));
+                grips.Add(new GripDaBarra(1, new Point3d(ex.MaxPoint.X, y, 0), u));
+                grips.Add(new GripDaBarra(2, new Point3d(0.5 * (ex.MinPoint.X + ex.MaxPoint.X), y, 0), u));
                 return;
             }
         }
@@ -265,12 +267,16 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
     /// <summary>Grip da barra: 0 = estaca inicial, 1 = estaca final (setas), 2 = mover (quadrado).</summary>
     private sealed class GripDaBarra : AcadDb.GripData
     {
-        public int Tipo { get; }
+        private static bool _medido;
 
-        public GripDaBarra(int tipo, Point3d ponto)
+        public int Tipo { get; }
+        private readonly double _unidade;
+
+        public GripDaBarra(int tipo, Point3d ponto, double unidade)
         {
             Tipo = tipo;
             GripPoint = ponto;
+            _unidade = unidade;
         }
 
         private static short Cor(string variavel, short padrao)
@@ -284,8 +290,16 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
             try
             {
                 Point3d p = imageGripPoint ?? GripPoint;
+                // pelo GetNumPixelsInUnitSquare o grip saia invisivel no Civil 2026 (teste em tela da 2.200.0): vale o
+                // tamanho do pixel que o AutoCAD passou no GetGripPoints; o calculo pela vista fica so de reserva
                 double pixels = worldDraw.Viewport.GetNumPixelsInUnitSquare(p).X;
-                double u = (pixels > 1e-9 ? 1.0 / pixels : 0.01) * gripSizeInPixels;
+                double pelaVista = pixels > 1e-9 && !double.IsNaN(pixels) ? Math.Max(3, gripSizeInPixels) / pixels : 0;
+                double u = _unidade > 0 ? _unidade : pelaVista > 0 ? pelaVista : 0.5;
+                if (!_medido)
+                {
+                    _medido = true;
+                    PluginLog.Diag("PAVIMENTO", $"Grip da barra: pixels/unidade {pixels:0.####}, grip {gripSizeInPixels} px, tamanho {u:0.###} (GetGripPoints {_unidade:0.###}, vista {pelaVista:0.###})");
+                }
                 worldDraw.SubEntityTraits.Color = type switch
                 {
                     DrawType.HotGrip => Cor("GRIPHOT", 12),

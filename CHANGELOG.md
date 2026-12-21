@@ -1,3 +1,14 @@
+## 2.200.1 - PAVIMENTO v0.14.1: tamanho do grip da barra pelo GetGripPoints; teste em tela da 2.200.0
+
+- Teste em tela da 2.200.0 (notebook, copia do VR742):
+  - funcionou o station tracking nos dois sentidos logo ao abrir o desenho, com a secao visivel na planta;
+  - funcionou o arraste do grip do inicio: o trecho 36 ficou 18+16,07 a 53+11,90, a barra e a hachura foram refeitas, e um U desfaz;
+  - funcionou o menu do botao direito (solucao marcada, troca para B);
+  - o texto das barras com mascara ficou legivel.
+- Defeito em aberto: os grips da barra existem (o cursor pega e o STRETCH funciona), mas nao aparecem na tela; nem o grip padrao aparece quando o desenho do grip e devolvido ao AutoCAD. Alem disso, clicar dentro da barra as vezes abre a janela de selecao ("Specify opposite corner") em vez de selecionar a barra.
+- Nesta versao o tamanho do grip vem do tamanho de pixel que o AutoCAD passa no `GetGripPoints`, e o primeiro desenho do grip vai para o log. Pelo log, o tamanho ja estava certo (1,3 m = 5 px), entao isso nao resolve o defeito.
+- Tempo: a primeira edicao num desenho recem-aberto leva cerca de 26 s (le o Corridor, 12 s, e refaz); as seguintes cerca de 15 s.
+
 ## 2.200.0 - PAVIMENTO v0.14.0: grips e menu do botao direito no diagrama linear; station tracking ja ao abrir o desenho
 
 - Pedido do Heyvid (20/12/2026, 19h26): melhorar o diagrama linear do Model para editar nele, sem ir ao painel toda hora, com grips "como os dos solidos" e opcoes no botao direito; station tracking do diagrama para a pista e vice-versa.
