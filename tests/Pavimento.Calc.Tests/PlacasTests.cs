@@ -116,4 +116,26 @@ public class PlacasTests
         Assert.Equal(5, PlacasPed.Calcular(eixo2, reg2, 10, 32, new OpcoesPlacas { Placa = 5 })!.Placas);
         Assert.Equal(4, PlacasPed.Dividir(22, 5));
     }
+
+    [Theory]
+    [InlineData("33+18,87", 678.87)]
+    [InlineData("33+18.87", 678.87)]
+    [InlineData("33+18,87+20", 698.87)]
+    [InlineData("33+18,87 + 20", 698.87)]
+    [InlineData("33+18.87-5,5", 673.37)]
+    [InlineData("33+18,87+20+1,13", 700.0)]
+    [InlineData("555,40m", 555.40)]
+    [InlineData("555,40m+20", 575.40)]
+    [InlineData("27", 540.0)]
+    public void EstacaComSoma(string texto, double esperado)
+    {
+        Assert.True(NotaImport.LerEstaca(texto, out double s));
+        Assert.Equal(esperado, s, 6);
+    }
+
+    [Theory]
+    [InlineData("33+")]
+    [InlineData("33+18,87+")]
+    [InlineData("33+18,87+x")]
+    public void EstacaInvalida(string texto) => Assert.False(NotaImport.LerEstaca(texto, out _));
 }

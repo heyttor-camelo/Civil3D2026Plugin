@@ -20,8 +20,11 @@ public sealed class OpcoesPlacas
 /// <summary>Junta transversal: A no lado interno (pista), B no lado externo (meio-fio).</summary>
 public readonly record struct JuntaPed(Pt A, Pt B, string Tipo);
 
-/// <summary>Cota alinhada entre A e B, com a linha de cota passando por Linha.</summary>
-public readonly record struct CotaPed(Pt A, Pt B, Pt Linha);
+/// <summary>
+/// Cota alinhada entre A e B, com a linha de cota passando por Linha. Valor &gt; 0: numero que a cota mostra, no lugar da
+/// distancia entre A e B (comprimento da placa pelo eixo; a cota fica no bordo externo, onde nao atrapalha o desenho).
+/// </summary>
+public readonly record struct CotaPed(Pt A, Pt B, Pt Linha, double Valor = 0);
 
 /// <summary>Etiqueta de tipo de junta (texto dentro de um circulo), com a direcao do texto em radianos.</summary>
 public readonly record struct EtiquetaPed(Pt Centro, string Texto, double Direcao);
@@ -152,7 +155,7 @@ public sealed class PlacasPed
             var f = Fora(0.5 * (secoes[k].S + secoes[k + 1].S));
             double nx = -(b.Y - a.Y) / l, ny = (b.X - a.X) / l;
             if (nx * f.X + ny * f.Y < 0) { nx = -nx; ny = -ny; }
-            r.Cotas.Add(new CotaPed(a, b, new Pt(0.5 * (a.X + b.X) + nx * op.DistCota, 0.5 * (a.Y + b.Y) + ny * op.DistCota)));
+            r.Cotas.Add(new CotaPed(a, b, new Pt(0.5 * (a.X + b.X) + nx * op.DistCota, 0.5 * (a.Y + b.Y) + ny * op.DistCota), r.ComprimentoEixo));
         }
         // o comprimento informado e o que as cotas das placas mostram
         if (r.Cotas.Count > 0) r.Comprimento = r.Cotas.Average(c => Dist(c.A, c.B));

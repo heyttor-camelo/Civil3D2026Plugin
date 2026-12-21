@@ -1,3 +1,10 @@
+## 2.203.0 - PAVIMENTO v0.17.0: cotas das placas do PED pelo eixo; estaca digitada com soma
+
+Pedidos do Heyvid em 21/12/2026.
+
+- Placas do pavimento rigido (PED): a cota de cada placa mostra o comprimento pelo eixo, de junta a junta em estaca (5,00 num trecho de 20 m com placa de 5 m), e nao mais o comprimento medido no bordo externo, que em curva dava 5,02 ou 5,03. A linha de cota continua por fora do bordo externo, para nao passar por cima do pavimento. O painel e a linha de comando informam o mesmo comprimento. Vale a partir do proximo Redesenhar hachuras.
+- Estaca digitada (janela do trecho, linha de comando, botao direito): depois da estaca, cada + ou - a mais soma ou tira metros. 33+18,87+20 = 34+18,87; 33+18.87-5 = 33+13,87; 555,40m+20 = 575,40 m. Ponto ou virgula nos decimais. Na linha de comando, sem espacos (o espaco encerra a resposta).
+
 ## 2.202.2 - PAVIMENTO v0.16.2: linhas do trecho e contornos do diagrama sem grips
 
 - A linha da ponta do trecho (a do Osnap) e as juntas e o contorno das placas do PED nao tem mais grips. O grip do trecho em planta fica no meio da largura, em cima do grip do meio dessa linha; com a linha selecionada junto, o arraste levava a linha (teste do Heyvid em 21/12/2026). O mesmo vale para os contornos das barras e os quadros do diagrama linear, que ficam sob os grips da barra. Tudo isso e refeito pelo plugin com o trecho; o Osnap continua.

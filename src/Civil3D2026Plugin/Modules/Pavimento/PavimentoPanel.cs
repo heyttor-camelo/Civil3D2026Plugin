@@ -997,7 +997,7 @@ internal sealed class PavimentoPanel : SW.Window
             if ((_s.Dados.Solucao(t.Solucao)?.PlacaM ?? 0) < 0.1) continue;
             PlacasPed? pl = _s.PlacasDoTrecho(t, _s.RegiaoEmCache(t));
             if (pl == null || pl.Placas <= 0) continue;
-            n++; placas += pl.Placas; comp = pl.Comprimento;
+            n++; placas += pl.Placas; comp = pl.ComprimentoEixo;
             foreach (JuntaPed j in pl.Juntas)
             {
                 double d = Math.Sqrt((j.B.X - j.A.X) * (j.B.X - j.A.X) + (j.B.Y - j.A.Y) * (j.B.Y - j.A.Y));

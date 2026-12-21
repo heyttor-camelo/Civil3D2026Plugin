@@ -138,24 +138,53 @@ internal static class NotaImport
         return temE && LerEstaca(est.Texto, out s);
     }
 
-    /// <summary>Aceita "27+15,40", "27+15.4", "27" (estaca inteira) e "555,40m" / "555.4 m" (metros). Estaca de 20 m.</summary>
+    /// <summary>
+    /// Aceita "27+15,40", "27+15.4", "27" (estaca inteira) e "555,40m" / "555.4 m" (metros). Estaca de 20 m. Depois da
+    /// estaca, cada "+" ou "-" a mais soma ou tira metros: "33+18,87+20" = 34+18,87; "33+18,87-5" = 33+13,87;
+    /// "555,40m+20" = 575,40 m.
+    /// </summary>
     public static bool LerEstaca(string? texto, out double s)
     {
         s = 0;
         if (string.IsNullOrWhiteSpace(texto)) return false;
         string t = texto.Trim().ToLowerInvariant().Replace(" ", "");
-        bool metros = t.EndsWith('m');
-        if (metros) t = t[..^1];
         static bool Num(string x, out double v)
             => double.TryParse(x.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
-        int i = t.IndexOf('+');
+        // a estaca vai ate o segundo operador (o primeiro "+" separa estaca e metros; em "555,40m" nao ha esse "+")
+        int primeiro = t.IndexOf('+');
+        int corte = -1;
+        for (int k = 1; k < t.Length; k++)
+        {
+            if (t[k] != '+' && t[k] != '-') continue;
+            if (t[k] == '+' && k == primeiro && !t[..k].EndsWith('m')) continue;
+            corte = k; break;
+        }
+        string estaca = corte < 0 ? t : t[..corte];
+        bool metros = estaca.EndsWith('m');
+        if (metros) estaca = estaca[..^1];
+        int i = estaca.IndexOf('+');
         if (i > 0)
         {
-            if (!Num(t[..i], out double e) || !Num(t[(i + 1)..], out double r)) return false;
-            s = e * 20.0 + r; return true;
+            if (metros || !Num(estaca[..i], out double e) || !Num(estaca[(i + 1)..], out double r)) return false;
+            s = e * 20.0 + r;
         }
-        if (!Num(t, out double v)) return false;
-        s = metros ? v : v * 20.0;
+        else
+        {
+            if (!Num(estaca, out double v)) return false;
+            s = metros ? v : v * 20.0;
+        }
+        // somas e subtracoes em metros
+        while (corte >= 0)
+        {
+            int proximo = -1;
+            for (int k = corte + 1; k < t.Length; k++)
+                if (t[k] == '+' || t[k] == '-') { proximo = k; break; }
+            string termo = t[(corte + 1)..(proximo < 0 ? t.Length : proximo)];
+            if (termo.EndsWith('m')) termo = termo[..^1];
+            if (!Num(termo, out double x)) { s = 0; return false; }
+            s += t[corte] == '+' ? x : -x;
+            corte = proximo;
+        }
         return true;
     }
 

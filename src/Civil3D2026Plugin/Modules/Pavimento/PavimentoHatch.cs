@@ -238,6 +238,8 @@ internal static class PavimentoHatch
                 dim.Dimexo = 0.35 * k; dim.Dimexe = 0.20 * k; dim.Dimgap = 0.25 * h;
                 dim.Dimdec = 2; dim.Dimzin = 0; dim.Dimdsep = ',';
                 dim.Dimtad = 1; dim.Dimtih = false; dim.Dimtoh = false; dim.Dimtix = true;
+                // placa: a cota mostra o comprimento pelo eixo (de junta a junta em estaca), nao o do bordo curvo
+                if (c.Valor > 0) dim.DimensionText = c.Valor.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
                 dim.RecomputeDimensionBlock(true);
             }
             catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", $"Cota da placa do trecho {t.Id}: {ex.Message}"); }

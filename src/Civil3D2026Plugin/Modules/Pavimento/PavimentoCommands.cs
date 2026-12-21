@@ -347,7 +347,7 @@ public sealed class PavimentoCommands
         }
         ed.WriteMessage($"\n  Trecho {t.Id}: {t.Solucao}, {t.AlvoTexto}, {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}, " +
             $"{Estaca.N(t.Fim - t.Inicio, "0.00")} m, {Estaca.N(t.Area, "0.0")} m²." +
-            (placas != null ? $" {placas.Placas} placa(s) de {Estaca.N(placas.Comprimento, "0.00")} m no bordo externo." : ""));
+            (placas != null ? $" {placas.Placas} placa(s) de {Estaca.N(placas.ComprimentoEixo, "0.00")} m pelo eixo." : ""));
         AvisarSobrepostos(ed, t, sobre);
         // o Alargamento prevalece: os trechos de faixa inteira no mesmo lugar ficam so com a parte existente
         if (t.Modo == PavTrecho.Fatia)
