@@ -498,3 +498,11 @@ prefixo na numeracao e botao para inserir legenda automatica, atualizada conform
   como no diagrama. Nao precisa do modelo.
 - Nao feito: campo do prefixo na aba Configuracao (so pelo comando); legenda com simbolos de bordo existente, juntas do PED;
   texto das areas fora das faixas.
+
+## 7.20 Texto da faixa por clique (plugin 2.205.0, Pavimento 0.19.0)
+
+- `PavimentoTextoFaixaJig` (DrawJig): MText fora do desenho, com `Conteudo`/`Giro` de `PavimentoAnotacoes`; faixa por
+  `Eixo.Projetar` + `FaixaEm` a cada amostra do cursor. Keywords no proprio jig.
+- `PavRotulos.Pontos` (`PavPontoRotulo`: estaca, afastamento, handle) e `PavRotulos.Automatico` (nulo = ligado, desenho da
+  2.204.0). `LerPontos` roda antes de cada conferencia: handle apagado tira o ponto; MText movido atualiza estaca e afastamento.
+- A conferir no Civil: ponto do jig em WCS com UCS girado; MText fora do banco desenhado pelo `WorldDraw`; tempo da previa.

@@ -439,7 +439,7 @@ internal sealed class PavimentoPanel : SW.Window
             }));
         b.Children.Add(Icone("pav-diagrama-dwg", "Diagrama linear no DWG", "Desenha o diagrama linear no desenho: estacas, uma linha por faixa e a barra de cada trecho, com Property Set. Acompanha os trechos e marca a estaca do cursor na planta e no diagrama. U desfaz.",
             C3DCommands.Pavimento.Diagrama, () => Enviar(C3DCommands.Pavimento.Diagrama)));
-        b.Children.Add(Icone("pav-texto-faixas", "Texto das faixas", "Insere no desenho o texto que identifica cada faixa, com o prefixo da numeração. Muda sozinho quando a faixa é renumerada. U desfaz.",
+        b.Children.Add(Icone("pav-texto-faixas", "Texto das faixas", "Clique na faixa para inserir o texto que a identifica: a prévia segue o cursor, no sentido da faixa. Opção Todas põe em todas as faixas. Muda sozinho quando a faixa é renumerada. U desfaz.",
             C3DCommands.Pavimento.TextoFaixas, () => Enviar(C3DCommands.Pavimento.TextoFaixas)));
         b.Children.Add(Icone("pav-legenda", "Legenda no DWG", "Desenha a legenda das soluções com trecho lançado: amostra da hachura, nome e descrição. Acompanha os trechos. U desfaz.",
             C3DCommands.Pavimento.Legenda, () => Enviar(C3DCommands.Pavimento.Legenda)));

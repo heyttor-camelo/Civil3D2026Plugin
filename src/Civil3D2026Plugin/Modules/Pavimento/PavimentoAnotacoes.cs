@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Autodesk.AutoCAD.Colors;
+using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.GraphicsInterface;
 using Autodesk.AutoCAD.Geometry;
 
 using Civil3D2026Plugin.Infrastructure;
@@ -47,18 +49,34 @@ internal static class PavimentoAnotacoes
 
     // ------------------------------------------------------------------ textos das faixas
 
-    private sealed record Rotulo(string Texto, double X, double Y, double Giro);
+    private sealed record Rotulo(string Texto, double X, double Y, double Giro, PavPontoRotulo? Ponto = null);
+
+    /// <summary>Giro do texto ao longo da faixa na estaca dada, sempre legivel de baixo ou da direita.</summary>
+    public static double Giro(ModeloPavimento m, double estaca)
+    {
+        double giro = m.Eixo.Direcao(estaca);
+        if (Math.Cos(giro) < -1e-9 || (Math.Abs(Math.Cos(giro)) <= 1e-9 && Math.Sin(giro) < 0)) giro += Math.PI;
+        return giro;
+    }
+
+    /// <summary>Conteudo do MText da faixa (Arial, como os numeros da selecao).</summary>
+    public static string Conteudo(string texto) => "{\\fArial|b0|i0|c0|p34;" + Limpo(texto) + "}";
 
     private static List<Rotulo> Montar(ModeloPavimento m, PavDados dados, PavRotulos r)
     {
         var lista = new List<Rotulo>();
-        foreach (var (faixa, pos, estaca) in m.Rotulos(double.MinValue, double.MaxValue, Math.Max(5.0, r.Passo)))
-        {
-            // ao longo da faixa, sempre legivel de baixo ou da direita
-            double giro = m.Eixo.Direcao(estaca);
-            if (Math.Cos(giro) < -1e-9 || (Math.Abs(Math.Cos(giro)) <= 1e-9 && Math.Sin(giro) < 0)) giro += Math.PI;
-            lista.Add(new Rotulo(dados.Config.NomeDaFaixa(faixa.Numero), pos.X, pos.Y, giro));
-        }
+        if (r.Automatico ?? true)
+            foreach (var (faixa, pos, estaca) in m.Rotulos(double.MinValue, double.MaxValue, Math.Max(5.0, r.Passo)))
+                lista.Add(new Rotulo(dados.Config.NomeDaFaixa(faixa.Numero), pos.X, pos.Y, Giro(m, estaca)));
+        if (r.Pontos != null)
+            foreach (PavPontoRotulo p in r.Pontos)
+            {
+                // ponto que ficou fora de qualquer faixa (geometria mudou): sem texto ate voltar a cair numa faixa
+                Tira? faixa = m.FaixaEm(p.Estaca, p.Afast);
+                if (faixa == null) continue;
+                Pt pos = m.Eixo.Ponto(p.Estaca, p.Afast);
+                lista.Add(new Rotulo(dados.Config.NomeDaFaixa(faixa.Numero), pos.X, pos.Y, Giro(m, p.Estaca), p));
+            }
         return lista;
     }
 
@@ -69,6 +87,27 @@ internal static class PavimentoAnotacoes
             sb.Append(';').Append(x.Texto).Append(',').Append(Math.Round(x.X, 3).ToString("R", CultureInfo.InvariantCulture)).Append(',')
                 .Append(Math.Round(x.Y, 3).ToString("R", CultureInfo.InvariantCulture)).Append(',').Append(Math.Round(x.Giro, 4).ToString("R", CultureInfo.InvariantCulture));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+    }
+
+    /// <summary>
+    /// Textos inseridos por clique como estao no desenho agora: o que foi apagado a mao sai da lista; o que foi movido passa
+    /// a valer no lugar novo (e e girado de novo pelo sentido da faixa).
+    /// </summary>
+    private static void LerPontos(AcadDb.Database db, AcadDb.Transaction tr, ModeloPavimento m, PavRotulos r)
+    {
+        if (r.Pontos == null) return;
+        for (int i = r.Pontos.Count - 1; i >= 0; i--)
+        {
+            PavPontoRotulo p = r.Pontos[i];
+            if (p.Handle.Length == 0) continue;
+            AcadDb.ObjectId id = Achar(db, p.Handle);
+            if (id.IsNull) { r.Pontos.RemoveAt(i); continue; }
+            if (tr.GetObject(id, AcadDb.OpenMode.ForRead, false, true) is not AcadDb.MText t) continue;
+            Pt gravado = m.Eixo.Ponto(p.Estaca, p.Afast);
+            if (Math.Abs(t.Location.X - gravado.X) < 1e-4 && Math.Abs(t.Location.Y - gravado.Y) < 1e-4) continue;
+            EstAf ea = m.Eixo.Projetar(new Pt(t.Location.X, t.Location.Y));
+            p.Estaca = ea.Estaca; p.Afast = ea.Afast;
+        }
     }
 
     /// <summary>
@@ -83,7 +122,9 @@ internal static class PavimentoAnotacoes
         ModeloPavimento? m = s.Modelo;
         if (r == null || m == null) return 0;
 
-        if (!forcar && r.Entidades.Count > 0 && !r.Entidades.Any(h => !Achar(db, h).IsNull))
+        bool tinha = r.Entidades.Count > 0 || (r.Pontos?.Any(p => p.Handle.Length > 0) ?? false);
+        LerPontos(db, tr, m, r);
+        if (!forcar && tinha && (r.Pontos?.Count ?? 0) == 0 && !r.Entidades.Any(h => !Achar(db, h).IsNull))
         {
             dados.Rotulos = null;
             PluginLog.Info(Modulo, "Textos das faixas apagados do desenho: deixaram de ser atualizados");
@@ -95,18 +136,25 @@ internal static class PavimentoAnotacoes
         if (!forcar && resumo == r.Assinatura) return 0;
 
         Apagar(db, tr, r.Entidades);
+        if (r.Pontos != null)
+        {
+            Apagar(db, tr, r.Pontos.Select(p => p.Handle).Where(h => h.Length > 0));
+            foreach (PavPontoRotulo p in r.Pontos) p.Handle = "";
+        }
         GarantirRegApp(tr, db);
         AcadDb.ObjectId layer = Layer(tr, db, LayerFaixas, 7);
         var ms = (AcadDb.BlockTableRecord)tr.GetObject(AcadDb.SymbolUtilityServices.GetBlockModelSpaceId(db), AcadDb.OpenMode.ForWrite);
+        var um = new List<string>();
         foreach (Rotulo x in lista)
         {
             var txt = new AcadDb.MText
             {
-                Contents = "{\\fArial|b0|i0|c0|p34;" + Limpo(x.Texto) + "}",
+                Contents = Conteudo(x.Texto),
                 TextHeight = r.Altura, Location = new Point3d(x.X, x.Y, 0), Rotation = x.Giro,
                 Attachment = AcadDb.AttachmentPoint.MiddleCenter,
             };
-            Por(db, tr, ms, txt, layer, MarcaRotulo, r.Entidades);
+            if (x.Ponto == null) Por(db, tr, ms, txt, layer, MarcaRotulo, r.Entidades);
+            else { um.Clear(); Por(db, tr, ms, txt, layer, MarcaRotulo, um); x.Ponto.Handle = um[0]; }
         }
         r.Assinatura = resumo;
         PluginLog.Info(Modulo, $"Textos das faixas desenhados: {lista.Count}");
@@ -117,6 +165,7 @@ internal static class PavimentoAnotacoes
     {
         if (dados.Rotulos == null) return;
         Apagar(db, tr, dados.Rotulos.Entidades);
+        if (dados.Rotulos.Pontos != null) Apagar(db, tr, dados.Rotulos.Pontos.Select(p => p.Handle).Where(h => h.Length > 0));
         dados.Rotulos = null;
     }
 
@@ -359,4 +408,72 @@ internal static class PavimentoAnotacoes
         tr.AddNewlyCreatedDBObject(l, true);
         return id;
     }
+}
+
+/// <summary>
+/// Insercao do texto de uma faixa por clique (C3DPAVTEXTOFAIXAS): o texto acompanha o cursor ja com o nome da faixa que
+/// esta embaixo dele e girado pelo sentido dela. Fora das faixas nao ha texto.
+/// </summary>
+internal sealed class PavimentoTextoFaixaJig : DrawJig
+{
+    private readonly ModeloPavimento _m;
+    private readonly PavConfig _cfg;
+    private readonly bool _apagar;
+    private readonly AcadDb.MText _texto;
+    private Point3d _ponto;
+    private int _numero = int.MinValue;
+
+    public PavimentoTextoFaixaJig(AcadDb.Database db, ModeloPavimento m, PavConfig cfg, double altura, bool apagar)
+    {
+        _m = m; _cfg = cfg; _apagar = apagar;
+        _texto = new AcadDb.MText();
+        _texto.SetDatabaseDefaults(db);
+        _texto.TextHeight = altura;
+        _texto.Attachment = AcadDb.AttachmentPoint.MiddleCenter;
+        _texto.ColorIndex = 2;
+    }
+
+    /// <summary>Faixa sob o ponto aceito (null = fora das faixas).</summary>
+    public Tira? Faixa { get; private set; }
+    /// <summary>Estaca e afastamento do ponto aceito.</summary>
+    public EstAf Local { get; private set; }
+
+    protected override SamplerStatus Sampler(JigPrompts prompts)
+    {
+        var op = new JigPromptPointOptions("\nPonto de inserção do texto na faixa")
+        {
+            UserInputControls = UserInputControls.Accept3dCoordinates | UserInputControls.NullResponseAccepted,
+        };
+        op.Keywords.Add("Todas"); op.Keywords.Add("Prefixo"); op.Keywords.Add("Altura");
+        op.Keywords.Add("Espacamento", "Espacamento", "Espaçamento");
+        if (_apagar) op.Keywords.Add("Apagar");
+        op.AppendKeywordsToMessage = true;
+        PromptPointResult r = prompts.AcquirePoint(op);
+        if (r.Status != PromptStatus.OK) return SamplerStatus.Cancel;
+        if (r.Value.DistanceTo(_ponto) < 1e-6 && _numero != int.MinValue) return SamplerStatus.NoChange;
+        _ponto = r.Value;
+        Local = _m.Eixo.Projetar(new Pt(_ponto.X, _ponto.Y));
+        Faixa = _m.FaixaEm(Local.Estaca, Local.Afast);
+        int numero = Faixa?.Numero ?? -1;
+        if (numero != _numero)
+        {
+            _numero = numero;
+            if (Faixa != null) _texto.Contents = PavimentoAnotacoes.Conteudo(_cfg.NomeDaFaixa(numero));
+        }
+        if (Faixa != null)
+        {
+            _texto.Location = new Point3d(_ponto.X, _ponto.Y, 0);
+            _texto.Rotation = PavimentoAnotacoes.Giro(_m, Local.Estaca);
+        }
+        return SamplerStatus.OK;
+    }
+
+    protected override bool WorldDraw(WorldDraw draw)
+    {
+        if (Faixa != null) draw.Geometry.Draw(_texto);
+        return true;
+    }
+
+    /// <summary>Libera o texto da previa (ele nunca entra no desenho).</summary>
+    public void Soltar() => _texto.Dispose();
 }

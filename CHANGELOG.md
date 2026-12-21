@@ -1,3 +1,12 @@
+## 2.205.0 - PAVIMENTO v0.19.0: texto da faixa inserido por clique, com previa ao vivo
+
+Pedido do Heyvid em 21/12/2026, depois de ver a 2.204.0: "quero inserir pontual na faixa, com o preview in live do ponto de insercao, texto sempre no sentido da faixa".
+
+- `C3DPAVTEXTOFAIXAS` agora pede o ponto: o texto acompanha o cursor ja com a identificacao da faixa que esta embaixo dele e girado pelo sentido da faixa naquele ponto; fora das faixas nao aparece texto e o clique e recusado. Cada clique insere um texto; Enter ou Esc encerra. O texto fica exatamente no ponto clicado.
+- O texto inserido por clique segue a faixa: muda com a renumeracao e com o prefixo, como os outros. Movido a mao (MOVE, grip), passa a valer no lugar novo e e girado de novo pelo sentido da faixa na proxima gravacao do modulo; se for parar em outra faixa, assume a identificacao dela. Apagado a mao, sai de vez.
+- O texto em todas as faixas, um a cada tantos metros (o da 2.204.0), virou a opcao Todas do mesmo comando. Opcoes: Todas, Prefixo, Altura, Espacamento, Apagar (com confirmacao). Prefixo e Altura alterados valem na hora para os textos ja desenhados.
+- So compilado na nuvem (0 erros, 67 testes); nada rodou no Civil.
+
 ## 2.204.0 - PAVIMENTO v0.18.0: texto das faixas e legenda das solucoes no DWG; prefixo na numeracao
 
 Pedidos do Heyvid em 21/12/2026.

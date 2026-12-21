@@ -188,6 +188,20 @@ internal sealed class PavRotulos
     public double Passo { get; set; } = 100.0;
     public List<string> Entidades { get; set; } = new();
     public string Assinatura { get; set; } = "";
+    /// <summary>Textos ao longo de todas as faixas, um a cada <see cref="Passo"/> (opcao Todas). Nulo = desenho da 2.204.0: ligado.</summary>
+    public bool? Automatico { get; set; }
+    /// <summary>Textos inseridos por clique: ficam onde o usuario os pos (ou para onde os moveu) e seguem o nome da faixa.</summary>
+    public List<PavPontoRotulo>? Pontos { get; set; }
+
+    public List<PavPontoRotulo> ListaPontos() => Pontos ??= new();
+}
+
+/// <summary>Texto de faixa inserido por clique: estaca e afastamento do ponto de insercao e o handle do MText.</summary>
+internal sealed class PavPontoRotulo
+{
+    public double Estaca { get; set; }
+    public double Afast { get; set; }
+    public string Handle { get; set; } = "";
 }
 
 /// <summary>

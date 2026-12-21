@@ -212,7 +212,7 @@ public static class CommandCatalog
                     new CommandDefinition(C3DCommands.Pavimento.Implantar, "Implantacao na via toda", "Propoe um trecho de Alargamento para cada intervalo com pavimento novo, nas faixas e nas areas, e cria os marcados."),
                     new CommandDefinition(C3DCommands.Pavimento.Solidos, "Solidos das camadas", "Gera um solido 3D por camada de cada trecho, abaixo da surface do topo do pavimento, com Property Set."),
                     new CommandDefinition(C3DCommands.Pavimento.Diagrama, "Diagrama linear no DWG", "Desenha o diagrama linear do pavimento no desenho: estacas, uma linha por faixa e a barra de cada trecho com Property Set. Acompanha os trechos; station tracking com a planta."),
-                    new CommandDefinition(C3DCommands.Pavimento.TextoFaixas, "Texto das faixas", "Insere no desenho o texto que identifica cada faixa (prefixo + numero), ao longo da faixa. Acompanha a numeracao das faixas."),
+                    new CommandDefinition(C3DCommands.Pavimento.TextoFaixas, "Texto das faixas", "Insere por clique o texto que identifica a faixa (prefixo + numero), com previa no cursor e no sentido da faixa; opcao Todas. Acompanha a numeracao das faixas."),
                     new CommandDefinition(C3DCommands.Pavimento.Legenda, "Legenda das solucoes", "Desenha a legenda das solucoes com trecho lancado: amostra da hachura, nome e descricao, com a area se pedido. Acompanha os trechos."),
                     new CommandDefinition(C3DCommands.Pavimento.Executar, "Acao do painel", "Executa a acao pedida no painel de pavimentacao.", ShowInRibbon: false)
                 }),

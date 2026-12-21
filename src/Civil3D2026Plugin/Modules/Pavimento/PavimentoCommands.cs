@@ -1166,60 +1166,93 @@ public sealed class PavimentoCommands
         {
             PavSessao s = PavSessao.De(doc);
             if (!Garantir(s, ed)) return;
-            PavRotulos? atual = s.Dados.Rotulos;
-            double altura = atual?.Altura ?? 1.0, passo = atual?.Passo ?? 100.0;
+            ModeloPavimento m = s.Modelo!;
+            double altura = s.Dados.Rotulos?.Altura ?? 1.0, passo = s.Dados.Rotulos?.Passo ?? 100.0;
             string prefixo = s.Dados.Config.PrefixoFaixa ?? PavConfig.PrefixoPadrao;
-            while (true)
+            int postos = 0;
+
+            // grava as medidas e o prefixo e poe em dia o que ja esta desenhado (textos e titulos do diagrama)
+            int Aplicar(Action<PavRotulos>? mudar, bool criar)
             {
-                string exemplo = (prefixo + "1").Trim();
-                var op = new PromptKeywordOptions($"\nTexto das faixas: \"{exemplo}\", Text height {Estaca.N(altura, "0.###")}, um a cada {Estaca.N(passo, "0.#")} m") { AllowNone = true };
-                op.Keywords.Add("Inserir"); op.Keywords.Add("Prefixo"); op.Keywords.Add("Altura"); op.Keywords.Add("Espacamento", "Espacamento", "Espaçamento");
-                if (atual != null) op.Keywords.Add("Apagar");
-                op.Keywords.Default = "Inserir";
-                PromptResult r = ed.GetKeywords(op);
-                if (r.Status != PromptStatus.OK && r.Status != PromptStatus.None) return;
-                string k = r.Status == PromptStatus.None ? "Inserir" : r.StringResult;
-                if (k == "Prefixo")
-                {
-                    var ps = new PromptStringOptions($"\nPrefixo da numeração das faixas (ponto = só o número) <{prefixo}>") { AllowSpaces = true };
-                    PromptResult pr = ed.GetString(ps);
-                    if (pr.Status != PromptStatus.OK) continue;
-                    if (pr.StringResult.Trim() == ".") prefixo = "";
-                    else if (pr.StringResult.Length > 0) prefixo = pr.StringResult.Length > 30 ? pr.StringResult[..30] : pr.StringResult;
-                    continue;
-                }
-                if (k == "Altura" || k == "Espacamento")
-                {
-                    bool h = k == "Altura";
-                    var po = new PromptDoubleOptions(h ? "\nText height" : "\nDistância entre os textos de uma mesma faixa (m)")
-                        { DefaultValue = h ? altura : passo, UseDefaultValue = true, AllowNegative = false, AllowZero = false };
-                    PromptDoubleResult pd = ed.GetDouble(po);
-                    if (pd.Status != PromptStatus.OK) continue;
-                    if (h) altura = Math.Max(0.01, pd.Value); else passo = Math.Max(5.0, pd.Value);
-                    continue;
-                }
-                var relogio = System.Diagnostics.Stopwatch.StartNew();
                 using AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction();
-                if (k == "Apagar")
-                {
-                    PavimentoAnotacoes.ApagarRotulos(doc.Database, tr, s.Dados);
-                    PavimentoStore.Gravar(doc.Database, tr, s.Dados);
-                    tr.Commit();
-                    ed.WriteMessage("\n  Textos das faixas apagados. U desfaz.");
-                    PluginLog.Info(Modulo, "Textos das faixas apagados pelo comando");
-                    break;
-                }
-                PavRotulos novo = atual ?? new PavRotulos();
-                novo.Altura = altura; novo.Passo = passo;
-                s.Dados.Rotulos = novo;
+                PavRotulos? r = s.Dados.Rotulos;
+                if (r == null && criar) s.Dados.Rotulos = r = new PavRotulos { Automatico = false };
+                if (r != null) { r.Altura = altura; r.Passo = passo; mudar?.Invoke(r); }
                 s.Dados.Config.PrefixoFaixa = prefixo;
-                int n = PavimentoAnotacoes.DesenharRotulos(doc.Database, tr, s, forcar: true);
+                int n = r != null ? PavimentoAnotacoes.DesenharRotulos(doc.Database, tr, s, forcar: false) : 0;
                 PavimentoStore.Gravar(doc.Database, tr, s.Dados);
                 tr.Commit();
-                ed.WriteMessage($"\n  {n} texto(s) de faixa no layer {PavimentoAnotacoes.LayerFaixas}. Acompanham a numeração das faixas; U desfaz.");
-                PluginLog.Info(Modulo, $"Textos das faixas: {n} em {relogio.ElapsedMilliseconds} ms, prefixo \"{prefixo}\"");
-                break;
+                return n;
             }
+
+            while (true)
+            {
+                var jig = new PavimentoTextoFaixaJig(doc.Database, m, s.Dados.Config, altura, s.Dados.Rotulos != null);
+                PromptResult r;
+                try { r = ed.Drag(jig); }
+                finally { jig.Soltar(); }
+                if (r.Status == PromptStatus.Keyword)
+                {
+                    switch (r.StringResult)
+                    {
+                        case "Prefixo":
+                        {
+                            var ps = new PromptStringOptions($"\nPrefixo da numeração das faixas (ponto = só o número) <{prefixo}>") { AllowSpaces = true };
+                            PromptResult pr = ed.GetString(ps);
+                            if (pr.Status != PromptStatus.OK || pr.StringResult.Length == 0) break;
+                            prefixo = pr.StringResult.Trim() == "." ? "" : pr.StringResult.Length > 30 ? pr.StringResult[..30] : pr.StringResult;
+                            Aplicar(null, criar: false);
+                            break;
+                        }
+                        case "Altura":
+                        case "Espacamento":
+                        {
+                            bool h = r.StringResult == "Altura";
+                            var po = new PromptDoubleOptions(h ? "\nText height" : "\nDistância entre os textos de uma mesma faixa na opção Todas (m)")
+                                { DefaultValue = h ? altura : passo, UseDefaultValue = true, AllowNegative = false, AllowZero = false };
+                            PromptDoubleResult pd = ed.GetDouble(po);
+                            if (pd.Status != PromptStatus.OK) break;
+                            if (h) altura = Math.Max(0.01, pd.Value); else passo = Math.Max(5.0, pd.Value);
+                            Aplicar(null, criar: false);
+                            break;
+                        }
+                        case "Todas":
+                        {
+                            var relogio = System.Diagnostics.Stopwatch.StartNew();
+                            int n = Aplicar(x => x.Automatico = true, criar: true);
+                            ed.WriteMessage($"\n  Texto em todas as faixas, um a cada {Estaca.N(passo, "0.#")} m: {n} texto(s) no layer {PavimentoAnotacoes.LayerFaixas}.");
+                            PluginLog.Info(Modulo, $"Textos das faixas (todas): {n} em {relogio.ElapsedMilliseconds} ms");
+                            break;
+                        }
+                        case "Apagar":
+                        {
+                            var ok = new PromptKeywordOptions("\nApagar todos os textos de faixa do desenho?") { AllowNone = true };
+                            ok.Keywords.Add("Sim"); ok.Keywords.Add("Nao", "Nao", "Não");
+                            ok.Keywords.Default = "Nao";
+                            PromptResult pk = ed.GetKeywords(ok);
+                            if (pk.Status != PromptStatus.OK || pk.StringResult != "Sim") break;
+                            using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+                            {
+                                PavimentoAnotacoes.ApagarRotulos(doc.Database, tr, s.Dados);
+                                PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+                                tr.Commit();
+                            }
+                            ed.WriteMessage("\n  Textos das faixas apagados. U desfaz.");
+                            PluginLog.Info(Modulo, "Textos das faixas apagados pelo comando");
+                            break;
+                        }
+                    }
+                    continue;
+                }
+                if (r.Status != PromptStatus.OK) break;
+                if (jig.Faixa == null) { ed.WriteMessage("\n  Clique dentro de uma faixa."); continue; }
+                var tempo = System.Diagnostics.Stopwatch.StartNew();
+                EstAf ea = jig.Local;
+                Aplicar(x => x.ListaPontos().Add(new PavPontoRotulo { Estaca = ea.Estaca, Afast = ea.Afast }), criar: true);
+                postos++;
+                PluginLog.Diag(Modulo, $"Texto da faixa {jig.Faixa.Numero} na estaca {Estaca.Texto(ea.Estaca)}: {tempo.ElapsedMilliseconds} ms");
+            }
+            if (postos > 0) ed.WriteMessage($"\n  {postos} texto(s) de faixa no layer {PavimentoAnotacoes.LayerFaixas}. Acompanham a numeração das faixas; U desfaz.");
         }
         catch (System.Exception ex) { Falha(ex, "inserir os textos das faixas"); }
         PavSessao.Avisar();
