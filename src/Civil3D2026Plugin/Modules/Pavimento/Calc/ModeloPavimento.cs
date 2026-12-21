@@ -182,7 +182,42 @@ public sealed class ModeloPavimento
     public OpcoesModelo Opcoes { get; private set; } = new();
 
     private double _ox, _oy;
-    private Paths64? _corteExistente, _corteSarjeta, _pertoExistente, _bandaSarjeta, _pertoSarjeta;
+    private Paths64? _abertasExistente, _abertasSarjeta;
+    private readonly Dictionary<Paths64, Rect64[]> _caixas = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// So os caminhos de um conjunto grande (cortes do cadastro da via toda) cuja caixa encosta na dos caminhos dados: a
+    /// operacao com eles da o mesmo resultado e fica muito mais rapida (Alargamento de area: 1 s para 20 ms no SL15).
+    /// </summary>
+    private Paths64 Perto(Paths64 grande, Paths64 alvo) => alvo.Count == 0 ? grande : Perto(grande, Clipper.GetBounds(alvo));
+
+    private Paths64 Perto(Paths64 grande, Rect64 b)
+    {
+        if (grande.Count < 16) return grande;
+        if (!_caixas.TryGetValue(grande, out Rect64[]? cx))
+        {
+            cx = new Rect64[grande.Count];
+            for (int i = 0; i < cx.Length; i++) cx[i] = Clipper.GetBounds(grande[i]);
+            _caixas[grande] = cx;
+        }
+        var r = new Paths64();
+        for (int i = 0; i < cx.Length; i++) if (cx[i].Intersects(b)) r.Add(grande[i]);
+        return r;
+    }
+
+    /// <summary>Cresce (InflatePaths) so os caminhos que ficam perto do alvo: o mesmo resultado em volta dele, sem a via toda.</summary>
+    private Paths64 CrescerPerto(Paths64 caminhos, Paths64 alvo, double delta, JoinType juncao, EndType ponta)
+    {
+        if (caminhos.Count == 0 || alvo.Count == 0) return new Paths64();
+        Rect64 b = Clipper.GetBounds(alvo);
+        long d = (long)Math.Ceiling(Math.Abs(delta) + Regiao.Escala);   // folga de 1 m alem do crescimento
+        return Clipper.InflatePaths(Perto(caminhos, new Rect64(b.left - d, b.top - d, b.right + d, b.bottom + d)), delta, juncao, ponta);
+    }
+
+    // linhas do cadastro (bordo existente e sarjeta) como caminhos abertos; o corte de 6 mm e feito so em volta de cada alvo
+    private Paths64 AbertasExistente() => _abertasExistente ??= Abertas(_existente);
+    private Paths64 AbertasSarjeta() => _abertasSarjeta ??= Abertas(_sarjeta);
+    private Paths64 CortePerto(Paths64 abertas, Paths64 alvo) => CrescerPerto(abertas, alvo, 3, JoinType.Square, EndType.Square);
     private List<IReadOnlyList<Pt>> _existente = new();
     private List<IReadOnlyList<Pt>> _sarjeta = new();
 
@@ -901,10 +936,18 @@ public sealed class ModeloPavimento
     private Regiao FecharVao(Regiao alvo, Regiao nova, IEnumerable<Regiao> vizinhas)
     {
         if (nova.Vazia || Opcoes.VaoAteFaixaVizinha < 0.01) return nova;
+        // so as vizinhas perto do alvo, recortadas numa janela em volta dele (com folga bem maior que o vao): o resultado e o
+        // mesmo e a area pequena nao carrega a via inteira (Alargamento de area: 0,4 s para poucos ms no SL15)
+        Rect64 jan = Clipper.GetBounds(alvo.Caminhos);
+        long folga = (long)((2 * Opcoes.VaoAteFaixaVizinha + 1) * Regiao.Escala);
+        jan = new Rect64(jan.left - folga, jan.top - folga, jan.right + folga, jan.bottom + folga);
         var viz = new Paths64();
-        foreach (var v in vizinhas) viz.AddRange(v.Caminhos);
+        foreach (var v in vizinhas)
+            foreach (Path64 c in v.Caminhos)
+                if (Clipper.GetBounds(c).Intersects(jan)) viz.Add(c);
         if (viz.Count == 0) return nova;
-        viz = Clipper.Union(viz, FillRule.NonZero);
+        viz = Clipper.Intersect(viz, new Paths64 { jan.AsPath() }, FillRule.NonZero);
+        if (viz.Count == 0) return nova;
         var todos = new Paths64(nova.Caminhos); todos.AddRange(viz);
         double meio = 0.5 * Opcoes.VaoAteFaixaVizinha * Regiao.Escala, toque = 0.02 * Regiao.Escala;
         var fechada = Clipper.InflatePaths(Clipper.InflatePaths(Clipper.Union(todos, FillRule.NonZero), meio, JoinType.Miter, EndType.Polygon), -meio, JoinType.Miter, EndType.Polygon);
@@ -990,8 +1033,8 @@ public sealed class ModeloPavimento
     {
         if (_existenteDaArea.TryGetValue(a.Id, out var pronto)) return pronto;
         var r = new Paths64();
-        _corteExistente ??= Corte(Abertas(_existente));
-        if (_corteExistente.Count > 0)
+        Paths64 abertas = AbertasExistente();
+        if (abertas.Count > 0)
         {
             const double margem = 5;
             double de = Math.Max(Eixo.Inicio, a.De - margem), ate = Math.Min(Eixo.Fim, a.Ate + margem);
@@ -1005,7 +1048,7 @@ public sealed class ModeloPavimento
             }
             var uni = Clipper.Union(soma, FillRule.NonZero);
             uni = Clipper.InflatePaths(Clipper.InflatePaths(uni, 2, JoinType.Miter, EndType.Polygon), -2, JoinType.Miter, EndType.Polygon);
-            foreach (var parte in R(Clipper.Difference(uni, _corteExistente, FillRule.NonZero)).Partes())
+            foreach (var parte in R(Clipper.Difference(uni, CortePerto(abertas, uni), FillRule.NonZero)).Partes())
                 if (sem.Any(parte.Contem)) r.AddRange(parte.Caminhos);
         }
         _existenteDaArea[a.Id] = r;
@@ -1022,9 +1065,9 @@ public sealed class ModeloPavimento
     private Regiao Fatia(Regiao regiao, Func<Regiao, bool> dentro, double sarjetaSozinhaMin = 0)
     {
         if (regiao.Vazia) return regiao;
-        _corteExistente ??= Corte(Abertas(_existente));
-        if (_corteExistente.Count == 0) return Vazia();
-        var resto = R(Clipper.Difference(regiao.Caminhos, _corteExistente, FillRule.NonZero));
+        Paths64 abertas = AbertasExistente();
+        if (abertas.Count == 0) return Vazia();
+        var resto = R(Clipper.Difference(regiao.Caminhos, CortePerto(abertas, regiao.Caminhos), FillRule.NonZero));
         var fora = new Paths64();
         var internas = new Paths64();
         double min = Math.Max(Opcoes.LarguraMinFatia, Opcoes.AlargamentoMin);
@@ -1106,13 +1149,14 @@ public sealed class ModeloPavimento
         var r = new List<(Regiao Parte, bool Contorno)>();
         if (internas.Count == 0) return r;
         double e2 = Regiao.Escala * Regiao.Escala;
-        _pertoExistente ??= Clipper.InflatePaths(_corteExistente!, 0.02 * Regiao.Escala, JoinType.Square, EndType.Polygon);
+        // so o cadastro em volta dos pedacos: crescer as linhas da via toda levava 2 s
+        Paths64 pertoExistente = CrescerPerto(CortePerto(AbertasExistente(), internas), internas, 0.02 * Regiao.Escala, JoinType.Square, EndType.Polygon);
         // encosta no bordo existente ao longo de pelo menos meio metro
-        bool Colado(Regiao parte) => Math.Abs(Clipper.Area(Clipper.Intersect(parte.Caminhos, _pertoExistente, FillRule.NonZero))) >= 0.01 * e2;
+        bool Colado(Regiao parte) => Math.Abs(Clipper.Area(Clipper.Intersect(parte.Caminhos, Perto(pertoExistente, parte.Caminhos), FillRule.NonZero))) >= 0.01 * e2;
 
-        _corteSarjeta ??= Corte(Abertas(_sarjeta));
-        if (_corteSarjeta.Count > 0)
-            foreach (var parte in R(Clipper.Difference(internas, _corteSarjeta, FillRule.NonZero)).Partes())
+        Paths64 sarjeta = AbertasSarjeta();
+        if (sarjeta.Count > 0)
+            foreach (var parte in R(Clipper.Difference(internas, CortePerto(sarjeta, internas), FillRule.NonZero)).Partes())
             {
                 if (2 * parte.Area / Math.Max(1e-6, parte.Perimetro()) > Opcoes.LarguraMaxSarjeta) continue;
                 if (!Colado(parte)) continue;
@@ -1122,12 +1166,12 @@ public sealed class ModeloPavimento
 
         // onde o cadastro nao tem o contorno da sarjeta (nenhuma linha dele por perto): faixa de largura fixa a partir do
         // bordo existente
-        _bandaSarjeta ??= Clipper.InflatePaths(Abertas(_existente), Opcoes.LarguraSarjetaExistente * Regiao.Escala, JoinType.Round, EndType.Butt);
-        var banda = Clipper.Intersect(internas, _bandaSarjeta, FillRule.NonZero);
-        if (_corteSarjeta.Count > 0 && banda.Count > 0)
+        var banda = Clipper.Intersect(internas,
+            CrescerPerto(AbertasExistente(), internas, Opcoes.LarguraSarjetaExistente * Regiao.Escala, JoinType.Round, EndType.Butt), FillRule.NonZero);
+        if (sarjeta.Count > 0 && banda.Count > 0)
         {
-            _pertoSarjeta ??= Clipper.InflatePaths(Abertas(_sarjeta), (Opcoes.LarguraMaxSarjeta + 0.5) * Regiao.Escala, JoinType.Square, EndType.Square);
-            banda = Clipper.Difference(banda, _pertoSarjeta, FillRule.NonZero);
+            banda = Clipper.Difference(banda,
+                CrescerPerto(sarjeta, banda, (Opcoes.LarguraMaxSarjeta + 0.5) * Regiao.Escala, JoinType.Square, EndType.Square), FillRule.NonZero);
         }
         foreach (var parte in R(banda).Partes())
             if (Colado(parte)) r.Add((parte, false));
@@ -1179,10 +1223,6 @@ public sealed class ModeloPavimento
             }
         return abertas;
     }
-
-    /// <summary>Corte fino (6 mm) ao longo das linhas.</summary>
-    private static Paths64 Corte(Paths64 abertas)
-        => abertas.Count == 0 ? new Paths64() : Clipper.InflatePaths(abertas, 3, JoinType.Square, EndType.Square);
 
     /// <summary>Posicao do numero de cada faixa dentro de um intervalo de estacas (um rotulo por faixa a cada passo).</summary>
     public List<(Tira Faixa, Pt Posicao, double Estaca)> Rotulos(double sMin, double sMax, double passo)

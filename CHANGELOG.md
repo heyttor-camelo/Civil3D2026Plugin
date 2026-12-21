@@ -1,3 +1,9 @@
+## 2.211.1 - PAVIMENTO v0.25.1: painel e Alargamento rapidos no SL15
+
+- O painel levava 22 a 27 s para reler o SL15 depois de montar as faixas (log do Civil do Heyvid, 21/12/2026). A causa era o Alargamento das areas a parte: cada um cortava a regiao com o cadastro da via toda (1.316 linhas de bordo existente e 2.001 de sarjeta) e fechava os vaos com todas as faixas juntas.
+- Agora o corte de 6 mm, a banda da sarjeta e o fechamento de vao usam so as linhas e as faixas em volta da area (folga de 1 m). Na copia do SL15, as regioes dos 76 trechos (20 de Alargamento): de 21,4 s para 2,2 s. Areas iguais (a maior diferenca, 0,003 m2, e arredondamento).
+- Conferido tambem o arraste da 2.210.0 numa copia do VR742: vizinho encolhe, coberto sai, mover, Estaca inicial e final digitadas; um U desfaz tudo; previa ~1 ms, soltar 25 a 40 ms. VR742 e SL11 iguais; testes 85 de 85.
+
 ## 2.211.0 - PAVIMENTO v0.25.0: ciclovia fora da numeracao das faixas
 
 - A pedido do Heyvid (21/12/2026), a ciclovia do meio da Tereza Cristina fica fora da numeracao: volta a ser area a parte (A3, 1.635 m2), que recebe solucao como as outras areas. Regra: a tira entre dois bordos coberta so em parte pelo pavimento do Corridor nao e faixa. A opcao CoberturaFaixaParcial (desligada) ainda deixa numera-la.
