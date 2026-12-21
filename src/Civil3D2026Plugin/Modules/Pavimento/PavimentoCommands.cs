@@ -1267,9 +1267,22 @@ public sealed class PavimentoCommands
 
     /// <summary>
     /// PAV-DIVISA e PAV-BORDO sao linhas de apoio: nao plotam e ficam com VP Freeze em todas as viewports (pedido do Heyvid
-    /// em 21/12/2026). Feito uma vez por layer, quando ele ainda plota ou ainda nasce visivel em viewport nova; depois disso
-    /// o que o usuario mudar a mao (descongelar numa viewport) fica.
+    /// em 21/12/2026). Feito uma vez por layer (marca APOIO no XData do layer); depois disso o que o usuario mudar a mao
+    /// (descongelar numa viewport, ligar o plot) fica. ViewportVisibilityDefault = true e o New VP Freeze (conferido em copia:
+    /// viewport nova nasce com o layer congelado). O layer do C3DPAVDIVISA ja nasce sem plotar, por isso o criterio e a marca.
     /// </summary>
+    private const string MarcaApoio = "APOIO";
+
+    private static void GarantirRegApp(AcadDb.Transaction tr, AcadDb.Database db, string nome)
+    {
+        var tab = (AcadDb.RegAppTable)tr.GetObject(db.RegAppTableId, AcadDb.OpenMode.ForRead);
+        if (tab.Has(nome)) return;
+        tab.UpgradeOpen();
+        var r = new AcadDb.RegAppTableRecord { Name = nome };
+        tab.Add(r);
+        tr.AddNewlyCreatedDBObject(r, true);
+    }
+
     internal static void LayersDeApoio(Document doc)
     {
         try
@@ -1282,10 +1295,14 @@ public sealed class PavimentoCommands
             {
                 if (!lt.Has(nome)) continue;
                 var l = (AcadDb.LayerTableRecord)tr.GetObject(lt[nome], AcadDb.OpenMode.ForRead);
-                if (!l.IsPlottable && !l.ViewportVisibilityDefault) continue;
+                if (l.XData?.AsArray().Any(v => v.Value is string t && t == MarcaApoio) == true) continue;
+                if (acertar.Count == 0) GarantirRegApp(tr, db, PavimentoHatch.RegApp);
                 l.UpgradeOpen();
                 l.IsPlottable = false;
-                l.ViewportVisibilityDefault = false;   // viewport nova ja nasce com o layer congelado
+                l.ViewportVisibilityDefault = true;   // New VP Freeze: viewport nova ja nasce com o layer congelado
+                l.XData = new AcadDb.ResultBuffer(
+                    new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataRegAppName, PavimentoHatch.RegApp),
+                    new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataAsciiString, MarcaApoio));
                 acertar.Add(l.ObjectId);
             }
             if (acertar.Count == 0) return;
@@ -1296,11 +1313,11 @@ public sealed class PavimentoCommands
                 var lay = (AcadDb.Layout)tr.GetObject(e.Value, AcadDb.OpenMode.ForRead);
                 if (lay.ModelType) continue;
                 var btr = (AcadDb.BlockTableRecord)tr.GetObject(lay.BlockTableRecordId, AcadDb.OpenMode.ForRead);
-                bool primeira = true;
+                // todas as viewports, a da propria folha tambem: a ordem no layout nao garante qual e ela, e congelar ali so
+                // afeta o que estiver no paper space nesses layers (nada)
                 foreach (AcadDb.ObjectId id in btr)
                 {
                     if (id.ObjectClass.Name != "AcDbViewport") continue;
-                    if (primeira) { primeira = false; continue; }   // a primeira viewport do layout e a propria folha
                     try
                     {
                         var vp = (AcadDb.Viewport)tr.GetObject(id, AcadDb.OpenMode.ForWrite);

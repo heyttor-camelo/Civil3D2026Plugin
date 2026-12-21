@@ -1,3 +1,9 @@
+## 2.214.1 - PAVIMENTO v0.26.1: PAV-DIVISA e PAV-BORDO congelam de fato nas viewports
+
+- Conferido em copia do SL21 PAV (3 layouts, 12 viewports): na 2.214.0 o PAV-DIVISA nao congelava em nenhuma viewport, porque o layer criado pelo C3DPAVDIVISA ja nasce sem plotar e isso era lido como ja feito; e o New VP Freeze ficava desligado (ViewportVisibilityDefault = true e que congela em viewport nova, conferido criando viewport na copia).
+- Agora o acerto e feito uma vez por layer (marca APOIO no XData do layer): Plot desligado, New VP Freeze ligado e VP Freeze em todas as viewports dos layouts. A segunda leitura nao refaz nada, e o que for descongelado a mao numa viewport fica.
+- Copias: SL21 PAV com VP Freeze nas 12 viewports e na viewport nova, faixas lidas iguais (1 a 7, 15.975 m2, 36 divisas), acerto em 10 ms. Text style PAV-FAIXAS (VR742): textos antigos (fonte no texto, estilo Standard) passam para PAV-FAIXAS sem fonte propria na primeira gravacao (78 ms); estilo criado em Arial (arial.ttf); trocar fonte e Width factor no estilo vale para todos e o plugin nao sobrescreve; prefixo e U seguem certos.
+
 ## 2.214.0 - PAVIMENTO v0.26.0: Text style proprio dos textos das faixas; PAV-DIVISA sem plotar e com VP Freeze
 
 Pedido do Heyvid em 21/12/2026: "alem de layer proprio para os textos que vao nas faixas, quero que use apenas um estilo de texto, que ai eu posso alterar a vontade com mais facilidade".
