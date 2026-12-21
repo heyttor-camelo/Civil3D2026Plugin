@@ -1154,6 +1154,158 @@ public sealed class PavimentoCommands
         PavSessao.Avisar();
     }
 
+    // ------------------------------------------------------------------ textos das faixas e legenda no DWG
+
+    [CommandMethod(C3DCommands.Pavimento.TextoFaixas, CommandFlags.Modal)]
+    public void TextoFaixas()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        Editor ed = doc.Editor;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            if (!Garantir(s, ed)) return;
+            PavRotulos? atual = s.Dados.Rotulos;
+            double altura = atual?.Altura ?? 1.0, passo = atual?.Passo ?? 100.0;
+            string prefixo = s.Dados.Config.PrefixoFaixa ?? PavConfig.PrefixoPadrao;
+            while (true)
+            {
+                string exemplo = (prefixo + "1").Trim();
+                var op = new PromptKeywordOptions($"\nTexto das faixas: \"{exemplo}\", Text height {Estaca.N(altura, "0.###")}, um a cada {Estaca.N(passo, "0.#")} m") { AllowNone = true };
+                op.Keywords.Add("Inserir"); op.Keywords.Add("Prefixo"); op.Keywords.Add("Altura"); op.Keywords.Add("Espacamento", "Espacamento", "Espaçamento");
+                if (atual != null) op.Keywords.Add("Apagar");
+                op.Keywords.Default = "Inserir";
+                PromptResult r = ed.GetKeywords(op);
+                if (r.Status != PromptStatus.OK && r.Status != PromptStatus.None) return;
+                string k = r.Status == PromptStatus.None ? "Inserir" : r.StringResult;
+                if (k == "Prefixo")
+                {
+                    var ps = new PromptStringOptions($"\nPrefixo da numeração das faixas (ponto = só o número) <{prefixo}>") { AllowSpaces = true };
+                    PromptResult pr = ed.GetString(ps);
+                    if (pr.Status != PromptStatus.OK) continue;
+                    if (pr.StringResult.Trim() == ".") prefixo = "";
+                    else if (pr.StringResult.Length > 0) prefixo = pr.StringResult.Length > 30 ? pr.StringResult[..30] : pr.StringResult;
+                    continue;
+                }
+                if (k == "Altura" || k == "Espacamento")
+                {
+                    bool h = k == "Altura";
+                    var po = new PromptDoubleOptions(h ? "\nText height" : "\nDistância entre os textos de uma mesma faixa (m)")
+                        { DefaultValue = h ? altura : passo, UseDefaultValue = true, AllowNegative = false, AllowZero = false };
+                    PromptDoubleResult pd = ed.GetDouble(po);
+                    if (pd.Status != PromptStatus.OK) continue;
+                    if (h) altura = Math.Max(0.01, pd.Value); else passo = Math.Max(5.0, pd.Value);
+                    continue;
+                }
+                var relogio = System.Diagnostics.Stopwatch.StartNew();
+                using AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction();
+                if (k == "Apagar")
+                {
+                    PavimentoAnotacoes.ApagarRotulos(doc.Database, tr, s.Dados);
+                    PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+                    tr.Commit();
+                    ed.WriteMessage("\n  Textos das faixas apagados. U desfaz.");
+                    PluginLog.Info(Modulo, "Textos das faixas apagados pelo comando");
+                    break;
+                }
+                PavRotulos novo = atual ?? new PavRotulos();
+                novo.Altura = altura; novo.Passo = passo;
+                s.Dados.Rotulos = novo;
+                s.Dados.Config.PrefixoFaixa = prefixo;
+                int n = PavimentoAnotacoes.DesenharRotulos(doc.Database, tr, s, forcar: true);
+                PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+                tr.Commit();
+                ed.WriteMessage($"\n  {n} texto(s) de faixa no layer {PavimentoAnotacoes.LayerFaixas}. Acompanham a numeração das faixas; U desfaz.");
+                PluginLog.Info(Modulo, $"Textos das faixas: {n} em {relogio.ElapsedMilliseconds} ms, prefixo \"{prefixo}\"");
+                break;
+            }
+        }
+        catch (System.Exception ex) { Falha(ex, "inserir os textos das faixas"); }
+        PavSessao.Avisar();
+    }
+
+    [CommandMethod(C3DCommands.Pavimento.Legenda, CommandFlags.Modal)]
+    public void Legenda()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        Editor ed = doc.Editor;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            if (s.SugerirConfig()) s.Gravar();
+            PavLegenda? atual = s.Dados.Legenda;
+            double texto = atual?.Texto ?? s.Dados.Diagrama?.Texto ?? 1.5;
+            bool areas = atual?.Areas ?? false;
+            double x, y;
+            while (true)
+            {
+                var op = new PromptPointOptions(atual == null
+                    ? "\nCanto superior esquerdo da legenda"
+                    : "\nNovo canto superior esquerdo da legenda <redesenhar no lugar>") { AllowNone = atual != null };
+                op.Keywords.Add("Texto"); op.Keywords.Add("Areas", "Areas", "Áreas");
+                if (atual != null) op.Keywords.Add("Apagar");
+                op.AppendKeywordsToMessage = true;
+                PromptPointResult r = ed.GetPoint(op);
+                if (r.Status == PromptStatus.Keyword)
+                {
+                    if (r.StringResult == "Texto")
+                    {
+                        var po = new PromptDoubleOptions("\nText height") { DefaultValue = texto, UseDefaultValue = true, AllowNegative = false, AllowZero = false };
+                        PromptDoubleResult pd = ed.GetDouble(po);
+                        if (pd.Status == PromptStatus.OK) texto = Math.Max(0.01, pd.Value);
+                    }
+                    else if (r.StringResult == "Areas")
+                    {
+                        areas = !areas;
+                        ed.WriteMessage(areas ? "\n  Com a área total de cada solução." : "\n  Sem a área das soluções.");
+                    }
+                    else if (r.StringResult == "Apagar")
+                    {
+                        using AcadDb.Transaction tra = doc.Database.TransactionManager.StartTransaction();
+                        PavimentoAnotacoes.ApagarLegenda(doc.Database, tra, s.Dados);
+                        PavimentoStore.Gravar(doc.Database, tra, s.Dados);
+                        tra.Commit();
+                        ed.WriteMessage("\n  Legenda apagada. U desfaz.");
+                        PluginLog.Info(Modulo, "Legenda apagada pelo comando");
+                        PavSessao.Avisar();
+                        return;
+                    }
+                    continue;
+                }
+                if (r.Status == PromptStatus.None && atual != null)
+                {
+                    x = atual.X; y = atual.Y;
+                    if (PavimentoAnotacoes.Canto(doc.Database, atual) is Point2d c) { x = c.X; y = c.Y; }
+                }
+                else if (r.Status == PromptStatus.OK)
+                {
+                    Point3d w = r.Value.TransformBy(ed.CurrentUserCoordinateSystem);
+                    x = w.X; y = w.Y;
+                }
+                else return;
+                break;
+            }
+
+            var relogio = System.Diagnostics.Stopwatch.StartNew();
+            using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+            {
+                PavLegenda l = atual ?? new PavLegenda();
+                l.X = x; l.Y = y; l.Texto = texto; l.Areas = areas;
+                s.Dados.Legenda = l;
+                PavimentoAnotacoes.DesenharLegenda(doc.Database, tr, s.Dados, forcar: true);
+                PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+                tr.Commit();
+            }
+            int n = s.Dados.Trechos.Select(t => t.Solucao).Distinct(StringComparer.CurrentCultureIgnoreCase).Count();
+            ed.WriteMessage($"\n  Legenda com {n} solução(ões) no layer {PavimentoAnotacoes.LayerLegenda}. Acompanha os trechos; mova pelo retângulo de fora. U desfaz.");
+            PluginLog.Info(Modulo, $"Legenda: {n} soluções em {relogio.ElapsedMilliseconds} ms");
+        }
+        catch (System.Exception ex) { Falha(ex, "desenhar a legenda"); }
+        PavSessao.Avisar();
+    }
+
     [CommandMethod(C3DCommands.Pavimento.Selecionar, CommandFlags.Modal | CommandFlags.UsePickSet | CommandFlags.Redraw)]
     public void Selecionar()
     {

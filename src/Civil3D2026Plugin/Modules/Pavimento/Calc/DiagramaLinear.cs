@@ -16,6 +16,8 @@ public sealed class OpcoesDiagrama
     public double EscalaH { get; set; } = 1.0;
     /// <summary>Texto do cabecalho.</summary>
     public string Titulo { get; set; } = "";
+    /// <summary>Prefixo do titulo de cada linha de faixa (prefixo + numero).</summary>
+    public string PrefixoFaixa { get; set; } = "FAIXA ";
 }
 
 /// <summary>Linha do diagrama. Camada: MOLDURA, ESTACAS ou GRADE.</summary>
@@ -123,7 +125,7 @@ public sealed class DiagramaLinear
         foreach (int n in m.NumerosDeFaixa)
         {
             linhaFaixa[n] = d.Titulos.Count;
-            d.Titulos.Add("FAIXA " + n.ToString(Br));
+            d.Titulos.Add((o.PrefixoFaixa + n.ToString(Br)).Trim());
         }
         var linhaArea = new Dictionary<string, int>();
         int primeira = d.Titulos.Count;

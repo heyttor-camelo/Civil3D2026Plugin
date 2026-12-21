@@ -1,3 +1,13 @@
+## 2.204.0 - PAVIMENTO v0.18.0: texto das faixas e legenda das solucoes no DWG; prefixo na numeracao
+
+Pedidos do Heyvid em 21/12/2026.
+
+- `C3DPAVTEXTOFAIXAS` (botao "Texto das faixas" no painel): insere no desenho o texto que identifica cada faixa, no meio da largura e ao longo dela, um a cada 100 m (cada faixa tem pelo menos um). Opcoes na linha de comando: Prefixo, Altura, Espacamento, Apagar. MText em Arial no layer `PAV-FAIXAS`. O texto muda sozinho quando a faixa e renumerada (`C3DPAVNUMERAR`), quando o prefixo muda ou quando a geometria das faixas muda: e conferido a cada gravacao do modulo e so e refeito se algo mudou. Apagar todos os textos a mao desliga a atualizacao.
+- Prefixo da numeracao das faixas (opcao Prefixo do mesmo comando): a identificacao da faixa no desenho passa a ser prefixo + numero ("FAIXA 1", "FX-1", "F1"; ponto = so o numero). Vale para o texto das faixas e para o titulo das linhas do diagrama linear no DWG, que e refeito junto. Padrao "FAIXA ". Os numeros que aparecem na hora de clicar a faixa e as listas do painel continuam so com o numero.
+- `C3DPAVLEGENDA` (botao "Legenda no DWG"): desenha a legenda das solucoes que tem trecho lancado, com a amostra da hachura (no layer da solucao: cor, Hatch pattern e Transparency iguais aos da planta), o nome e a descricao; opcao Areas acrescenta a area total de cada solucao. Layer `PAV-LEGENDA`. Acompanha o projeto: solucao que ganha o primeiro trecho entra, a que fica sem trecho sai, nome, descricao e Hatch pattern alterados sao refeitos. Mover o retangulo de fora leva a legenda para o lugar novo; apagar esse retangulo desliga a legenda.
+- Tempo de cada gravacao com textos e legenda vai para o C3DLOG ("textos e legenda N ms").
+- So compilado na nuvem (0 erros, 67 testes); nada rodou no Civil.
+
 ## 2.203.0 - PAVIMENTO v0.17.0: cotas das placas do PED pelo eixo; estaca digitada com soma
 
 Pedidos do Heyvid em 21/12/2026.

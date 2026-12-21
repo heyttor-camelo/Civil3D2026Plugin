@@ -48,6 +48,16 @@ internal sealed class PavConfig
     public int Transparencia { get; set; } = 40;
     /// <summary>Altura do texto das cotas e das etiquetas de junta das placas de concreto (m do desenho; 0,30 = 2 mm em 1:150).</summary>
     public double TextoPlacas { get; set; } = 0.30;
+    /// <summary>
+    /// Prefixo da numeracao das faixas nos textos do desenho e no diagrama linear ("FAIXA " + 1). Nulo = ainda nao
+    /// escolhido (desenho anterior a 2.204.0): vale "FAIXA ". Vazio = so o numero.
+    /// </summary>
+    public string? PrefixoFaixa { get; set; }
+
+    public const string PrefixoPadrao = "FAIXA ";
+
+    /// <summary>Identificacao da faixa como vai para o desenho: prefixo + numero.</summary>
+    public string NomeDaFaixa(int numero) => (PrefixoFaixa ?? PrefixoPadrao) + numero.ToString(CultureInfo.GetCultureInfo("pt-BR"));
 
     public static bool Casa(string layer, IEnumerable<string> padroes)
     {
@@ -167,6 +177,36 @@ internal sealed class PavDiagrama
     public double Pe { get; set; }
 }
 
+/// <summary>
+/// Textos de identificacao das faixas desenhados no DWG (C3DPAVTEXTOFAIXAS). Sao refeitos sozinhos quando a numeracao,
+/// o prefixo ou a geometria das faixas mudam (<see cref="PavimentoAnotacoes.Atualizar"/>).
+/// </summary>
+internal sealed class PavRotulos
+{
+    public double Altura { get; set; } = 1.0;
+    /// <summary>Distancia entre os textos de uma mesma faixa (m de via); cada faixa tem pelo menos um.</summary>
+    public double Passo { get; set; } = 100.0;
+    public List<string> Entidades { get; set; } = new();
+    public string Assinatura { get; set; } = "";
+}
+
+/// <summary>
+/// Legenda das solucoes desenhada no DWG (C3DPAVLEGENDA): uma linha por solucao com trecho lancado. E refeita sozinha
+/// quando as solucoes em uso mudam; se o usuario mover o retangulo de fora, ela e refeita no lugar novo.
+/// </summary>
+internal sealed class PavLegenda
+{
+    /// <summary>Canto de cima, a esquerda, do retangulo de fora (WCS).</summary>
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Texto { get; set; } = 1.5;
+    /// <summary>Mostra a area total de cada solucao.</summary>
+    public bool Areas { get; set; }
+    public string Ancora { get; set; } = "";
+    public List<string> Entidades { get; set; } = new();
+    public string Assinatura { get; set; } = "";
+}
+
 /// <summary>Tudo o que o modulo grava no DWG.</summary>
 internal sealed class PavDados
 {
@@ -180,6 +220,10 @@ internal sealed class PavDados
     public int ProximoId { get; set; } = 1;
     /// <summary>Diagrama linear desenhado no DWG (C3DPAVDIAGRAMA); nulo = nao ha.</summary>
     public PavDiagrama? Diagrama { get; set; }
+    /// <summary>Textos das faixas no DWG (C3DPAVTEXTOFAIXAS); nulo = nao ha.</summary>
+    public PavRotulos? Rotulos { get; set; }
+    /// <summary>Legenda das solucoes no DWG (C3DPAVLEGENDA); nulo = nao ha.</summary>
+    public PavLegenda? Legenda { get; set; }
 
     /// <summary>Solucoes da nota de servico de referencia (Av. Waldyr Soeiro), ja com a descricao do tratamento.</summary>
     public static List<PavSolucao> SolucoesPadrao() => new List<PavSolucao>

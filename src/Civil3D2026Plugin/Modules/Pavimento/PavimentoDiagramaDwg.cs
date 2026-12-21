@@ -35,6 +35,7 @@ internal static class PavimentoDiagramaDwg
         return DiagramaLinear.Montar(m, trechos, new OpcoesDiagrama
         {
             Texto = d.Texto, AlturaLinha = d.AlturaLinha, EscalaH = d.EscalaH,
+            PrefixoFaixa = dados.Config.PrefixoFaixa ?? PavConfig.PrefixoPadrao,
             Titulo = "DIAGRAMA LINEAR DO PAVIMENTO" + (dados.Config.Alignment.Length > 0 ? " - " + dados.Config.Alignment : ""),
         });
     }

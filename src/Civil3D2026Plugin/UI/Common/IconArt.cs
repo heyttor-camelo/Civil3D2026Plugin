@@ -119,6 +119,8 @@ internal static class IconArt
         ["pav-layer"] = new (char, string)[] { ('L', "M1.8,12.4 L14.2,5.6"), ('A', "M8,4.4 V13.6 M3.4,9 H12.6"), ('S', "M6.8,7.8 h2.4 v2.4 h-2.4 Z") },
         ["pav-diagrama"] = new (char, string)[] { ('L', "M1.5,3.4 H14.5 M3,2 V4.8 M8,2 V4.8 M13,2 V4.8"), ('F', "M2,6.6 H8.6 V8.8 H2 Z M6,11 H13.6 V13.2 H6 Z"), ('S', "M10,6.6 h3.6 v2.2 h-3.6 Z") },
         ["pav-diagrama-dwg"] = new (char, string)[] { ('L', "M1.5,2.6 H14.5 V10.4 H1.5 Z M4.5,2.6 V10.4"), ('F', "M5.6,4.2 H10.4 V6 H5.6 Z M8.6,7.2 H13.4 V9 H8.6 Z"), ('S', "M9.2,11.4 h1.6 v1.5 h1.5 l-2.3,2.5 l-2.3,-2.5 h1.5 Z") },
+        ["pav-texto-faixas"] = new (char, string)[] { ('L', "M1.5,3 H14.5 M1.5,13 H14.5"), ('A', "M1.5,8 H4 M12,8 H14.5"), ('S', "M6.2,6.4 L8,5.2 V10.8 M6.4,10.8 H9.8") },
+        ["pav-legenda"] = new (char, string)[] { ('L', "M1.5,2 H14.5 V14 H1.5 Z M8,5.1 H12.6 M8,8 H12.6 M8,10.9 H11.2"), ('F', "M3.4,4.1 H6.4 V6.1 H3.4 Z M3.4,9.9 H6.4 V11.9 H3.4 Z"), ('S', "M3.4,7 h3 v2 h-3 Z") },
         ["pav-planta"] = new (char, string)[] { ('L', "M1.5,10.5 C6,10.5 9.5,7.5 10.5,2 M6,14.5 C11,13.5 14,9 14.6,3.5"), ('A', "M3.4,12.6 C5,12.4 6.4,11.9 7.6,11.2 M9.6,9.7 C10.9,8.5 11.8,7 12.3,5.4") },
     };
 
@@ -263,6 +265,8 @@ internal static class IconArt
         ["C3DPAVIMPLANTAR"] = ("pav-implantar", null),
         ["C3DPAVSOLIDOS"] = ("pav-solidos", null),
         ["C3DPAVDIAGRAMA"] = ("pav-diagrama-dwg", null),
+        ["C3DPAVTEXTOFAIXAS"] = ("pav-texto-faixas", null),
+        ["C3DPAVLEGENDA"] = ("pav-legenda", null),
         ["TESTEDLL"] = ("teste", null),
     };
 

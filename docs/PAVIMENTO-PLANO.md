@@ -480,3 +480,21 @@ Pedidos do Heyvid em 20/12/2026 depois de usar a 2.200.3 em tela ("ter o maximo 
 - Marcas: `PavimentoGripMarcas` gira a forma pelo sentido do eixo no ponto.
 - Sem modelo montado nao ha grips proprios (valem os da Hatch).
 
+## 7.19 Texto das faixas, prefixo e legenda no DWG (plugin 2.204.0, Pavimento 0.18.0)
+
+Pedidos de 21/12/2026: botao para inserir o texto que identifica as faixas (alterado quando a identificacao muda), opcao de
+prefixo na numeracao e botao para inserir legenda automatica, atualizada conforme o projeto.
+
+- `PavimentoAnotacoes.cs`: as duas anotacoes sao entidades soltas com XData RegApp `C3D_PAV_ANOTACAO` (marcas FAIXA,
+  LEGENDA, ANCORA), guardadas em `PavDados.Rotulos` (`PavRotulos`) e `PavDados.Legenda` (`PavLegenda`) com os handles e um
+  resumo SHA-256. `PavimentoStore.Gravar` chama `PavimentoAnotacoes.Atualizar` depois do diagrama: so refaz se o resumo mudou.
+- Texto das faixas: posicoes de `ModeloPavimento.Rotulos` (meio da largura, um a cada Passo), girado pelo eixo e sempre
+  legivel; precisa do modelo montado. Todos os textos apagados a mao = deixa de existir.
+- Prefixo: `PavConfig.PrefixoFaixa` (nulo = "FAIXA "), `PavConfig.NomeDaFaixa`. Usado no texto das faixas e em
+  `OpcoesDiagrama.PrefixoFaixa` (titulo das linhas do diagrama no DWG). Escolha minha: os numeros transientes de
+  `PavimentoTela` e as listas do painel continuam so com o numero.
+- Legenda: uma linha por solucao com trecho (ordem da lista de solucoes); amostra = Hatch + contorno no layer da solucao;
+  largura das colunas medida com `MText.ActualWidth`; ancora = retangulo de fora (vertice 0 = canto de cima a esquerda),
+  como no diagrama. Nao precisa do modelo.
+- Nao feito: campo do prefixo na aba Configuracao (so pelo comando); legenda com simbolos de bordo existente, juntas do PED;
+  texto das areas fora das faixas.

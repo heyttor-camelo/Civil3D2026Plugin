@@ -73,6 +73,12 @@ public class DiagramaTests
         // a assinatura muda quando um trecho muda e so entao
         string a = d.Assinatura();
         Assert.Equal(a, DiagramaLinear.Montar(m, trechos, new OpcoesDiagrama { Titulo = "DIAGRAMA" }).Assinatura());
+        // prefixo da numeracao das faixas: muda o titulo das linhas e a assinatura
+        DiagramaLinear fx = DiagramaLinear.Montar(m, trechos, new OpcoesDiagrama { Titulo = "DIAGRAMA", PrefixoFaixa = "FX-" });
+        Assert.Contains("FX-" + f1, fx.Titulos);
+        Assert.Contains("FAIXA " + f1, d.Titulos);
+        Assert.NotEqual(a, fx.Assinatura());
+        Assert.Contains(f1.ToString(), DiagramaLinear.Montar(m, trechos, new OpcoesDiagrama { PrefixoFaixa = "" }).Titulos);
         trechos[0] = trechos[0] with { Fim = meio + 20 };
         Assert.NotEqual(a, DiagramaLinear.Montar(m, trechos, new OpcoesDiagrama { Titulo = "DIAGRAMA" }).Assinatura());
     }

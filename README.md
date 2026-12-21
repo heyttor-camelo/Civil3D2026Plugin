@@ -348,7 +348,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.17.0)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.18.0)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -389,6 +389,7 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
 - `C3DPAVNUMERAR` (numero da faixa), `C3DPAVUNIR` (faixa abrange uma area, ou isola; com a area unida o trecho da faixa
   pode ir ate o fim dela, ex. abertura de canteiro), `C3DPAVAPAGAR` (clique dentro dos trechos no desenho e Enter; opcao
   Hachuras para selecionar objetos), `C3DPAVHACHURA` (redesenha), `C3DPAVIMPLANTAR` (Implantacao na via toda: propoe um trecho de Alargamento para cada intervalo com pavimento novo, com lista para conferir), `C3DPAVSOLIDOS` (solidos 3D das camadas dos trechos, abaixo da TIN Surface do topo do pavimento, com Property Set `C3D_PAVIMENTO`; deixa o DWG bem maior e nao e necessario para o IFC), `C3DPAVDIAGRAMA` (diagrama linear desenhado no DWG: estacas, uma linha por faixa e a barra de cada trecho, com Property Set `C3D_PAVIMENTO_DIAGRAMA`; acompanha os trechos sozinho e tem station tracking com a planta; as barras tem grips para mudar as estacas, mover o trecho e mover a divisa de dois trechos vizinhos, com a planta acompanhando o arraste; as hachuras dos trechos em planta tem os mesmos grips, no meio da faixa; a moldura tem grips para mover o diagrama e mudar a escala horizontal e a altura das linhas; o botao direito abre o menu Pavimento com editar, estacas, estender, dividir, unir, solucao, limite, faixa, zoom e apagar), `C3DPAVRELER` (le o Corridor e os XREFs de novo),
+  `C3DPAVTEXTOFAIXAS` (texto que identifica cada faixa no desenho, com prefixo na numeracao; muda sozinho quando a faixa e renumerada), `C3DPAVLEGENDA` (legenda das solucoes com trecho lancado, com amostra da hachura; acompanha os trechos),
   `C3DPAVLAYER` (layer do XREF por clique). Em `C3DPAVTRECHO`, Solucao e uma lista de opcoes na linha de comando.
 - Listas: clique no cabecalho ordena; botao direito no cabecalho filtra a coluna (texto, ou um valor da propria coluna). Ao lado das listas, o quadro Propriedades / Camadas mostra os dados do que esta marcado (somas quando sao varias linhas, volumes por camada, placas e juntas do PED); Ctrl+C copia; liga e desliga em Exibir.
 - Cada hachura leva o Property Set `C3D_PAVIMENTO_TRECHO` (solucao, faixa, estacas, camadas, espessura, area, volume), sempre em dia com o painel. Em desenho antigo, use Redesenhar hachuras.

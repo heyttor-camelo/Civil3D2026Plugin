@@ -8,6 +8,12 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 21/12/2026 (manha) - nuvem - 2.203.0 e 2.204.0 (Pavimento 0.17.0 e 0.18.0)
+
+- 2.203.0: cotas das placas do PED pelo eixo e estaca digitada com soma (33+18,87+20). Entregue pelo notebook, so numerada (Civil dele aberto).
+- 2.204.0: `C3DPAVTEXTOFAIXAS` (texto das faixas no DWG, com prefixo na numeracao, refeito quando a faixa e renumerada) e `C3DPAVLEGENDA` (legenda das solucoes em uso, refeita com os trechos). Arquivo novo `PavimentoAnotacoes.cs`. Detalhes em docs/PAVIMENTO-PLANO.md 7.19.
+- Pendencias: 2.204.0 so compilada na nuvem; falta build, conferencia (tempo de cada gravacao com textos e legenda) e entrega no notebook. Sem resposta dele: o que e o "dr back"; placas de 5,00 exatos com sobra x placas iguais.
+
 ## 20/12/2026 (noite, 3) - nuvem - 2.200.3 e 2.201.0 (Pavimento 0.14.3 e 0.15.0): edicao pelo diagrama
 
 - 2.200.3: grips vermelhos tipo Corridor e texto da barra medido no desenho (entregue pelo notebook, DLL oficial).

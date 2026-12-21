@@ -47,7 +47,9 @@ internal static class PavimentoStore
         PavimentoPropriedades.Atualizar(db, tr, dados, trechos);
         long prop = relogio.ElapsedMilliseconds;
         PavimentoDiagramaDwg.Atualizar(db, tr, dados);
-        Civil3D2026Plugin.Infrastructure.PluginLog.Diag("PAVIMENTO", $"Gravar: Property Set {prop} ms, diagrama {relogio.ElapsedMilliseconds - prop} ms");
+        long diag = relogio.ElapsedMilliseconds;
+        PavimentoAnotacoes.Atualizar(db, tr, dados);
+        Civil3D2026Plugin.Infrastructure.PluginLog.Diag("PAVIMENTO", $"Gravar: Property Set {prop} ms, diagrama {diag - prop} ms, textos e legenda {relogio.ElapsedMilliseconds - diag} ms");
         var nod = (AcadDb.DBDictionary)tr.GetObject(db.NamedObjectsDictionaryId, AcadDb.OpenMode.ForRead);
         AcadDb.DBDictionary dic;
         if (nod.Contains(Dicionario))

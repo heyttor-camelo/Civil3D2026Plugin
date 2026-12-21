@@ -101,6 +101,8 @@ public static class CommandNames
         public const string Implantar = "C3DPAVIMPLANTAR";
         public const string Solidos = "C3DPAVSOLIDOS";
         public const string Diagrama = "C3DPAVDIAGRAMA";
+        public const string TextoFaixas = "C3DPAVTEXTOFAIXAS";
+        public const string Legenda = "C3DPAVLEGENDA";
         public const string Executar = "C3DPAVEXEC";
     }
 
