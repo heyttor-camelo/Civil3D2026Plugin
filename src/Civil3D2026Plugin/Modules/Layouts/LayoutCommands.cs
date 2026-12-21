@@ -93,6 +93,9 @@ public sealed class LayoutCommands
                     case "Vista":
                         EscolherVista(doc);
                         break;
+                    case "Copiar":
+                        KeyMapJanela.CopiarDeMapa(doc);
+                        break;
                 }
                 KeyMapJanela.Abrir(doc);
                 return;

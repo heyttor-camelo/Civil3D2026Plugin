@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using Civil3D2026Plugin.Infrastructure;
 using Civil3D2026Plugin.UI.Common;
@@ -222,7 +223,7 @@ internal static class KeyMapJanela
                 "\nCores: marque as layers na lista e use Cor, Transparency, Lineweight ou Originais. Clique no quadrado de cor para trocar so aquela layer. A cor da layer vale sobre a Base toda. Espaco marca as linhas selecionadas.\n" +
                 "\nPrevia: arraste o mapa para posicionar e use a roda do mouse para aproximar. " +
                 (d.Titulo ? "Arraste tambem o texto MAPA CHAVE, a north arrow e os numeros das folhas.\n" : "Arraste tambem a north arrow e os numeros das folhas (esta prancha esta sem titulo no estilo).\n") +
-                "\nOverride with current settings: le o mapa do layout aberto como foi editado a mao (numeros das folhas movidos e altura deles, titulo, north arrow, rotacao) e leva para a previa. Aplicar nas pranchas leva para todas.\n" +
+                "\nOverride with current settings: le o mapa do layout aberto como foi editado a mao (numeros das folhas movidos e altura deles, titulo, north arrow, rotacao) e leva para a previa. Copiar de um mapa-chave: o mesmo, lido do mapa-chave que voce clicar numa prancha. Aplicar nas pranchas leva para todas.\n" +
                 "\nAplicar nas pranchas grava e redesenha o mapa em todas as pranchas que o recebem. Apagar mapa-chave apaga o desenho e guarda a configuracao. U desfaz."
         }, borda);
 
@@ -504,29 +505,7 @@ internal static class KeyMapJanela
                     w.Status(msg);
                     return;
                 }
-                aj.Rot = Normalizar(lido.Rotacao);
-                if (lido.Titulo is Point2d tLido)
-                {
-                    aj.TitX = tLido.X;
-                    aj.TitY = tLido.Y;
-                }
-                if (lido.Norte is Point2d nLido)
-                {
-                    aj.NorX = nLido.X;
-                    aj.NorY = nLido.Y;
-                }
-                if (lido.FatorTexto is double ftLido)
-                    aj.FatorTexto = ftLido;
-                foreach (string nome in lido.NoPadrao)
-                {
-                    aj.Textos.Remove(nome);
-                    aj.TextosPadrao.Add(nome);
-                }
-                foreach (KeyValuePair<string, Point2d> kv in lido.Movidos)
-                {
-                    aj.TextosPadrao.Remove(kv.Key);
-                    aj.Textos[kv.Key] = kv.Value;
-                }
+                Levar(aj, lido);
                 Redesenhar();
                 w.Status(msg + " Falta Aplicar nas pranchas.");
                 PluginLog.Info(Mod, "Mapa-chave (janela): override with current settings. " + msg);
@@ -659,6 +638,7 @@ internal static class KeyMapJanela
         w.Espessura.Click += (_, _) => Sair("Espessura");
         w.Posicao.Click += (_, _) => Sair("Area");
         w.Vista.Click += (_, _) => Sair("Vista");
+        w.DeOutroMapa.Click += (_, _) => Sair("Copiar");
 
         w.Aplicar.Click += (_, _) =>
         {
@@ -743,11 +723,92 @@ internal static class KeyMapJanela
             }
             LayoutKeyMap.AvisarMudanca();
         };
+        if (_statusAoAbrir.Length > 0)
+        {
+            w.Status(_statusAoAbrir);
+            _statusAoAbrir = "";
+        }
         _aberta = w;
         _abertaDoc = doc;
         // Sem guardar posicao pelo AutoCAD: a propria janela lembra tamanho e lugar.
         AcApp.ShowModelessDialog(AcApp.MainWindow.Handle, w, false);
     }
+
+    /// <summary>Leva para a previa o que foi lido de um mapa da prancha (Override / Copiar de um mapa-chave).</summary>
+    private static void Levar(Ajuste aj, LayoutKeyMap.AjustesDoLayout lido)
+    {
+        aj.Rot = Normalizar(lido.Rotacao);
+        if (lido.Titulo is Point2d tLido)
+        {
+            aj.TitX = tLido.X;
+            aj.TitY = tLido.Y;
+        }
+        if (lido.Norte is Point2d nLido)
+        {
+            aj.NorX = nLido.X;
+            aj.NorY = nLido.Y;
+        }
+        if (lido.FatorTexto is double ftLido)
+            aj.FatorTexto = ftLido;
+        foreach (string nome in lido.NoPadrao)
+        {
+            aj.Textos.Remove(nome);
+            aj.TextosPadrao.Add(nome);
+        }
+        foreach (KeyValuePair<string, Point2d> kv in lido.Movidos)
+        {
+            aj.TextosPadrao.Remove(kv.Key);
+            aj.Textos[kv.Key] = kv.Value;
+        }
+    }
+
+    /// <summary>
+    /// "Copiar de um mapa-chave" (acao da janela, roda dentro do C3DMAPACHAVE Janela): pede um clique
+    /// num mapa-chave de prancha e leva as settings dele para a previa que vai reabrir. Nada muda no
+    /// desenho ate "Aplicar nas pranchas".
+    /// </summary>
+    public static void CopiarDeMapa(Document doc)
+    {
+        Editor ed = doc.Editor;
+        if (_pendente is null || !ReferenceEquals(_pendenteDoc, doc))
+        {
+            _pendente = Ajuste.De(LayoutKeyMap.Ler(doc.Database));
+            _pendenteDoc = doc;
+        }
+        try
+        {
+            // Num layout com viewport ativa, o clique pegaria o Model: vai para o papel.
+            if (!string.Equals(LayoutManager.Current.CurrentLayout, "Model", StringComparison.OrdinalIgnoreCase)
+                && doc.Database.TileMode == false && (short)AcApp.GetSystemVariable("CVPORT") != 1)
+                ed.SwitchToPaperSpace();
+        }
+        catch (System.Exception ex)
+        {
+            PluginLog.Aviso(Mod, "Mapa-chave (janela): nao foi para o papel antes do clique: " + ex.Message);
+        }
+        var o = new PromptEntityOptions("\nClique o mapa-chave de uma prancha para copiar as settings dele (Enter/Esc volta): ") { AllowNone = true };
+        PromptEntityResult r = ed.GetEntity(o);
+        if (r.Status != PromptStatus.OK)
+        {
+            _statusAoAbrir = "Nenhum mapa-chave escolhido.";
+            return;
+        }
+        string? lay = LayoutKeyMap.LayoutDoMapa(doc, r.ObjectId, out string msg);
+        LayoutKeyMap.AjustesDoLayout? lido = lay is null ? null : LayoutKeyMap.LerAjustesDoLayout(doc, lay, out msg);
+        if (lido is null)
+        {
+            _statusAoAbrir = msg;
+            ed.WriteMessage("\n[Mapa-chave] " + msg);
+            PluginLog.Info(Mod, "Mapa-chave (janela): copiar de um mapa-chave: " + msg);
+            return;
+        }
+        Levar(_pendente, lido);
+        _statusAoAbrir = msg + " Falta Aplicar nas pranchas.";
+        PluginLog.Info(Mod, "Mapa-chave (janela): copiar de um mapa-chave. " + msg);
+    }
+
+    /// <summary>Mensagem para a barra de status quando a janela reabre ("" = a padrao).</summary>
+    private static string _statusAoAbrir = "";
 
     private static double Normalizar(double g)
     {

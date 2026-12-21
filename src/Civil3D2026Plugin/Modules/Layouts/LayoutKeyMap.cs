@@ -1181,6 +1181,50 @@ internal static class LayoutKeyMap
         return a;
     }
 
+    /// <summary>
+    /// Layout do mapa-chave a que pertence o objeto clicado (qualquer parte do mapa: base, numero,
+    /// titulo, north arrow, contorno). null = nao e parte de um mapa-chave numa prancha.
+    /// </summary>
+    internal static string? LayoutDoMapa(Document doc, ObjectId id, out string mensagem)
+    {
+        Database db = doc.Database;
+        using DocumentLock trava = doc.LockDocument();
+        using Transaction tr = db.TransactionManager.StartTransaction();
+        if (tr.GetObject(id, OpenMode.ForRead) is not Entity en)
+        {
+            mensagem = "Objeto invalido.";
+            return null;
+        }
+        bool doMapa;
+        using (ResultBuffer? rb = en.GetXDataForApplication(App))
+            doMapa = rb is not null && !EhPrevia(rb);
+        if (!doMapa && en is BlockReference br)
+        {
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            doMapa = bt.Has(Bloco) && br.BlockTableRecord == bt[Bloco];
+        }
+        if (!doMapa)
+        {
+            mensagem = "Isso nao e parte de um mapa-chave. Clique o mapa-chave de uma prancha.";
+            return null;
+        }
+        var dono = (BlockTableRecord)tr.GetObject(en.OwnerId, OpenMode.ForRead);
+        if (!dono.IsLayout || dono.LayoutId.IsNull)
+        {
+            mensagem = "O mapa-chave clicado nao esta numa prancha.";
+            return null;
+        }
+        string nome = ((Layout)tr.GetObject(dono.LayoutId, OpenMode.ForRead)).LayoutName;
+        tr.Commit();
+        if (string.Equals(nome, "Model", StringComparison.OrdinalIgnoreCase))
+        {
+            mensagem = "O mapa-chave clicado esta no Model; clique o de uma prancha.";
+            return null;
+        }
+        mensagem = "";
+        return nome;
+    }
+
     /// <summary>Guarda (ou troca) um estilo salvo com nome, no desenho.</summary>
     public static void SalvarPreset(Document doc, string nome, KeyMapEstilo estilo)
     {

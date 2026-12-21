@@ -1,3 +1,9 @@
+## 2.212.2 - LAYOUTS v1.45.2: "Copiar de um mapa-chave" na previa
+
+- Pedido do Heyvid (21/12/2026): na janela de previa do mapa-chave (C3DMAPACHAVE), botao "Copiar de um mapa-chave" (secao Posicao). A janela fecha, pede um clique em qualquer parte do mapa-chave de uma prancha (base, numero, titulo, north arrow) e volta com as settings dele na previa: posicao e altura dos numeros das folhas, posicao do titulo e da north arrow e rotacao (a mesma leitura do Override with current settings, mas do mapa clicado).
+- Nada muda no desenho ate "Aplicar nas pranchas" (confirmacao; U desfaz). Se o layout estiver com uma viewport ativa, o clique vai para o papel.
+- O Copiar deixa uma linha no log com o que foi lido (o Override ja deixava), para diagnostico.
+
 ## 2.212.1 - LAYOUTS v1.45.1: pranchas iguais a previa do mapa-chave
 
 - O Heyvid viu (21/12/2026, SL15 PAV) que o mapa nas pranchas saia diferente da previa da janela, e a previa e a certa. Causa (log do notebook): o mapa da "01" tinha sido copiado ("Copiar do layout atual"), salvo como estilo e aplicado em 4 pranchas. Essas 4 desenhavam o mapa copiado guardado (molde) e nao seguiam a previa.

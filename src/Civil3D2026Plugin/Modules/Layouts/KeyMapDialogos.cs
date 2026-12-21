@@ -39,7 +39,7 @@ internal sealed class KeyMapForm : WF.Form
     public readonly WF.ComboBox ValorEsp;
     public readonly WF.ListView Layers;
     public readonly WF.TrackBar BarraRotacao, BarraZoom;
-    public readonly WF.Button Zero, Viewport, Enquadrar, PosicoesPadrao, DoLayout;
+    public readonly WF.Button Zero, Viewport, Enquadrar, PosicoesPadrao, DoLayout, DeOutroMapa;
     public readonly WF.RadioButton NumeroTotal, NomeAba;
     public readonly WF.Button Aplicar, Apagar, Fechar;
 
@@ -161,6 +161,7 @@ internal sealed class KeyMapForm : WF.Form
         Norte = Caixa("North arrow", d.Norte, "Seta do norte no mapa, girada junto com ele.");
         PosicoesPadrao = Botao("Posicoes padrao", "Titulo no topo, north arrow no canto superior direito e numeros das folhas na posicao automatica.");
         DoLayout = Botao("Override with current settings", "Le o mapa-chave do layout aberto como foi editado a mao: posicao e altura dos numeros das folhas, posicao do titulo e da north arrow e rotacao. A previa mostra o resultado; Aplicar nas pranchas leva para todas. U desfaz.");
+        DeOutroMapa = Botao("Copiar de um mapa-chave", "Clique o mapa-chave de qualquer prancha: posicao e altura dos numeros das folhas, titulo, north arrow e rotacao dele vao para a previa. Aplicar nas pranchas leva para todas. U desfaz.");
 
         // ---- Numeracao das folhas
         NumeroTotal = Opcao("Numero e total", !d.NomeAba, "Numera as folhas do mapa em sequencia, na ordem das abas (01/06). Independe da numeracao do carimbo (NP).");
@@ -201,7 +202,7 @@ internal sealed class KeyMapForm : WF.Form
         }
         NoLado("Conteudo", false, gBotoes, LayersOriginais);
         NoLado("Cores", true, cores);
-        NoLado("Posicao", false, gMov, Linha(Norte, PosicoesPadrao), Linha(DoLayout));
+        NoLado("Posicao", false, gMov, Linha(Norte, PosicoesPadrao), Linha(DoLayout), Linha(DeOutroMapa));
         NoLado("Numeracao das folhas", false, Linha(NumeroTotal, NomeAba),
             Linha(Rotulo("Algarismos", "1 = 1/4, 2 = 01/04, 3 = 001/004."), Digitos, Rotulo("Inicio", "Numero da primeira folha."), Inicio, TotalFixo, Total));
 
