@@ -459,3 +459,16 @@ naqueles projetos" (pranchas PAV-PLA, geradas pela LISP LOTE_PED do escritorio).
 - Tracking sem modelo: `PavimentoReader.EixoDe` le so o Alignment (amostras a cada 2 m); a sessao do modulo nasce ao abrir
   o desenho que tem diagrama (`PavimentoTracking.Iniciar`, chamado no `PluginApplication`).
 - Nao feito: arrastar a barra para a linha de outra faixa; grips nas hachuras da planta; criar trecho pelo diagrama.
+
+## 7.17 Edicao pelo diagrama, segunda rodada (plugin 2.201.0, Pavimento 0.15.0)
+
+Pedidos do Heyvid em 20/12/2026 depois de usar a 2.200.3 em tela ("ter o maximo de edicoes diretamente do model, ao inves do painel").
+
+- **Grips como os das regioes de Corridor** (`PavimentoGripMarcas.Pontos`): ponta livre = triangulo na ponta; ponta encostada em outro trecho da mesma faixa e do mesmo limite = losango na divisa (grip 3 ou 4, muda os dois trechos) e o triangulo do trecho logo acima, do lado dele; quadrado na borda de cima = mover. O Civil 2026 nao desenha GripData de programa em Hatch: o que se ve sao marcas transientes nas mesmas posicoes.
+- **Travas** (`PavimentoEdicao.Calcular`): o trecho para no vizinho da mesma faixa e do mesmo limite e na ponta da faixa. Decisao minha (ele nao respondeu se preferia empurrar o vizinho); o losango cobre o caso de mexer nos dois.
+- **Planta ao vivo**: na copia de arraste, `PavimentoDiagramaGrips.AoVivo` calcula as estacas e mostra o contorno em planta (`PavimentoDestaque`, agora tambem durante comando).
+- **Cores**: laranja dos icones do Pavimento, ambar no hover, vermelho no losango da divisa (pedido dele: esquema do plugin, com vermelho onde precisar).
+- **Clique no miolo da barra** (`PavimentoCliqueBarra`): o Civil so pega Hatch SOLID pela borda; `Application.PreTranslateMessage` seleciona a barra sob o cursor quando nao ha comando.
+- **Botao direito**: estaca inicial/final, estender, dividir, unir, mover/copiar para a faixa, redesenhar hachura, novo trecho.
+- **Moldura** (retangulo de fora, grips 10 a 12): mover, escala horizontal, altura das linhas (`PavimentoEdicao.Redimensionar`).
+- Fica para a versao seguinte (pedido dele as 23:53): os mesmos grips nas hachuras em planta.

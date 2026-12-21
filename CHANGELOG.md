@@ -1,3 +1,16 @@
+## 2.201.0 - PAVIMENTO v0.15.0: edicao pelo diagrama linear: divisa entre trechos, planta ao vivo, mais botao direito, grips da moldura
+
+Pedidos do Heyvid em 20/12/2026, depois de testar a 2.200.3 em tela.
+
+- Grips das barras como nas regioes de um Corridor: onde dois trechos da mesma faixa e do mesmo limite encostam, um losango na divisa altera os dois ao mesmo tempo (fim de um, inicio do outro) e o triangulo de cada trecho fica logo acima, do lado do proprio trecho; na ponta livre, o triangulo fica na ponta. Os triangulos apontam para dentro do trecho. O grip de mover voltou a ser quadrado, na borda de cima da barra.
+- O trecho agora para no trecho vizinho (mesma faixa e mesmo limite) e na ponta da faixa, em vez de passar por cima do vizinho.
+- Planta ao vivo: durante o arraste no diagrama, o contorno do trecho (e do vizinho, no losango) aparece na planta com as estacas do momento; a barra da previa para onde o trecho vai parar.
+- Cores dos grips no esquema do plugin: laranja dos icones do Pavimento com borda clara, ambar com o cursor em cima, vermelho no losango da divisa.
+- Clique em qualquer ponto da barra seleciona a barra (o Civil so pega Hatch SOLID pela borda); Shift + clique tira da selecao. Sem comando ativo; clique sobre um grip segue para o grip.
+- Botao direito (barra do diagrama e hachura da planta), submenu Pavimento: Estaca inicial..., Estaca final... (clique no diagrama ou na planta, ou estaca digitada), Estender (inicio ou fim ate o vizinho ou a ponta da faixa), Dividir..., Unir (ao anterior ou ao seguinte), Mover para a faixa, Copiar para a faixa, Redesenhar hachura e Novo trecho..., alem de Editar trecho, Solucao, Limite, Marcar no painel, Zoom na planta e Apagar.
+- Grips na moldura do diagrama (retangulo de fora): quadrado no canto de cima move o diagrama, triangulo no lado direito muda a escala horizontal e triangulo no lado de baixo muda a altura das linhas. O diagrama e refeito ao soltar; um U desfaz.
+- Escrito na nuvem (0 erros, 55 testes de calculo); nada disto rodou no Civil antes do teste do notebook.
+
 ## 2.200.3 - PAVIMENTO v0.14.3: grips vermelhos tipo Corridor e texto da barra sempre dentro da barra
 
 - Grips das barras do diagrama linear com a aparencia dos grips de Corridor (pedido do Heyvid em 20/12/2026): triangulo vermelho em cada ponta (estaca inicial e final) e losango vermelho para mover o trecho, com borda clara, maiores que antes; com o cursor em cima, a cor de GRIPHOVER. O losango fica no meio da borda de cima da barra, fora do texto (antes o quadrado caia sobre o texto).

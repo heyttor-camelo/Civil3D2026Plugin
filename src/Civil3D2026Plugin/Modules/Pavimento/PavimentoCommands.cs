@@ -321,7 +321,7 @@ public sealed class PavimentoCommands
         }
     }
 
-    private static bool Criar(Document doc, PavSessao s, PavTrecho t)
+    internal static bool Criar(Document doc, PavSessao s, PavTrecho t)
     {
         Editor ed = doc.Editor;
         Regiao? reg = s.RegiaoDoTrecho(t);

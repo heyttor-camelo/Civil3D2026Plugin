@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 (noite, 3) - nuvem - 2.200.3 e 2.201.0 (Pavimento 0.14.3 e 0.15.0): edicao pelo diagrama
+
+- 2.200.3: grips vermelhos tipo Corridor e texto da barra medido no desenho (entregue pelo notebook, DLL oficial).
+- 2.201.0: losango na divisa de trechos vizinhos, trecho para no vizinho, planta ao vivo no arraste, cores do plugin nos grips, clique em qualquer ponto da barra, mais itens no botao direito, grips na moldura do diagrama. Detalhes no CHANGELOG e em docs/PAVIMENTO-PLANO.md 7.17.
+- So compilado e com os 55 testes de calculo na nuvem; build, conferencia e teste em tela ficam com o notebook.
+- Pendente: os mesmos grips nas hachuras em planta (pedido do Heyvid, versao seguinte).
+
+
 ## 20/12/2026 (noite, 2) - LAPTOP-11TNS6P8 - 2.200.2 (Pavimento 0.14.2): grips visiveis e edicao rapida
 
 - Grips do diagrama: provado em tela (4 modos de teste) que o Civil 2026 nao desenha GripData de programa numa Hatch, nem com o desenho padrao; os grips funcionam (hover Stretch, arraste) mas ficam invisiveis. Solucao: `PavimentoGripMarcas.cs` desenha setas e quadrado como transient enquanto a barra esta selecionada (GRIPCOLOR/GRIPHOVER/GRIPSIZE, refeitos no zoom).

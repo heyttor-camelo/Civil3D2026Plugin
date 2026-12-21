@@ -60,7 +60,69 @@ internal static class PavimentoEdicao
         foreach (PavTrecho t in alvo) PavimentoCommands.AvisarSobrepostos(doc.Editor, t, PavimentoCommands.Sobrepostos(s, t));
     }
 
-    /// <summary>Arraste de um grip da barra: muda a estaca inicial (0), a final (1) ou as duas (2) do trecho.</summary>
+    private const double Colado = 0.02, Minimo = 0.10;
+
+    private static bool MesmoAlvo(PavTrecho a, PavTrecho b)
+        => a.DeArea == b.DeArea && a.Modo == b.Modo && (a.DeArea ? a.AreaCodigo == b.AreaCodigo : a.Faixa == b.Faixa);
+
+    /// <summary>
+    /// Trechos vizinhos na mesma faixa (ou area) e com o mesmo limite: o que acaba antes do inicio e o que comeca depois do
+    /// fim. Os que ja se sobrepoem ao trecho nao contam.
+    /// </summary>
+    public static (PavTrecho? Antes, PavTrecho? Depois) Vizinhos(PavSessao s, PavTrecho t)
+    {
+        PavTrecho? antes = null, depois = null;
+        foreach (PavTrecho o in s.Dados.Trechos)
+        {
+            if (o.Id == t.Id || !MesmoAlvo(o, t)) continue;
+            if (o.Fim <= t.Inicio + Colado && (antes == null || o.Fim > antes.Fim)) antes = o;
+            if (o.Inicio >= t.Fim - Colado && (depois == null || o.Inicio < depois.Inicio)) depois = o;
+        }
+        return (antes, depois);
+    }
+
+    /// <summary>Vizinhos que encostam no trecho (divisa comum): e onde aparece o losango que move os dois juntos.</summary>
+    public static (PavTrecho? Antes, PavTrecho? Depois) Encostados(PavSessao s, PavTrecho t)
+    {
+        (PavTrecho? a, PavTrecho? d) = Vizinhos(s, t);
+        return (a != null && Math.Abs(a.Fim - t.Inicio) <= Colado ? a : null, d != null && Math.Abs(d.Inicio - t.Fim) <= Colado ? d : null);
+    }
+
+    /// <summary>
+    /// Estacas novas para o arraste de um grip (ds em metros de via): 0 = inicio, 1 = fim, 2 = mover, 3 = divisa com o
+    /// trecho anterior, 4 = divisa com o seguinte (mudam os dois). O trecho para no vizinho e na ponta da faixa.
+    /// </summary>
+    public static List<(PavTrecho Trecho, double Inicio, double Fim)> Calcular(PavSessao s, PavTrecho t, int grip, double ds)
+    {
+        var r = new List<(PavTrecho, double, double)>();
+        if (s.Modelo == null || Limites(s.Modelo, t) is not var (de, ate)) return r;
+        (PavTrecho? antes, PavTrecho? depois) = Vizinhos(s, t);
+        double lo = Math.Min(t.Inicio, Math.Max(de, antes?.Fim ?? de)), hi = Math.Max(t.Fim, Math.Min(ate, depois?.Inicio ?? ate));
+        double ini = t.Inicio, fim = t.Fim;
+        switch (grip)
+        {
+            case 0: ini = Math.Clamp(ini + ds, lo, Math.Max(lo, fim - Minimo)); break;
+            case 1: fim = Math.Clamp(fim + ds, Math.Min(hi, ini + Minimo), hi); break;
+            case 3 when antes != null && Math.Abs(antes.Fim - t.Inicio) <= Colado:
+                ini = Math.Clamp(ini + ds, Math.Min(ini, antes.Inicio + Minimo), Math.Max(ini, fim - Minimo));
+                r.Add((antes, antes.Inicio, Math.Round(ini, 2)));
+                break;
+            case 4 when depois != null && Math.Abs(depois.Inicio - t.Fim) <= Colado:
+                fim = Math.Clamp(fim + ds, Math.Min(fim, ini + Minimo), Math.Max(fim, depois.Fim - Minimo));
+                r.Add((depois, Math.Round(fim, 2), depois.Fim));
+                break;
+            case 2:
+                ds = Math.Clamp(ds, lo - ini, hi - fim);
+                ini += ds; fim += ds;
+                break;
+            default: return r;
+        }
+        r.Insert(0, (t, Math.Round(ini, 2), Math.Round(fim, 2)));
+        r.RemoveAll(x => Math.Abs(x.Item2 - x.Item1.Inicio) < 0.005 && Math.Abs(x.Item3 - x.Item1.Fim) < 0.005);
+        return r;
+    }
+
+    /// <summary>Arraste de um grip da barra (ver <see cref="Calcular"/>), ja dentro de comando.</summary>
     public static void Arrastar(Document doc, PavSessao s, int trecho, int grip, double dx)
     {
         Editor ed = doc.Editor;
@@ -68,23 +130,180 @@ internal static class PavimentoEdicao
         PavDiagrama? d = s.Dados.Diagrama;
         PavTrecho? t = s.Dados.Trechos.FirstOrDefault(x => x.Id == trecho);
         if (d == null || t == null || d.EscalaH <= 0) return;
-        if (Limites(s.Modelo!, t) is not var (de, ate)) { ed.WriteMessage($"\n  Trecho {t.Id}: {t.AlvoTexto} não existe na geometria lida."); return; }
-        double ds = dx / d.EscalaH, ini = t.Inicio, fim = t.Fim;
-        const double minimo = 0.10;
+        if (Limites(s.Modelo!, t) == null) { ed.WriteMessage($"\n  Trecho {t.Id}: {t.AlvoTexto} não existe na geometria lida."); return; }
+        var novos = Calcular(s, t, grip, dx / d.EscalaH);
+        if (novos.Count == 0) return;
+        Dictionary<int, (double Ini, double Fim)> por = novos.ToDictionary(x => x.Trecho.Id, x => (x.Inicio, x.Fim));
+        Alterar(doc, s, por.Keys.ToList(), x => { x.Inicio = por[x.Id].Ini; x.Fim = por[x.Id].Fim; });
+        foreach (var (x, _, _) in novos)
+            ed.WriteMessage($"\n  Trecho {x.Id}: {Estaca.Texto(x.Inicio)} a {Estaca.Texto(x.Fim)}, {Estaca.N(x.Fim - x.Inicio, "0.00")} m, {Estaca.N(x.Area, "#,##0.00")} m².");
+        ed.WriteMessage(" U desfaz.");
+        PluginLog.Info(Modulo, $"Grip do diagrama: {string.Join("; ", novos.Select(x => $"trecho {x.Trecho.Id} {Estaca.Texto(x.Trecho.Inicio)} a {Estaca.Texto(x.Trecho.Fim)}"))}");
+    }
+
+    /// <summary>Contornos em planta dos trechos com as estacas novas (previa durante o arraste do grip).</summary>
+    public static List<(IReadOnlyList<Pt>, bool)> Previa(PavSessao s, List<(PavTrecho Trecho, double Inicio, double Fim)> novos)
+    {
+        var r = new List<(IReadOnlyList<Pt>, bool)>();
+        foreach (var (t, ini, fim) in novos)
+        {
+            if (fim - ini < 0.01) continue;
+            var copia = new PavTrecho
+            {
+                Id = t.Id, Solucao = t.Solucao, Faixa = t.Faixa, AreaEstaca = t.AreaEstaca, AreaAfast = t.AreaAfast,
+                AreaCodigo = t.AreaCodigo, RefEstaca = t.RefEstaca, RefAfast = t.RefAfast, Modo = t.Modo, Inicio = ini, Fim = fim,
+            };
+            if (s.RegiaoDoTrecho(copia) is not Regiao reg || reg.Vazia) continue;
+            foreach (List<Pt> anel in reg.Aneis()) r.Add((anel, true));
+        }
+        return r;
+    }
+
+    /// <summary>
+    /// Estaca pedida na linha de comando: clique no diagrama linear ou na planta, ou estaca digitada (27+15,40 ou 555,40m).
+    /// </summary>
+    public static double? PedirEstaca(Document doc, PavSessao s, string texto, double de, double ate)
+    {
+        Editor ed = doc.Editor;
+        var op = new PromptPointOptions($"\n{texto} (clique no diagrama ou na planta, ou digite; entre {Estaca.Texto(de)} e {Estaca.Texto(ate)}): ")
+        { AllowArbitraryInput = true, AllowNone = false };
+        while (true)
+        {
+            PromptPointResult pr = ed.GetPoint(op);
+            double v;
+            if (pr.Status == PromptStatus.OK)
+            {
+                Pt w = PavimentoCommands.Wcs(ed, pr.Value);
+                PavDiagrama? d = s.Dados.Diagrama;
+                double ox = 0, oy = 0;
+                bool tem = d != null && d.Largura > 0 && d.EscalaH > 0;
+                if (tem)
+                {
+                    ox = d!.X; oy = d.Y;
+                    if (PavimentoDiagramaDwg.Canto(doc.Database, d) is Point2d c) { ox = c.X + d.LarguraTitulos; oy = c.Y - d.ReguaCima; }
+                }
+                if (tem && w.X - ox >= 0 && w.X - ox <= d!.Largura && w.Y - oy <= d.ReguaCima && w.Y - oy >= d.Pe)
+                    v = d.Inicio + (w.X - ox) / d.EscalaH;
+                else if (s.Modelo != null) v = s.Modelo.Eixo.Projetar(w).Estaca;
+                else return null;
+            }
+            else if (pr.Status == PromptStatus.Keyword && !string.IsNullOrWhiteSpace(pr.StringResult))
+            {
+                if (!Estaca.Ler(pr.StringResult, out v)) { ed.WriteMessage("\n  Não entendi a estaca."); continue; }
+            }
+            else return null;
+            v = Math.Round(Math.Clamp(v, de, ate), 2);
+            ed.WriteMessage("\n  Estaca " + Estaca.Texto(v));
+            return v;
+        }
+    }
+
+    /// <summary>
+    /// Arraste de um grip da moldura do diagrama linear: 10 = mover, 11 = escala horizontal (lado direito), 12 = altura
+    /// das linhas (lado de baixo). Ja dentro de comando; um U desfaz.
+    /// </summary>
+    public static void Redimensionar(Document doc, PavSessao s, int grip, double dx, double dy)
+    {
+        Editor ed = doc.Editor;
+        if (!PavimentoCommands.Garantir(s, ed)) return;
+        PavDiagrama? d = s.Dados.Diagrama;
+        if (d == null || d.Largura <= 0 || d.EscalaH <= 0) return;
         switch (grip)
         {
-            case 0: ini = Math.Clamp(ini + ds, de, Math.Max(de, fim - minimo)); break;
-            case 1: fim = Math.Clamp(fim + ds, Math.Min(ate, ini + minimo), ate); break;
-            default:
-                ds = Math.Clamp(ds, de - ini, ate - fim);
-                ini += ds; fim += ds;
+            case 10: d.X += dx; d.Y += dy; break;
+            case 11:
+                d.EscalaH = Math.Round(Math.Clamp(d.EscalaH * Math.Max(0.02 * d.Largura, d.Largura + dx) / d.Largura, 0.01, 100), 4);
                 break;
+            case 12:
+                int linhas = PavimentoDiagramaDwg.Desenhado(s)?.Titulos.Count ?? 0;
+                if (linhas == 0) return;
+                d.AlturaLinha = Math.Round(Math.Clamp(d.AlturaLinha - dy / linhas, 2.2 * d.Texto, 200), 2);
+                break;
+            default: return;
         }
-        ini = Math.Round(ini, 2); fim = Math.Round(fim, 2);
-        if (Math.Abs(ini - t.Inicio) < 0.005 && Math.Abs(fim - t.Fim) < 0.005) return;
+        using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+        {
+            PavimentoDiagramaDwg.Desenhar(doc.Database, tr, s, forcar: true);
+            PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+            tr.Commit();
+        }
+        ed.WriteMessage(grip == 10 ? "\n  Diagrama linear movido. U desfaz."
+            : $"\n  Diagrama linear: escala horizontal 1:{Estaca.N(1 / d.EscalaH, "0.###")}, altura da linha {Estaca.N(d.AlturaLinha, "0.00")}. U desfaz.");
+    }
+
+    private static PavTrecho? Um(PavSessao s, int id) => s.Dados.Trechos.FirstOrDefault(x => x.Id == id);
+
+    /// <summary>Estaca inicial (ponta 0) ou final (ponta 1) pedida na linha de comando; para no vizinho e na ponta da faixa.</summary>
+    public static void MudarEstaca(Document doc, PavSessao s, int trecho, int ponta)
+    {
+        if (!PavimentoCommands.Garantir(s, doc.Editor) || Um(s, trecho) is not { } t || Limites(s.Modelo!, t) is not var (de, ate)) return;
+        (PavTrecho? antes, PavTrecho? depois) = Vizinhos(s, t);
+        double lo = ponta == 0 ? Math.Min(t.Inicio, Math.Max(de, antes?.Fim ?? de)) : t.Inicio + Minimo;
+        double hi = ponta == 0 ? t.Fim - Minimo : Math.Max(t.Fim, Math.Min(ate, depois?.Inicio ?? ate));
+        if (PedirEstaca(doc, s, ponta == 0 ? "Estaca inicial" : "Estaca final", lo, hi) is not double v) return;
+        Alterar(doc, s, new[] { t.Id }, x => { if (ponta == 0) x.Inicio = v; else x.Fim = v; });
+        doc.Editor.WriteMessage($"\n  Trecho {t.Id}: {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}. U desfaz.");
+    }
+
+    /// <summary>Leva o inicio (ponta 0) ou o fim (ponta 1) ate o trecho vizinho ou, sem vizinho, ate a ponta da faixa.</summary>
+    public static void Estender(Document doc, PavSessao s, int trecho, int ponta)
+    {
+        if (!PavimentoCommands.Garantir(s, doc.Editor) || Um(s, trecho) is not { } t || Limites(s.Modelo!, t) is not var (de, ate)) return;
+        (PavTrecho? antes, PavTrecho? depois) = Vizinhos(s, t);
+        double v = Math.Round(ponta == 0 ? Math.Max(de, antes?.Fim ?? de) : Math.Min(ate, depois?.Inicio ?? ate), 2);
+        if (Math.Abs(v - (ponta == 0 ? t.Inicio : t.Fim)) < 0.005) { doc.Editor.WriteMessage("\n  O trecho já vai até lá."); return; }
+        Alterar(doc, s, new[] { t.Id }, x => { if (ponta == 0) x.Inicio = v; else x.Fim = v; });
+        doc.Editor.WriteMessage($"\n  Trecho {t.Id}: {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}. U desfaz.");
+    }
+
+    private static PavTrecho Copia(PavTrecho t) => new()
+    {
+        Solucao = t.Solucao, Faixa = t.Faixa, AreaEstaca = t.AreaEstaca, AreaAfast = t.AreaAfast, AreaCodigo = t.AreaCodigo,
+        Modo = t.Modo, Inicio = t.Inicio, Fim = t.Fim,
+    };
+
+    /// <summary>Divide o trecho em dois na estaca pedida (mesma solucao e limite nos dois).</summary>
+    public static void Dividir(Document doc, PavSessao s, int trecho)
+    {
+        if (!PavimentoCommands.Garantir(s, doc.Editor) || Um(s, trecho) is not { } t) return;
+        if (t.Fim - t.Inicio < 2 * Minimo) return;
+        if (PedirEstaca(doc, s, "Dividir na estaca", t.Inicio + Minimo, t.Fim - Minimo) is not double v) return;
+        PavTrecho novo = Copia(t);
+        novo.Inicio = v;
+        Alterar(doc, s, new[] { t.Id }, x => x.Fim = v);
+        if (PavimentoCommands.Criar(doc, s, novo)) doc.Editor.WriteMessage($"\n  Trecho {t.Id} dividido em {Estaca.Texto(v)}: novo trecho {novo.Id}. U desfaz.");
+    }
+
+    /// <summary>Junta o trecho com o vizinho encostado (lado 0 = anterior, 1 = seguinte); fica a solucao deste trecho.</summary>
+    public static void Unir(Document doc, PavSessao s, int trecho, int lado)
+    {
+        if (!PavimentoCommands.Garantir(s, doc.Editor) || Um(s, trecho) is not { } t) return;
+        (PavTrecho? antes, PavTrecho? depois) = Encostados(s, t);
+        PavTrecho? o = lado == 0 ? antes : depois;
+        if (o == null) { doc.Editor.WriteMessage("\n  Não há trecho encostado desse lado."); return; }
+        double ini = Math.Min(t.Inicio, o.Inicio), fim = Math.Max(t.Fim, o.Fim);
+        int outro = o.Id;
+        PavimentoCommands.ApagarTrechos(doc, s, new List<PavTrecho> { o }, confirmar: false);
         Alterar(doc, s, new[] { t.Id }, x => { x.Inicio = ini; x.Fim = fim; });
-        ed.WriteMessage($"\n  Trecho {t.Id}: {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}, {Estaca.N(t.Fim - t.Inicio, "0.00")} m, {Estaca.N(t.Area, "#,##0.00")} m². U desfaz.");
-        PluginLog.Info(Modulo, $"Trecho {t.Id} alterado pelo grip do diagrama: {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}");
+        doc.Editor.WriteMessage($"\n  Trecho {outro} unido ao {t.Id}: {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}, {t.Solucao}. U desfaz.");
+    }
+
+    /// <summary>Leva o trecho de faixa para outra faixa (copiar = cria outro trecho la e deixa este), nas mesmas estacas.</summary>
+    public static void ParaFaixa(Document doc, PavSessao s, int trecho, int faixa, bool copiar)
+    {
+        Editor ed = doc.Editor;
+        if (!PavimentoCommands.Garantir(s, ed) || Um(s, trecho) is not { } t || t.DeArea || t.Faixa == faixa) return;
+        PavTrecho novo = Copia(t);
+        novo.Faixa = faixa;
+        if (Limites(s.Modelo!, novo) is not var (de, ate) || Math.Min(ate, t.Fim) - Math.Max(de, t.Inicio) < Minimo)
+        {
+            ed.WriteMessage($"\n  A faixa {faixa} não existe entre {Estaca.Texto(t.Inicio)} e {Estaca.Texto(t.Fim)}.");
+            return;
+        }
+        novo.Inicio = Math.Max(de, t.Inicio); novo.Fim = Math.Min(ate, t.Fim);
+        if (copiar) { PavimentoCommands.Criar(doc, s, novo); return; }
+        Alterar(doc, s, new[] { t.Id }, x => { x.Faixa = faixa; x.RefEstaca = null; x.RefAfast = null; x.Inicio = novo.Inicio; x.Fim = novo.Fim; });
+        ed.WriteMessage($"\n  Trecho {t.Id} na faixa {faixa}: {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}. U desfaz.");
     }
 
     /// <summary>Janela do trecho (solucao, limite e estacas), a mesma do painel.</summary>
@@ -155,7 +374,7 @@ internal static class PavimentoEdicao
 internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
 {
     private static PavimentoDiagramaGrips? _instancia;
-    private static (Document Doc, int Trecho, int Grip, double Dx)? _pendente;
+    private static (Document Doc, int Trecho, int Grip, double Dx, double Dy)? _pendente;
     private static readonly HashSet<Document> Ouvindo = new();
 
     public static void Initialize()
@@ -166,8 +385,10 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
             _instancia = new PavimentoDiagramaGrips();
             _instancia.SetXDataFilter(PavimentoDiagramaDwg.RegApp);
             AddOverrule(RXObject.GetClass(typeof(AcadDb.Hatch)), _instancia, false);
+            AddOverrule(RXObject.GetClass(typeof(AcadDb.Polyline)), _instancia, false);   // moldura do diagrama
             Overruling = true;
             PavimentoGripMarcas.Initialize();
+            PavimentoCliqueBarra.Initialize();
         }
         catch (System.Exception ex)
         {
@@ -179,6 +400,9 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
     public static void Terminate()
     {
         PavimentoGripMarcas.Terminate();
+        PavimentoCliqueBarra.Terminate();
+        try { if (_instancia != null) RemoveOverrule(RXObject.GetClass(typeof(AcadDb.Polyline)), _instancia); }
+        catch (System.Exception) { /* encerramento */ }
         try { if (_instancia != null) RemoveOverrule(RXObject.GetClass(typeof(AcadDb.Hatch)), _instancia); }
         catch (System.Exception) { /* encerramento */ }
         _instancia = null;
@@ -188,10 +412,16 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
     {
         try
         {
-            if (!entity.ObjectId.IsNull && PavimentoDiagramaDwg.TrechoDaBarra(entity) > 0)
+            if (PavimentoDiagramaDwg.EAncora(entity))
             {
-                Point3d[] pontos = PavimentoGripMarcas.Pontos(entity.GeometricExtents);
-                for (int k = 0; k < pontos.Length; k++) grips.Add(new GripDaBarra(k, pontos[k]));
+                foreach ((int tipo, Point3d ponto) in PavimentoGripMarcas.PontosDaMoldura(entity))
+                    grips.Add(new GripDaBarra(tipo, ponto));
+                return;
+            }
+            if (entity is AcadDb.Hatch && !entity.ObjectId.IsNull && PavimentoDiagramaDwg.TrechoDaBarra(entity) > 0)
+            {
+                foreach ((int tipo, Point3d ponto) in PavimentoGripMarcas.Pontos(entity))
+                    grips.Add(new GripDaBarra(tipo, ponto));
                 return;
             }
         }
@@ -214,36 +444,93 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
         }
         try
         {
-            if (entity.ObjectId.IsNull)
-            {
-                Esticar(entity, nosso.Tipo, offset.X);   // copia de arraste: so a previa
-                return;
-            }
-            int trecho = PavimentoDiagramaDwg.TrechoDaBarra(entity);
             Document? doc = AcApp.DocumentManager.MdiActiveDocument;
-            if (trecho <= 0 || doc == null || doc.Database != entity.Database) return;
-            // a barra de verdade nao e mexida aqui: o trecho muda depois do arraste, num comando so (um U desfaz tudo)
-            _pendente = (doc, trecho, nosso.Tipo, offset.X);
+            if (doc == null) return;
             if (Ouvindo.Add(doc))
             {
                 doc.CommandEnded += AoTerminar;
-                doc.CommandCancelled += (_, _) => _pendente = null;
-                doc.CommandFailed += (_, _) => _pendente = null;
+                doc.CommandCancelled += (_, _) => Soltar();
+                doc.CommandFailed += (_, _) => Soltar();
             }
+            if (nosso.Tipo >= 10)
+            {
+                // moldura do diagrama: a copia de arraste mostra o retangulo novo; o diagrama e refeito depois, num comando
+                if (entity.ObjectId.IsNull) EsticarMoldura(entity, nosso.Tipo, offset);
+                else if (doc.Database == entity.Database) _pendente = (doc, 0, nosso.Tipo, offset.X, offset.Y);
+                return;
+            }
+            int trecho = PavimentoDiagramaDwg.TrechoDaBarra(entity);
+            if (entity.ObjectId.IsNull)
+            {
+                // copia de arraste: a barra estica ja com as travas (vizinho, ponta da faixa) e a planta acompanha
+                Esticar(entity, nosso.Tipo, AoVivo(doc, trecho, nosso.Tipo, offset.X));
+                return;
+            }
+            if (trecho <= 0 || doc.Database != entity.Database) return;
+            // a barra de verdade nao e mexida aqui: o trecho muda depois do arraste, num comando so (um U desfaz tudo)
+            _pendente = (doc, trecho, nosso.Tipo, offset.X, 0);
         }
         catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Arraste do grip da barra: " + ex.Message); }
+    }
+
+    private static (int Trecho, int Grip, double Dx, long Quando) _vivo;
+    private static bool _previa;
+
+    private static void Soltar()
+    {
+        _pendente = null;
+        if (!_previa) return;
+        _previa = false;
+        try { PavimentoDestaque.Limpar(PavimentoDestaque.Cursor); } catch (System.Exception) { /* so visual */ }
+    }
+
+    // Planta ao vivo: contorno do trecho (e do vizinho, no losango da divisa) com as estacas do arraste. Devolve o
+    // deslocamento ja travado, para a barra da previa parar onde o trecho vai parar.
+    private static double AoVivo(Document doc, int trecho, int grip, double dx)
+    {
+        PavSessao? s = PavSessao.Aberta(doc);
+        PavDiagrama? d = s?.Dados.Diagrama;
+        PavTrecho? t = trecho > 0 ? s?.Dados.Trechos.FirstOrDefault(x => x.Id == trecho) : null;
+        if (s?.Modelo == null || d == null || t == null || d.EscalaH <= 0) return dx;
+        var novos = PavimentoEdicao.Calcular(s, t, grip, dx / d.EscalaH);
+        double ini = t.Inicio, fim = t.Fim;
+        foreach (var (x, a, b) in novos) if (x.Id == t.Id) { ini = a; fim = b; }
+        double travado = (grip is 1 or 4 ? fim - t.Fim : ini - t.Inicio) * d.EscalaH;
+        long agora = Environment.TickCount64;
+        if (_vivo.Trecho == trecho && _vivo.Grip == grip && (Math.Abs(_vivo.Dx - travado) < 0.02 * d.EscalaH || agora - _vivo.Quando < 40)) return travado;
+        _vivo = (trecho, grip, travado, agora);
+        _previa = true;
+        PavimentoDestaque.Mostrar(PavimentoDestaque.Cursor, doc, PavimentoEdicao.Previa(s, novos), emComando: true);
+        return travado;
     }
 
     private static void AoTerminar(object? sender, CommandEventArgs e)
     {
         try
         {
-            if (_pendente is not { } p || !ReferenceEquals(sender, p.Doc)) return;
-            _pendente = null;
+            var pend = _pendente;
+            Soltar();
+            if (pend is not { } p || !ReferenceEquals(sender, p.Doc)) return;
             if (e.GlobalCommandName.Equals(C3DCommands.Pavimento.Executar, StringComparison.OrdinalIgnoreCase)) return;
-            PavimentoEdicao.Executar((doc, s) => PavimentoEdicao.Arrastar(doc, s, p.Trecho, p.Grip, p.Dx));
+            if (p.Grip >= 10) PavimentoEdicao.Executar((doc, s) => PavimentoEdicao.Redimensionar(doc, s, p.Grip, p.Dx, p.Dy));
+            else PavimentoEdicao.Executar((doc, s) => PavimentoEdicao.Arrastar(doc, s, p.Trecho, p.Grip, p.Dx));
         }
         catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Grip da barra: " + ex.Message); }
+    }
+
+    // previa da moldura: move o retangulo todo (10), o lado direito (11) ou o lado de baixo (12)
+    private static void EsticarMoldura(AcadDb.Entity entity, int tipo, Vector3d offset)
+    {
+        if (entity is not AcadDb.Polyline pl || pl.NumberOfVertices < 4) return;
+        if (tipo == 10) { pl.TransformBy(Matrix3d.Displacement(new Vector3d(offset.X, offset.Y, 0))); return; }
+        AcadDb.Extents3d ex = pl.GeometricExtents;
+        double largura = ex.MaxPoint.X - ex.MinPoint.X, altura = ex.MaxPoint.Y - ex.MinPoint.Y;
+        for (int i = 0; i < pl.NumberOfVertices; i++)
+        {
+            Point2d p = pl.GetPoint2dAt(i);
+            if (tipo == 11 && Math.Abs(p.X - ex.MaxPoint.X) < 1e-6) pl.SetPointAt(i, new Point2d(ex.MinPoint.X + Math.Max(0.05 * largura, largura + offset.X), p.Y));
+            else if (tipo == 12 && Math.Abs(p.Y - ex.MinPoint.Y) < 1e-6) pl.SetPointAt(i, new Point2d(p.X, ex.MaxPoint.Y - Math.Max(0.2 * altura, altura - offset.Y)));
+        }
     }
 
     // previa: refaz o contorno da copia com a ponta (ou a barra toda) deslocada em x
@@ -252,8 +539,8 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
         if (entity is not AcadDb.Hatch h || h.NumberOfLoops < 1) return;
         AcadDb.Extents3d ex = h.GeometricExtents;
         double x1 = ex.MinPoint.X, x2 = ex.MaxPoint.X, y1 = ex.MinPoint.Y, y2 = ex.MaxPoint.Y;
-        if (tipo == 0) x1 = Math.Min(x1 + dx, x2 - 0.05);
-        else if (tipo == 1) x2 = Math.Max(x2 + dx, x1 + 0.05);
+        if (tipo is 0 or 3) x1 = Math.Min(x1 + dx, x2 - 0.05);
+        else if (tipo is 1 or 4) x2 = Math.Max(x2 + dx, x1 + 0.05);
         else { x1 += dx; x2 += dx; }
         var loop = new Point2dCollection { new Point2d(x1, y2), new Point2d(x2, y2), new Point2d(x2, y1), new Point2d(x1, y1), new Point2d(x1, y2) };
         while (h.NumberOfLoops > 0) h.RemoveLoopAt(0);
@@ -261,7 +548,7 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
         h.EvaluateHatch(true);
     }
 
-    /// <summary>Grip da barra: 0 = estaca inicial, 1 = estaca final (triangulos), 2 = mover (losango).</summary>
+    /// <summary>Grip da barra: 0 = estaca inicial, 1 = estaca final (triangulos), 2 = mover (quadrado), 3 e 4 = divisa com o trecho anterior e com o seguinte (losango); 10 a 12 = moldura do diagrama (mover, escala horizontal, altura das linhas).</summary>
     private sealed class GripDaBarra : AcadDb.GripData
     {
         public int Tipo { get; }
@@ -365,7 +652,23 @@ internal static class PavimentoMenuContexto
         }
 
         int unico = ids[0];
-        Item(raiz, "Editar trecho...", (doc, x) => PavimentoEdicao.Editar(doc, x, unico), ativo: ids.Count == 1);
+        bool um = ids.Count == 1;
+        PavTrecho? t1 = um ? trechos.FirstOrDefault() : null;
+        (PavTrecho? antes, PavTrecho? depois) = t1 != null ? PavimentoEdicao.Encostados(s, t1) : (null, null);
+        Item(raiz, "Editar trecho...", (doc, x) => PavimentoEdicao.Editar(doc, x, unico), ativo: um);
+        Item(raiz, "Estaca inicial...", (doc, x) => PavimentoEdicao.MudarEstaca(doc, x, unico, 0), ativo: um);
+        Item(raiz, "Estaca final...", (doc, x) => PavimentoEdicao.MudarEstaca(doc, x, unico, 1), ativo: um);
+
+        var estender = new MenuItem("Estender") { Enabled = um };
+        Item(estender, "Início até o vizinho", (doc, x) => PavimentoEdicao.Estender(doc, x, unico, 0), ativo: um && antes == null);
+        Item(estender, "Fim até o vizinho", (doc, x) => PavimentoEdicao.Estender(doc, x, unico, 1), ativo: um && depois == null);
+        raiz.MenuItems.Add(estender);
+        Item(raiz, "Dividir...", (doc, x) => PavimentoEdicao.Dividir(doc, x, unico), ativo: um);
+        var unir = new MenuItem("Unir") { Enabled = antes != null || depois != null };
+        Item(unir, antes != null ? $"Ao anterior ({antes.Solucao})" : "Ao anterior", (doc, x) => PavimentoEdicao.Unir(doc, x, unico, 0), ativo: antes != null);
+        Item(unir, depois != null ? $"Ao seguinte ({depois.Solucao})" : "Ao seguinte", (doc, x) => PavimentoEdicao.Unir(doc, x, unico, 1), ativo: depois != null);
+        raiz.MenuItems.Add(unir);
+        raiz.MenuItems.Add(new MenuItem(""));
 
         var solucao = new MenuItem("Solução");
         foreach (PavSolucao sol in s.Dados.Solucoes)
@@ -389,9 +692,29 @@ internal static class PavimentoMenuContexto
             }, marcado: trechos.Count > 0 && trechos.All(t => t.Modo == modo));
         raiz.MenuItems.Add(limite);
 
+        List<int> faixas = s.Modelo?.NumerosDeFaixa ?? new List<int>();
+        bool deFaixa = t1 != null && !t1.DeArea && faixas.Count > 1;
+        foreach ((string titulo, bool copiar) in new[] { ("Mover para a faixa", false), ("Copiar para a faixa", true) })
+        {
+            var sub = new MenuItem(titulo) { Enabled = deFaixa };
+            if (deFaixa)
+                foreach (int n in faixas)
+                {
+                    int faixa = n;
+                    Item(sub, "Faixa " + n.ToString(CultureInfo.InvariantCulture), (doc, x) => PavimentoEdicao.ParaFaixa(doc, x, unico, faixa, copiar),
+                        marcado: n == t1!.Faixa, ativo: n != t1.Faixa);
+                }
+            raiz.MenuItems.Add(sub);
+        }
+
         raiz.MenuItems.Add(new MenuItem(""));
         Comando("Marcar no painel", C3DCommands.Pavimento.Selecionar);
         Item(raiz, "Zoom na planta", (doc, x) => PavimentoEdicao.ZoomNaPlanta(doc, x, ids));
+        Item(raiz, "Redesenhar hachura", (doc, x) =>
+        {
+            if (PavimentoCommands.Garantir(x, doc.Editor)) PavimentoCommands.Redesenhar(doc, x, x.Dados.Trechos.Where(t => ids.Contains(t.Id)).ToList());
+        });
+        Comando("Novo trecho...", C3DCommands.Pavimento.Trecho);
         raiz.MenuItems.Add(new MenuItem(""));
         Comando("Apagar trecho...", C3DCommands.Pavimento.Apagar);
         menu.MenuItems.Add(raiz);

@@ -76,12 +76,12 @@ internal static class PavimentoDestaque
     }
 
     /// <summary>Troca o contorno da camada. Durante um comando nao mostra nada (o comando tem os graficos dele).</summary>
-    public static void Mostrar(int camada, Document? doc, IEnumerable<(IReadOnlyList<Pt> Pontos, bool Fechada)> linhas)
+    public static void Mostrar(int camada, Document? doc, IEnumerable<(IReadOnlyList<Pt> Pontos, bool Fechada)> linhas, bool emComando = false)
     {
         bool havia = Linhas[camada].Count > 0;
         Document? antes = _doc;
         Tirar(camada);
-        if (doc == null || !ReferenceEquals(doc, AcApp.DocumentManager.MdiActiveDocument) || EmComando())
+        if (doc == null || !ReferenceEquals(doc, AcApp.DocumentManager.MdiActiveDocument) || (!emComando && EmComando()))
         {
             if (havia) Atualizar(antes);
             return;

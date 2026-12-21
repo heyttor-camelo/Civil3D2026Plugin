@@ -294,6 +294,14 @@ internal static class PavimentoDiagramaDwg
         return true;
     }
 
+    /// <summary>True se a entidade e o retangulo de fora (ancora) do diagrama deste desenho.</summary>
+    public static bool EAncora(AcadDb.Entity e)
+    {
+        if (e is not AcadDb.Polyline || e.ObjectId.IsNull || e.Database == null) return false;
+        string ancora = PavSessao.Aberta(e.Database)?.Dados.Diagrama?.Ancora ?? "";
+        return ancora.Length > 0 && e.Handle.Value.ToString("X") == ancora;
+    }
+
     /// <summary>Trecho da barra do diagrama (0 se a entidade nao e barra).</summary>
     public static int TrechoDaBarra(AcadDb.Entity e)
     {

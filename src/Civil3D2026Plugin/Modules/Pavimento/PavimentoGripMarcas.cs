@@ -15,9 +15,12 @@ namespace Civil3D2026Plugin.Modules.Pavimento;
 /// O que se ve dos grips das barras do diagrama linear. O Civil 2026 nao desenha GripData proprio numa Hatch (teste em
 /// tela da 2.200.0: o grip existe, pega o cursor e estica, mas nao aparece), entao as marcas sao desenhadas
 /// por cima (transient, DirectTopmost) nas mesmas posicoes dos grips, enquanto a barra estiver selecionada. Aparencia
-/// dos grips de Corridor (pedido de 20/12/2026): triangulo em cada ponta e losango para mover, vermelhos com borda
-/// clara, GRIPHOVER com o cursor em cima, tamanho por GRIPSIZE refeito a cada zoom. O losango fica na borda de cima da
-/// barra, fora do texto.
+/// dos grips de Corridor (pedidos de 20/12/2026): triangulo em cada ponta, apontando para dentro do trecho; quadrado na
+/// borda de cima para mover (fora do texto); e, onde dois trechos encostam, losango na divisa (move os dois juntos) com
+/// o triangulo de cada um logo acima, do lado do proprio trecho. Cores do plugin (laranja dos icones do Pavimento, borda clara, ambar com o
+/// cursor em cima) e vermelho no losango da divisa, que mexe em dois trechos. Tamanho por GRIPSIZE, refeito a cada zoom.
+/// A moldura do diagrama (retangulo de fora) tem grips proprios: 10 = mover, 11 = escala horizontal (lado direito),
+/// 12 = altura das linhas (lado de baixo).
 /// </summary>
 internal static class PavimentoGripMarcas
 {
@@ -27,7 +30,7 @@ internal static class PavimentoGripMarcas
     private sealed class Marca
     {
         public Point3d P;
-        public int Tipo;            // 0 = triangulo da ponta inicial, 1 = triangulo da ponta final, 2 = losango (mover)
+        public int Tipo;            // 0 e 1 = triangulo do inicio e do fim, 2 = quadrado (mover), 3 e 4 = losango da divisa; 10 a 12 = moldura
         public AcadDb.Solid? Forma;
         public AcadDb.Polyline? Borda;
     }
@@ -59,6 +62,9 @@ internal static class PavimentoGripMarcas
     }
 
     public static void Terminate() => Limpar();
+
+    /// <summary>True quando o cursor esta sobre uma das marcas (o clique ali e do grip, nao da selecao da barra).</summary>
+    public static bool SobreMarca => _sobre >= 0;
 
     private static void Ouvir(Document? doc)
     {
@@ -101,12 +107,19 @@ internal static class PavimentoGripMarcas
             foreach (AcadDb.ObjectId id in r.Value.GetObjectIds())
             {
                 if (barras >= MaximoDeBarras) break;
-                if (id.IsErased || !id.ObjectClass.IsDerivedFrom(hatch)) continue;
+                if (id.IsErased) continue;
+                if (!id.ObjectClass.IsDerivedFrom(hatch))
+                {
+                    if (tr.GetObject(id, AcadDb.OpenMode.ForRead, false, true) is AcadDb.Polyline pl && PavimentoDiagramaDwg.EAncora(pl))
+                        foreach ((int tipo, Point3d ponto) in PontosDaMoldura(pl)) Marcas.Add(new Marca { Tipo = tipo, P = ponto });
+                    continue;
+                }
                 if (tr.GetObject(id, AcadDb.OpenMode.ForRead, false, true) is not AcadDb.Hatch h) continue;
                 if (PavimentoDiagramaDwg.TrechoDaBarra(h) <= 0) continue;
                 barras++;
-                Point3d[] pontos = Pontos(h.GeometricExtents);
-                for (int k = 0; k < pontos.Length; k++) Marcas.Add(new Marca { Tipo = k, P = pontos[k] });
+                foreach ((int tipo, Point3d ponto) in Pontos(h))
+                    if (!Marcas.Any(x => x.Tipo >= 3 && tipo >= 3 && x.P.DistanceTo(ponto) < 1e-6))   // losango comum a duas barras marcadas
+                        Marcas.Add(new Marca { Tipo = tipo, P = ponto });
             }
             tr.Commit();
         }
@@ -116,16 +129,46 @@ internal static class PavimentoGripMarcas
     }
 
     /// <summary>
-    /// Posicao dos tres grips de uma barra: 0 = ponta inicial e 1 = ponta final (meio da altura), 2 = mover (meio da
-    /// borda de cima, para nao cair sobre o texto da barra). Usada pelo grip de verdade e pela marca desenhada.
+    /// Grips de uma barra, usados pelo grip de verdade e pela marca desenhada. Ponta livre: triangulo na ponta, no meio da
+    /// altura (0 = inicio, 1 = fim). Ponta encostada em outro trecho da mesma faixa e do mesmo limite: losango na divisa
+    /// (3 = com o anterior, 4 = com o seguinte) e o triangulo acima, um pouco para dentro do trecho. 2 = mover, no meio
+    /// da borda de cima.
     /// </summary>
-    public static Point3d[] Pontos(AcadDb.Extents3d ex)
+    public static List<(int Tipo, Point3d Ponto)> Pontos(AcadDb.Entity barra)
     {
-        double y = 0.5 * (ex.MinPoint.Y + ex.MaxPoint.Y);
-        return new[]
+        AcadDb.Extents3d ex = barra.GeometricExtents;
+        double x1 = ex.MinPoint.X, x2 = ex.MaxPoint.X, h = ex.MaxPoint.Y - ex.MinPoint.Y, y = 0.5 * (ex.MinPoint.Y + ex.MaxPoint.Y);
+        bool antes = false, depois = false;
+        try
         {
-            new Point3d(ex.MinPoint.X, y, 0), new Point3d(ex.MaxPoint.X, y, 0),
-            new Point3d(0.5 * (ex.MinPoint.X + ex.MaxPoint.X), ex.MaxPoint.Y, 0),
+            int id = PavimentoDiagramaDwg.TrechoDaBarra(barra);
+            PavSessao? s = barra.Database != null ? PavSessao.Aberta(barra.Database) : null;
+            if (s != null && s.Dados.Trechos.FirstOrDefault(t => t.Id == id) is { } trecho)
+            {
+                (PavTrecho? a, PavTrecho? d) = PavimentoEdicao.Encostados(s, trecho);
+                antes = a != null; depois = d != null;
+            }
+        }
+        catch (System.Exception ex2) { PluginLog.Diag(Modulo, "Vizinhos da barra: " + ex2.Message); }
+        double dentro = Math.Min(0.15 * h, 0.2 * (x2 - x1)), acima = y + 0.3 * h;
+        var r = new List<(int, Point3d)>(5);
+        if (antes) { r.Add((3, new Point3d(x1, y, 0))); r.Add((0, new Point3d(x1 + dentro, acima, 0))); }
+        else r.Add((0, new Point3d(x1, y, 0)));
+        if (depois) { r.Add((4, new Point3d(x2, y, 0))); r.Add((1, new Point3d(x2 - dentro, acima, 0))); }
+        else r.Add((1, new Point3d(x2, y, 0)));
+        r.Add((2, new Point3d(0.5 * (x1 + x2), ex.MaxPoint.Y, 0)));
+        return r;
+    }
+
+    /// <summary>Grips da moldura do diagrama: 10 = mover (canto de cima, a esquerda), 11 = escala horizontal, 12 = altura das linhas.</summary>
+    public static List<(int Tipo, Point3d Ponto)> PontosDaMoldura(AcadDb.Entity moldura)
+    {
+        AcadDb.Extents3d ex = moldura.GeometricExtents;
+        return new List<(int, Point3d)>
+        {
+            (10, new Point3d(ex.MinPoint.X, ex.MaxPoint.Y, 0)),
+            (11, new Point3d(ex.MaxPoint.X, 0.5 * (ex.MinPoint.Y + ex.MaxPoint.Y), 0)),
+            (12, new Point3d(0.5 * (ex.MinPoint.X + ex.MaxPoint.X), ex.MinPoint.Y, 0)),
         };
     }
 
@@ -187,12 +230,6 @@ internal static class PavimentoGripMarcas
         catch (System.Exception) { return 0; }
     }
 
-    private static short Cor(string variavel, short padrao)
-    {
-        try { return Convert.ToInt16(AcApp.GetSystemVariable(variavel), CultureInfo.InvariantCulture); }
-        catch (System.Exception) { return padrao; }
-    }
-
     private static void Desenhar()
     {
         _unidade = Unidade();
@@ -206,16 +243,26 @@ internal static class PavimentoGripMarcas
         double u = 1.5 * _unidade;
         Point3d p = m.P;
         Point3d[] v;
-        if (m.Tipo == 2)
+        if (m.Tipo is 2 or 10)
+        {
+            // quadrado: os quatro cantos em volta
+            v = new[] { p + new Vector3d(-u, -u, 0), p + new Vector3d(u, -u, 0), p + new Vector3d(u, u, 0), p + new Vector3d(-u, u, 0) };
+        }
+        else if (m.Tipo == 12)
+        {
+            // altura das linhas: triangulo apontando para baixo
+            v = new[] { p + new Vector3d(0, -1.1 * u, 0), p + new Vector3d(-1.1 * u, 0.9 * u, 0), p + new Vector3d(1.1 * u, 0.9 * u, 0) };
+        }
+        else if (m.Tipo is 3 or 4)
         {
             // losango: esquerda, baixo, direita, cima
             v = new[] { p + new Vector3d(-1.3 * u, 0, 0), p + new Vector3d(0, -1.3 * u, 0), p + new Vector3d(1.3 * u, 0, 0), p + new Vector3d(0, 1.3 * u, 0) };
         }
         else
         {
-            // triangulo apontando para fora da barra, com a base na ponta
-            double s = m.Tipo == 0 ? -1 : 1;
-            v = new[] { p + new Vector3d(s * 1.7 * u, 0, 0), p + new Vector3d(-s * 0.3 * u, 1.2 * u, 0), p + new Vector3d(-s * 0.3 * u, -1.2 * u, 0) };
+            // triangulo apontando para dentro do trecho dele, como nas regioes de um Corridor
+            double s = m.Tipo is 0 or 11 ? 1 : -1;
+            v = new[] { p + new Vector3d(s * 1.1 * u, 0, 0), p + new Vector3d(-s * 0.9 * u, 1.1 * u, 0), p + new Vector3d(-s * 0.9 * u, -1.1 * u, 0) };
         }
         // ordem do SOLID: o 3o e o 4o vertices sao trocados em relacao ao contorno
         Point3d a = v[0], b = v[1], c = v.Length == 4 ? v[3] : v[2], d = v[2];
@@ -238,13 +285,14 @@ internal static class PavimentoGripMarcas
         tm.UpdateTransient(m.Borda, Vps);
     }
 
-    // vermelho vivo com borda clara, como os grips de Corridor; com o cursor em cima, a cor de GRIPHOVER
+    // cores do plugin (icones do Pavimento): laranja com borda clara, ambar com o cursor em cima; vermelho no losango da
+    // divisa, que altera dois trechos de uma vez
     private static void Colorir(Marca m, bool sobre)
     {
         if (m.Forma == null || m.Borda == null) return;
-        m.Forma.Color = sobre
-            ? Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, Cor("GRIPHOVER", 11))
-            : Autodesk.AutoCAD.Colors.Color.FromRgb(255, 0, 0);
+        m.Forma.Color = sobre ? Autodesk.AutoCAD.Colors.Color.FromRgb(255, 224, 130)
+            : m.Tipo is 3 or 4 ? Autodesk.AutoCAD.Colors.Color.FromRgb(255, 40, 40)
+            : Autodesk.AutoCAD.Colors.Color.FromRgb(255, 159, 85);
         m.Borda.Color = Autodesk.AutoCAD.Colors.Color.FromRgb(255, 255, 255);
     }
 }
