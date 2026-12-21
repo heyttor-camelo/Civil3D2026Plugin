@@ -1154,6 +1154,52 @@ public sealed class PavimentoCommands
         PavSessao.Avisar();
     }
 
+    // ------------------------------------------------------------------ zerar os dados do desenho
+
+    [CommandMethod(C3DCommands.Pavimento.Zerar, CommandFlags.Modal)]
+    public void Zerar()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        Editor ed = doc.Editor;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            PavConfig c = s.Dados.Config;
+            ed.WriteMessage($"\nPavimento neste desenho: Corridor {(c.ListaCorridors().Count > 0 ? string.Join(", ", c.ListaCorridors()) : "(nenhum)")}, " +
+                $"Alignment {(c.Alignment.Length > 0 ? c.Alignment : "(nenhum)")}, {s.Dados.Trechos.Count} trecho(s).");
+            var op = new PromptKeywordOptions("\nZerar") { AllowNone = false };
+            op.Keywords.Add("Configuracao", "Configuracao", "Configuração"); op.Keywords.Add("Tudo");
+            PromptResult r = ed.GetKeywords(op);
+            if (r.Status != PromptStatus.OK) return;
+            bool tudo = r.StringResult == "Tudo";
+            var ok = new PromptKeywordOptions(tudo
+                ? $"\nApagar os {s.Dados.Trechos.Count} trecho(s) com as hachuras, o diagrama linear, os textos das faixas e a legenda, e voltar a Configuração ao padrão? As soluções ficam. U desfaz"
+                : "\nVoltar Corridor, Alignment, codes e layers ao padrão? Os trechos e as hachuras ficam. U desfaz") { AllowNone = true };
+            ok.Keywords.Add("Sim"); ok.Keywords.Add("Nao", "Nao", "Não");
+            ok.Keywords.Default = "Nao";
+            PromptResult k = ed.GetKeywords(ok);
+            if (k.Status != PromptStatus.OK || k.StringResult != "Sim") return;
+            int n;
+            using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+            {
+                n = s.Zerar(tr, tudo);
+                tr.Commit();
+            }
+            PavimentoTracking.Limpar();
+            if (s.SugerirConfig()) s.Gravar();
+            PavConfig nova = s.Dados.Config;
+            ed.WriteMessage((tudo ? $"\n  {n} trecho(s) apagado(s). " : "\n  ") + "Configuração no padrão" +
+                (nova.Corridor.Length > 0 || nova.Alignment.Length > 0
+                    ? $": Corridor {(nova.Corridor.Length > 0 ? nova.Corridor : "(escolher)")}, Alignment {(nova.Alignment.Length > 0 ? nova.Alignment : "(escolher)")}."
+                    : ". Escolha o Corridor e o Alignment.") + " U desfaz.");
+            PluginLog.Info(Modulo, $"Dados do desenho zerados ({(tudo ? "tudo" : "configuração")}): {n} trecho(s)");
+            try { PavimentoPanel.ShowPanel(PavimentoPanel.Config); } catch (System.Exception) { }
+        }
+        catch (System.Exception ex) { Falha(ex, "zerar os dados do pavimento"); }
+        PavSessao.Avisar();
+    }
+
     // ------------------------------------------------------------------ textos das faixas e legenda no DWG
 
     [CommandMethod(C3DCommands.Pavimento.TextoFaixas, CommandFlags.Modal)]

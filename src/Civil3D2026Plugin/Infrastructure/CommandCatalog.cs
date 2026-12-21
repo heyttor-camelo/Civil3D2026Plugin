@@ -214,6 +214,7 @@ public static class CommandCatalog
                     new CommandDefinition(C3DCommands.Pavimento.Diagrama, "Diagrama linear no DWG", "Desenha o diagrama linear do pavimento no desenho: estacas, uma linha por faixa e a barra de cada trecho com Property Set. Acompanha os trechos; station tracking com a planta."),
                     new CommandDefinition(C3DCommands.Pavimento.TextoFaixas, "Texto das faixas", "Insere por clique o texto que identifica a faixa (prefixo + numero), com previa no cursor e no sentido da faixa; opcao Todas. Acompanha a numeracao das faixas."),
                     new CommandDefinition(C3DCommands.Pavimento.Legenda, "Legenda das solucoes", "Desenha a legenda das solucoes com trecho lancado: amostra da hachura, nome e descricao, com a area se pedido. Acompanha os trechos."),
+                    new CommandDefinition(C3DCommands.Pavimento.Zerar, "Zerar dados do desenho", "Volta a Configuracao do pavimento ao padrao neste desenho (DWG copiado de outro viario) ou apaga tambem os trechos, hachuras, diagrama, textos e legenda, com confirmacao."),
                     new CommandDefinition(C3DCommands.Pavimento.Executar, "Acao do painel", "Executa a acao pedida no painel de pavimentacao.", ShowInRibbon: false)
                 }),
 

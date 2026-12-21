@@ -85,6 +85,41 @@ internal sealed class PavSessao
         if (Leitura != null) MontarModelo();
     }
 
+    /// <summary>
+    /// Zera o que o modulo guarda deste desenho (C3DPAVZERAR), dentro da transacao dada. Sempre: Corridor, Alignment, codes
+    /// e layers voltam ao padrao e a leitura e descartada. Com <paramref name="tudo"/>: apaga tambem os trechos com as
+    /// hachuras e os solidos, o diagrama linear, os textos das faixas, a legenda, a numeracao das faixas e as unioes de
+    /// area. As solucoes (nome, cor, camadas) ficam. Devolve quantos trechos apagou.
+    /// </summary>
+    public int Zerar(AcadDb.Transaction tr, bool tudo)
+    {
+        AcadDb.Database db = Doc.Database;
+        int n = 0;
+        if (tudo)
+        {
+            foreach (PavTrecho t in Dados.Trechos)
+            {
+                try { PavimentoHatch.Apagar(db, tr, t); PavimentoSolidos.Apagar(db, tr, t); }
+                catch (System.Exception ex) { PluginLog.Aviso(Modulo, $"Zerar: trecho {t.Id}: {ex.Message}"); }
+                n++;
+            }
+            Dados.Trechos.Clear();
+            Dados.Numeros.Clear();
+            Dados.Unioes.Clear();
+            Dados.ProximoId = 1;
+            PavimentoDiagramaDwg.Apagar(db, tr, Dados);
+            PavimentoAnotacoes.ApagarRotulos(db, tr, Dados);
+            PavimentoAnotacoes.ApagarLegenda(db, tr, Dados);
+        }
+        PavConfig antiga = Dados.Config;
+        // a aparencia das hachuras nao e do viario: fica
+        Dados.Config = new PavConfig { LayerHachura = antiga.LayerHachura, Transparencia = antiga.Transparencia, TextoPlacas = antiga.TextoPlacas, PrefixoFaixa = antiga.PrefixoFaixa };
+        Leitura = null; Modelo = null;
+        _regioes.Clear();
+        PavimentoStore.Gravar(db, tr, Dados);
+        return n;
+    }
+
     public PavSolucao? Solucao()
         => Dados.Solucao(SolucaoAtual) ?? Dados.Solucoes.FirstOrDefault();
 

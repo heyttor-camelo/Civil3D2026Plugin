@@ -1,3 +1,11 @@
+## 2.208.0 - PAVIMENTO v0.22.0: C3DPAVZERAR, para DWG copiado de outro viario
+
+Pedido do Heyvid em 21/12/2026: "no plugin ta aparecendo alinhamento de dwg antigo ainda, precisa de algo pra resetar geral".
+
+- Causa: os dados do modulo ficam gravados no proprio DWG. Um desenho feito a partir da copia de outro viario herda o Corridor, o Alignment, os layers, os trechos e a numeracao das faixas do desenho de origem.
+- `C3DPAVZERAR` (botao "Zerar dados do desenho" no painel, ao lado de Ler Corridor e XREFs). Opcao Configuracao: Corridor, Alignment, codes e layers voltam ao padrao e o desenho e lido de novo do zero; trechos e hachuras ficam. Opcao Tudo: apaga tambem os trechos com as hachuras e os solidos, o diagrama linear, os textos das faixas, a legenda, a numeracao das faixas e as unioes de area. As solucoes (nome, cor, camadas), o layer e a Transparency das hachuras ficam. Mostra o que esta gravado, pede confirmacao (padrao Nao) e um U desfaz. Depois sugere o Corridor e o Alignment unicos do desenho e abre a Configuracao.
+- So compilado na nuvem; nada rodou no Civil.
+
 ## 2.207.0 - PAVIMENTO v0.21.0: pavimento sem Corridor, pela area entre as polylines de bordo
 
 Segunda parte do pedido do Heyvid de 21/12/2026 (cartao: "As duas formas").

@@ -459,6 +459,8 @@ internal sealed class PavimentoPanel : SW.Window
         WC.StackPanel b = Bandeja();
         b.Children.Add(Icone("pav-ler", "Ler Corridor e XREFs", "Lê de novo o Corridor e os XREFs e remonta as faixas. O Corridor não é alterado nem reconstruído.",
             C3DCommands.Pavimento.Reler, () => Enviar(C3DCommands.Pavimento.Reler)));
+        b.Children.Add(Icone("pav-zerar", "Zerar dados do desenho", "Para DWG copiado de outro viário: volta Corridor, Alignment, codes e layers ao padrão, ou apaga também trechos, hachuras, diagrama, textos e legenda. Pede confirmação. U desfaz.",
+            C3DCommands.Pavimento.Zerar, () => Enviar(C3DCommands.Pavimento.Zerar)));
         b.Children.Add(Separador());
         b.Children.Add(Icone("pav-trecho-novo", "Novo trecho", "Novo trecho na faixa ou na área marcada, com a solução corrente.", C3DCommands.Pavimento.Trecho, NovoTrechoNaMarcada));
         b.Children.Add(Icone("pav-numerar", "Numerar", "Troca o número da faixa marcada. Sem faixa marcada, clique na faixa no desenho.", C3DCommands.Pavimento.Numerar, NumerarMarcada));

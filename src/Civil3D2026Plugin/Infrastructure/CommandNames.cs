@@ -103,6 +103,7 @@ public static class CommandNames
         public const string Diagrama = "C3DPAVDIAGRAMA";
         public const string TextoFaixas = "C3DPAVTEXTOFAIXAS";
         public const string Legenda = "C3DPAVLEGENDA";
+        public const string Zerar = "C3DPAVZERAR";
         public const string Executar = "C3DPAVEXEC";
     }
 
