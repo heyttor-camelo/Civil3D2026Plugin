@@ -103,7 +103,8 @@ internal sealed class PavSessao
             foreach (AcadDb.ObjectId id in civil.CorridorCollection)
                 if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is CivilDb.Corridor c) corredores.Add(c);
             if (cfg.Corridor.Length == 0 && cfg.Corridors.Count > 0) cfg.Corridor = cfg.Corridors[0];
-            if (cfg.Corridor.Length == 0)
+            // sem Corridor de proposito (pavimento pelas polylines de bordo): nao sugere um
+            if (cfg.Corridor.Length == 0 && !cfg.SemCorridor)
             {
                 // um so, ou um so que nao e data shortcut (o do proprio desenho)
                 static bool Ref(CivilDb.Corridor c) { try { return c.IsReferenceObject; } catch (System.Exception) { return false; } }
@@ -144,7 +145,8 @@ internal sealed class PavSessao
         return mudou;
     }
 
-    public bool Configurado => Dados.Config.ListaCorridors().Count > 0 && Dados.Config.Alignment.Length > 0;
+    /// <summary>Ha Alignment e de onde tirar o pavimento: Corridor ou, sem ele, polylines de bordo.</summary>
+    public bool Configurado => Dados.Config.Alignment.Length > 0 && (Dados.Config.ListaCorridors().Count > 0 || Dados.Config.SemCorridor);
 
     /// <summary>Le o desenho (se pedido ou ainda nao lido) e monta as faixas. Devolve false se nao deu para montar.</summary>
     public bool Montar(bool reler)
@@ -177,7 +179,7 @@ internal sealed class PavSessao
     {
         Modelo = null;
         _regioes.Clear();
-        if (Leitura == null || Leitura.Entrada.Eixo.Count < 2 || Leitura.Entrada.Quads.Count == 0) return false;
+        if (Leitura == null || Leitura.Entrada.Eixo.Count < 2 || (Leitura.Entrada.Quads.Count == 0 && Leitura.Entrada.Bordos.Count == 0)) return false;
         try
         {
             using (PluginLog.Medir(Modulo, "Montagem das faixas"))

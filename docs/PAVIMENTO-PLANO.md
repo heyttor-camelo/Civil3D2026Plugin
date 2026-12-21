@@ -507,3 +507,14 @@ prefixo na numeracao e botao para inserir legenda automatica, atualizada conform
 - `PavRotulos.Pontos` (`PavPontoRotulo`: estaca, afastamento, handle) e `PavRotulos.Automatico` (nulo = ligado, desenho da
   2.204.0). `LerPontos` roda antes de cada conferencia: handle apagado tira o ponto; MText movido atualiza estaca e afastamento.
 - A conferir no Civil: ponto do jig em WCS com UCS girado; MText fora do banco desenhado pelo `WorldDraw`; tempo da previa.
+
+## 7.21 Pavimento sem Corridor (plugin 2.207.0, Pavimento 0.21.0)
+
+- `PavConfig.CorridorDispensado` (gravado ao aplicar a Configuracao sem Corridor marcado) + `SemCorridor`;
+  `PavSessao.Configurado` aceita Alignment + layers de bordo; `SugerirConfig` nao sugere Corridor nesse caso.
+- `ModeloPavimento.QuadsEntreBordos`: roda so quando nao ha quadro de pavimento e ha 2 ou mais cadeias de bordo; gera um
+  quadro por metro e por intervalo e passa pelo mesmo `UnirQuads`. `PavimentoPorBordos` marca o caso.
+- Regra do intervalo (escolha minha, a conferir em desenho real): com divisa dentro = pavimento; nenhum com divisa = o que
+  contem o eixo; largura minima 2 m; bordos a menos de 0,6 m = um so.
+- Limites conhecidos: via sem sinalizacao e com canteiro no eixo sai errada (o canteiro vira pavimento); ilha de
+  canalizacao sem divisa por perto pode abrir ou fechar pavimento; pontas de esquina seguem a ligacao de vao dos bordos.

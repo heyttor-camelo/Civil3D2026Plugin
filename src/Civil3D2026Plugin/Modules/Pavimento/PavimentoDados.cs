@@ -28,6 +28,12 @@ internal sealed class PavConfig
         return r;
     }
     public string Alignment { get; set; } = "";
+    /// <summary>
+    /// Nenhum Corridor marcado e ha layers de bordo: o pavimento e a area entre as polylines de bordo. So vale depois de o
+    /// usuario aplicar a Configuracao sem Corridor (<see cref="CorridorDispensado"/>), para o desenho novo ainda sugerir um.
+    /// </summary>
+    public bool SemCorridor => CorridorDispensado && Corridor.Length == 0 && Corridors.Count == 0 && LayersBordo.Any(l => !string.IsNullOrWhiteSpace(l));
+    public bool CorridorDispensado { get; set; }
     /// <summary>Link code do topo do pavimento. O nome muda com o perfil do Civil (Metric x Brasil): lista de equivalentes.</summary>
     public List<string> CodesPavimento { get; set; } = new() { "Pave1", "PAVIMENTO1" };
     /// <summary>Point code da feature line que limita o pavimento.</summary>

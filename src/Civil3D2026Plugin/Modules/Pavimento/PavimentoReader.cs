@@ -69,7 +69,7 @@ internal static class PavimentoReader
             else LerEixo(eixo, r);
             // varios Corridors do mesmo viario (um por trecho da via): somam-se, todos no mesmo Alignment
             List<string> nomes = cfg.ListaCorridors();
-            if (nomes.Count == 0) r.Avisos.Add("Corridor não encontrado: (não escolhido)");
+            if (nomes.Count == 0 && !cfg.SemCorridor) r.Avisos.Add("Corridor não encontrado: (não escolhido)");
             foreach (string nome in nomes)
             {
                 CivilDb.Corridor? corredor = existentes.FirstOrDefault(c => c.Name.Equals(nome, StringComparison.CurrentCultureIgnoreCase));
@@ -87,7 +87,11 @@ internal static class PavimentoReader
         r.Quads = r.Entrada.Quads.Count; r.Guias = r.Entrada.Guias.Count;
         r.Divisas = r.Entrada.Divisas.Count; r.Existente = r.Entrada.Existente.Count;
         r.Sarjeta = r.Entrada.Sarjeta.Count; r.Bordos = r.Entrada.Bordos.Count;
-        if (r.Quads == 0 && r.Avisos.Count == 0)
+        if (r.Quads == 0 && cfg.SemCorridor)
+        {
+            if (r.Bordos == 0) r.Avisos.Add("Nenhuma polyline nos layers de Bordo do pavimento (" + string.Join("; ", cfg.LayersBordo) + ").");
+        }
+        else if (r.Quads == 0 && r.Avisos.Count == 0)
             r.Avisos.Add("Nenhum link de topo do pavimento (" + string.Join(", ", cfg.CodesPavimento) + ") no Corridor.");
         if (r.Guias == 0 && r.Bordos == 0 && r.Quads > 0)
             r.Avisos.Add("Nenhuma feature line de bordo (" + string.Join(", ", cfg.CodesGuia) + ") no Corridor.");

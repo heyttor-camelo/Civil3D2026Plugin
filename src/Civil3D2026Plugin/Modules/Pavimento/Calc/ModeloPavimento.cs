@@ -165,6 +165,8 @@ public sealed class ModeloPavimento
 {
     public EixoRef Eixo { get; private set; } = null!;
     public Regiao Pavimento { get; private set; } = null!;
+    /// <summary>O pavimento nao veio do Corridor: e a area entre as polylines de bordo (<see cref="QuadsEntreBordos"/>).</summary>
+    public bool PavimentoPorBordos { get; private set; }
     public List<Cadeia> Cadeias { get; } = new();
     public List<Tira> Tiras { get; } = new();
     public List<AreaAParte> Areas { get; } = new();
@@ -200,6 +202,12 @@ public sealed class ModeloPavimento
         var guias = CadeiaBuilder.Montar(m.Eixo, linhasGuia, Cadeia.Guia, op.Guias, soltas);
         // bordo desenhado por quarteirao (sobe a rua lateral nas duas pontas): a linha inteira sai pela fracao longitudinal,
         // mas o pedaco ao longo da via e o bordo do pavimento. Ele volta como bordo onde nenhum outro bordo corre
+        // sem Corridor (nenhum quadro de pavimento): o pavimento e o que fica entre os bordos lidos das polylines
+        if (m.Pavimento.Vazia && guias.Count >= 2)
+        {
+            m.Pavimento = m.UnirQuads(m.QuadsEntreBordos(guias, CadeiaBuilder.Montar(m.Eixo, e.Divisas, Cadeia.Divisa, op.Divisas)));
+            m.PavimentoPorBordos = !m.Pavimento.Vazia;
+        }
         var resgatados = m.BordosResgatados(soltas, guias);
         if (resgatados.Count > 0)
         {
@@ -268,6 +276,58 @@ public sealed class ModeloPavimento
             r.Add(c.Pontos.Select(p => Eixo.Ponto(p)).ToList());
         }
         return r;
+    }
+
+    /// <summary>
+    /// Pavimento sem Corridor: em cada metro de via, os bordos (polylines) que passam ali dividem a secao em intervalos; e
+    /// pavimento o intervalo que tem linha de divisa de faixa dentro e, se nenhum tiver, o que contem o eixo. Assim o
+    /// canteiro central (entre dois bordos, sem sinalizacao) e a quadra vizinha (bordo de outra rua no mesmo layer) ficam
+    /// de fora. Bordos a menos de 0,6 m um do outro (as duas faces do meio-fio) contam como um, o mais perto do eixo.
+    /// </summary>
+    private List<IReadOnlyList<Pt>> QuadsEntreBordos(List<Cadeia> guias, List<Cadeia> divisas)
+    {
+        var quads = new List<IReadOnlyList<Pt>>();
+        if (guias.Count < 2) return quads;
+        const double passo = 1.0, junto = 0.6, larguraMin = 2.0;
+        double ini = Math.Max(Eixo.Inicio, guias.Min(g => g.Inicio)), fim = Math.Min(Eixo.Fim, guias.Max(g => g.Fim));
+        var aqui = new List<(Cadeia C, double A)>();
+        for (double s = ini; s < fim - 1e-6; s += passo)
+        {
+            double s2 = Math.Min(fim, s + passo), sm = 0.5 * (s + s2);
+            aqui.Clear();
+            foreach (Cadeia g in guias)
+            {
+                if (!g.Cobre(s) || !g.Cobre(s2)) continue;
+                double a = g.Afast(sm);
+                if (Math.Abs(a) <= Opcoes.LarguraBusca) aqui.Add((g, a));
+            }
+            if (aqui.Count < 2) continue;
+            aqui.Sort((x, y) => x.A.CompareTo(y.A));
+            for (int i = aqui.Count - 1; i > 0; i--)
+                if (aqui[i].A - aqui[i - 1].A < junto) aqui.RemoveAt(Math.Abs(aqui[i].A) < Math.Abs(aqui[i - 1].A) ? i - 1 : i);
+            if (aqui.Count < 2) continue;
+            int comEixo = -1;
+            var comDivisa = new List<int>();
+            for (int i = 0; i + 1 < aqui.Count; i++)
+            {
+                double a1 = aqui[i].A, a2 = aqui[i + 1].A;
+                if (a2 - a1 < larguraMin) continue;
+                if (a1 <= 0 && a2 >= 0) comEixo = i;
+                foreach (Cadeia d in divisas)
+                {
+                    if (!d.Cobre(sm)) continue;
+                    double a = d.Afast(sm);
+                    if (a > a1 + 0.3 && a < a2 - 0.3) { comDivisa.Add(i); break; }
+                }
+            }
+            if (comDivisa.Count == 0 && comEixo >= 0) comDivisa.Add(comEixo);
+            foreach (int i in comDivisa)
+            {
+                Cadeia e = aqui[i].C, d = aqui[i + 1].C;
+                quads.Add(new[] { Eixo.Ponto(s, e.Afast(s)), Eixo.Ponto(s, d.Afast(s)), Eixo.Ponto(s2, d.Afast(s2)), Eixo.Ponto(s2, e.Afast(s2)) });
+            }
+        }
+        return quads;
     }
 
     private Point64 P64(Pt p) => new((long)Math.Round((p.X - _ox) * Regiao.Escala), (long)Math.Round((p.Y - _oy) * Regiao.Escala));

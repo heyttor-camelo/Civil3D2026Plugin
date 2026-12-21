@@ -1374,7 +1374,7 @@ internal sealed class PavimentoPanel : SW.Window
             foreach (WC.ListView lv in new[] { _lvTrechos, _lvFaixas, _lvSolucoes, _lvPend, _lvNota, _lvQuant }) AplicarFiltros(lv);
             foreach (var (k, lv) in _listas) Remarcar(lv, marcadas[k]);
 
-            if (!s.Configurado) Status("Corridor e Alignment não definidos: Configuração.", true);
+            if (!s.Configurado) Status("Alignment e Corridor (ou Bordo do pavimento) não definidos: Configuração.", true);
             else if (m == null) Status("Geometria não lida: Faixas > Ler Corridor e XREFs.", true);
             else if (_avisoDeEstado) Status("");
         }

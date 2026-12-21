@@ -1461,13 +1461,16 @@ public sealed class PavimentoCommands
         if (s.SugerirConfig()) s.Gravar();
         if (!s.Configurado)
         {
-            ed.WriteMessage("\nEscolha o Corridor e o Alignment de referência em C3DPAVIMENTO > Configuração.");
+            ed.WriteMessage("\nEscolha o Alignment de referência e o Corridor (ou o layer de Bordo do pavimento) em C3DPAVIMENTO > Configuração.");
             try { PavimentoPanel.ShowPanel(PavimentoPanel.Config); } catch (System.Exception) { }
             return false;
         }
         if (s.Modelo != null && !reler) { AvisarTrocas(ed, s); return true; }
         bool ler = reler || s.Leitura == null;
-        if (ler) ed.WriteMessage($"\nLendo o Corridor {string.Join(", ", s.Dados.Config.ListaCorridors())} e os xrefs (só leitura)...");
+        if (ler)
+            ed.WriteMessage(s.Dados.Config.SemCorridor
+                ? "\nLendo as polylines de bordo e os xrefs (só leitura)..."
+                : $"\nLendo o Corridor {string.Join(", ", s.Dados.Config.ListaCorridors())} e os xrefs (só leitura)...");
         bool ok = s.Montar(ler);
         PavLeitura? l = s.Leitura;
         if (l != null)
@@ -1485,7 +1488,7 @@ public sealed class PavimentoCommands
         ModeloPavimento m = s.Modelo;
         if (ler)
             ed.WriteMessage($"\n  Faixas {string.Join(", ", m.NumerosDeFaixa)}; {m.Areas.Count} áreas à parte; {m.Pendencias.Count} pendências; " +
-                $"pavimento {Estaca.N(m.Pavimento.Area, "0")} m².");
+                $"pavimento {Estaca.N(m.Pavimento.Area, "0")} m²{(m.PavimentoPorBordos ? " (entre as polylines de bordo, sem Corridor)" : "")}.");
         AvisarTrocas(ed, s);
         return true;
     }

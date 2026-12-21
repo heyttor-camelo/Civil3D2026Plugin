@@ -296,7 +296,7 @@ internal static class PavimentoDialogos
             return g;
         }
 
-        const string dCorridor = "Corridors do viário, lidos juntos no mesmo Alignment. Marcado = lido. Podem ser por data shortcut; são só lidos.";
+        const string dCorridor = "Corridors do viário, lidos juntos no mesmo Alignment. Marcado = lido. Podem ser por data shortcut; são só lidos.\nSem nenhum marcado, o pavimento é a área entre as polylines de Bordo do pavimento.";
         const string dAlignment = "Alignment de referência das estacas: o do centro da via.";
         const string dLink = "Link code do topo do pavimento. Equivalentes separados por ponto e vírgula (Pave1; PAVIMENTO1).";
         const string dGuia = "Point code da feature line do bordo do pavimento (Flange; GUIA).";
@@ -396,6 +396,7 @@ internal static class PavimentoDialogos
             resultado = new ConfigEditada(new PavConfig
             {
                 Corridor = corridor.CheckedItems.Cast<string>().FirstOrDefault() ?? "", Corridors = corridor.CheckedItems.Cast<string>().ToList(),
+                CorridorDispensado = corridor.CheckedItems.Count == 0,
                 Alignment = alignment.SelectedItem as string ?? "",
                 CodesPavimento = Separar(link.Text), CodesGuia = Separar(guia.Text),
                 LayersDivisa = Separar(divisa.Text), LayersIgnorar = Separar(ignorar.Text), LayersBordo = Separar(bordo.Text), LayersExistente = Separar(existente.Text), LayersSarjeta = Separar(sarjeta.Text),

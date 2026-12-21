@@ -80,3 +80,58 @@ public class BordoPorPolylineTests
             }
     }
 }
+
+/// <summary>Sem Corridor (21/12/2026): o pavimento e a area entre as polylines de bordo.</summary>
+public class PavimentoSemCorridorTests
+{
+    private static EntradaPavimento Entrada(bool canteiro, bool divisas = true)
+    {
+        var e = new EntradaPavimento();
+        for (double s = 0; s <= 300; s += 5) e.Eixo.Add((s, s, 0));
+        // meio-fio com as duas faces (15 cm) dos dois lados; a de dentro e o limite do pavimento
+        foreach (double y in new[] { -7.15, -7.0, 7.0, 7.15 }) e.Bordos.Add(new List<Pt> { new(0, y), new(300, y) });
+        // bordo de outra rua, a 40 m, no mesmo layer
+        e.Bordos.Add(new List<Pt> { new(0, 40), new(300, 40) });
+        if (canteiro) foreach (double y in new[] { -1.0, 1.0 }) e.Bordos.Add(new List<Pt> { new(0, y), new(300, y) });
+        if (divisas) foreach (double y in new[] { -4.0, 4.0 }) e.Divisas.Add(new List<Pt> { new(0, y), new(300, y) });
+        return e;
+    }
+
+    [Fact]
+    public void PistaSimples_PavimentoEntreOsBordos()
+    {
+        var m = ModeloPavimento.Montar(Entrada(canteiro: false));
+        Assert.True(m.PavimentoPorBordos);
+        Assert.InRange(m.Pavimento.Area, 300 * 14 * 0.98, 300 * 14 * 1.02);
+        Assert.Equal(3, m.NumerosDeFaixa.Count);
+        Assert.NotNull(m.FaixaEm(150, 5.5));
+        Assert.Null(m.FaixaEm(150, 20));
+    }
+
+    [Fact]
+    public void CanteiroCentral_FicaDeFora()
+    {
+        var m = ModeloPavimento.Montar(Entrada(canteiro: true));
+        Assert.InRange(m.Pavimento.Area, 300 * 12 * 0.98, 300 * 12 * 1.02);
+        Assert.False(m.Pavimento.Contem(new Pt(150, 0)));
+        Assert.True(m.Pavimento.Contem(new Pt(150, 3)));
+        Assert.Equal(4, m.NumerosDeFaixa.Count);
+    }
+
+    [Fact]
+    public void SemSinalizacao_ValeOIntervaloDoEixo()
+    {
+        var m = ModeloPavimento.Montar(Entrada(canteiro: false, divisas: false));
+        Assert.InRange(m.Pavimento.Area, 300 * 14 * 0.98, 300 * 14 * 1.02);
+    }
+
+    [Fact]
+    public void ComCorridor_NadaMuda()
+    {
+        var e = Entrada(canteiro: false);
+        for (double s = 0; s < 300; s += 5) e.Quads.Add(new List<Pt> { new(s, -6), new(s + 5, -6), new(s + 5, 6), new(s, 6) });
+        var m = ModeloPavimento.Montar(e);
+        Assert.False(m.PavimentoPorBordos);
+        Assert.InRange(m.Pavimento.Area, 300 * 12 * 0.98, 300 * 12 * 1.02);
+    }
+}

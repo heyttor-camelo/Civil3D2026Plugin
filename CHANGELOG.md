@@ -1,3 +1,13 @@
+## 2.207.0 - PAVIMENTO v0.21.0: pavimento sem Corridor, pela area entre as polylines de bordo
+
+Segunda parte do pedido do Heyvid de 21/12/2026 (cartao: "As duas formas").
+
+- Configuracao sem nenhum Corridor marcado e com layer em "Bordo do pavimento": o pavimento passa a ser a area entre as polylines de bordo (do desenho ou de xref), com as estacas pelo Alignment. O resto do modulo funciona igual: faixas pelas divisas, trechos, hachuras, diagrama, textos, legenda.
+- Como o plugin decide o que e pavimento, a cada metro de via: os bordos que passam ali dividem a secao em intervalos; e pavimento o intervalo que tem linha de divisa de faixa dentro e, se nenhum tiver, o que contem o eixo. Canteiro central (entre dois bordos, sem sinalizacao) e a quadra vizinha (meio-fio de outra rua no mesmo layer) ficam de fora. As duas faces do meio-fio (linhas a menos de 0,60 m) contam como uma, a de dentro. Boca de rua: o bordo atravessa direto, como com Corridor.
+- Com Corridor marcado nada muda (as polylines so completam o bordo, como na 2.206.0).
+- Sem Corridor, os solidos das camadas e o IFC continuam pedindo a TIN Surface do topo; a Implantacao na via toda usa a area entre os bordos (nao conferida nesse caso).
+- So compilado na nuvem (0 erros, 74 testes, 4 novos com geometria sintetica); nada rodou no Civil.
+
 ## 2.206.0 - PAVIMENTO v0.20.0: bordo do pavimento por polyline, do desenho ou de xref
 
 - Configuracao ganha a linha "Bordo do pavimento" (Lista... e Selecionar, como as outras; C3DPAVLAYER opcao Bordo): as polylines, lines e arcs desses layers, no proprio desenho ou dentro dos xrefs, valem como as Feature lines de bordo do Corridor e completam onde elas faltam. Entram so os pedacos ao longo da via, entao a polyline pode dobrar a esquina. Pedido do Heyvid em 21/12/2026.
