@@ -463,6 +463,8 @@ internal sealed class PavimentoPanel : SW.Window
             C3DCommands.Pavimento.Zerar, () => Enviar(C3DCommands.Pavimento.Zerar)));
         b.Children.Add(Separador());
         b.Children.Add(Icone("pav-trecho-novo", "Novo trecho", "Novo trecho na faixa ou na área marcada, com a solução corrente.", C3DCommands.Pavimento.Trecho, NovoTrechoNaMarcada));
+        b.Children.Add(Icone("pav-divisa", "Divisa manual", "Quando a leitura erra: clique os pontos de uma divisa de faixa (layer PAV-DIVISA, divide sempre) ou, pela opção Bordo, de um bordo (PAV-BORDO). Prévia ao vivo; relê as faixas no fim. Apagar a linha desfaz a divisa.",
+            C3DCommands.Pavimento.DivisaManual, () => Enviar(C3DCommands.Pavimento.DivisaManual)));
         b.Children.Add(Icone("pav-numerar", "Numerar", "Troca o número da faixa marcada. Sem faixa marcada, clique na faixa no desenho.", C3DCommands.Pavimento.Numerar, NumerarMarcada));
         b.Children.Add(Icone("pav-unir", "Unir à faixa", "A faixa vizinha passa a abranger a área marcada (boca de rua, abertura de canteiro, esquina).", C3DCommands.Pavimento.Unir,
             () => UnirMarcada(true)));

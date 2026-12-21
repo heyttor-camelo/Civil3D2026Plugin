@@ -13,6 +13,8 @@ public sealed class EntradaPavimento
     public List<IReadOnlyList<Pt>> Guias { get; set; } = new();
     /// <summary>Polylines de bordo do pavimento (layers da Configuracao, do desenho ou de xref): valem como as Feature lines de bordo.</summary>
     public List<IReadOnlyList<Pt>> Bordos { get; set; } = new();
+    /// <summary>Divisas desenhadas pelo usuario no layer PAV-DIVISA: dividem sempre (sem DivisaMin nem a folga do bordo).</summary>
+    public List<IReadOnlyList<Pt>> DivisasManuais { get; set; } = new();
     /// <summary>Linhas de divisa de faixa (sinalizacao).</summary>
     public List<IReadOnlyList<Pt>> Divisas { get; set; } = new();
     /// <summary>Linhas do bordo existente (cadastro).</summary>
@@ -34,6 +36,11 @@ public sealed class OpcoesModelo
     public double LarguraBusca { get; set; } = 60;
     /// <summary>Fracao minima coberta por pavimento para uma tira entre duas linhas contar como faixa.</summary>
     public double CoberturaFaixa { get; set; } = 0.6;
+    /// <summary>
+    /// Tira entre duas linhas coberta so em parte, mas com o pavimento numa peca so e largo o bastante (ciclovia junto do
+    /// canteiro, SL21 em 21/12/2026): conta como faixa a partir desta cobertura, so com o pavimento dela. Acima de 1 = desligado.
+    /// </summary>
+    public double CoberturaFaixaParcial { get; set; } = 0.3;
     public double LarguraMinFaixa { get; set; } = 1.8;
     /// <summary>
     /// No vao de uma divisa (sem linha desenhada, so a ligacao pelo eixo), a ligacao a menos disto do bordo nao divide faixa
@@ -221,6 +228,13 @@ public sealed class ModeloPavimento
         // linha de sinalizacao colada no bordo (continuidade, bordo em outro layer) nao divide faixa: a faixa vai ate o bordo
         divisas = CadeiaBuilder.AfastarDe(divisas, guias, op.LarguraMinFaixa, op.Divisas.CompMin, op.LigacaoPertoDoBordo);
         divisas.RemoveAll(c => c.Fim - c.Inicio < op.DivisaMin);
+        if (e.DivisasManuais.Count > 0)
+        {
+            // divisa manual manda: a automatica no mesmo lugar sai, e a manual entra sem filtro nenhum
+            var manuais = CadeiaBuilder.Montar(m.Eixo, e.DivisasManuais, Cadeia.Divisa, new OpcoesCadeia { TolAfast = op.Divisas.TolAfast, CompMin = 0.5, VaoMax = 0 });
+            divisas = CadeiaBuilder.AfastarDe(divisas, manuais, 0.6, op.Divisas.CompMin);
+            divisas.AddRange(manuais);
+        }
         m.Cadeias.AddRange(guias); m.Cadeias.AddRange(divisas);
         // bordo que acaba e continua como linha de sinalizacao (ou o contrario) e uma linha so
         CadeiaBuilder.EmendarTipos(m.Cadeias, 20, 0.6, op.VaoEntreTipos);
@@ -548,8 +562,18 @@ public sealed class ModeloPavimento
             t.Area = R(Clipper.Intersect(banda, Pavimento.Caminhos, FillRule.NonZero));
             t.LarguraMedia = areaBanda / Math.Max(1e-6, t.Ate - t.De);
             t.Cobertura = areaBanda > 1e-6 ? t.Area.Area / areaBanda : 0;
-            t.EhFaixa = t.Esq != null && t.Dir != null && t.Cobertura >= op.CoberturaFaixa && t.LarguraMedia >= op.LarguraMinFaixa;
+            t.EhFaixa = t.Esq != null && t.Dir != null && t.LarguraMedia >= op.LarguraMinFaixa
+                && (t.Cobertura >= op.CoberturaFaixa || FaixaParcial(t));
         }
+    }
+
+    /// <summary>Pavimento so numa parte da tira, com quase tudo (80%) numa peca so, com a largura de uma faixa.</summary>
+    private bool FaixaParcial(Tira t)
+    {
+        double comp = t.Ate - t.De;
+        if (t.Cobertura < Opcoes.CoberturaFaixaParcial || comp < Opcoes.DivisaMin || t.Area.Area / comp < Math.Max(Opcoes.LarguraMinFaixa, 2.0)) return false;
+        var partes = t.Area.Partes();
+        return partes.Count >= 1 && partes.Max(p => p.Area) >= 0.8 * t.Area.Area;
     }
 
     private static double Centro(Tira t, double s) => 0.5 * (t.AfastEsq(s) + t.AfastDir(s));

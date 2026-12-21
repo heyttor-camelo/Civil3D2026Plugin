@@ -1200,6 +1200,75 @@ public sealed class PavimentoCommands
         PavSessao.Avisar();
     }
 
+    // ------------------------------------------------------------------ divisa e bordo manuais
+
+    /// <summary>
+    /// Divisa de faixa (PAV-DIVISA) ou bordo (PAV-BORDO) desenhado por cliques, com o trecho seguinte ao vivo no cursor e os ja
+    /// clicados marcados na tela. A linha fica no desenho: apagar a linha desfaz a divisa. Rele as faixas no fim.
+    /// </summary>
+    [CommandMethod(C3DCommands.Pavimento.DivisaManual, CommandFlags.Modal)]
+    public void DivisaManual()
+    {
+        Document? doc = Doc();
+        if (doc == null) return;
+        Editor ed = doc.Editor;
+        try
+        {
+            PavSessao s = PavSessao.De(doc);
+            bool bordo = false;
+            var pts = new List<Point3d>();
+            while (true)
+            {
+                string oque = bordo ? "do bordo (PAV-BORDO)" : "da divisa de faixa (PAV-DIVISA)";
+                var op = new PromptPointOptions(pts.Count == 0 ? $"\nPrimeiro ponto {oque}" : "\nPróximo ponto <terminar>") { AllowNone = pts.Count > 0 };
+                if (pts.Count == 0) op.Keywords.Add(bordo ? "Divisa" : "Bordo");
+                else op.Keywords.Add("Voltar");
+                op.AppendKeywordsToMessage = true;
+                if (pts.Count > 0) { op.UseBasePoint = true; op.BasePoint = pts[^1]; op.UseDashedLine = false; }
+                PromptPointResult r = ed.GetPoint(op);
+                if (r.Status == PromptStatus.Keyword)
+                {
+                    if (r.StringResult == "Voltar") { pts.RemoveAt(pts.Count - 1); ed.Regen(); Marcar(ed, pts); }
+                    else bordo = r.StringResult == "Bordo";
+                    continue;
+                }
+                if (r.Status == PromptStatus.OK) { pts.Add(r.Value); Marcar(ed, pts); continue; }
+                if (r.Status == PromptStatus.None) break;
+                ed.Regen();
+                return;
+            }
+            if (pts.Count < 2) return;
+            string layer = bordo ? PavConfig.LayerBordoManual : PavConfig.LayerDivisaManual;
+            using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
+            {
+                var lt = (AcadDb.LayerTable)tr.GetObject(doc.Database.LayerTableId, AcadDb.OpenMode.ForRead);
+                if (!lt.Has(layer))
+                {
+                    lt.UpgradeOpen();
+                    var l = new AcadDb.LayerTableRecord { Name = layer, Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, (short)(bordo ? 4 : 6)), IsPlottable = false };
+                    lt.Add(l); tr.AddNewlyCreatedDBObject(l, true);
+                }
+                var pl = new AcadDb.Polyline { Layer = layer };
+                Matrix3d ucs = ed.CurrentUserCoordinateSystem;
+                for (int i = 0; i < pts.Count; i++) { Point3d w = pts[i].TransformBy(ucs); pl.AddVertexAt(i, new Point2d(w.X, w.Y), 0, 0, 0); }
+                var ms = (AcadDb.BlockTableRecord)tr.GetObject(AcadDb.SymbolUtilityServices.GetBlockModelSpaceId(doc.Database), AcadDb.OpenMode.ForWrite);
+                ms.AppendEntity(pl); tr.AddNewlyCreatedDBObject(pl, true);
+                tr.Commit();
+            }
+            ed.Regen();
+            ed.WriteMessage($"\n  {(bordo ? "Bordo" : "Divisa")} manual no layer {layer}. Apagar a linha desfaz; U desfaz.");
+            PluginLog.Info(Modulo, $"{(bordo ? "Bordo" : "Divisa")} manual com {pts.Count} pontos");
+            Reler();
+        }
+        catch (System.Exception ex) { Falha(ex, "desenhar a divisa manual"); }
+        PavSessao.Avisar();
+    }
+
+    private static void Marcar(Editor ed, List<Point3d> pts)
+    {
+        for (int i = 1; i < pts.Count; i++) ed.DrawVector(pts[i - 1], pts[i], 6, true);
+    }
+
     // ------------------------------------------------------------------ textos das faixas e legenda no DWG
 
     [CommandMethod(C3DCommands.Pavimento.TextoFaixas, CommandFlags.Modal)]
@@ -1522,7 +1591,7 @@ public sealed class PavimentoCommands
         if (l != null)
         {
             if (ler)
-                ed.WriteMessage($"\n  {l.Secoes} seções, {l.Guias} linhas de bordo, {l.Bordos} polylines de bordo, {l.Divisas} divisas, {l.Existente} linhas de bordo existente, {l.Sarjeta} de sarjeta existente" +
+                ed.WriteMessage($"\n  {l.Secoes} seções, {l.Guias} linhas de bordo, {l.Bordos} polylines de bordo, {l.Divisas} divisas{(l.DivisasManuais > 0 ? $" ({l.DivisasManuais} manuais)" : "")}, {l.Existente} linhas de bordo existente, {l.Sarjeta} de sarjeta existente" +
                     (l.CorridorPorReferencia ? " (Corridor por data shortcut)." : "."));
             foreach (string a in l.Avisos) ed.WriteMessage("\n  Atenção: " + a);
         }

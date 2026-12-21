@@ -135,3 +135,56 @@ public class PavimentoSemCorridorTests
         Assert.InRange(m.Pavimento.Area, 300 * 12 * 0.98, 300 * 12 * 1.02);
     }
 }
+
+/// <summary>Divisa manual (layer PAV-DIVISA) e faixa coberta so em parte (ciclovia junto do canteiro), SL21 em 21/12/2026.</summary>
+public class DivisaManualTests
+{
+    private static EntradaPavimento Via()
+    {
+        var e = new EntradaPavimento();
+        for (double s = 0; s <= 300; s += 5) e.Eixo.Add((s, s, 0));
+        for (double s = 0; s < 300; s += 5)
+            e.Quads.Add(new List<Pt> { new(s, -6), new(s + 5, -6), new(s + 5, 6), new(s, 6) });
+        e.Guias.Add(new List<Pt> { new(0, -6), new(300, -6) });
+        e.Guias.Add(new List<Pt> { new(0, 6), new(300, 6) });
+        e.Divisas.Add(new List<Pt> { new(0, 0), new(300, 0) });
+        return e;
+    }
+
+    [Fact]
+    public void DivisaManual_DivideMesmoCurta()
+    {
+        var e = Via();
+        Assert.Equal(2, ModeloPavimento.Montar(e).NumerosDeFaixa.Count);
+        // (y positivo = afastamento negativo) 10 m: abaixo da divisa minima (15 m) das linhas dos xrefs, mas a manual divide
+        e.DivisasManuais.Add(new List<Pt> { new(100, 3), new(110, 3) });
+        var m = ModeloPavimento.Montar(e);
+        Tira? f = m.FaixaEm(105, -4.5);
+        Assert.NotNull(f);
+        Assert.InRange(f!.AfastDir(105) - f.AfastEsq(105), 2.9, 3.1);
+    }
+
+    [Fact]
+    public void DivisaManual_TomaOLugarDaAutomatica()
+    {
+        var e = Via();
+        e.DivisasManuais.Add(new List<Pt> { new(0, 0.3), new(300, 0.3) });
+        var m = ModeloPavimento.Montar(e);
+        Assert.Equal(2, m.NumerosDeFaixa.Count);
+        Assert.InRange(m.FaixaEm(150, -3)!.AfastDir(150), -0.35, -0.25);
+    }
+
+    [Fact]
+    public void TiraCobertaEmParte_ComLarguraDeFaixa_EFaixa()
+    {
+        // entre os bordos de 0 e 6 so ha pavimento de 2,5 a 6 (ciclovia junto do canteiro): 58% da tira
+        var e = new EntradaPavimento();
+        for (double s = 0; s <= 300; s += 5) e.Eixo.Add((s, s, 0));
+        for (double s = 0; s < 300; s += 5)
+            e.Quads.Add(new List<Pt> { new(s, 2.5), new(s + 5, 2.5), new(s + 5, 6), new(s, 6) });
+        e.Guias.Add(new List<Pt> { new(0, 0), new(300, 0) });
+        e.Guias.Add(new List<Pt> { new(0, 6), new(300, 6) });
+        Assert.Single(ModeloPavimento.Montar(e).NumerosDeFaixa);
+        Assert.Empty(ModeloPavimento.Montar(e, new OpcoesModelo { CoberturaFaixaParcial = 2 }).NumerosDeFaixa);
+    }
+}

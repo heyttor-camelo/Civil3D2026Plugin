@@ -17,7 +17,7 @@ internal sealed class PavInventario
 internal sealed class PavLeitura
 {
     public EntradaPavimento Entrada { get; } = new();
-    public int Secoes, Quads, Guias, Bordos, Divisas, Existente, Sarjeta, Xrefs;
+    public int Secoes, Quads, Guias, Bordos, DivisasManuais, Divisas, Existente, Sarjeta, Xrefs;
     public bool CorridorPorReferencia;
     /// <summary>Quantos Corridors foram lidos.</summary>
     public int Corridors;
@@ -86,7 +86,7 @@ internal static class PavimentoReader
         }
         r.Quads = r.Entrada.Quads.Count; r.Guias = r.Entrada.Guias.Count;
         r.Divisas = r.Entrada.Divisas.Count; r.Existente = r.Entrada.Existente.Count;
-        r.Sarjeta = r.Entrada.Sarjeta.Count; r.Bordos = r.Entrada.Bordos.Count;
+        r.Sarjeta = r.Entrada.Sarjeta.Count; r.Bordos = r.Entrada.Bordos.Count; r.DivisasManuais = r.Entrada.DivisasManuais.Count;
         if (r.Quads == 0 && cfg.SemCorridor)
         {
             if (r.Bordos == 0) r.Avisos.Add("Nenhuma polyline nos layers de Bordo do pavimento (" + string.Join("; ", cfg.LayersBordo) + ").");
@@ -97,7 +97,7 @@ internal static class PavimentoReader
             r.Avisos.Add("Nenhuma feature line de bordo (" + string.Join(", ", cfg.CodesGuia) + ") no Corridor.");
         if (r.Divisas == 0) r.Avisos.Add("Nenhuma divisa de faixa nos layers escolhidos dos xrefs.");
         PluginLog.Info(Modulo, $"Lido: {r.Secoes} seções, {r.Quads} quadros de pavimento, {r.Guias} linhas de bordo, " +
-            $"{r.Bordos} polylines de bordo, {r.Divisas} divisas, {r.Existente} linhas de bordo existente, {r.Sarjeta} de sarjeta existente, {r.Xrefs} xrefs" +
+            $"{r.Bordos} polylines de bordo, {r.Divisas} divisas, {r.DivisasManuais} divisas manuais, {r.Existente} linhas de bordo existente, {r.Sarjeta} de sarjeta existente, {r.Xrefs} xrefs" +
             (r.Corridors > 1 ? $", {r.Corridors} Corridors" : "") + (r.CorridorPorReferencia ? " (Corridor por data shortcut)" : ""));
         foreach (string a in r.Avisos) PluginLog.Aviso(Modulo, a);
         return r;
@@ -210,7 +210,17 @@ internal static class PavimentoReader
 
     private static void LerGuias(CivilDb.Baseline b, List<(double Ini, double Fim)> regioes, PavConfig cfg, PavLeitura r)
     {
-        foreach (CivilDb.FeatureLineCollection col in b.MainBaselineFeatureLines.FeatureLineCollectionMap)
+        // feature lines da baseline e das offset baselines (canteiro central, ciclovia, BRT costumam vir de offset baseline:
+        // sem elas o meio-fio do meio da via nao existia e as duas pistas viravam uma faixa so, SL21 em 21/12/2026)
+        var colecoes = new List<(CivilDb.FeatureLineCollection Col, bool Principal)>();
+        foreach (CivilDb.FeatureLineCollection col in b.MainBaselineFeatureLines.FeatureLineCollectionMap) colecoes.Add((col, true));
+        try
+        {
+            foreach (CivilDb.BaselineFeatureLines ob in b.OffsetBaselineFeatureLinesCol)
+                foreach (CivilDb.FeatureLineCollection col in ob.FeatureLineCollectionMap) colecoes.Add((col, false));
+        }
+        catch (System.Exception ex) { PluginLog.Aviso(Modulo, $"Offset baselines de '{b.Name}' não lidas: {ex.Message}"); }
+        foreach (var (col, principal) in colecoes)
             foreach (CivilDb.CorridorFeatureLine fl in col)
             {
                 string code = fl.CodeName ?? "";
@@ -222,8 +232,9 @@ internal static class PavimentoReader
                 foreach (CivilDb.FeatureLinePoint p in fl.FeatureLinePoints)
                 {
                     double est = p.Station;
-                    // onde a baseline fica sem Region o Civil liga os dois lados com uma reta: corta ali
-                    if (!double.IsNaN(estAnt) && SaltaVao(regioes, estAnt, est)) Fechar();
+                    // onde a baseline fica sem Region o Civil liga os dois lados com uma reta: corta ali (a estaca da offset
+                    // baseline e a dela, nao a da baseline: la so vale o IsBreak)
+                    if (principal && !double.IsNaN(estAnt) && SaltaVao(regioes, estAnt, est)) Fechar();
                     Point3d w = p.XYZ;
                     atual.Add(new Pt(w.X, w.Y));
                     estAnt = est;
@@ -277,11 +288,13 @@ internal static class PavimentoReader
             }
             if (en is not AcadDb.Curve c || en is AcadDb.Ray || en is AcadDb.Xline) continue;
             string nome = lay.Split('|')[^1];
-            // 0 = nao interessa, 1 = divisa, 2 = bordo existente, 3 = contorno da sarjeta existente, 4 = bordo do pavimento
+            // 0 = nao interessa, 1 = divisa, 2 = bordo existente, 3 = contorno da sarjeta existente, 4 = bordo do pavimento,
+            // 5 = divisa manual (PAV-DIVISA, so do proprio desenho)
             // (resultado guardado por layer: o cadastro tem milhares de linhas)
             if (!tipos.TryGetValue(nome, out int tipo))
             {
-                tipo = PavConfig.Casa(nome, cfg.LayersBordo) ? 4
+                tipo = nome.Equals(PavConfig.LayerDivisaManual, StringComparison.OrdinalIgnoreCase) ? 5
+                    : nome.Equals(PavConfig.LayerBordoManual, StringComparison.OrdinalIgnoreCase) || PavConfig.Casa(nome, cfg.LayersBordo) ? 4
                     : PavConfig.Casa(nome, cfg.LayersExistente) ? 2
                     : PavConfig.Casa(nome, cfg.LayersSarjeta) ? 3
                     : PavConfig.Casa(nome, cfg.LayersDivisa) && !PavConfig.Casa(nome, cfg.LayersIgnorar) ? 1 : 0;
@@ -290,14 +303,14 @@ internal static class PavimentoReader
             if (xref != null) r.LayersXref.Add(nome);
             // linhas do proprio desenho: as do cadastro (bordo e sarjeta existentes), que as vezes sao copiadas para ele, e as
             // polylines de bordo do pavimento; divisa de faixa vale so a dos xrefs
-            if (tipo == 0 || (xref == null && tipo == 1)) continue;
+            if (tipo == 0 || (xref == null && tipo == 1) || (xref != null && tipo == 5)) continue;
             List<Point3d> pts;
             try { pts = Pontos(c); }
             catch (System.Exception) { continue; }
             if (pts.Count < 2) continue;
             var linha = new List<Pt>(pts.Count);
             foreach (Point3d q in pts) { Point3d w = q.TransformBy(m); linha.Add(new Pt(w.X, w.Y)); }
-            (tipo == 2 ? r.Entrada.Existente : tipo == 3 ? r.Entrada.Sarjeta : tipo == 4 ? r.Entrada.Bordos : r.Entrada.Divisas).Add(linha);
+            (tipo == 2 ? r.Entrada.Existente : tipo == 3 ? r.Entrada.Sarjeta : tipo == 4 ? r.Entrada.Bordos : tipo == 5 ? r.Entrada.DivisasManuais : r.Entrada.Divisas).Add(linha);
         }
     }
 

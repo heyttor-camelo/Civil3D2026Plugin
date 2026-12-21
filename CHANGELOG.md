@@ -1,3 +1,10 @@
+## 2.209.0 - PAVIMENTO v0.23.0: bordos das offset baselines, ciclovia como faixa e divisa manual (C3DPAVDIVISA)
+
+- Tereza Cristina (SL21, 21/12/2026): o canteiro central e a ciclovia vem de offset baselines do Corridor, e o leitor so lia as Feature lines da baseline principal. Sem o meio-fio do meio, as duas pistas viravam uma faixa so de 8,7 m. Agora as Feature lines de bordo das offset baselines tambem entram.
+- Tira entre dois bordos coberta so em parte pelo pavimento (ciclovia de 2,4 m junto do canteiro) conta como faixa quando o pavimento dela tem a largura de uma faixa (2 m ou mais) e quase todo numa peca so (opcao CoberturaFaixaParcial). A hachura fica so no pavimento.
+- Divisa manual: `C3DPAVDIVISA` (botao na aba Faixas) desenha por cliques, com o trecho seguinte no cursor, uma polyline no layer `PAV-DIVISA` (divide sempre, mesmo curta, e tira a divisa automatica a menos de 0,6 m) ou, pela opcao Bordo, no `PAV-BORDO` (vale como bordo). Os dois layers do proprio desenho sao lidos sempre, sem Configuracao. Voltar tira o ultimo ponto; relê as faixas no fim; apagar a linha desfaz.
+- Conferido na copia do SL21: de 4 faixas com uma de 8,7 m para 5 a 6 faixas no trecho (2 de cada lado do canteiro e a ciclovia). VR742 e SL11 iguais; testes 77 de 77 (3 novos). C3DPAVZERAR (2.208.0) conferido: Configuracao e Tudo limpam e U volta tudo.
+
 ## 2.208.0 - PAVIMENTO v0.22.0: C3DPAVZERAR, para DWG copiado de outro viario
 
 Pedido do Heyvid em 21/12/2026: "no plugin ta aparecendo alinhamento de dwg antigo ainda, precisa de algo pra resetar geral".
