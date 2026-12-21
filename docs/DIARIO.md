@@ -8,6 +8,11 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 21/12/2026 (tarde) - nuvem - 2.214.0 (Pavimento 0.26.0): Text style dos textos das faixas
+
+- Textos das faixas com Text style `PAV-FAIXAS` (criado em Arial se nao existir, nunca sobrescrito) e sem fonte dentro do conteudo. So `PavimentoAnotacoes.cs`.
+- Pendencias: build, conferencia na copia (textos antigos refeitos uma vez, mudar o estilo muda todos, previa do jig) e entrega no notebook.
+
 ## 21/12/2026 (fim da manha) - nuvem - 2.210.0 (Pavimento 0.24.0): arraste toma o lugar do vizinho
 
 - Pedido do Heyvid: com a via toda preenchida o grip nao servia. Agora inicio, fim e mover so param na ponta da faixa e os vizinhos da mesma faixa e limite encolhem; coberto inteiro e apagado; ao mover, o encostado de tras acompanha. Vale tambem para a estaca digitada no botao direito.

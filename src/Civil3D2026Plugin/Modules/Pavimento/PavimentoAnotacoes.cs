@@ -59,8 +59,37 @@ internal static class PavimentoAnotacoes
         return giro;
     }
 
-    /// <summary>Conteudo do MText da faixa (Arial, como os numeros da selecao).</summary>
-    public static string Conteudo(string texto) => "{\\fArial|b0|i0|c0|p34;" + Limpo(texto) + "}";
+    /// <summary>
+    /// Text style unico dos textos das faixas (pedido do Heyvid em 21/12/2026): o texto nao leva fonte propria, entao
+    /// mudar o estilo (fonte, Width factor, Oblique angle) muda todos de uma vez.
+    /// </summary>
+    public const string EstiloFaixas = "PAV-FAIXAS";
+
+    /// <summary>Conteudo do MText da faixa: so o texto, sem formatacao, para valer o Text style.</summary>
+    public static string Conteudo(string texto) => Limpo(texto);
+
+    /// <summary>O Text style das faixas, se ja existe no desenho.</summary>
+    public static AcadDb.ObjectId EstiloExistente(AcadDb.Transaction tr, AcadDb.Database db)
+    {
+        var tab = (AcadDb.TextStyleTable)tr.GetObject(db.TextStyleTableId, AcadDb.OpenMode.ForRead);
+        return tab.Has(EstiloFaixas) ? tab[EstiloFaixas] : AcadDb.ObjectId.Null;
+    }
+
+    /// <summary>O Text style das faixas; criado em Arial na primeira vez e nunca mais mexido pelo plugin.</summary>
+    private static AcadDb.ObjectId Estilo(AcadDb.Transaction tr, AcadDb.Database db)
+    {
+        AcadDb.ObjectId id = EstiloExistente(tr, db);
+        if (!id.IsNull) return id;
+        var tab = (AcadDb.TextStyleTable)tr.GetObject(db.TextStyleTableId, AcadDb.OpenMode.ForWrite);
+        var e = new AcadDb.TextStyleTableRecord
+        {
+            Name = EstiloFaixas, TextSize = 0, XScale = 1,
+            Font = new Autodesk.AutoCAD.GraphicsInterface.FontDescriptor("Arial", false, false, 0, 34),
+        };
+        id = tab.Add(e);
+        tr.AddNewlyCreatedDBObject(e, true);
+        return id;
+    }
 
     private static List<Rotulo> Montar(ModeloPavimento m, PavDados dados, PavRotulos r)
     {
@@ -82,7 +111,7 @@ internal static class PavimentoAnotacoes
 
     private static string Resumo(List<Rotulo> lista, PavRotulos r)
     {
-        var sb = new StringBuilder("H").Append(r.Altura.ToString("R", CultureInfo.InvariantCulture));
+        var sb = new StringBuilder("E2H").Append(r.Altura.ToString("R", CultureInfo.InvariantCulture));   // E2 = com Text style proprio
         foreach (Rotulo x in lista)
             sb.Append(';').Append(x.Texto).Append(',').Append(Math.Round(x.X, 3).ToString("R", CultureInfo.InvariantCulture)).Append(',')
                 .Append(Math.Round(x.Y, 3).ToString("R", CultureInfo.InvariantCulture)).Append(',').Append(Math.Round(x.Giro, 4).ToString("R", CultureInfo.InvariantCulture));
@@ -143,13 +172,14 @@ internal static class PavimentoAnotacoes
         }
         GarantirRegApp(tr, db);
         AcadDb.ObjectId layer = Layer(tr, db, LayerFaixas, 7);
+        AcadDb.ObjectId estilo = Estilo(tr, db);
         var ms = (AcadDb.BlockTableRecord)tr.GetObject(AcadDb.SymbolUtilityServices.GetBlockModelSpaceId(db), AcadDb.OpenMode.ForWrite);
         var um = new List<string>();
         foreach (Rotulo x in lista)
         {
             var txt = new AcadDb.MText
             {
-                Contents = Conteudo(x.Texto),
+                TextStyleId = estilo, Contents = Conteudo(x.Texto),
                 TextHeight = r.Altura, Location = new Point3d(x.X, x.Y, 0), Rotation = x.Giro,
                 Attachment = AcadDb.AttachmentPoint.MiddleCenter,
             };
@@ -422,12 +452,20 @@ internal sealed class PavimentoTextoFaixaJig : DrawJig
     private readonly AcadDb.MText _texto;
     private Point3d _ponto;
     private int _numero = int.MinValue;
+    private readonly string _prefixoFonte = "";
 
     public PavimentoTextoFaixaJig(AcadDb.Database db, ModeloPavimento m, PavConfig cfg, double altura, bool apagar)
     {
         _m = m; _cfg = cfg; _apagar = apagar;
         _texto = new AcadDb.MText();
         _texto.SetDatabaseDefaults(db);
+        // a previa usa o Text style das faixas quando ele ja existe (antes do primeiro texto: Arial direto no conteudo)
+        using (AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction())
+        {
+            AcadDb.ObjectId estilo = PavimentoAnotacoes.EstiloExistente(tr, db);
+            if (!estilo.IsNull) _texto.TextStyleId = estilo; else _prefixoFonte = "{\\fArial|b0|i0|c0|p34;";
+            tr.Commit();
+        }
         _texto.TextHeight = altura;
         _texto.Attachment = AcadDb.AttachmentPoint.MiddleCenter;
         _texto.ColorIndex = 2;
@@ -458,7 +496,7 @@ internal sealed class PavimentoTextoFaixaJig : DrawJig
         if (numero != _numero)
         {
             _numero = numero;
-            if (Faixa != null) _texto.Contents = PavimentoAnotacoes.Conteudo(_cfg.NomeDaFaixa(numero));
+            if (Faixa != null) _texto.Contents = _prefixoFonte + PavimentoAnotacoes.Conteudo(_cfg.NomeDaFaixa(numero)) + (_prefixoFonte.Length > 0 ? "}" : "");
         }
         if (Faixa != null)
         {
