@@ -1148,7 +1148,9 @@ internal static class LayoutKeyMap
                 a.Movidos[nome] = noModel;
                 continue;
             }
-            (Point2d pos, _, double alt, _) = GeometriaRotulo(reg, ef.Rotulo == 2);
+            var geo = GeometriaRotulo(reg, ef.Rotulo == 2);
+            Point2d pos = geo.Item1;
+            double alt = geo.Item3;
             if (alt > 1e-12 && mt.TextHeight > 1e-12)
                 fatores.Add(mt.TextHeight / (alt * s));
             if (noModel.GetDistanceTo(pos) > alt * 0.3)
