@@ -30,6 +30,9 @@ internal sealed class PavimentoPlantaGrips : AcadDb.GripOverrule
             _instancia = new PavimentoPlantaGrips();
             _instancia.SetXDataFilter(PavimentoHatch.RegApp);
             AddOverrule(RXObject.GetClass(typeof(AcadDb.Hatch)), _instancia, false);
+            // linhas das pontas e das placas do trecho: sem grips (ver GetGripPoints)
+            AddOverrule(RXObject.GetClass(typeof(AcadDb.Line)), _instancia, false);
+            AddOverrule(RXObject.GetClass(typeof(AcadDb.Polyline)), _instancia, false);
             Overruling = true;
         }
         catch (System.Exception ex)
@@ -41,6 +44,10 @@ internal sealed class PavimentoPlantaGrips : AcadDb.GripOverrule
 
     public static void Terminate()
     {
+        try { if (_instancia != null) RemoveOverrule(RXObject.GetClass(typeof(AcadDb.Line)), _instancia); }
+        catch (System.Exception) { /* encerramento */ }
+        try { if (_instancia != null) RemoveOverrule(RXObject.GetClass(typeof(AcadDb.Polyline)), _instancia); }
+        catch (System.Exception) { /* encerramento */ }
         try { if (_instancia != null) RemoveOverrule(RXObject.GetClass(typeof(AcadDb.Hatch)), _instancia); }
         catch (System.Exception) { /* encerramento */ }
         _instancia = null;
@@ -58,6 +65,15 @@ internal sealed class PavimentoPlantaGrips : AcadDb.GripOverrule
 
     public override void GetGripPoints(AcadDb.Entity entity, AcadDb.GripDataCollection grips, double curViewUnitSize, int gripSize, Vector3d curViewDir, AcadDb.GetGripPointsFlags bitFlags)
     {
+        // linhas das pontas (Osnap) e juntas/contorno das placas do trecho: sem grips. Elas ficam sob os grips do trecho
+        // (meio da largura) e, selecionadas junto com a hachura, iam junto no arraste (teste do Heyvid em 21/12/2026);
+        // sao refeitas com a hachura, entao nao ha o que editar nelas a mao
+        if (entity is AcadDb.Line || entity is AcadDb.Polyline)
+        {
+            if (!entity.ObjectId.IsNull && PavimentoHatch.TrechoDe(entity) > 0) return;
+            base.GetGripPoints(entity, grips, curViewUnitSize, gripSize, curViewDir, bitFlags);
+            return;
+        }
         try
         {
             var pontos = Pontos(entity);

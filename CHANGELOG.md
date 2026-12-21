@@ -1,3 +1,8 @@
+## 2.202.2 - PAVIMENTO v0.16.2: linhas do trecho e contornos do diagrama sem grips
+
+- A linha da ponta do trecho (a do Osnap) e as juntas e o contorno das placas do PED nao tem mais grips. O grip do trecho em planta fica no meio da largura, em cima do grip do meio dessa linha; com a linha selecionada junto, o arraste levava a linha (teste do Heyvid em 21/12/2026). O mesmo vale para os contornos das barras e os quadros do diagrama linear, que ficam sob os grips da barra. Tudo isso e refeito pelo plugin com o trecho; o Osnap continua.
+- Conferido por script: 0 grips nas 125 linhas e 13 contornos de placa em planta e nas 104 polylines do diagrama; hachuras dos trechos com 4 ou 5 grips; linhas comuns do desenho com os grips normais; 17 ms para tudo.
+
 ## 2.202.1 - PAVIMENTO v0.16.1: ordem de desenho mantida na edicao; clique na beirada do grip
 
 - Relato do Heyvid em tela (21/12/2026): depois de usar o grip a hachura ia para tras (draw order) e a linha que passa por baixo do grip acabava selecionada.

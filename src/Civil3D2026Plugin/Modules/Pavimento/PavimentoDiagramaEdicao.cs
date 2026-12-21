@@ -481,6 +481,9 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
                     grips.Add(new GripDaBarra(tipo, ponto));
                 return;
             }
+            // contorno das barras e quadros do diagrama: sem grips (ficam sob os grips da barra e iam junto no arraste);
+            // o diagrama e refeito pelo plugin
+            if (entity is AcadDb.Polyline && !entity.ObjectId.IsNull) return;
         }
         catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Grips da barra: " + ex.Message); }
         base.GetGripPoints(entity, grips, curViewUnitSize, gripSize, curViewDir, bitFlags);
