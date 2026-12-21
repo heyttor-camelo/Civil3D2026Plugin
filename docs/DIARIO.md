@@ -8,6 +8,19 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 20/12/2026 (noite) - LAPTOP-11TNS6P8 - teste em tela da 2.200.0 (diagrama: grips, menu, tracking) e 2.200.1
+
+- O teste foi feito num Civil meu, aberto so com uma copia do VR742 em C:\\Temp. Fotos em `G:\\Meu Drive\\Civil3D2026Plugin\\diag\\pavimento\\teste-tela-2.200.0`.
+- Funcionou: station tracking logo ao abrir, nos dois sentidos; arraste do grip com previa, U desfaz; menu do botao direito com troca de solucao; mascara dos textos.
+- Defeito aberto: os grips da barra nao aparecem na tela (o hit e o STRETCH funcionam). Tamanho (log: 1,311 = 5 px), escala de DPI e `return false` no ViewportDraw foram testados e nenhum fez o grip aparecer. Tambem testei registrar o menu uma vez e preencher no Popup, sem efeito nos grips.
+  - Os experimentos estao guardados fora do git, em scratchpad/Edicao-experimentos.cs.
+  - Proxima ideia: testar sem o GripOverrule (os grips padrao da Hatch aparecem?) e com o `GripData` sem `ViewportDraw`.
+- Outros pontos: clicar na barra as vezes abre a janela de selecao; cada edicao leva 15 a 26 s; o menu fica sem titulo; a linha do tracking fica grossa no diagrama com o cursor na planta.
+- 2.200.1 (so o tamanho do grip pelo GetGripPoints e o log): entregue numerada (sha 05df13806deb), commit 729aaad.
+- Pendente com o Heyvid: o grip para no vizinho ou empurra o vizinho; a origem dos dados FWD e a linha CORTE.
+
+---
+
 ## 20/12/2026 (noite) - nuvem - 2.200.0 Pavimento 0.14.0: grips e botao direito no diagrama linear
 
 - Pedido do Heyvid (19h26). Novo `PavimentoDiagramaEdicao.cs` (`PavimentoEdicao`, `PavimentoDiagramaGrips`,
