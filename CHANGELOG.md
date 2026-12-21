@@ -1,3 +1,8 @@
+## 2.200.3 - PAVIMENTO v0.14.3: grips vermelhos tipo Corridor e texto da barra sempre dentro da barra
+
+- Grips das barras do diagrama linear com a aparencia dos grips de Corridor (pedido do Heyvid em 20/12/2026): triangulo vermelho em cada ponta (estaca inicial e final) e losango vermelho para mover o trecho, com borda clara, maiores que antes; com o cursor em cima, a cor de GRIPHOVER. O losango fica no meio da borda de cima da barra, fora do texto (antes o quadrado caia sobre o texto).
+- Texto da barra: a largura passa a ser medida no estilo de texto do desenho (a estimativa deixava o texto de uma barra curta invadir a barra vizinha). Com a mascara, o texto fica dentro da barra com folga nas pontas; se nao couber, encurta (solucao + extensao, depois so a solucao) e, por fim, nao e escrito.
+
 ## 2.200.2 - PAVIMENTO v0.14.2: grips do diagrama visiveis, menu Pavimento e edicao rapida
 
 - Grips das barras do diagrama linear visiveis: o Civil 2026 nao desenha GripData de programa numa Hatch (nem o grip padrao; os grips nativos da hachura aparecem), entao as setas das pontas e o quadrado do meio sao desenhados por cima (transient) enquanto a barra esta selecionada, nas cores do AutoCAD (GRIPCOLOR, GRIPHOVER com o cursor em cima) e com o tamanho de GRIPSIZE, refeitos a cada zoom. O arraste continua pelo grip de verdade (dica Stretch, previa, um U desfaz).

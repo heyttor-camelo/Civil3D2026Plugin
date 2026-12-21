@@ -17,8 +17,8 @@ using WF = System.Windows.Forms;
 namespace Civil3D2026Plugin.Modules.Pavimento;
 
 /// <summary>
-/// Edicao dos trechos pelo proprio desenho, sem ir ao painel: grips nas barras do diagrama linear (seta em cada ponta =
-/// estaca inicial e final; quadrado no meio = mover o trecho) e menu do botao direito nas barras e nas hachuras da planta.
+/// Edicao dos trechos pelo proprio desenho, sem ir ao painel: grips nas barras do diagrama linear (triangulo em cada ponta =
+/// estaca inicial e final; losango = mover o trecho) e menu do botao direito nas barras e nas hachuras da planta.
 /// Toda mudanca roda dentro do comando interno do modulo (um U desfaz) e passa pelo mesmo caminho do painel.
 /// </summary>
 internal static class PavimentoEdicao
@@ -147,8 +147,8 @@ internal static class PavimentoEdicao
 }
 
 /// <summary>
-/// Grips das barras do diagrama linear, no lugar dos grips de Hatch: seta na ponta inicial e na final (esticam a barra =
-/// mudam a estaca) e quadrado no meio (move o trecho pela via). Cores do AutoCAD (GRIPCOLOR, GRIPHOVER, GRIPHOT).
+/// Grips das barras do diagrama linear, no lugar dos grips de Hatch: triangulo na ponta inicial e na final (esticam a barra =
+/// mudam a estaca) e losango na borda de cima (move o trecho pela via). O desenho fica em PavimentoGripMarcas.
 /// Durante o arraste so a copia de arraste e esticada; a mudanca de verdade e feita depois, dentro do comando do modulo.
 /// Tudo protegido: excecao aqui derrubaria o Civil 3D.
 /// </summary>
@@ -190,11 +190,8 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
         {
             if (!entity.ObjectId.IsNull && PavimentoDiagramaDwg.TrechoDaBarra(entity) > 0)
             {
-                AcadDb.Extents3d ex = entity.GeometricExtents;
-                double y = 0.5 * (ex.MinPoint.Y + ex.MaxPoint.Y);
-                grips.Add(new GripDaBarra(0, new Point3d(ex.MinPoint.X, y, 0)));
-                grips.Add(new GripDaBarra(1, new Point3d(ex.MaxPoint.X, y, 0)));
-                grips.Add(new GripDaBarra(2, new Point3d(0.5 * (ex.MinPoint.X + ex.MaxPoint.X), y, 0)));
+                Point3d[] pontos = PavimentoGripMarcas.Pontos(entity.GeometricExtents);
+                for (int k = 0; k < pontos.Length; k++) grips.Add(new GripDaBarra(k, pontos[k]));
                 return;
             }
         }
@@ -264,7 +261,7 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
         h.EvaluateHatch(true);
     }
 
-    /// <summary>Grip da barra: 0 = estaca inicial, 1 = estaca final (setas), 2 = mover (quadrado).</summary>
+    /// <summary>Grip da barra: 0 = estaca inicial, 1 = estaca final (triangulos), 2 = mover (losango).</summary>
     private sealed class GripDaBarra : AcadDb.GripData
     {
         public int Tipo { get; }

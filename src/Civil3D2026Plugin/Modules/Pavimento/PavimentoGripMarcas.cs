@@ -13,9 +13,11 @@ namespace Civil3D2026Plugin.Modules.Pavimento;
 
 /// <summary>
 /// O que se ve dos grips das barras do diagrama linear. O Civil 2026 nao desenha GripData proprio numa Hatch (teste em
-/// tela da 2.200.0: o grip existe, pega o cursor e estica, mas nao aparece), entao as setas e o quadrado sao desenhados
-/// por cima (transient, DirectTopmost) nas mesmas posicoes dos grips, enquanto a barra estiver selecionada. Cores e
-/// tamanho do AutoCAD: GRIPCOLOR, GRIPHOVER com o cursor em cima, GRIPSIZE em pixels, refeitos a cada zoom.
+/// tela da 2.200.0: o grip existe, pega o cursor e estica, mas nao aparece), entao as marcas sao desenhadas
+/// por cima (transient, DirectTopmost) nas mesmas posicoes dos grips, enquanto a barra estiver selecionada. Aparencia
+/// dos grips de Corridor (pedido de 20/12/2026): triangulo em cada ponta e losango para mover, vermelhos com borda
+/// clara, GRIPHOVER com o cursor em cima, tamanho por GRIPSIZE refeito a cada zoom. O losango fica na borda de cima da
+/// barra, fora do texto.
 /// </summary>
 internal static class PavimentoGripMarcas
 {
@@ -25,8 +27,9 @@ internal static class PavimentoGripMarcas
     private sealed class Marca
     {
         public Point3d P;
-        public int Tipo;            // 0 = seta da ponta inicial, 1 = seta da ponta final, 2 = quadrado (mover)
+        public int Tipo;            // 0 = triangulo da ponta inicial, 1 = triangulo da ponta final, 2 = losango (mover)
         public AcadDb.Solid? Forma;
+        public AcadDb.Polyline? Borda;
     }
 
     private static readonly IntegerCollection Vps = new();
@@ -102,18 +105,28 @@ internal static class PavimentoGripMarcas
                 if (tr.GetObject(id, AcadDb.OpenMode.ForRead, false, true) is not AcadDb.Hatch h) continue;
                 if (PavimentoDiagramaDwg.TrechoDaBarra(h) <= 0) continue;
                 barras++;
-                // as mesmas posicoes de PavimentoDiagramaGrips.GetGripPoints
-                AcadDb.Extents3d ex = h.GeometricExtents;
-                double y = 0.5 * (ex.MinPoint.Y + ex.MaxPoint.Y);
-                Marcas.Add(new Marca { Tipo = 0, P = new Point3d(ex.MinPoint.X, y, 0) });
-                Marcas.Add(new Marca { Tipo = 1, P = new Point3d(ex.MaxPoint.X, y, 0) });
-                Marcas.Add(new Marca { Tipo = 2, P = new Point3d(0.5 * (ex.MinPoint.X + ex.MaxPoint.X), y, 0) });
+                Point3d[] pontos = Pontos(h.GeometricExtents);
+                for (int k = 0; k < pontos.Length; k++) Marcas.Add(new Marca { Tipo = k, P = pontos[k] });
             }
             tr.Commit();
         }
         if (Marcas.Count == 0) return;
         _doc = doc;
         Desenhar();
+    }
+
+    /// <summary>
+    /// Posicao dos tres grips de uma barra: 0 = ponta inicial e 1 = ponta final (meio da altura), 2 = mover (meio da
+    /// borda de cima, para nao cair sobre o texto da barra). Usada pelo grip de verdade e pela marca desenhada.
+    /// </summary>
+    public static Point3d[] Pontos(AcadDb.Extents3d ex)
+    {
+        double y = 0.5 * (ex.MinPoint.Y + ex.MaxPoint.Y);
+        return new[]
+        {
+            new Point3d(ex.MinPoint.X, y, 0), new Point3d(ex.MaxPoint.X, y, 0),
+            new Point3d(0.5 * (ex.MinPoint.X + ex.MaxPoint.X), ex.MaxPoint.Y, 0),
+        };
     }
 
     private static void AoMudarVista(object? sender, EventArgs e)
@@ -130,7 +143,7 @@ internal static class PavimentoGripMarcas
         {
             Point3d c = e.Context.RawPoint;
             int sobre = -1;
-            double raio = 1.6 * _unidade;
+            double raio = 2.2 * _unidade;
             for (int i = 0; i < Marcas.Count; i++)
             {
                 Point3d p = Marcas[i].P;
@@ -149,9 +162,12 @@ internal static class PavimentoGripMarcas
     {
         foreach (Marca m in Marcas)
         {
-            if (m.Forma == null) continue;
-            try { TransientManager.CurrentTransientManager.EraseTransient(m.Forma, Vps); } catch (System.Exception) { }
-            try { m.Forma.Dispose(); } catch (System.Exception) { }
+            foreach (AcadDb.Entity? e in new AcadDb.Entity?[] { m.Forma, m.Borda })
+            {
+                if (e == null) continue;
+                try { TransientManager.CurrentTransientManager.EraseTransient(e, Vps); } catch (System.Exception) { }
+                try { e.Dispose(); } catch (System.Exception) { }
+            }
         }
         Marcas.Clear();
         _doc = null;
@@ -187,34 +203,48 @@ internal static class PavimentoGripMarcas
     private static void Pintar(int i)
     {
         Marca m = Marcas[i];
-        double u = _unidade;
+        double u = 1.5 * _unidade;
         Point3d p = m.P;
-        Point3d a, b, c, d;
+        Point3d[] v;
         if (m.Tipo == 2)
         {
-            // ordem do SOLID: 1-2 embaixo, 3-4 em cima
-            a = p + new Vector3d(-u, -u, 0); b = p + new Vector3d(u, -u, 0);
-            c = p + new Vector3d(-u, u, 0); d = p + new Vector3d(u, u, 0);
+            // losango: esquerda, baixo, direita, cima
+            v = new[] { p + new Vector3d(-1.3 * u, 0, 0), p + new Vector3d(0, -1.3 * u, 0), p + new Vector3d(1.3 * u, 0, 0), p + new Vector3d(0, 1.3 * u, 0) };
         }
         else
         {
-            // seta para fora da barra, como a das faces de um solido
+            // triangulo apontando para fora da barra, com a base na ponta
             double s = m.Tipo == 0 ? -1 : 1;
-            a = p + new Vector3d(s * 1.6 * u, 0, 0);
-            b = p + new Vector3d(-s * 0.6 * u, 1.2 * u, 0);
-            c = p + new Vector3d(-s * 0.6 * u, -1.2 * u, 0);
-            d = c;
+            v = new[] { p + new Vector3d(s * 1.7 * u, 0, 0), p + new Vector3d(-s * 0.3 * u, 1.2 * u, 0), p + new Vector3d(-s * 0.3 * u, -1.2 * u, 0) };
         }
-        short cor = i == _sobre ? Cor("GRIPHOVER", 11) : Cor("GRIPCOLOR", 150);
+        // ordem do SOLID: o 3o e o 4o vertices sao trocados em relacao ao contorno
+        Point3d a = v[0], b = v[1], c = v.Length == 4 ? v[3] : v[2], d = v[2];
+        bool sobre = i == _sobre;
         TransientManager tm = TransientManager.CurrentTransientManager;
-        if (m.Forma == null)
+        if (m.Forma == null || m.Borda == null)
         {
-            m.Forma = new AcadDb.Solid(a, b, c, d) { ColorIndex = cor };
+            m.Forma = new AcadDb.Solid(a, b, c, d);
+            m.Borda = new AcadDb.Polyline(v.Length) { Closed = true };
+            for (int k = 0; k < v.Length; k++) m.Borda.AddVertexAt(k, new Point2d(v[k].X, v[k].Y), 0, 0, 0);
+            Colorir(m, sobre);
             tm.AddTransient(m.Forma, TransientDrawingMode.DirectTopmost, 128, Vps);
+            tm.AddTransient(m.Borda, TransientDrawingMode.DirectTopmost, 129, Vps);
             return;
         }
         m.Forma.SetPointAt(0, a); m.Forma.SetPointAt(1, b); m.Forma.SetPointAt(2, c); m.Forma.SetPointAt(3, d);
-        m.Forma.ColorIndex = cor;
+        for (int k = 0; k < v.Length; k++) m.Borda.SetPointAt(k, new Point2d(v[k].X, v[k].Y));
+        Colorir(m, sobre);
         tm.UpdateTransient(m.Forma, Vps);
+        tm.UpdateTransient(m.Borda, Vps);
+    }
+
+    // vermelho vivo com borda clara, como os grips de Corridor; com o cursor em cima, a cor de GRIPHOVER
+    private static void Colorir(Marca m, bool sobre)
+    {
+        if (m.Forma == null || m.Borda == null) return;
+        m.Forma.Color = sobre
+            ? Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, Cor("GRIPHOVER", 11))
+            : Autodesk.AutoCAD.Colors.Color.FromRgb(255, 0, 0);
+        m.Borda.Color = Autodesk.AutoCAD.Colors.Color.FromRgb(255, 255, 255);
     }
 }

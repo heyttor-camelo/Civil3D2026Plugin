@@ -26,9 +26,11 @@ public sealed record QuadroDiagrama(double X1, double X2, double YCima, double Y
 
 /// <summary>
 /// Texto do diagrama. Centro: true = centrado no ponto; false = comeca no ponto (meio da altura). Fundo: texto sobre a
-/// hachura de uma barra, que precisa de mascara de fundo para ser lido.
+/// hachura de uma barra, que precisa de mascara de fundo para ser lido. Vao: largura maxima que o texto (com a mascara)
+/// pode ocupar; quem desenha mede o texto de verdade e, se nao couber, usa Medio, depois Curto, depois nenhum.
 /// </summary>
-public sealed record TextoDiagrama(Pt Posicao, string Texto, double Altura, bool Centro, string Camada, bool Fundo = false);
+public sealed record TextoDiagrama(Pt Posicao, string Texto, double Altura, bool Centro, string Camada, bool Fundo = false,
+    double Vao = 0, string Medio = "", string Curto = "");
 
 /// <summary>Barra de um trecho, da estaca inicial a final, na linha da faixa ou da area dele.</summary>
 public sealed record BarraDiagrama(int Trecho, string Solucao, int Linha, double X1, double X2, double YCima, double YBaixo, bool Alargamento);
@@ -94,7 +96,7 @@ public sealed class DiagramaLinear
         return 1000;
     }
 
-    private static double LarguraDoTexto(string t, double altura) => 0.66 * altura * t.Length;
+    private static double LarguraDoTexto(string t, double altura) => 0.8 * altura * t.Length;
 
     public static DiagramaLinear Montar(ModeloPavimento m, IEnumerable<TrechoDiagrama> trechos, OpcoesDiagrama? opcoes = null)
     {
@@ -225,11 +227,15 @@ public sealed class DiagramaLinear
                 if (b.X2 - x > melhor) { melhor = b.X2 - x; a1 = x; a2 = b.X2; }
                 if (melhor <= 0) continue;
             }
-            double alt = b.Alargamento ? hMenor : h, vao = a2 - a1 - 1.2 * alt;
-            string longo = $"{t.Solucao}   {(t.Fim - t.Inicio).ToString("0.00", Br)} m   {t.Area.ToString("#,##0.00", Br)} m²";
-            string texto = LarguraDoTexto(longo, alt) <= vao ? longo : LarguraDoTexto(t.Solucao, alt) <= vao ? t.Solucao : "";
+            // folga de uma altura de texto em cada ponta: a mascara do texto nao encosta na barra vizinha nem nos grips
+            double alt = b.Alargamento ? hMenor : h, vao = a2 - a1 - 2.0 * alt;
+            string medio = $"{t.Solucao}   {(t.Fim - t.Inicio).ToString("0.00", Br)} m";
+            string longo = $"{medio}   {t.Area.ToString("#,##0.00", Br)} m²";
+            string texto = LarguraDoTexto(longo, alt) <= vao ? longo : LarguraDoTexto(medio, alt) <= vao ? medio
+                : LarguraDoTexto(t.Solucao, alt) <= vao ? t.Solucao : "";
             if (texto.Length == 0) continue;
-            d.Textos.Add(new TextoDiagrama(new Pt(0.5 * (a1 + a2), 0.5 * (b.YCima + b.YBaixo)), texto, alt, true, Texto, Fundo: true));
+            d.Textos.Add(new TextoDiagrama(new Pt(0.5 * (a1 + a2), 0.5 * (b.YCima + b.YBaixo)), texto, alt, true, Texto, Fundo: true,
+                Vao: vao, Medio: texto == longo ? medio : texto == medio ? t.Solucao : "", Curto: texto == longo ? t.Solucao : ""));
         }
 
         // codigo de cada area, na folga de cima do quadro dela, quando ha altura para ele

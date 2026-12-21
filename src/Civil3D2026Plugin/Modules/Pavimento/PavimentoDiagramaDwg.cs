@@ -268,6 +268,19 @@ internal static class PavimentoDiagramaDwg
                     txt.UseBackgroundColor = true;
                     txt.BackgroundScaleFactor = 1.25;
                 }
+                if (t.Vao > 0)
+                {
+                    // largura medida no estilo de texto do desenho (a conta do Calc e so uma estimativa): o texto e a
+                    // mascara ficam dentro da barra; se nao couber, encurta e, por fim, sai
+                    string[] opcoes = { t.Medio, t.Curto };
+                    int k = 0;
+                    while (txt.ActualWidth + 0.5 * t.Altura > t.Vao)
+                    {
+                        while (k < opcoes.Length && opcoes[k].Length == 0) k++;
+                        if (k >= opcoes.Length) { txt.Erase(); break; }
+                        txt.Contents = opcoes[k++].Replace("\\", "\\\\").Replace("{", "\\{").Replace("}", "\\}");
+                    }
+                }
             }
             catch (System.Exception ex) { PluginLog.Diag(Modulo, "Texto do diagrama: " + ex.Message); }
         }
