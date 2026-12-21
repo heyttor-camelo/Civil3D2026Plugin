@@ -36,11 +36,18 @@ internal static class PavimentoStore
         catch (FormatException) { return PavDados.DeJson(null); }
     }
 
-    /// <summary>Grava dentro da transacao dada (o documento ja deve estar travado) e poe em dia o Property Set das hachuras e o diagrama linear.</summary>
-    public static void Gravar(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados)
+    /// <summary>
+    /// Grava dentro da transacao dada (o documento ja deve estar travado) e poe em dia o Property Set das hachuras e o
+    /// diagrama linear. Com <paramref name="trechos"/>, o Property Set so e acertado nesses trechos (edicao de um trecho:
+    /// percorrer todos levava 15 s no VR742).
+    /// </summary>
+    public static void Gravar(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados, IReadOnlyCollection<int>? trechos = null)
     {
-        PavimentoPropriedades.Atualizar(db, tr, dados);
+        var relogio = System.Diagnostics.Stopwatch.StartNew();
+        PavimentoPropriedades.Atualizar(db, tr, dados, trechos);
+        long prop = relogio.ElapsedMilliseconds;
         PavimentoDiagramaDwg.Atualizar(db, tr, dados);
+        Civil3D2026Plugin.Infrastructure.PluginLog.Diag("PAVIMENTO", $"Gravar: Property Set {prop} ms, diagrama {relogio.ElapsedMilliseconds - prop} ms");
         var nod = (AcadDb.DBDictionary)tr.GetObject(db.NamedObjectsDictionaryId, AcadDb.OpenMode.ForRead);
         AcadDb.DBDictionary dic;
         if (nod.Contains(Dicionario))

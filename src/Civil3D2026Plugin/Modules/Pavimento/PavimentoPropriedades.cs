@@ -167,17 +167,27 @@ internal static class PavimentoPropriedades
     /// Poe o Property Set nas hachuras que ainda nao tem e acerta o que mudou nas outras (solucao, camadas, estacas...).
     /// A hachura e refeita quando o contorno muda, entao a area so e lida ao colocar o conjunto. Falha aqui nao impede gravar.
     /// </summary>
-    public static void Atualizar(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados)
+    public static void Atualizar(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados, IReadOnlyCollection<int>? soEstes = null)
     {
         if (dados.Trechos.Count == 0) return;
+        var rel = System.Diagnostics.Stopwatch.StartNew();
+        long tGet = 0, tAdd = 0, tPre = 0; int nh = 0;
         AcadDb.ObjectId definicao;
         try { definicao = Garantir(tr, db, DoTrecho, "Trecho com solução de pavimentação por faixas (Civil3D2026Plugin).", typeof(AcadDb.Hatch), CamposTrecho); }
         catch (System.Exception ex) { PluginLog.Aviso(Modulo, "Property Set das hachuras não criado: " + ex.Message); return; }
+        long tDef = rel.ElapsedMilliseconds;
         foreach (PavTrecho t in dados.Trechos)
         {
+            if (soEstes != null && !soEstes.Contains(t.Id)) continue;
             PavSolucao sol = dados.Solucao(t.Solucao) ?? new PavSolucao { Nome = t.Solucao };
             Dictionary<string, object>? valores = null;
             double esp = 0;
+            // quantas hachuras o trecho tem (a lista tambem guarda as linhas das pontas): com uma so, a area e a do trecho e
+            // o Hatch.Area (lento, 2 s numa hachura grande) nao e lido
+            int partes = 0;
+            foreach (string h in t.Hachuras)
+                if (long.TryParse(h, NumberStyles.HexNumber, null, out long hn) && db.TryGetObjectId(new AcadDb.Handle(hn), out AcadDb.ObjectId hid)
+                    && !hid.IsErased && hid.ObjectClass.IsDerivedFrom(RXObject.GetClass(typeof(AcadDb.Hatch)))) partes++;
             foreach (string h in t.Hachuras)
             {
                 try
@@ -193,12 +203,14 @@ internal static class PavimentoPropriedades
                         valores["Camadas"] = PavCamada.Resumo(sol.ListaCamadas());
                         valores["Espessura_cm"] = esp;
                     }
+                    nh++; long a0 = rel.ElapsedMilliseconds;
                     AecPropDb.PropertySet? ps = Conjunto(tr, hatch, definicao);
+                    tGet += rel.ElapsedMilliseconds - a0; a0 = rel.ElapsedMilliseconds;
                     double area;
                     if (ps == null)
                     {
                         area = t.Area;   // um trecho de uma hachura so: a area dele
-                        if (t.Hachuras.Count > 1) { try { if (hatch.Area > 0) area = hatch.Area; } catch (System.Exception) { } }
+                        if (partes > 1) { try { if (hatch.Area > 0) area = hatch.Area; } catch (System.Exception) { } }
                         area = Math.Round(area, 2);
                         // hachura em layer travado tambem recebe
                         if (tr.GetObject(id, AcadDb.OpenMode.ForWrite, false, true) is not AcadDb.Hatch escrita) continue;
@@ -206,13 +218,23 @@ internal static class PavimentoPropriedades
                         ps = Conjunto(tr, escrita, definicao);
                         if (ps == null) continue;
                     }
+                    else if (soEstes != null)
+                    {
+                        // trecho editado: a hachura foi reaproveitada com contorno novo
+                        area = t.Area;
+                        if (partes > 1) { try { if (hatch.Area > 0) area = hatch.Area; } catch (System.Exception) { } }
+                        area = Math.Round(area, 2);
+                    }
                     else area = Convert.ToDouble(ps.GetAt(ps.PropertyNameToId("Area_m2")), CultureInfo.InvariantCulture);
+                    tAdd += rel.ElapsedMilliseconds - a0; a0 = rel.ElapsedMilliseconds;
                     valores["Area_m2"] = area;
                     valores["Volume_m3"] = Math.Round(area * esp / 100.0, 3);
                     Preencher(ps, valores);
+                    tPre += rel.ElapsedMilliseconds - a0;
                 }
                 catch (System.Exception ex) { PluginLog.Aviso(Modulo, $"Property Set da hachura do trecho {t.Id}: {ex.Message}"); }
             }
         }
+        PluginLog.Diag(Modulo, $"Property Set: definicao {tDef} ms, {nh} hachuras, ler {tGet} ms, criar {tAdd} ms, preencher {tPre} ms, total {rel.ElapsedMilliseconds} ms");
     }
 }

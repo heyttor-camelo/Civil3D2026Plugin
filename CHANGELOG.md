@@ -1,3 +1,11 @@
+## 2.200.2 - PAVIMENTO v0.14.2: grips do diagrama visiveis, menu Pavimento e edicao rapida
+
+- Grips das barras do diagrama linear visiveis: o Civil 2026 nao desenha GripData de programa numa Hatch (nem o grip padrao; os grips nativos da hachura aparecem), entao as setas das pontas e o quadrado do meio sao desenhados por cima (transient) enquanto a barra esta selecionada, nas cores do AutoCAD (GRIPCOLOR, GRIPHOVER com o cursor em cima) e com o tamanho de GRIPSIZE, refeitos a cada zoom. O arraste continua pelo grip de verdade (dica Stretch, previa, um U desfaz).
+- Menu do botao direito: os itens do modulo ficam no submenu Pavimento (antes saiam soltos no menu da Hatch).
+- Station tracking: a linha da vista onde o cursor nao esta fica com 1 pixel; antes a do diagrama saia grossa com o cursor na planta.
+- Edicao de um trecho (grip, menu, painel) bem mais rapida: o Property Set lia a area da hachura (Hatch.Area, 2 s na bancada e 15 s na tela) sempre que o trecho tinha mais de um objeto, contando as linhas das pontas; agora so le quando o trecho tem mais de uma hachura, e so acerta o Property Set dos trechos mexidos. As hachuras do trecho sao reaproveitadas no redesenho (guardam o Property Set). Na bancada: 2,5 s para 0,04 a 0,1 s por arraste. A primeira edicao num desenho recem-aberto ainda le o Corridor (cerca de 12 s).
+- O tempo de cada edicao vai para o log (C3DLOG).
+
 ## 2.200.1 - PAVIMENTO v0.14.1: tamanho do grip da barra pelo GetGripPoints; teste em tela da 2.200.0
 
 - Teste em tela da 2.200.0 (notebook, copia do VR742):

@@ -94,9 +94,11 @@ internal static class PavimentoTracking
             ModeloPavimento? m = s.Modelo;
             EixoRef? eixo = m?.Eixo ?? EixoSemModelo(doc, s);
             double? estaca = null;
+            bool noDiagrama = false;
             if (lx >= 0 && lx <= d.Largura && ly <= d.ReguaCima && ly >= d.Pe)
             {
                 estaca = d.Inicio + lx / d.EscalaH;
+                noDiagrama = true;
                 string dica = "Estaca " + Estaca.Texto(estaca.Value);
                 if (PavimentoDiagramaDwg.Desenhado(s)?.BarraEm(lx, ly) is { } b && s.Dados.Trechos.FirstOrDefault(t => t.Id == b.Trecho) is { } t)
                     dica += $"\nTrecho {t.Id}: {t.Solucao}, {t.AlvoTexto}, {(t.Modo == PavTrecho.Fatia ? "Alargamento" : "Faixa inteira")}" +
@@ -117,7 +119,7 @@ internal static class PavimentoTracking
                 if (_doc != null) { Limpar(); Redesenhar(doc); }
                 return;
             }
-            Mostrar(doc, d, ox, oy, m, eixo, estaca.Value);
+            Mostrar(doc, d, ox, oy, m, eixo, estaca.Value, noDiagrama);
         }
         catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Station tracking: " + ex.Message); }
     }
@@ -168,7 +170,7 @@ internal static class PavimentoTracking
         try { doc.Editor.UpdateScreen(); } catch (System.Exception) { }
     }
 
-    private static void Mostrar(Document doc, PavDiagrama d, double ox, double oy, ModeloPavimento? m, EixoRef? eixo, double estaca)
+    private static void Mostrar(Document doc, PavDiagrama d, double ox, double oy, ModeloPavimento? m, EixoRef? eixo, double estaca, bool noDiagrama)
     {
         double vista = 0;
         try { vista = Convert.ToDouble(AcApp.GetSystemVariable("VIEWSIZE"), System.Globalization.CultureInfo.InvariantCulture); }
@@ -181,14 +183,16 @@ internal static class PavimentoTracking
         _doc = doc; _ultima = estaca; _largura = largura;
 
         double x = ox + (estaca - d.Inicio) * d.EscalaH;
-        Por(ref _diagrama, new Point2d(x, oy + d.ReguaCima), new Point2d(x, oy + d.Pe), largura);
+        // a largura vem do VIEWSIZE da vista onde esta o cursor: a linha da outra vista fica com 1 pixel (largura 0),
+        // senao a do diagrama saia grossa com o cursor na planta
+        Por(ref _diagrama, new Point2d(x, oy + d.ReguaCima), new Point2d(x, oy + d.Pe), noDiagrama ? largura : 0);
         if (eixo != null)
         {
             // a secao passa do pavimento o bastante para ser vista com a via inteira na tela
             (double lo, double hi) = Largura(m, estaca);
             double sobra = Math.Max(1.0, vista * 0.03);
             Pt a = eixo.Ponto(estaca, lo - sobra), b = eixo.Ponto(estaca, hi + sobra);
-            Por(ref _planta, new Point2d(a.X, a.Y), new Point2d(b.X, b.Y), largura);
+            Por(ref _planta, new Point2d(a.X, a.Y), new Point2d(b.X, b.Y), noDiagrama ? 0 : largura);
         }
     }
 

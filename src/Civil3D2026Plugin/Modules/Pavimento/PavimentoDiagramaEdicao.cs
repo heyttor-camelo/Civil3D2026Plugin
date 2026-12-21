@@ -167,6 +167,7 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
             _instancia.SetXDataFilter(PavimentoDiagramaDwg.RegApp);
             AddOverrule(RXObject.GetClass(typeof(AcadDb.Hatch)), _instancia, false);
             Overruling = true;
+            PavimentoGripMarcas.Initialize();
         }
         catch (System.Exception ex)
         {
@@ -177,6 +178,7 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
 
     public static void Terminate()
     {
+        PavimentoGripMarcas.Terminate();
         try { if (_instancia != null) RemoveOverrule(RXObject.GetClass(typeof(AcadDb.Hatch)), _instancia); }
         catch (System.Exception) { /* encerramento */ }
         _instancia = null;
@@ -190,11 +192,9 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
             {
                 AcadDb.Extents3d ex = entity.GeometricExtents;
                 double y = 0.5 * (ex.MinPoint.Y + ex.MaxPoint.Y);
-                // tamanho do grip em unidades do desenho: o AutoCAD ja da o tamanho de um pixel na vista atual
-                double u = curViewUnitSize > 0 ? curViewUnitSize * Math.Max(3, gripSize) : 0;
-                grips.Add(new GripDaBarra(0, new Point3d(ex.MinPoint.X, y, 0), u));
-                grips.Add(new GripDaBarra(1, new Point3d(ex.MaxPoint.X, y, 0), u));
-                grips.Add(new GripDaBarra(2, new Point3d(0.5 * (ex.MinPoint.X + ex.MaxPoint.X), y, 0), u));
+                grips.Add(new GripDaBarra(0, new Point3d(ex.MinPoint.X, y, 0)));
+                grips.Add(new GripDaBarra(1, new Point3d(ex.MaxPoint.X, y, 0)));
+                grips.Add(new GripDaBarra(2, new Point3d(0.5 * (ex.MinPoint.X + ex.MaxPoint.X), y, 0)));
                 return;
             }
         }
@@ -267,65 +267,17 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
     /// <summary>Grip da barra: 0 = estaca inicial, 1 = estaca final (setas), 2 = mover (quadrado).</summary>
     private sealed class GripDaBarra : AcadDb.GripData
     {
-        private static bool _medido;
-
         public int Tipo { get; }
-        private readonly double _unidade;
 
-        public GripDaBarra(int tipo, Point3d ponto, double unidade)
+        public GripDaBarra(int tipo, Point3d ponto)
         {
             Tipo = tipo;
             GripPoint = ponto;
-            _unidade = unidade;
         }
 
-        private static short Cor(string variavel, short padrao)
-        {
-            try { return Convert.ToInt16(AcApp.GetSystemVariable(variavel), CultureInfo.InvariantCulture); }
-            catch (System.Exception) { return padrao; }
-        }
-
-        public override bool ViewportDraw(ViewportDraw worldDraw, AcadDb.ObjectId entityId, DrawType type, Point3d? imageGripPoint, int gripSizeInPixels)
-        {
-            try
-            {
-                Point3d p = imageGripPoint ?? GripPoint;
-                // pelo GetNumPixelsInUnitSquare o grip saia invisivel no Civil 2026 (teste em tela da 2.200.0): vale o
-                // tamanho do pixel que o AutoCAD passou no GetGripPoints; o calculo pela vista fica so de reserva
-                double pixels = worldDraw.Viewport.GetNumPixelsInUnitSquare(p).X;
-                double pelaVista = pixels > 1e-9 && !double.IsNaN(pixels) ? Math.Max(3, gripSizeInPixels) / pixels : 0;
-                double u = _unidade > 0 ? _unidade : pelaVista > 0 ? pelaVista : 0.5;
-                if (!_medido)
-                {
-                    _medido = true;
-                    PluginLog.Diag("PAVIMENTO", $"Grip da barra: pixels/unidade {pixels:0.####}, grip {gripSizeInPixels} px, tamanho {u:0.###} (GetGripPoints {_unidade:0.###}, vista {pelaVista:0.###})");
-                }
-                worldDraw.SubEntityTraits.Color = type switch
-                {
-                    DrawType.HotGrip => Cor("GRIPHOT", 12),
-                    DrawType.HoverGrip => Cor("GRIPHOVER", 11),
-                    _ => Cor("GRIPCOLOR", 150),
-                };
-                worldDraw.SubEntityTraits.FillType = FillType.FillAlways;
-                var pts = new Point3dCollection();
-                if (Tipo == 2)
-                {
-                    pts.Add(p + new Vector3d(-u, -u, 0)); pts.Add(p + new Vector3d(u, -u, 0));
-                    pts.Add(p + new Vector3d(u, u, 0)); pts.Add(p + new Vector3d(-u, u, 0));
-                }
-                else
-                {
-                    // seta para fora da barra, como a das faces de um solido
-                    double s = Tipo == 0 ? -1 : 1;
-                    pts.Add(p + new Vector3d(s * 1.6 * u, 0, 0));
-                    pts.Add(p + new Vector3d(-s * 0.6 * u, 1.2 * u, 0));
-                    pts.Add(p + new Vector3d(-s * 0.6 * u, -1.2 * u, 0));
-                }
-                worldDraw.Geometry.Polygon(pts);
-            }
-            catch (System.Exception) { /* desenho do grip nunca derruba o Civil */ }
-            return true;
-        }
+        // O Civil 2026 nao mostra o desenho de GripData proprio numa Hatch (nem o grip padrao): o hover e o arraste
+        // continuam aqui, e o que se ve sao as marcas de PavimentoGripMarcas, nas mesmas posicoes.
+        public override bool ViewportDraw(ViewportDraw worldDraw, AcadDb.ObjectId entityId, DrawType type, Point3d? imageGripPoint, int gripSizeInPixels) => true;
     }
 }
 
@@ -392,6 +344,8 @@ internal static class PavimentoMenuContexto
     private static ContextMenuExtension Montar(PavSessao s, List<int> ids)
     {
         var menu = new ContextMenuExtension { Title = "Pavimento" };
+        // os itens ficam num submenu proprio, para nao se misturar com os da Hatch
+        var raiz = new MenuItem("Pavimento");
         var trechos = s.Dados.Trechos.Where(t => ids.Contains(t.Id)).ToList();
         string alvo = ids.Count == 1 ? "trecho " + ids[0].ToString(CultureInfo.InvariantCulture) : ids.Count.ToString(CultureInfo.InvariantCulture) + " trechos";
 
@@ -410,11 +364,11 @@ internal static class PavimentoMenuContexto
             var item = new MenuItem(texto);
             // sem cancelar antes: a selecao clicada continua valendo como pickfirst do comando
             item.Click += (_, _) => AcApp.DocumentManager.MdiActiveDocument?.SendStringToExecute(comando + " ", true, false, false);
-            menu.MenuItems.Add(item);
+            raiz.MenuItems.Add(item);
         }
 
         int unico = ids[0];
-        Item(menu, "Editar trecho...", (doc, x) => PavimentoEdicao.Editar(doc, x, unico), ativo: ids.Count == 1);
+        Item(raiz, "Editar trecho...", (doc, x) => PavimentoEdicao.Editar(doc, x, unico), ativo: ids.Count == 1);
 
         var solucao = new MenuItem("Solução");
         foreach (PavSolucao sol in s.Dados.Solucoes)
@@ -427,7 +381,7 @@ internal static class PavimentoMenuContexto
                 doc.Editor.WriteMessage($"\n  Solução {nome} no {alvo}. U desfaz.");
             }, marcado: todos);
         }
-        menu.MenuItems.Add(solucao);
+        raiz.MenuItems.Add(solucao);
 
         var limite = new MenuItem("Limite");
         foreach ((string texto, string modo) in new[] { ("Faixa inteira", PavTrecho.Inteira), ("Alargamento", PavTrecho.Fatia) })
@@ -436,13 +390,14 @@ internal static class PavimentoMenuContexto
                 PavimentoEdicao.Alterar(doc, x, ids, t => t.Modo = modo);
                 doc.Editor.WriteMessage($"\n  Limite {texto} no {alvo}. U desfaz.");
             }, marcado: trechos.Count > 0 && trechos.All(t => t.Modo == modo));
-        menu.MenuItems.Add(limite);
+        raiz.MenuItems.Add(limite);
 
-        menu.MenuItems.Add(new MenuItem(""));
+        raiz.MenuItems.Add(new MenuItem(""));
         Comando("Marcar no painel", C3DCommands.Pavimento.Selecionar);
-        Item(menu, "Zoom na planta", (doc, x) => PavimentoEdicao.ZoomNaPlanta(doc, x, ids));
-        menu.MenuItems.Add(new MenuItem(""));
+        Item(raiz, "Zoom na planta", (doc, x) => PavimentoEdicao.ZoomNaPlanta(doc, x, ids));
+        raiz.MenuItems.Add(new MenuItem(""));
         Comando("Apagar trecho...", C3DCommands.Pavimento.Apagar);
+        menu.MenuItems.Add(raiz);
         return menu;
     }
 }

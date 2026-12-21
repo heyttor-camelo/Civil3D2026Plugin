@@ -98,9 +98,11 @@ public sealed class PavimentoCommands
         Action<Document, PavSessao>? acao = AcaoDoPainel;
         AcaoDoPainel = null;
         if (doc == null || acao == null) return;
+        var relogio = System.Diagnostics.Stopwatch.StartNew();
         try { acao(doc, PavSessao.De(doc)); }
         catch (System.Exception ex) { Falha(ex, "executar a ação do painel"); }
         PavSessao.Avisar();
+        PluginLog.Info(Modulo, $"Tempo da edição: {relogio.ElapsedMilliseconds} ms");
     }
 
     [CommandMethod(C3DCommands.Pavimento.Reler, CommandFlags.Modal)]
@@ -1336,10 +1338,14 @@ public sealed class PavimentoCommands
     {
         Editor ed = doc.Editor;
         int feitos = 0; var semArea = new List<int>();
+        var relogio = System.Diagnostics.Stopwatch.StartNew();
+        long hachuras = 0, gravar = 0;
+        var mexidos = new List<int>();
         using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
         {
             foreach (PavTrecho t in trechos.ToList())
             {
+                mexidos.Add(t.Id);
                 Regiao? reg = s.RegiaoDoTrecho(t);
                 if (reg == null || reg.Vazia)
                 {
@@ -1352,9 +1358,12 @@ public sealed class PavimentoCommands
                 PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim), s.PlacasDoTrecho(t, reg));
                 feitos++;
             }
-            PavimentoStore.Gravar(doc.Database, tr, s.Dados);
+            hachuras = relogio.ElapsedMilliseconds;
+            PavimentoStore.Gravar(doc.Database, tr, s.Dados, mexidos);
+            gravar = relogio.ElapsedMilliseconds - hachuras;
             tr.Commit();
         }
+        PluginLog.Info(Modulo, $"Redesenho de {feitos} hachura(s): hachuras {hachuras} ms, gravar {gravar} ms, total com commit {relogio.ElapsedMilliseconds} ms");
         ed.WriteMessage(aviso ?? $"\n  {feitos} hachura(s) redesenhada(s).");
         if (semArea.Count > 0)
             ed.WriteMessage($"\n  Atenção: trecho(s) {string.Join(", ", semArea)} sem área na geometria atual (faixa ou área não existe mais).");

@@ -269,7 +269,34 @@ internal static class PavimentoHatch
     public static int Desenhar(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados, PavTrecho t, Regiao regiao,
         IReadOnlyList<(Pt A, Pt B)>? pontas = null, PlacasPed? placas = null)
     {
-        Apagar(db, tr, t);
+        // as hachuras que ja existem sao reaproveitadas (so o contorno muda): assim guardam o Property Set, que custa
+        // 2 a 15 s para pôr numa hachura nova (AddPropertySet refaz os indices do Model Space)
+        var velhas = new Queue<AcadDb.Hatch>();
+        foreach (string hx in t.Hachuras)
+        {
+            try
+            {
+                if (!long.TryParse(hx, System.Globalization.NumberStyles.HexNumber, null, out long v)) continue;
+                if (!db.TryGetObjectId(new AcadDb.Handle(v), out AcadDb.ObjectId id) || id.IsErased) continue;
+                if (tr.GetObject(id, AcadDb.OpenMode.ForWrite, false, true) is not AcadDb.Entity e) continue;
+                if (e is AcadDb.Hatch velha) velhas.Enqueue(velha); else e.Erase();
+            }
+            catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Hachura antiga não apagada: " + ex.Message); }
+        }
+        t.Hachuras.Clear();
+        try { return DesenharPartes(db, tr, dados, t, regiao, pontas, placas, velhas); }
+        finally
+        {
+            while (velhas.Count > 0)
+            {
+                try { velhas.Dequeue().Erase(); } catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Hachura antiga não apagada: " + ex.Message); }
+            }
+        }
+    }
+
+    private static int DesenharPartes(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados, PavTrecho t, Regiao regiao,
+        IReadOnlyList<(Pt A, Pt B)>? pontas, PlacasPed? placas, Queue<AcadDb.Hatch> velhas)
+    {
         t.Area = regiao.Area; t.Perimetro = regiao.Perimetro();
         if (regiao.Vazia) return 0;
         PavSolucao sol = dados.Solucao(t.Solucao) ?? new PavSolucao { Nome = t.Solucao, Cor = 7 };
@@ -281,13 +308,22 @@ internal static class PavimentoHatch
         {
             var aneis = parte.Aneis();
             if (aneis.Count == 0 || parte.Area < 0.01) continue;
-            var h = new AcadDb.Hatch();
-            h.SetDatabaseDefaults(db);
+            AcadDb.Hatch h;
+            if (velhas.Count > 0)
+            {
+                h = velhas.Dequeue();
+                while (h.NumberOfLoops > 0) h.RemoveLoopAt(0);
+            }
+            else
+            {
+                h = new AcadDb.Hatch();
+                h.SetDatabaseDefaults(db);
+                ms.AppendEntity(h);
+                tr.AddNewlyCreatedDBObject(h, true);
+            }
             h.LayerId = layer;
             h.Color = PorLayer;
             h.LineWeight = AcadDb.LineWeight.ByLayer;
-            ms.AppendEntity(h);
-            tr.AddNewlyCreatedDBObject(h, true);
             string padrao = string.IsNullOrWhiteSpace(sol.Padrao) ? "SOLID" : sol.Padrao.Trim().ToUpperInvariant();
             try { h.SetHatchPattern(AcadDb.HatchPatternType.PreDefined, padrao); }
             catch (System.Exception) { padrao = "SOLID"; h.SetHatchPattern(AcadDb.HatchPatternType.PreDefined, padrao); }
@@ -309,7 +345,7 @@ internal static class PavimentoHatch
             }
             h.EvaluateHatch(true);
             int pct = Math.Clamp(dados.Config.Transparencia, 0, 90);
-            if (pct > 0) h.Transparency = new Transparency((byte)Math.Round(255.0 * (100 - pct) / 100.0));
+            h.Transparency = pct > 0 ? new Transparency((byte)Math.Round(255.0 * (100 - pct) / 100.0)) : new Transparency(TransparencyMethod.ByLayer);
             h.XData = new AcadDb.ResultBuffer(
                 new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataRegAppName, RegApp),
                 new AcadDb.TypedValue((int)AcadDb.DxfCode.ExtendedDataAsciiString, Marca),
