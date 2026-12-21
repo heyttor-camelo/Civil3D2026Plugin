@@ -1045,6 +1045,140 @@ internal static class LayoutKeyMap
         return est;
     }
 
+    /// <summary>Ajustes lidos do mapa de um layout como esta no desenho ("Override with current settings").</summary>
+    internal sealed class AjustesDoLayout
+    {
+        /// <summary>Numeros de folha fora da posicao automatica: nome do layout da folha -> posicao no Model.</summary>
+        public Dictionary<string, Point2d> Movidos { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Numeros de folha que estao na posicao automatica (perdem a posicao guardada).</summary>
+        public HashSet<string> NoPadrao { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public double? FatorTexto { get; set; }
+        public Point2d? Titulo { get; set; }
+        public Point2d? Norte { get; set; }
+        public double Rotacao { get; set; }
+    }
+
+    /// <summary>
+    /// Le o mapa-chave do layout como esta agora, depois de editado a mao: posicao e altura dos
+    /// numeros das folhas, lugar do titulo e da north arrow (fracao do lugar do mapa) e giro da base.
+    /// Nao muda nada no desenho; a janela aplica isso em todas as pranchas.
+    /// </summary>
+    internal static AjustesDoLayout? LerAjustesDoLayout(Document doc, string layout, out string mensagem)
+    {
+        Database db = doc.Database;
+        KeyMapConfig cfg = Ler(db);
+        KeyMapConfig ef = cfg.Efetivo(layout);
+        if (string.Equals(layout, "Model", StringComparison.OrdinalIgnoreCase))
+        {
+            mensagem = "Abra o layout com o mapa-chave editado.";
+            return null;
+        }
+        using DocumentLock _ = doc.LockDocument();
+        using Transaction tr = db.TransactionManager.StartTransaction();
+        var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+        Extents3d? ext = bt.Has(Bloco) ? Extensao(tr, bt[Bloco], cfg) : null;
+        if (ext is null)
+        {
+            mensagem = "Ainda nao ha mapa-chave neste desenho.";
+            return null;
+        }
+        ObjectId blocoId = bt[Bloco];
+        List<(string Nome, int Ordem, ObjectId Btr, List<Point2d[]> Regioes)> folhas = Folhas(tr, db, ext.Value);
+        int i = folhas.FindIndex(f => f.Nome.Equals(layout, StringComparison.OrdinalIgnoreCase));
+        if (i < 0)
+        {
+            mensagem = $"Layout \"{layout}\" nao encontrado.";
+            return null;
+        }
+        var btr = (BlockTableRecord)tr.GetObject(folhas[i].Btr, OpenMode.ForRead);
+        BlockReference? baseRef = null, norte = null;
+        MText? titulo = null;
+        var rotulos = new List<(string Folha, MText Texto)>();
+        foreach (ObjectId id in btr)
+        {
+            if (tr.GetObject(id, OpenMode.ForRead) is not Entity en || en is Viewport)
+                continue;
+            using (ResultBuffer? rb = en.GetXDataForApplication(App))
+            {
+                if (rb is null || EhPrevia(rb))
+                    continue;
+            }
+            string? tag = TagDe(en);
+            if (en is BlockReference b && b.BlockTableRecord == blocoId)
+                baseRef ??= b;
+            else if (tag == TagNorte && en is BlockReference bn)
+                norte ??= bn;
+            else if (tag == TagTitulo && en is MText mt)
+                titulo ??= mt;
+            else if (tag is not null && tag.StartsWith(TagFolha, StringComparison.Ordinal) && en is MText mf)
+                rotulos.Add((tag.Substring(TagFolha.Length), mf));
+        }
+        if (baseRef is null)
+        {
+            mensagem = $"O layout \"{layout}\" nao tem o mapa-chave (abra o layout com o mapa editado).";
+            return null;
+        }
+        double s = Math.Abs(baseRef.ScaleFactors.X);
+        if (s < 1e-12)
+        {
+            mensagem = "A base do mapa-chave deste layout esta com escala zero.";
+            return null;
+        }
+
+        var a = new AjustesDoLayout { Rotacao = baseRef.Rotation * 180.0 / Math.PI };
+        Matrix3d paraModel = baseRef.BlockTransform.Inverse();
+        (Point2d Min, Point2d Max) cx = DetectarMovimento(tr, btr, blocoId) ?? LugarDe(cfg, layout) ?? CaixaGeral(cfg);
+        // Encaixe igual ao da base como esta no papel (Model -> papel pela insercao dela).
+        var enc = new Encaixe(cx.Min, cx.Max, s, new Point2d(baseRef.Position.X, baseRef.Position.Y), Point2d.Origin) { Ang = baseRef.Rotation, Titulo = ef.Titulo };
+        Point2d[]? rec = Recorte(ef, enc);
+
+        var fatores = new List<double>();
+        foreach ((string nome, MText mt) in rotulos)
+        {
+            int k = folhas.FindIndex(f => f.Nome.Equals(nome, StringComparison.OrdinalIgnoreCase));
+            if (k < 0 || folhas[k].Regioes.Count == 0)
+                continue;
+            Point3d q = mt.Location.TransformBy(paraModel);
+            var noModel = new Point2d(q.X, q.Y);
+            Point2d[]? reg = RegiaoDoRotulo(folhas[k].Regioes, rec);
+            if (reg is null)
+            {
+                a.Movidos[nome] = noModel;
+                continue;
+            }
+            (Point2d pos, _, double alt, _) = GeometriaRotulo(reg, ef.Rotulo == 2);
+            if (alt > 1e-12 && mt.TextHeight > 1e-12)
+                fatores.Add(mt.TextHeight / (alt * s));
+            if (noModel.GetDistanceTo(pos) > alt * 0.3)
+                a.Movidos[nome] = noModel;
+            else
+                a.NoPadrao.Add(nome);
+        }
+        if (fatores.Count > 0)
+        {
+            fatores.Sort();
+            double med = fatores[fatores.Count / 2];
+            a.FatorTexto = Math.Round(Math.Clamp(med, 0.1, 20), 2);
+        }
+        double bw = Math.Abs(cx.Max.X - cx.Min.X), bh = Math.Abs(cx.Max.Y - cx.Min.Y);
+        double x0 = Math.Min(cx.Min.X, cx.Max.X), y0 = Math.Min(cx.Min.Y, cx.Max.Y);
+        Point2d Fracao(Point3d p) => new(Math.Clamp((p.X - x0) / Math.Max(1e-9, bw), 0, 1), Math.Clamp((p.Y - y0) / Math.Max(1e-9, bh), 0, 1));
+        if (titulo is not null)
+            a.Titulo = Fracao(titulo.Location);
+        if (norte is not null)
+            a.Norte = Fracao(norte.Position);
+        tr.Commit();
+
+        mensagem = $"Lido de \"{layout}\": {rotulos.Count} numero(s) de folha ({a.Movidos.Count} fora da posicao automatica)" +
+                   (a.FatorTexto is double ft ? $", altura x{ft:0.##}" : "") +
+                   (titulo is not null ? ", titulo" : "") + (norte is not null ? ", north arrow" : "") +
+                   $", rotacao {Math.IEEERemainder(a.Rotacao, 360):0.##} graus." +
+                   (ef.Molde.Length > 0 ? " Este layout usa mapa copiado (molde): os numeros dele nao mudam." : "");
+        return a;
+    }
+
     /// <summary>Guarda (ou troca) um estilo salvo com nome, no desenho.</summary>
     public static void SalvarPreset(Document doc, string nome, KeyMapEstilo estilo)
     {

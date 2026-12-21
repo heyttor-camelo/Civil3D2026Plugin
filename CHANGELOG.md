@@ -1,3 +1,13 @@
+## 2.212.0 - LAYOUTS v1.45.0: "Override with current settings" na previa do mapa-chave
+
+- Pedido do Heyvid (21/12/2026): na janela de previa do mapa-chave (C3DMAPACHAVE), botao "Override with current settings", como o do VP overrides. Ele le o mapa-chave do layout aberto como foi editado a mao e leva para a previa:
+  - posicao de cada numero de folha (o que esta fora da posicao automatica fica guardado; o que esta nela volta ao automatico);
+  - altura dos numeros das folhas (mediana da altura atual sobre a automatica, vira o fator de texto);
+  - posicao do titulo MAPA CHAVE e da north arrow (fracao do lugar do mapa);
+  - rotacao da base.
+- Nada muda no desenho ate "Aplicar nas pranchas", que leva isso para todas as pranchas, inclusive as de aparencia propria (confirmacao antes; U desfaz).
+- Mapa de layout com molde (mapa copiado com "Copiar do layout atual") nao tem numeros automaticos: o aviso diz isso.
+
 ## 2.211.1 - PAVIMENTO v0.25.1: painel e Alargamento rapidos no SL15
 
 - O painel levava 22 a 27 s para reler o SL15 depois de montar as faixas (log do Civil do Heyvid, 21/12/2026). A causa era o Alargamento das areas a parte: cada um cortava a regiao com o cadastro da via toda (1.316 linhas de bordo existente e 2.001 de sarjeta) e fechava os vaos com todas as faixas juntas.

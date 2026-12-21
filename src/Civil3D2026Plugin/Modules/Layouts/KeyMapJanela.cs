@@ -52,6 +52,10 @@ internal static class KeyMapJanela
         public Dictionary<string, Point2d> Textos = new(StringComparer.OrdinalIgnoreCase);
         public bool LimparTextos;
 
+        /// <summary>"Override with current settings": numeros que voltam a posicao automatica e altura lida do layout (null = nao mexe).</summary>
+        public HashSet<string> TextosPadrao = new(StringComparer.OrdinalIgnoreCase);
+        public double? FatorTexto;
+
         public static Ajuste De(KeyMapConfig c) => new()
         {
             Rot = Normalizar(c.Rotacao), Zoom = Math.Clamp(c.Tamanho, ZoomMin, ZoomMax), PanX = c.PanX, PanY = c.PanY,
@@ -84,6 +88,19 @@ internal static class KeyMapJanela
                 c.PosTexto.Clear();
                 foreach (KeyMapEstilo e in c.Estilos.Values)
                     e.PosTexto.Clear();
+            }
+            foreach (string nome in TextosPadrao)
+            {
+                c.PosTexto.Remove(nome);
+                foreach (KeyMapEstilo e in c.Estilos.Values)
+                    e.PosTexto.Remove(nome);
+            }
+            if (FatorTexto is double ft)
+            {
+                // Altura lida do layout vale para todas as pranchas, inclusive as de aparencia propria.
+                c.FatorTexto = ft;
+                foreach (KeyMapEstilo e in c.Estilos.Values)
+                    e.FatorTexto = ft;
             }
             // Numero arrastado na janela vale para todas as pranchas, inclusive as de aparencia propria.
             foreach (KeyValuePair<string, Point2d> kv in Textos)
@@ -204,6 +221,7 @@ internal static class KeyMapJanela
                 "\nCores: marque as layers na lista e use Cor, Transparency, Lineweight ou Originais. Clique no quadrado de cor para trocar so aquela layer. A cor da layer vale sobre a Base toda. Espaco marca as linhas selecionadas.\n" +
                 "\nPrevia: arraste o mapa para posicionar e use a roda do mouse para aproximar. " +
                 (d.Titulo ? "Arraste tambem o texto MAPA CHAVE, a north arrow e os numeros das folhas.\n" : "Arraste tambem a north arrow e os numeros das folhas (esta prancha esta sem titulo no estilo).\n") +
+                "\nOverride with current settings: le o mapa do layout aberto como foi editado a mao (numeros das folhas movidos e altura deles, titulo, north arrow, rotacao) e leva para a previa. Aplicar nas pranchas leva para todas.\n" +
                 "\nAplicar nas pranchas grava e redesenha o mapa em todas as pranchas que o recebem. Apagar mapa-chave apaga o desenho e guarda a configuracao. U desfaz."
         }, borda);
 
@@ -470,7 +488,54 @@ internal static class KeyMapJanela
         w.Zero.Click += (_, _) => Girar(0);
         w.Viewport.Click += (_, _) => { if (d.GiroViewport is double g) Girar(g); };
         w.Enquadrar.Click += (_, _) => { aj.Zoom = 1; aj.PanX = 0; aj.PanY = 0; Redesenhar(); };
-        w.PosicoesPadrao.Click += (_, _) => { aj.TitX = aj.TitY = aj.NorX = aj.NorY = -1; aj.Textos.Clear(); aj.LimparTextos = true; Redesenhar(); };
+        w.PosicoesPadrao.Click += (_, _) => { aj.TitX = aj.TitY = aj.NorX = aj.NorY = -1; aj.Textos.Clear(); aj.TextosPadrao.Clear(); aj.LimparTextos = true; Redesenhar(); };
+        // Como "VP overrides > Override with current settings": le o mapa do layout atual como foi editado
+        // a mao (numeros movidos, altura dos textos, titulo, north arrow, giro) e leva para a previa;
+        // Aplicar nas pranchas grava em todas.
+        w.DoLayout.Click += (_, _) =>
+        {
+            try
+            {
+                string lay = LayoutManager.Current.CurrentLayout;
+                LayoutKeyMap.AjustesDoLayout? lido = LayoutKeyMap.LerAjustesDoLayout(doc, lay, out string msg);
+                if (lido is null)
+                {
+                    w.Status(msg);
+                    return;
+                }
+                aj.Rot = Normalizar(lido.Rotacao);
+                if (lido.Titulo is Point2d tLido)
+                {
+                    aj.TitX = tLido.X;
+                    aj.TitY = tLido.Y;
+                }
+                if (lido.Norte is Point2d nLido)
+                {
+                    aj.NorX = nLido.X;
+                    aj.NorY = nLido.Y;
+                }
+                if (lido.FatorTexto is double ftLido)
+                    aj.FatorTexto = ftLido;
+                foreach (string nome in lido.NoPadrao)
+                {
+                    aj.Textos.Remove(nome);
+                    aj.TextosPadrao.Add(nome);
+                }
+                foreach (KeyValuePair<string, Point2d> kv in lido.Movidos)
+                {
+                    aj.TextosPadrao.Remove(kv.Key);
+                    aj.Textos[kv.Key] = kv.Value;
+                }
+                Redesenhar();
+                w.Status(msg + " Falta Aplicar nas pranchas.");
+                PluginLog.Info(Mod, "Mapa-chave (janela): override with current settings. " + msg);
+            }
+            catch (System.Exception ex)
+            {
+                w.Status("Falhou: " + ex.Message);
+                PluginLog.Erro(Mod, "Mapa-chave (janela): override with current settings falhou", ex);
+            }
+        };
         // Teclado na previa (depois de clicar nela o foco fica no WPF, fora do KeyDown da janela).
         tela.KeyDown += (_, e) =>
         {
@@ -598,7 +663,7 @@ internal static class KeyMapJanela
         {
             int pranchas = d.Folhas.Count + cfg.Extras.Count;
             if (WF.MessageBox.Show(w,
-                    $"Redesenhar o mapa-chave nas pranchas (cerca de {pranchas}) com os ajustes desta janela?\n\nRotacao {aj.Rot:0.##} graus, encaixe {aj.Zoom * 100:0} %{(aj.Norte ? ", com north arrow" : "")}{(cfg.TemMascara ? ", cortado pela mascara" : "")}.\nAs viewports nao mudam. U (desfazer) volta ao mapa anterior.",
+                    $"Redesenhar o mapa-chave nas pranchas (cerca de {pranchas}) com os ajustes desta janela?\n\nRotacao {aj.Rot:0.##} graus, encaixe {aj.Zoom * 100:0} %{(aj.Norte ? ", com north arrow" : "")}{(cfg.TemMascara ? ", cortado pela mascara" : "")}{(aj.FatorTexto is double fa ? $", altura dos numeros x{fa:0.##}" : "")}.\nAs viewports nao mudam. U (desfazer) volta ao mapa anterior.",
                     "Mapa-chave", WF.MessageBoxButtons.OKCancel, WF.MessageBoxIcon.Question) != WF.DialogResult.OK)
                 return;
             try
