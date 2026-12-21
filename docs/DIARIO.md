@@ -10,7 +10,7 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ## 20/12/2026 (noite) - LAPTOP-11TNS6P8 - teste em tela da 2.200.0 (diagrama: grips, menu, tracking) e 2.200.1
 
-- O teste foi feito num Civil meu, aberto so com uma copia do VR742 em C:\\Temp. Fotos em `G:\\Meu Drive\\Civil3D2026Plugin\\diag\\pavimento\\teste-tela-2.200.0`.
+- O teste foi feito num Civil meu, aberto so com uma copia do VR742 em C:\Temp. Fotos em `G:\Meu Drive\Civil3D2026Plugin\diag\pavimento\teste-tela-2.200.0`.
 - Funcionou: station tracking logo ao abrir, nos dois sentidos; arraste do grip com previa, U desfaz; menu do botao direito com troca de solucao; mascara dos textos.
 - Defeito aberto: os grips da barra nao aparecem na tela (o hit e o STRETCH funcionam). Tamanho (log: 1,311 = 5 px), escala de DPI e `return false` no ViewportDraw foram testados e nenhum fez o grip aparecer. Tambem testei registrar o menu uma vez e preencher no Popup, sem efeito nos grips.
   - Os experimentos estao guardados fora do git, em scratchpad/Edicao-experimentos.cs.
