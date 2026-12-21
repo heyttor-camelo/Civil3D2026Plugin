@@ -59,6 +59,9 @@ internal sealed class KeyMapForm : WF.Form
     private readonly string _ajuda;
     private bool _lendo;
 
+    /// <summary>Coluna Base visivel ("Separar por base").</summary>
+    private bool _mostrarBase;
+
     /// <summary>
     /// Ligado ate a janela aparecer: ao criar a lista, o Windows avisa ItemChecked item a item com a colecao
     /// ainda incompleta (linhas nulas) - so depois disso a marcacao vale (19/12/2026).
@@ -105,7 +108,7 @@ internal sealed class KeyMapForm : WF.Form
         CorBase = Quadro("Cor da base toda.");
         var lCores = Linha(Rotulo("Destaque da folha", "Cor da hachura que marca a folha da prancha."), CorDestaque, BaseToda, CorBase);
         Todas = Caixa("Todas", false, "Marca ou desmarca todas as layers da lista.");
-        SepararPorBase = Caixa("Separar por base", d.SepararPorBase, "Agrupa as layers por objeto da base (xref, bloco, corredor), com o nome dele em negrito; marcar o nome marca as layers dele. A cor continua valendo para a layer inteira.");
+        SepararPorBase = Caixa("Separar por base", d.SepararPorBase, "Mostra a coluna Base (xref, bloco, corredor de onde a layer vem) e ordena por ela. Clique na celula Base para marcar todas as layers daquela base. A cor continua valendo para a layer inteira.");
         Layers = new WF.ListView
         {
             View = WF.View.Details,
@@ -121,6 +124,7 @@ internal sealed class KeyMapForm : WF.Form
             Margin = new WF.Padding(3, 2, 3, 2)
         };
         Layers.Columns.Add("Layer");
+        Layers.Columns.Add("Base");
         Layers.Columns.Add("Transparency");
         Layers.Columns.Add("Lineweight");
         Dica(Layers, "Marque as layers e use os botoes abaixo. Clique no quadrado de cor para trocar so aquela layer; botao direito volta ao original.");
@@ -281,34 +285,25 @@ internal sealed class KeyMapForm : WF.Form
 
     // ---------------------------------------------------------------- lista de layers
 
-    /// <summary>Monta as linhas (grupo null = sem separar); a mesma layer pode aparecer em mais de um grupo.</summary>
-    public void PreencherLayers(IEnumerable<(string? Grupo, IEnumerable<string> Layers)> grupos)
+    /// <summary>
+    /// Monta as linhas na ordem dada (a de cima fica na frente no Draw order). Com base (Separar por base), cada
+    /// linha mostra na coluna Base o objeto de origem; a mesma layer pode aparecer em mais de uma base.
+    /// </summary>
+    public void PreencherLayers(IEnumerable<(string? Base, string Layer)> linhas, bool mostrarBase)
     {
         _lendo = true;
+        _mostrarBase = mostrarBase;
         Layers.BeginUpdate();
         Layers.Items.Clear();
         Layers.Groups.Clear();
-        // Grupo = linha de titulo propria (em negrito), nao ListViewGroup: dentro do AutoCAD a lista roda sem
-        // visual styles e os ListViewGroups nao aparecem (por isso "Separar por base" parecia nao fazer nada).
-        foreach ((string? grupo, IEnumerable<string> nomes) in grupos)
-        {
-            if (grupo is not null)
-                Layers.Items.Add(new WF.ListViewItem(new[] { grupo, "", "" })
-                {
-                    Tag = new TituloGrupo(grupo),
-                    Font = new SD.Font(Layers.Font, SD.FontStyle.Bold),
-                    BackColor = SD.SystemColors.ControlLight,
-                    ToolTipText = "Marca ou desmarca todas as layers deste objeto da base."
-                });
-            foreach (string n in nomes)
-                Layers.Items.Add(new WF.ListViewItem(new[] { n, "", "" }) { Tag = n, Checked = Marcadas.Contains(n), ToolTipText = n });
-        }
-        foreach (WF.ListViewItem it in Layers.Items)
-            if (it.Tag is TituloGrupo)
-                it.Checked = LayersDoGrupo(it).Any() && LayersDoGrupo(it).All(i => i.Checked);
+        // Base numa coluna propria (pedido de 21/12/2026), nao ListViewGroup nem linha de titulo: dentro do AutoCAD
+        // os grupos do ListView nao aparecem. Clique na celula Base marca/desmarca todas as layers daquela base.
+        foreach ((string? b, string n) in linhas)
+            Layers.Items.Add(new WF.ListViewItem(new[] { n, b ?? "", "", "" }) { Tag = n, Checked = Marcadas.Contains(n), ToolTipText = b is null ? n : n + "\nBase: " + b });
         Layers.EndUpdate();
         _lendo = false;
         AcertarTodas();
+        AjustarColunas();
     }
 
     /// <summary>Cor, transparencia e espessura de cada linha, sem perder a rolagem nem a marcacao.</summary>
@@ -317,13 +312,13 @@ internal sealed class KeyMapForm : WF.Form
         Layers.BeginUpdate();
         foreach (WF.ListViewItem it in Layers.Items)
         {
-            if (it.Tag is not string)
-                continue; // titulo de grupo
-            (int rgb, string transp, string esp) = valor((string)it.Tag!);
+            if (it.Tag is not string nome)
+                continue;
+            (int rgb, string transp, string esp) = valor(nome);
             string chave = Amostra(rgb);
             if (it.ImageKey != chave) it.ImageKey = chave;
-            if (it.SubItems[1].Text != transp) it.SubItems[1].Text = transp;
-            if (it.SubItems[2].Text != esp) it.SubItems[2].Text = esp;
+            if (it.SubItems[2].Text != transp) it.SubItems[2].Text = transp;
+            if (it.SubItems[3].Text != esp) it.SubItems[3].Text = esp;
         }
         Layers.EndUpdate();
         AjustarColunas();
@@ -350,22 +345,33 @@ internal sealed class KeyMapForm : WF.Form
         return chave;
     }
 
+    /// <summary>Marca (ou desmarca) todas as layers de uma base, em todas as linhas em que aparecem.</summary>
+    public void MarcarBase(string nomeBase, bool marcar)
+    {
+        var nomes = new HashSet<string>(Layers.Items.Cast<WF.ListViewItem>()
+            .Where(i => i.Tag is string && i.SubItems[1].Text.Equals(nomeBase, StringComparison.OrdinalIgnoreCase))
+            .Select(i => (string)i.Tag!), StringComparer.OrdinalIgnoreCase);
+        _lendo = true;
+        foreach (WF.ListViewItem it in Layers.Items)
+            if (it.Tag is string n && nomes.Contains(n) && it.Checked != marcar)
+                it.Checked = marcar;
+        _lendo = false;
+        foreach (string n in nomes)
+            if (marcar) Marcadas.Add(n); else Marcadas.Remove(n);
+        AcertarTodas();
+    }
+
+    private bool BaseToda(string nomeBase) => Layers.Items.Cast<WF.ListViewItem>()
+        .Where(i => i.SubItems[1].Text.Equals(nomeBase, StringComparison.OrdinalIgnoreCase)).All(i => i.Checked);
+
     private void LigarLista()
     {
         Layers.ItemChecked += (_, e) =>
         {
-            if (!_lendo && !_carregando && e.Item?.Tag is TituloGrupo)
-            {
-                // Titulo do grupo: marca/desmarca as layers do objeto da base.
-                foreach (WF.ListViewItem it in LayersDoGrupo(e.Item).ToList())
-                    if (it.Checked != e.Item.Checked)
-                        it.Checked = e.Item.Checked;
-                return;
-            }
             if (_lendo || _carregando || e.Item?.Tag is not string nome)
                 return;
             if (e.Item.Checked) Marcadas.Add(nome); else Marcadas.Remove(nome);
-            // Mesma layer em outro grupo: marca junto.
+            // Mesma layer em outra base: marca junto.
             _lendo = true;
             foreach (WF.ListViewItem it in Layers.Items)
                 if (!ReferenceEquals(it, e.Item) && nome.Equals(it.Tag as string, StringComparison.OrdinalIgnoreCase) && it.Checked != e.Item.Checked)
@@ -405,13 +411,20 @@ internal sealed class KeyMapForm : WF.Form
             _lendo = false;
         };
 
-        string? alvo = null;
+        string? alvo = null, alvoBase = null;
         var menu = new WF.ContextMenuStrip();
         menu.Items.Add("Cor...", null, (_, _) => { if (alvo is not null) CorDaLayer?.Invoke(alvo); });
         menu.Items.Add("Original", null, (_, _) => { if (alvo is not null) OriginalDaLayer?.Invoke(alvo); });
+        var sep = new WF.ToolStripSeparator();
+        var marcarBase = new WF.ToolStripMenuItem("Marcar as layers desta base", null, (_, _) => { if (alvoBase is not null) MarcarBase(alvoBase, true); });
+        var desmarcarBase = new WF.ToolStripMenuItem("Desmarcar as layers desta base", null, (_, _) => { if (alvoBase is not null) MarcarBase(alvoBase, false); });
+        menu.Items.AddRange(new WF.ToolStripItem[] { sep, marcarBase, desmarcarBase });
         menu.Opening += (_, e) =>
         {
-            alvo = Layers.FocusedItem is { Selected: true } f ? f.Tag as string : null;
+            WF.ListViewItem? f = Layers.FocusedItem is { Selected: true } fi ? fi : null;
+            alvo = f?.Tag as string;
+            alvoBase = f is not null && _mostrarBase && f.SubItems[1].Text.Length > 0 ? f.SubItems[1].Text : null;
+            sep.Visible = marcarBase.Visible = desmarcarBase.Visible = alvoBase is not null;
             e.Cancel = alvo is null;
         };
         Layers.ContextMenuStrip = menu;
@@ -422,6 +435,8 @@ internal sealed class KeyMapForm : WF.Form
             WF.ListViewHitTestInfo h = Layers.HitTest(e.Location);
             if (h.Location == WF.ListViewHitTestLocations.Image && h.Item?.Tag is string n)
                 CorDaLayer?.Invoke(n);
+            else if (_mostrarBase && h.Item is not null && h.SubItem is not null && h.Item.SubItems.IndexOf(h.SubItem) == 1 && h.SubItem.Text.Length > 0)
+                MarcarBase(h.SubItem.Text, !BaseToda(h.SubItem.Text)); // clique na celula Base: marca/desmarca a base toda
         };
         Layers.Resize += (_, _) => AjustarColunas();
     }
@@ -429,35 +444,29 @@ internal sealed class KeyMapForm : WF.Form
     private void AcertarTodas()
     {
         _lendo = true;
-        foreach (WF.ListViewItem g in Layers.Items)
-            if (g.Tag is TituloGrupo)
-            {
-                bool todas = LayersDoGrupo(g).Any() && LayersDoGrupo(g).All(i => i.Checked);
-                if (g.Checked != todas)
-                    g.Checked = todas;
-            }
         var layers = Layers.Items.Cast<WF.ListViewItem>().Where(i => i.Tag is string).ToList();
         Todas.Checked = layers.Count > 0 && layers.All(i => i.Checked);
         _lendo = false;
     }
 
-    /// <summary>Linha de titulo de um grupo da lista ("Separar por base").</summary>
-    private sealed record TituloGrupo(string Nome);
-
-    /// <summary>Linhas de layer logo abaixo do titulo do grupo, ate o proximo titulo.</summary>
-    private IEnumerable<WF.ListViewItem> LayersDoGrupo(WF.ListViewItem titulo)
-    {
-        for (int i = titulo.Index + 1; i < Layers.Items.Count && Layers.Items[i].Tag is string; i++)
-            yield return Layers.Items[i];
-    }
-
-    /// <summary>Transparency e Lineweight na largura do titulo; Layer ocupa o resto.</summary>
+    /// <summary>Base, Transparency e Lineweight na largura do conteudo/titulo; Layer ocupa o resto. Base so com "Separar por base".</summary>
     private void AjustarColunas()
     {
         int resto = Layers.ClientSize.Width;
-        for (int i = 1; i < 3; i++)
+        for (int i = 1; i < 4; i++)
         {
             int w = WF.TextRenderer.MeasureText(Layers.Columns[i].Text, Layers.Font).Width + 14;
+            if (i == 1)
+            {
+                w = 0;
+                if (_mostrarBase)
+                {
+                    w = WF.TextRenderer.MeasureText(Layers.Columns[1].Text, Layers.Font).Width + 14;
+                    foreach (WF.ListViewItem it in Layers.Items)
+                        w = Math.Max(w, WF.TextRenderer.MeasureText(it.SubItems[1].Text, Layers.Font).Width + 14);
+                    w = Math.Min(w, Math.Max(80, Layers.ClientSize.Width / 3));
+                }
+            }
             if (Layers.Columns[i].Width != w)
                 Layers.Columns[i].Width = w;
             resto -= w;
@@ -486,7 +495,7 @@ internal sealed class KeyMapForm : WF.Form
             return;
         }
         // Lista com umas dez linhas de layers; a previa fica quase quadrada.
-        int linhas = Math.Clamp(Layers.Items.Count + Layers.Groups.Count, 4, 10);
+        int linhas = Math.Clamp(Layers.Items.Count, 4, 10);
         int h = lado.Height + fixoH + Math.Max(0, linhas * (Layers.Font.Height + 4) + Layers.Font.Height + 12 - Layers.MinimumSize.Height);
         int w = fixoW + (int)(600 * esc);
         ClientSize = new SD.Size(Math.Min(w, (int)(tela.Width * 0.9)), Math.Min(h, (int)(tela.Height * 0.8)));

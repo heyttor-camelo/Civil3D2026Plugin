@@ -1,3 +1,8 @@
+## 2.214.2 - LAYOUTS v1.46.2: titulo da base marca todas as layers e Draw order com Separar por base
+
+- Pedido do Heyvid (21/12/2026, C3DMAPACHAVE): marcar o titulo de uma base (ex. Xref CADASTRO_COMPLETO) marcava so a primeira layer. Ao marcar a primeira, o titulo era acertado de novo (ainda nao estavam todas marcadas) e desmarcava no meio do caminho. Agora o valor e guardado antes e todas as layers da base sao marcadas ou desmarcadas de uma vez (conferido abrindo a janela fora do Civil).
+- Draw order com Separar por base: antes pedia para desmarcar a opcao. Agora as setas, Bring to front e Send to back valem tambem com a lista separada; marcar o titulo leva a base inteira. Os grupos aparecem na ordem de desenho (o da layer mais na frente primeiro) e as layers de cada grupo tambem.
+
 ## 2.214.1 - PAVIMENTO v0.26.1: PAV-DIVISA e PAV-BORDO congelam de fato nas viewports
 
 - Conferido em copia do SL21 PAV (3 layouts, 12 viewports): na 2.214.0 o PAV-DIVISA nao congelava em nenhuma viewport, porque o layer criado pelo C3DPAVDIVISA ja nasce sem plotar e isso era lido como ja feito; e o New VP Freeze ficava desligado (ViewportVisibilityDefault = true e que congela em viewport nova, conferido criando viewport na copia).

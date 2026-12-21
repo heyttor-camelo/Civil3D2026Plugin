@@ -386,7 +386,9 @@ internal static class KeyMapJanela
                 pos[ordem[i]] = i;
             IEnumerable<string> Ordenar(IEnumerable<string> ls) => ls.OrderBy(l => pos.TryGetValue(l, out int p) ? p : int.MaxValue);
             w.PreencherLayers(w.SepararPorBase.Checked && porOrigem.Count > 0
-                ? porOrigem.Select(g => ((string?)g.Key, Ordenar(g.Value)))
+                // grupos na ordem de desenho tambem: o da layer mais na frente primeiro
+                ? porOrigem.OrderBy(g => g.Value.Select(l => pos.TryGetValue(l, out int p) ? p : int.MaxValue).DefaultIfEmpty(int.MaxValue).Min())
+                    .Select(g => ((string?)g.Key, Ordenar(g.Value)))
                 : new[] { ((string?)null, (IEnumerable<string>)ordem) });
         }
         // Setas de Draw order: mexem as layers marcadas na ordem de desenho (lista de cima = na frente).
@@ -394,11 +396,8 @@ internal static class KeyMapJanela
         {
             if (!TemMarcada())
                 return;
-            if (w.SepararPorBase.Checked)
-            {
-                w.Status("Desmarque Separar por base para mudar o draw order (a lista mostra a ordem de desenho).");
-                return;
-            }
+            // com Separar por base tambem: a ordem e uma so para o mapa todo; cada grupo mostra as layers dele nessa ordem, e
+            // marcar o titulo do grupo leva a base inteira (pedido de 21/12/2026)
             List<string> ordem = OrdemAtual();
             var marc = new HashSet<string>(w.Marcadas, StringComparer.OrdinalIgnoreCase);
             if (passo == int.MinValue)
