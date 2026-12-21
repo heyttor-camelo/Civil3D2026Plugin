@@ -136,6 +136,15 @@ internal sealed class KeyMapConfig
     /// <summary>Textos de folha movidos a mao na aparencia geral (ver KeyMapEstilo.PosTexto).</summary>
     public Dictionary<string, Point2d> PosTexto { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Lineweight (LineWeight em centesimos de mm, ou -1 ByLayer/-2 ByBlock/-3 Default) dos numeros das
+    /// folhas, do titulo e da north arrow; null = como o plugin desenha (lido com Override/Copiar de um mapa-chave).</summary>
+    public int? EspTexto { get; set; }
+    public int? EspTitulo { get; set; }
+    public int? EspNorte { get; set; }
+
+    /// <summary>Draw order das layers da base dentro do bloco: a primeira fica na frente. Layers fora da lista ficam atras, na ordem do Model.</summary>
+    public List<string> OrdemLayers { get; } = new();
+
     /// <summary>Textos de folha girados a mao na aparencia geral (ver KeyMapEstilo.RotTexto).</summary>
     public Dictionary<string, double> RotTexto { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -173,8 +182,9 @@ internal sealed class KeyMapConfig
     /// <summary>Copia so com o que o desenho do mapa usa, ja com a aparencia do layout.</summary>
     public KeyMapConfig Efetivo(string layout)
     {
-        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Digitos = Digitos, Inicio = Inicio, NomeAba = NomeAba, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas, LayersOriginais = LayersOriginais, VistaVp = VistaVp, CorBaseRgb = CorBaseRgb, Rotacao = Rotacao, Tamanho = Tamanho, Norte = Norte, PanX = PanX, PanY = PanY, TitX = TitX, TitY = TitY, NorX = NorX, NorY = NorY };
+        var c = new KeyMapConfig { UsarCarimbo = UsarCarimbo, TotalManual = TotalManual, Digitos = Digitos, Inicio = Inicio, NomeAba = NomeAba, Automatico = Automatico, Agrupar = Agrupar, EspBase = EspBase, EspFolhas = EspFolhas, LayersOriginais = LayersOriginais, VistaVp = VistaVp, CorBaseRgb = CorBaseRgb, Rotacao = Rotacao, Tamanho = Tamanho, Norte = Norte, PanX = PanX, PanY = PanY, TitX = TitX, TitY = TitY, NorX = NorX, NorY = NorY, EspTexto = EspTexto, EspTitulo = EspTitulo, EspNorte = EspNorte };
         c.Mascara.AddRange(Mascara);
+        c.OrdemLayers.AddRange(OrdemLayers);
         foreach (KeyValuePair<string, int> kv in CoresLayer)
             c.CoresLayer[kv.Key] = kv.Value;
         foreach (KeyValuePair<string, int> kv in TranspLayer)
@@ -344,6 +354,10 @@ internal static class LayoutKeyMap
                             cfg.EspLayer[v.Substring(bar + 1)] = eL;
                         break;
                     }
+                    case 171: cfg.EspTexto = Convert.ToInt32(tv.Value); break;
+                    case 172: cfg.EspTitulo = Convert.ToInt32(tv.Value); break;
+                    case 173: cfg.EspNorte = Convert.ToInt32(tv.Value); break;
+                    case 310: if (Convert.ToString(tv.Value) is { Length: > 0 } ol) cfg.OrdemLayers.Add(ol); break;
                     case 309:
                     {
                         // Giro de texto de folha: "angulo|nome" (radianos, invariante), no estilo aberto ou no geral.
@@ -537,6 +551,14 @@ internal static class LayoutKeyMap
         dados.Add(new TypedValue(95, cfg.CorDestaqueRgb));
         dados.Add(new TypedValue(97, cfg.CorBaseRgb));
         dados.Add(new TypedValue(307, cfg.VistaVp));
+        if (cfg.EspTexto is int eTx)
+            dados.Add(new TypedValue(171, (short)eTx));
+        if (cfg.EspTitulo is int eTi)
+            dados.Add(new TypedValue(172, (short)eTi));
+        if (cfg.EspNorte is int eNo)
+            dados.Add(new TypedValue(173, (short)eNo));
+        foreach (string ol in cfg.OrdemLayers)
+            dados.Add(new TypedValue(310, ol));
         foreach (KeyValuePair<string, int> kv in cfg.CoresLayer)
             dados.Add(new TypedValue(303, kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + kv.Key));
         foreach (KeyValuePair<string, int> kv in cfg.TranspLayer)
@@ -1091,6 +1113,11 @@ internal static class LayoutKeyMap
         public HashSet<string> GiroPadrao { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public double? FatorTexto { get; set; }
+
+        /// <summary>Lineweight (LineWeight) dos numeros (o mais comum), do titulo e da north arrow como estao na prancha.</summary>
+        public int? EspTexto { get; set; }
+        public int? EspTitulo { get; set; }
+        public int? EspNorte { get; set; }
         public Point2d? Titulo { get; set; }
         public Point2d? Norte { get; set; }
         public double Rotacao { get; set; }
@@ -1213,11 +1240,19 @@ internal static class LayoutKeyMap
             a.Titulo = Fracao(titulo.Location);
         if (norte is not null)
             a.Norte = Fracao(norte.Position);
+        if (rotulos.Count > 0)
+            a.EspTexto = (int)rotulos.GroupBy(r => r.Texto.LineWeight).OrderByDescending(g => g.Count()).First().Key;
+        if (titulo is not null)
+            a.EspTitulo = (int)titulo.LineWeight;
+        if (norte is not null)
+            a.EspNorte = (int)norte.LineWeight;
         tr.Commit();
 
         mensagem = $"Lido de \"{layout}\": {rotulos.Count} numero(s) de folha ({a.Movidos.Count} fora da posicao automatica, {a.Girados.Count} girado(s))" +
                    (a.FatorTexto is double ft ? $", altura x{ft:0.##}" : "") +
-                   (titulo is not null ? ", titulo" : "") + (norte is not null ? ", north arrow" : "") +
+                   (a.EspTexto is int le ? $", lineweight {NomeEspessura(le)}" : "") +
+                   (titulo is not null ? $", titulo ({NomeEspessura(a.EspTitulo ?? -1)})" : "") +
+                   (norte is not null ? $", north arrow ({NomeEspessura(a.EspNorte ?? -1)})" : "") +
                    $", rotacao {Math.IEEERemainder(a.Rotacao, 360):0.##} graus." +
                    (ef.Molde.Length > 0 ? " Este layout usa mapa copiado (molde): os numeros dele nao mudam." : "");
         return a;
@@ -1661,7 +1696,8 @@ internal static class LayoutKeyMap
                 Attachment = AttachmentPoint.BottomCenter,
                 Location = new Point3d(pos.X, pos.Y, 0),
                 Rotation = ang,
-                Width = Math.Max(larg, alt * 4)
+                Width = Math.Max(larg, alt * 4),
+                LineWeight = Espessura(cfg.EspTexto)
             }, TagFolha + outra.Nome);
         }
 
@@ -1721,11 +1757,12 @@ internal static class LayoutKeyMap
                 Layer = LayerTexto,
                 Attachment = AttachmentPoint.TopCenter,
                 Location = new Point3d(PosTitulo(cfg, enc).X, PosTitulo(cfg, enc).Y, 0),
-                Width = Math.Min(bw * 0.62, tituloAlt * 14)
+                Width = Math.Min(bw * 0.62, tituloAlt * 14),
+                LineWeight = Espessura(cfg.EspTitulo)
             };
             Add(titulo, TagTitulo);
             double y = titulo.Location.Y - tituloAlt * 1.45;
-            Add(new Line(new Point3d(titulo.Location.X - titulo.Width / 2, y, 0), new Point3d(titulo.Location.X + titulo.Width / 2, y, 0)) { Layer = LayerTexto });
+            Add(new Line(new Point3d(titulo.Location.X - titulo.Width / 2, y, 0), new Point3d(titulo.Location.X + titulo.Width / 2, y, 0)) { Layer = LayerTexto, LineWeight = Espessura(cfg.EspTitulo) });
         }
         if (cfg.Norte)
         {
@@ -1737,7 +1774,8 @@ internal static class LayoutKeyMap
             {
                 ScaleFactors = new Scale3d(tam),
                 Rotation = enc.Ang,
-                Layer = LayerNorte // layer propria da seta do norte (pedido de 04/12/2026)
+                Layer = LayerNorte, // layer propria da seta do norte (pedido de 04/12/2026)
+                LineWeight = Espessura(cfg.EspNorte)
             };
             Add(norte, TagNorte);
         }
@@ -1791,6 +1829,9 @@ internal static class LayoutKeyMap
         /// <summary>Tp = transparencia propria do objeto (ou da layer dele) em %, 0 = opaco, como sai na prancha.</summary>
         public List<(Point2d[] Pts, int Rgb, string Layer, string Origem, int Tp)> Linhas { get; } = new();
         public List<(Point2d[] Pts, int Rgb, string Layer, string Origem, int Tp)> Areas { get; } = new();
+
+        /// <summary>Lugar de cada layer na ordem de desenho do Model (o maior fica na frente): ordem padrao da lista.</summary>
+        public Dictionary<string, long> PosLayer { get; } = new(StringComparer.OrdinalIgnoreCase);
         public List<(string Nome, List<Point2d[]> Regioes)> Folhas { get; } = new();
         public Extents3d Ext { get; set; }
         public Point2d CaixaMin { get; set; }
@@ -1854,11 +1895,19 @@ internal static class LayoutKeyMap
             d.Ext = ext;
             d.CorredoresSemEscolha = cfg.CorEscolhido ? 0 : cfg.Base.Count(i => KeyMapCorredor.EhCorredor(tr, i));
             var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
-            foreach (KeyMapCorredor.CorDados dc in col.Corredores)
+            void Pos(string layer, long ord)
             {
+                if (!d.PosLayer.TryGetValue(layer, out long p) || ord > p)
+                    d.PosLayer[layer] = ord;
+            }
+            for (int di = 0; di < col.Corredores.Count; di++)
+            {
+                KeyMapCorredor.CorDados dc = col.Corredores[di];
+                long ordC = di < col.OrdemCorredores.Count ? col.OrdemCorredores[di] : long.MinValue;
                 foreach (KeyMapCorredor.CorFaixa f in dc.Faixas)
                 {
                     string nomeLayer = cfg.LayersOriginais ? KeyMapCorredor.LayerDaFaixa(f) : LayerBase;
+                    Pos(nomeLayer, ordC);
                     int rgb = lt.Has(nomeLayer) ? Rgb(tr, AcColor.FromColorIndex(AcColorMethod.ByLayer, 256), lt[nomeLayer]) : -1;
                     foreach (Point2d[] laco in KeyMapCorredor.Lacos(f, null))
                         if (laco.Length >= 3)
@@ -1869,6 +1918,7 @@ internal static class LayoutKeyMap
                     if (l.Pts.Length < 2)
                         continue;
                     string nomeLayer = KeyMapCorredor.NomeLayerLinha(lt, l, dc, cfg.LayersOriginais);
+                    Pos(nomeLayer, ordC);
                     int rgb = cfg.LayersOriginais ? Rgb(tr, l.Cor, ObjectId.Null) : -1;
                     if (rgb < 0)
                         rgb = lt.Has(nomeLayer) ? Rgb(tr, AcColor.FromColorIndex(AcColorMethod.ByLayer, 256), lt[nomeLayer]) : -1;
@@ -1893,6 +1943,7 @@ internal static class LayoutKeyMap
                     {
                         rgb = lt.Has(LayerBase) ? Rgb(tr, AcColor.FromColorIndex(AcColorMethod.ByLayer, 256), lt[LayerBase]) : -1;
                     }
+                    Pos(nomeLayer, ci < col.OrdemCopias.Count ? col.OrdemCopias[ci] : long.MaxValue);
                     switch (e)
                     {
                         case Hatch h:
@@ -2106,6 +2157,19 @@ internal static class LayoutKeyMap
             Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Layouts", "Mapa-chave: XCLIPFRAME nao ajustado (" + ex.Message + ")");
         }
     }
+
+    /// <summary>Lineweight para o log/janela: ByLayer, ByBlock, Default ou "0.35 mm".</summary>
+    internal static string NomeEspessura(int v) => v switch
+    {
+        -1 => "ByLayer",
+        -2 => "ByBlock",
+        -3 => "Default",
+        _ => (v / 100.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " mm"
+    };
+
+    /// <summary>Lineweight guardado (Override/Copiar de um mapa-chave) ou ByLayer, como o plugin sempre desenhou.</summary>
+    private static LineWeight Espessura(int? v) =>
+        v is int lw && Enum.IsDefined(typeof(LineWeight), lw) ? (LineWeight)lw : LineWeight.ByLayer;
 
     /// <summary>
     /// Transparencia (%) com que o objeto sai na prancha: a dele (By alpha) ou, se ByLayer (ou sem objeto),
@@ -2422,7 +2486,7 @@ internal static class LayoutKeyMap
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         string pts = rec is null ? "-" : string.Join(";", rec.Select(q => q.X.ToString("0.###", ci) + "," + q.Y.ToString("0.###", ci)));
         using var sha = System.Security.Cryptography.SHA1.Create();
-        byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(pts + "/" + cfg.VistaVp + "/" + cfg.EspBase + "/" + (cfg.LayersOriginais ? "L" : "U") + "/" + cfg.CorBaseRgb + "/" + string.Join(";", cfg.CoresLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value)) + "/" + string.Join(";", cfg.TranspLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value)) + "/" + string.Join(";", cfg.EspLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value))));
+        byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(pts + "/" + cfg.VistaVp + "/" + cfg.EspBase + "/" + (cfg.LayersOriginais ? "L" : "U") + "/" + cfg.CorBaseRgb + "/" + string.Join(";", cfg.CoresLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value)) + "/" + string.Join(";", cfg.TranspLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value)) + "/" + string.Join(";", cfg.EspLayer.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.Key + "=" + k.Value)) + "/" + string.Join(";", cfg.OrdemLayers)));
         return Convert.ToHexString(h, 0, 8);
     }
 

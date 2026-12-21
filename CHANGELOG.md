@@ -1,3 +1,9 @@
+## 2.212.4 - PAVIMENTO v0.25.2: pistas presas em offset baseline (SL21 com o GEO aberto)
+
+- O Heyvid viu (21/12/2026, SL21 Tereza Cristina) as faixas 3 e 4 sumirem do outro lado do canteiro, "como se nao existisse pavimento ali". O Corridor estava certo. Na Region SECAO_COMPLETA as subassemblies estao presas em offset baselines (LADO_BH, CONTAGEM): no Corridor nativo (GEO, ou PAV com o GEO aberto no mesmo Civil) a estaca e o afastamento dos pontos sao os do offset baseline, e o leitor convertia pela baseline principal. As pistas iam parar no eixo, umas sobre as outras.
+- Agora o leitor ve em que offset baseline cada subassembly esta presa e confere, pela origem dela, se os pontos vem nesse offset baseline ou ja na baseline (data shortcut sozinho), e converte pelo certo. A decisao e feita uma vez por Region (leitura do SL21 em 8,4 s, como antes).
+- Copias: GEO do SL21 lido direto de 12.101 para 16.270 m2, com as pistas de 4 a 10 m do eixo; PAV do SL21 sozinho igual (15.975 m2, faixas 1 a 4). VR742 (49.750 m2) e SL11 (20.821 m2) iguais; testes 85 de 85. Nao simulado: PAV com o GEO aberto na mesma sessao (o accoreconsole abre um desenho so).
+
 ## 2.212.3 - LAYOUTS v1.45.3: giro dos numeros das folhas, Separar por base e Transparency no mapa-chave
 
 - Pedidos do Heyvid (21/12/2026, janela C3DMAPACHAVE):

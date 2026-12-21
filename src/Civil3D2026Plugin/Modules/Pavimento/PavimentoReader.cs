@@ -172,11 +172,19 @@ internal static class PavimentoReader
     private static void LerRegiao(CivilDb.Baseline b, CivilDb.BaselineRegion reg, PavConfig cfg, PavLeitura r)
     {
         List<List<(Pt A, Pt B)>>? anterior = null;
+        CivilDb.OffsetBaseline?[]? ganchosDaRegiao = null;
+        int nSubs = -1;
         foreach (CivilDb.AppliedAssembly aa in reg.AppliedAssemblies)
         {
             var secao = new List<List<(Pt A, Pt B)>>();
-            foreach (CivilDb.AppliedSubassembly sub in aa.GetAppliedSubassemblies())
+            var subs = aa.GetAppliedSubassemblies();
+            // o gancho de cada subassembly e o mesmo na Region toda: decidido na primeira secao (ler o gancho custa ~3 s no SL21)
+            if (ganchosDaRegiao == null || nSubs != subs.Count) { ganchosDaRegiao = OffsetsDosPontos(b, subs); nSubs = subs.Count; }
+            CivilDb.OffsetBaseline?[] ganchos = ganchosDaRegiao;
+            for (int i = 0; i < subs.Count; i++)
             {
+                CivilDb.AppliedSubassembly sub = subs[i];
+                CivilDb.OffsetBaseline? gancho = ganchos[i];
                 var links = new List<(Pt A, Pt B)>();
                 foreach (CivilDb.CalculatedLink l in sub.Links)
                 {
@@ -186,7 +194,9 @@ internal static class PavimentoReader
                     Pt? p0 = null, p1 = null;
                     foreach (CivilDb.CalculatedPoint p in l.CalculatedPoints)
                     {
-                        Point3d w = b.StationOffsetElevationToXYZ(p.StationOffsetElevationToBaseline);
+                        Point3d w;
+                        try { w = gancho != null ? gancho.StationOffsetElevationToXYZ(p.StationOffsetElevationToBaseline) : b.StationOffsetElevationToXYZ(p.StationOffsetElevationToBaseline); }
+                        catch (System.Exception) { w = b.StationOffsetElevationToXYZ(p.StationOffsetElevationToBaseline); }
                         var pt = new Pt(w.X, w.Y);
                         p0 ??= pt; p1 = pt;
                     }
@@ -204,6 +214,42 @@ internal static class PavimentoReader
                     }
             anterior = secao;
         }
+    }
+
+    /// <summary>
+    /// Para cada subassembly da secao, o offset baseline em que estao a estaca e o afastamento dos pontos dela, ou null quando
+    /// estao na baseline. Subassembly presa num offset baseline (assembly com offset) da os pontos no offset baseline quando o
+    /// Corridor e nativo (e no PAV com o GEO aberto); pelo data shortcut sozinho eles ja vem na baseline. Lidos pela baseline
+    /// errada, as pistas iam parar no eixo, umas sobre as outras (SL21, 21/12/2026). Decide por offset baseline: a origem das
+    /// subassemblies presas nele tem de cair sobre ele.
+    /// </summary>
+    private static CivilDb.OffsetBaseline?[] OffsetsDosPontos(CivilDb.Baseline b, CivilDb.AppliedSubassemblyCollection subs)
+    {
+        var r = new CivilDb.OffsetBaseline?[subs.Count];
+        var grupos = new Dictionary<string, (CivilDb.OffsetBaseline Ob, double DOb, double DBase, List<int> Itens)>();
+        for (int i = 0; i < subs.Count; i++)
+        {
+            CivilDb.OffsetBaseline? ob = null;
+            try { ob = subs[i].BaselineHookedTo as CivilDb.OffsetBaseline; } catch (System.Exception) { /* na baseline */ }
+            if (ob == null) continue;
+            string k = ob.Name ?? "";
+            if (!grupos.TryGetValue(k, out var g)) g = (ob, double.MaxValue, double.MaxValue, new List<int>());
+            g.Itens.Add(i);
+            try
+            {
+                Point3d o = subs[i].OriginStationOffsetElevationToBaseline;
+                Point3d sobre = ob.StationOffsetElevationToXYZ(new Point3d(o.X, 0, 0));
+                Point3d pelaOb = ob.StationOffsetElevationToXYZ(o), pelaBase = b.StationOffsetElevationToXYZ(o);
+                g.DOb = Math.Min(g.DOb, Math.Sqrt((pelaOb.X - sobre.X) * (pelaOb.X - sobre.X) + (pelaOb.Y - sobre.Y) * (pelaOb.Y - sobre.Y)));
+                g.DBase = Math.Min(g.DBase, Math.Sqrt((pelaBase.X - sobre.X) * (pelaBase.X - sobre.X) + (pelaBase.Y - sobre.Y) * (pelaBase.Y - sobre.Y)));
+            }
+            catch (System.Exception) { /* fica na baseline */ }
+            grupos[k] = g;
+        }
+        foreach (var g in grupos.Values)
+            if (g.DOb < double.MaxValue && g.DOb + 0.05 < g.DBase)
+                foreach (int i in g.Itens) r[i] = g.Ob;
+        return r;
     }
 
     private static double Dist(Pt a, Pt b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));

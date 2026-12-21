@@ -34,7 +34,7 @@ internal sealed class KeyMapForm : WF.Form
 
     public readonly WF.Button Base, Corredor, Mascara, Espessura, Posicao, Vista;
     public readonly WF.CheckBox LayersOriginais, BaseToda, Todas, SepararPorBase, Norte, TotalFixo;
-    public readonly WF.Button CorDestaque, CorBase, CorLayers, Transparencia, EspLayers, Originais;
+    public readonly WF.Button CorDestaque, CorBase, CorLayers, Transparencia, EspLayers, Originais, Subir, Descer, Frente, Fundo;
     public readonly WF.NumericUpDown ValorTransp, Rotacao, Zoom, Total, Digitos, Inicio;
     public readonly WF.ComboBox ValorEsp;
     public readonly WF.ListView Layers;
@@ -134,6 +134,12 @@ internal sealed class KeyMapForm : WF.Form
         if (ValorEsp.Items.Count > 0)
             ValorEsp.SelectedIndex = Math.Max(0, Array.IndexOf(d.Espessuras, 35));
         EspLayers = Botao("Lineweight", "Aplica a espessura nas layers marcadas. Vale sobre a da base toda.");
+        Subir = Botao("▲", "Draw order: as layers marcadas sobem uma posicao (mais para a frente). A lista mostra as layers na ordem de desenho: a de cima fica na frente.");
+        Descer = Botao("▼", "Draw order: as layers marcadas descem uma posicao (mais para tras).");
+        Frente = Botao("Bring to front", "Draw order: as layers marcadas vao para o topo da lista (na frente de todas).");
+        Fundo = Botao("Send to back", "Draw order: as layers marcadas vao para o fim da lista (atras de todas).");
+        foreach (WF.Button b in new[] { Subir, Descer })
+            b.MinimumSize = new SD.Size(28, 0);
 
         // ---- Rotacao e encaixe
         BarraRotacao = Barra(-360, 360, 90, 30, "Gira o mapa no papel (anti-horario). Setas do teclado: 0,5 grau.");
@@ -191,6 +197,7 @@ internal sealed class KeyMapForm : WF.Form
         NaCores(Linha(Todas, SepararPorBase));
         NaCores(Layers, true);
         NaCores(Linha(CorLayers, Originais));
+        NaCores(Linha(Rotulo("Draw order", "Ordem das layers dentro do mapa-chave: a de cima da lista fica na frente. Vale na previa e nas pranchas (Aplicar nas pranchas)."), Subir, Descer, Frente, Fundo));
         NaCores(Linha(ValorTransp, Transparencia, ValorEsp, EspLayers));
 
         _lado = new WF.TableLayoutPanel { ColumnCount = 1, Dock = WF.DockStyle.Fill, AutoSize = true, AutoSizeMode = WF.AutoSizeMode.GrowAndShrink, Margin = new WF.Padding(8, 0, 0, 0) };
