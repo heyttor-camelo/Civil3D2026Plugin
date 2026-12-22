@@ -1,3 +1,13 @@
+## 2.218.0 - PAVIMENTO v0.30.0: legenda das solucoes tambem no layout (paper space)
+
+Pedido do Heyvid em 22/12/2026: "as legendas, tem que dar de inserir no layout tambem, e ficar dinamicas la da mesma maneira".
+
+- `C3DPAVLEGENDA` rodado com um layout aberto (no paper space) insere a legenda nesse layout. Cada layout pode ter a sua, alem da do Model; todas sao refeitas juntas quando as solucoes em uso mudam, e cada uma segue o retangulo de fora quando e movida.
+- No layout o Text height padrao e 2,5 (unidades do papel). A amostra da hachura usa a Scale da solucao multiplicada pela escala da maior viewport da prancha, para ficar com a aparencia que a hachura tem na planta; se a escala da viewport mudar, a legenda e refeita.
+- Apagar (opcao do comando) vale so para a legenda do espaco corrente. Apagar o retangulo de fora, ou o layout, faz aquela legenda deixar de existir. `C3DPAVZERAR` Tudo apaga todas.
+- Layout copiado (Move or Copy) leva uma copia parada da legenda: rode o comando no layout novo para ela passar a ser atualizada.
+- So compilado na nuvem; build e conferencia no notebook.
+
 ## 2.217.0 - PAVIMENTO v0.29.0: Dimension style proprio das cotas das placas (PAV-COTAS)
 
 Pedido do Heyvid em 22/12/2026: "as cotas podem ter um estilo proprio tambem, ai eu edito o estilo e elas ja ajustam automaticamente".

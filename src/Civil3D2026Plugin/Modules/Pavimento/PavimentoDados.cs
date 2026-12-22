@@ -229,6 +229,8 @@ internal sealed class PavLegenda
     public string Ancora { get; set; } = "";
     public List<string> Entidades { get; set; } = new();
     public string Assinatura { get; set; } = "";
+    /// <summary>Onde a legenda esta: "" = Model; senao o handle do bloco do layout (paper space).</summary>
+    public string Espaco { get; set; } = "";
 }
 
 /// <summary>Tudo o que o modulo grava no DWG.</summary>
@@ -248,6 +250,8 @@ internal sealed class PavDados
     public PavRotulos? Rotulos { get; set; }
     /// <summary>Legenda das solucoes no DWG (C3DPAVLEGENDA); nulo = nao ha.</summary>
     public PavLegenda? Legenda { get; set; }
+    /// <summary>Legendas nos layouts (uma por layout), atualizadas junto com a do Model; nulo = nao ha.</summary>
+    public List<PavLegenda>? LegendasLayout { get; set; }
 
     /// <summary>
     /// Solucoes da nota de servico de referencia (Av. Waldyr Soeiro), ja com a descricao do tratamento. As cores padrao sao

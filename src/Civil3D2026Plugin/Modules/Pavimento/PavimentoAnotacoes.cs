@@ -40,7 +40,7 @@ internal static class PavimentoAnotacoes
             }
             catch (System.Exception ex) { PluginLog.Erro(Modulo, "Textos das faixas não atualizados", ex); }
         }
-        if (dados.Legenda != null)
+        if (dados.Legenda != null || (dados.LegendasLayout?.Count ?? 0) > 0)
         {
             try { DesenharLegenda(db, tr, dados, forcar: false); }
             catch (System.Exception ex) { PluginLog.Erro(Modulo, "Legenda não atualizada", ex); }
@@ -218,10 +218,10 @@ internal static class PavimentoAnotacoes
 
     private static string TextoArea(double area) => area.ToString("#,##0.00", Br) + " m²";
 
-    private static string Resumo(List<LinhaLegenda> linhas, PavDados dados, PavLegenda l)
+    private static string Resumo(List<LinhaLegenda> linhas, PavDados dados, PavLegenda l, double fator)
     {
         var sb = new StringBuilder("H").Append(l.Texto.ToString("R", CultureInfo.InvariantCulture)).Append(l.Areas ? "|A" : "|-")
-            .Append('|').Append(dados.Config.LayerHachura);
+            .Append('|').Append(dados.Config.LayerHachura).Append("|F").Append(Math.Round(fator, 9).ToString("R", CultureInfo.InvariantCulture));
         foreach (LinhaLegenda x in linhas)
         {
             PavSolucao sol = x.Solucao;
@@ -232,14 +232,104 @@ internal static class PavimentoAnotacoes
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
     }
 
-    /// <summary>
-    /// Desenha (ou refaz) a legenda. Sem <paramref name="forcar"/>, so refaz se as solucoes em uso mudaram ou se a legenda
-    /// foi movida; se o usuario apagou o retangulo de fora, a legenda deixa de existir. Devolve true se desenhou.
-    /// </summary>
-    public static bool DesenharLegenda(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados, bool forcar)
+    /// <summary>Todas as legendas do desenho: a do Model (se houver) e as dos layouts.</summary>
+    public static List<PavLegenda> Legendas(PavDados dados)
     {
-        PavLegenda? l = dados.Legenda;
-        if (l == null) return false;
+        var r = new List<PavLegenda>();
+        if (dados.Legenda != null) r.Add(dados.Legenda);
+        if (dados.LegendasLayout != null) r.AddRange(dados.LegendasLayout);
+        return r;
+    }
+
+    /// <summary>Legenda do espaco dado ("" = Model; senao o handle do bloco do layout); null se nao ha.</summary>
+    public static PavLegenda? LegendaDe(PavDados dados, string espaco)
+        => espaco.Length == 0 ? dados.Legenda : dados.LegendasLayout?.FirstOrDefault(x => x.Espaco == espaco);
+
+    /// <summary>Poe a legenda no lugar dela nos dados (Model ou lista dos layouts).</summary>
+    public static void Guardar(PavDados dados, PavLegenda l)
+    {
+        if (l.Espaco.Length == 0) { dados.Legenda = l; return; }
+        dados.LegendasLayout ??= new List<PavLegenda>();
+        if (!dados.LegendasLayout.Contains(l)) dados.LegendasLayout.Add(l);
+    }
+
+    private static void Tirar(PavDados dados, PavLegenda l)
+    {
+        if (ReferenceEquals(dados.Legenda, l)) dados.Legenda = null;
+        dados.LegendasLayout?.Remove(l);
+        if (dados.LegendasLayout?.Count == 0) dados.LegendasLayout = null;
+    }
+
+    /// <summary>Bloco onde a legenda mora: Model space ou o bloco do layout; Null se o layout nao existe mais.</summary>
+    private static AcadDb.ObjectId Dono(AcadDb.Database db, AcadDb.Transaction tr, PavLegenda l)
+    {
+        if (l.Espaco.Length == 0) return AcadDb.SymbolUtilityServices.GetBlockModelSpaceId(db);
+        AcadDb.ObjectId id = Achar(db, l.Espaco);
+        if (id.IsNull) return id;
+        return tr.GetObject(id, AcadDb.OpenMode.ForRead, false, true) is AcadDb.BlockTableRecord b && b.IsLayout ? id : AcadDb.ObjectId.Null;
+    }
+
+    /// <summary>
+    /// Unidades de papel por unidade do Model no layout da legenda (escala da maior viewport da prancha): a amostra da
+    /// hachura sai com a mesma aparencia que a hachura tem na planta vista por essa viewport. 1 no Model ou sem viewport.
+    /// </summary>
+    private static double Fator(AcadDb.Transaction tr, AcadDb.ObjectId dono, PavLegenda l)
+    {
+        if (l.Espaco.Length == 0) return 1;
+        try
+        {
+            var btr = (AcadDb.BlockTableRecord)tr.GetObject(dono, AcadDb.OpenMode.ForRead);
+            var vps = new List<AcadDb.Viewport>();
+            foreach (AcadDb.ObjectId id in btr)
+                if (id.ObjectClass.Name == "AcDbViewport" && tr.GetObject(id, AcadDb.OpenMode.ForRead) is AcadDb.Viewport v) vps.Add(v);
+            if (vps.Count < 2) return 1;
+            // a viewport da propria folha e a mais antiga do layout (menor handle): nao conta
+            AcadDb.Viewport folha = vps.OrderBy(v => v.Handle.Value).First();
+            double melhor = 1, area = 0;
+            foreach (AcadDb.Viewport v in vps)
+            {
+                if (ReferenceEquals(v, folha)) continue;
+                double a = v.Width * v.Height, e = v.CustomScale;
+                if (a > area && e > 1e-12 && !double.IsNaN(e) && !double.IsInfinity(e)) { area = a; melhor = e; }
+            }
+            return melhor;
+        }
+        catch (System.Exception ex) { PluginLog.Diag(Modulo, "Escala da viewport para a legenda: " + ex.Message); return 1; }
+    }
+
+    /// <summary>
+    /// Desenha (ou refaz) as legendas: a do Model e as dos layouts. Sem <paramref name="forcar"/>, cada uma so e refeita se
+    /// as solucoes em uso mudaram, se foi movida ou se a escala da viewport do layout mudou; se o usuario apagou o retangulo
+    /// de fora (ou o layout), aquela legenda deixa de existir. <paramref name="so"/> limita a uma legenda. Devolve true se
+    /// desenhou alguma.
+    /// </summary>
+    public static bool DesenharLegenda(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados, bool forcar, PavLegenda? so = null)
+    {
+        bool algum = false;
+        foreach (PavLegenda l in Legendas(dados))
+        {
+            if (so != null && !ReferenceEquals(so, l)) continue;
+            try
+            {
+                int r = DesenharUma(db, tr, dados, l, forcar);
+                if (r > 0) algum = true;
+                else if (r < 0)
+                {
+                    Apagar(db, tr, l.Entidades.Append(l.Ancora).ToList());
+                    Tirar(dados, l);
+                    PluginLog.Info(Modulo, "Legenda apagada do desenho: deixou de ser atualizada");
+                }
+            }
+            catch (System.Exception ex) { PluginLog.Erro(Modulo, "Legenda não atualizada", ex); }
+        }
+        return algum;
+    }
+
+    // 1 = desenhou, 0 = nada a fazer, -1 = a legenda nao existe mais no desenho
+    private static int DesenharUma(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados, PavLegenda l, bool forcar)
+    {
+        AcadDb.ObjectId dono = Dono(db, tr, l);
+        if (dono.IsNull) return -1;
 
         bool ancora = false;
         if (l.Ancora.Length > 0)
@@ -255,24 +345,20 @@ internal static class PavimentoAnotacoes
                     forcar = true;
                 }
             }
-            else if (!forcar)
-            {
-                ApagarLegenda(db, tr, dados);
-                PluginLog.Info(Modulo, "Legenda apagada do desenho: deixou de ser atualizada");
-                return false;
-            }
+            else if (!forcar) return -1;
         }
 
+        double fator = Fator(tr, dono, l);
         List<LinhaLegenda> linhas = Linhas(dados);
-        string resumo = Resumo(linhas, dados, l);
-        if (!forcar && ancora && resumo == l.Assinatura) return false;
+        string resumo = Resumo(linhas, dados, l, fator);
+        if (!forcar && ancora && resumo == l.Assinatura) return 0;
 
         Apagar(db, tr, l.Entidades.Append(l.Ancora));
         l.Entidades.Clear();
         l.Ancora = "";
         GarantirRegApp(tr, db);
         AcadDb.ObjectId layer = Layer(tr, db, LayerLegenda, 7);
-        var ms = (AcadDb.BlockTableRecord)tr.GetObject(AcadDb.SymbolUtilityServices.GetBlockModelSpaceId(db), AcadDb.OpenMode.ForWrite);
+        var ms = (AcadDb.BlockTableRecord)tr.GetObject(dono, AcadDb.OpenMode.ForWrite);
 
         double h = Math.Clamp(l.Texto, 0.01, 1000);
         double margem = h, altTitulo = 2.6 * h, altLinha = 2.4 * h, larguraAmostra = 4 * h, altAmostra = 1.4 * h, vao = 1.5 * h;
@@ -329,7 +415,7 @@ internal static class PavimentoAnotacoes
                 AcadDb.ObjectId layerSol = PavimentoHatch.LayerDaSolucao(tr, db, dados.Config, sol);
                 var hat = new AcadDb.Hatch();
                 Por(db, tr, ms, hat, layerSol, MarcaLegenda, l.Entidades);
-                PavPadroes.Aplicar(hat, db, sol.Padrao, sol.Escala, sol.Angulo);
+                PavPadroes.Aplicar(hat, db, sol.Padrao, sol.Escala * fator, sol.Angulo);
                 hat.Associative = false;
                 hat.HatchStyle = AcadDb.HatchStyle.Normal;
                 double x1 = l.X + margem, x2 = x1 + larguraAmostra, y1 = l.Y + yc + 0.5 * altAmostra, y2 = l.Y + yc - 0.5 * altAmostra;
@@ -348,15 +434,19 @@ internal static class PavimentoAnotacoes
         Por(db, tr, ms, fora, layer, MarcaAncora, ancoras);
         l.Ancora = ancoras[0];
         l.Assinatura = resumo;
-        PluginLog.Info(Modulo, $"Legenda desenhada: {linhas.Count} soluções, {l.Entidades.Count + 1} entidades");
-        return true;
+        PluginLog.Info(Modulo, $"Legenda desenhada{(l.Espaco.Length > 0 ? " no layout" : "")}: {linhas.Count} soluções, {l.Entidades.Count + 1} entidades");
+        return 1;
     }
 
-    public static void ApagarLegenda(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados)
+    /// <summary>Apaga uma legenda (<paramref name="so"/>) ou todas, do Model e dos layouts.</summary>
+    public static void ApagarLegenda(AcadDb.Database db, AcadDb.Transaction tr, PavDados dados, PavLegenda? so = null)
     {
-        if (dados.Legenda == null) return;
-        Apagar(db, tr, dados.Legenda.Entidades.Append(dados.Legenda.Ancora));
-        dados.Legenda = null;
+        foreach (PavLegenda l in Legendas(dados))
+        {
+            if (so != null && !ReferenceEquals(so, l)) continue;
+            Apagar(db, tr, l.Entidades.Append(l.Ancora).ToList());
+            Tirar(dados, l);
+        }
     }
 
     /// <summary>Canto de cima, a esquerda, da legenda como esta no desenho agora; null se o retangulo de fora nao existe mais.</summary>

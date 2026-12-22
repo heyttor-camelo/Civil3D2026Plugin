@@ -1455,8 +1455,12 @@ public sealed class PavimentoCommands
         {
             PavSessao s = PavSessao.De(doc);
             if (s.SugerirConfig()) s.Gravar();
-            PavLegenda? atual = s.Dados.Legenda;
-            double texto = atual?.Texto ?? s.Dados.Diagrama?.Texto ?? 1.5;
+            // a legenda entra no espaco corrente: Model ou o paper space do layout aberto (uma por layout)
+            AcadDb.Database dbl = doc.Database;
+            AcadDb.ObjectId espacoId = dbl.CurrentSpaceId;
+            string espaco = espacoId == AcadDb.SymbolUtilityServices.GetBlockModelSpaceId(dbl) ? "" : espacoId.Handle.Value.ToString("X");
+            PavLegenda? atual = PavimentoAnotacoes.LegendaDe(s.Dados, espaco);
+            double texto = atual?.Texto ?? (espaco.Length > 0 ? 2.5 : s.Dados.Diagrama?.Texto ?? 1.5);
             bool areas = atual?.Areas ?? false;
             double x, y;
             while (true)
@@ -1484,10 +1488,10 @@ public sealed class PavimentoCommands
                     else if (r.StringResult == "Apagar")
                     {
                         using AcadDb.Transaction tra = doc.Database.TransactionManager.StartTransaction();
-                        PavimentoAnotacoes.ApagarLegenda(doc.Database, tra, s.Dados);
+                        PavimentoAnotacoes.ApagarLegenda(doc.Database, tra, s.Dados, atual);
                         PavimentoStore.Gravar(doc.Database, tra, s.Dados);
                         tra.Commit();
-                        ed.WriteMessage("\n  Legenda apagada. U desfaz.");
+                        ed.WriteMessage(espaco.Length > 0 ? "\n  Legenda deste layout apagada. U desfaz." : "\n  Legenda apagada. U desfaz.");
                         PluginLog.Info(Modulo, "Legenda apagada pelo comando");
                         PavSessao.Avisar();
                         return;
@@ -1511,15 +1515,15 @@ public sealed class PavimentoCommands
             var relogio = System.Diagnostics.Stopwatch.StartNew();
             using (AcadDb.Transaction tr = doc.Database.TransactionManager.StartTransaction())
             {
-                PavLegenda l = atual ?? new PavLegenda();
+                PavLegenda l = atual ?? new PavLegenda { Espaco = espaco };
                 l.X = x; l.Y = y; l.Texto = texto; l.Areas = areas;
-                s.Dados.Legenda = l;
-                PavimentoAnotacoes.DesenharLegenda(doc.Database, tr, s.Dados, forcar: true);
+                PavimentoAnotacoes.Guardar(s.Dados, l);
+                PavimentoAnotacoes.DesenharLegenda(doc.Database, tr, s.Dados, forcar: true, so: l);
                 PavimentoStore.Gravar(doc.Database, tr, s.Dados);
                 tr.Commit();
             }
             int n = s.Dados.Trechos.Select(t => t.Solucao).Distinct(StringComparer.CurrentCultureIgnoreCase).Count();
-            ed.WriteMessage($"\n  Legenda com {n} solução(ões) no layer {PavimentoAnotacoes.LayerLegenda}. Acompanha os trechos; mova pelo retângulo de fora. U desfaz.");
+            ed.WriteMessage($"\n  Legenda com {n} solução(ões) no layer {PavimentoAnotacoes.LayerLegenda}{(espaco.Length > 0 ? ", neste layout" : "")}. Acompanha os trechos; mova pelo retângulo de fora. U desfaz.");
             PluginLog.Info(Modulo, $"Legenda: {n} soluções em {relogio.ElapsedMilliseconds} ms");
         }
         catch (System.Exception ex) { Falha(ex, "desenhar a legenda"); }
