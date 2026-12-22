@@ -238,7 +238,7 @@ public sealed class PavimentoCommands
 
         if (!PedirEstaca(ed, m, tela, PavimentoTela.Fase.Inicio, $"\nFaixa {numero}: início do trecho", de, ate, out double s1)) return false;
         tela.Previa = x => Math.Abs(x - s1) < 0.01 ? null : fatia ? m.FatiaNovaFaixa(numero, s1, x) : m.RegiaoFaixa(numero, s1, x);
-        if (!PedirEstaca(ed, m, tela, PavimentoTela.Fase.Fim, "\nFim do trecho", de, ate, out double s2)) return false;
+        if (!PedirEstaca(ed, m, tela, PavimentoTela.Fase.Fim, "\nFim do trecho", de, ate, out double s2, s1)) return false;
         if (Math.Abs(s2 - s1) < 0.01) { ed.WriteMessage("\n  Início e fim na mesma estaca."); return false; }
         if (s2 < s1) (s1, s2) = (s2, s1);
 
@@ -279,7 +279,7 @@ public sealed class PavimentoCommands
             tela.Titulo = "Área " + a.Codigo;
             if (!PedirEstaca(ed, m, tela, PavimentoTela.Fase.Inicio, $"\nÁrea {a.Codigo}: início do trecho", a.De, a.Ate, out double s1)) return false;
             tela.Previa = x => Math.Abs(x - s1) < 0.01 ? null : fatia ? m.FatiaNovaArea(a, s1, x) : m.RegiaoArea(a, s1, x);
-            if (!PedirEstaca(ed, m, tela, PavimentoTela.Fase.Fim, "\nFim do trecho", a.De, a.Ate, out double s2)) return false;
+            if (!PedirEstaca(ed, m, tela, PavimentoTela.Fase.Fim, "\nFim do trecho", a.De, a.Ate, out double s2, s1)) return false;
             if (Math.Abs(s2 - s1) < 0.01) { ed.WriteMessage("\n  Início e fim na mesma estaca."); return false; }
             t.Inicio = Math.Min(s1, s2); t.Fim = Math.Max(s1, s2);
         }
@@ -288,9 +288,24 @@ public sealed class PavimentoCommands
 
     /// <summary>Pede uma estaca: clique no desenho (a tela mostra a marca / a area ao vivo) ou digitada (opcao Estaca).</summary>
     private static bool PedirEstaca(Editor ed, ModeloPavimento m, PavimentoTela tela, PavimentoTela.Fase fase, string texto,
-        double de, double ate, out double s)
+        double de, double ate, out double s, double? inicio = null)
     {
         s = 0;
+        if (inicio is null) _clique = null;
+        if (inicio is double b)
+        {
+            // fim do trecho: campo Extensao do Dynamic Input (a partir do inicio), estaca digitada ou clique
+            tela.Modo = fase;
+            double? v = new EntradaEstaca
+            {
+                Mensagem = texto + " (clique, extensão no campo ou estaca)", De = de, Ate = ate, Base = b,
+                Ler = q => LugarNaPlanta(m, q),
+                PontoBase = _clique ?? PontoNoEixo(m, b),
+            }.Pedir(ed);
+            if (v is not double fim) { tela.Modo = PavimentoTela.Fase.Escolha; return false; }
+            s = fim;
+            return true;
+        }
         while (true)
         {
             tela.Modo = fase;
@@ -299,6 +314,7 @@ public sealed class PavimentoCommands
             PromptPointResult pr = ed.GetPoint(op);
             if (pr.Status == PromptStatus.OK)
             {
+                _clique = pr.Value.TransformBy(ed.CurrentUserCoordinateSystem);
                 s = Math.Clamp(m.Eixo.Projetar(Wcs(ed, pr.Value)).Estaca, de, ate);
                 ed.WriteMessage("\n  Estaca " + Estaca.Texto(s));
                 return true;
@@ -320,6 +336,23 @@ public sealed class PavimentoCommands
             s = Math.Clamp(v, de, ate);
             return true;
         }
+    }
+
+    // ponto clicado no inicio do trecho novo: base da distancia digitada no fim
+    private static Point3d? _clique;
+
+    internal static Point3d PontoNoEixo(ModeloPavimento m, double estaca)
+    {
+        Pt p = m.Eixo.Ponto(estaca, 0);
+        return new Point3d(p.X, p.Y, 0);
+    }
+
+    /// <summary>Estaca do cursor em planta e os pontos das estacas no afastamento do cursor (para a cota da extensao).</summary>
+    internal static LugarEstaca? LugarNaPlanta(ModeloPavimento m, Point3d q)
+    {
+        EstAf p = m.Eixo.Projetar(new Pt(q.X, q.Y));
+        double af = p.Afast;
+        return new LugarEstaca(p.Estaca, x => { Pt w = m.Eixo.Ponto(x, af); return new Point3d(w.X, w.Y, q.Z); });
     }
 
     internal static bool Criar(Document doc, PavSessao s, PavTrecho t)

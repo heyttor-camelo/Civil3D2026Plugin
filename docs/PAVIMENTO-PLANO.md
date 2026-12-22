@@ -530,3 +530,13 @@ Pedido de 21/12/2026. Troca a regra da 7.17 ("o trecho para no vizinho"), que er
 - Trecho que ja se sobrepunha ao arrastado nao e mexido. Trechos de outro limite (Alargamento sobre faixa inteira) tambem nao.
 - Losango (grips 3 e 4) e "Estender ate o vizinho" continuam como eram.
 - Contas em `Calc/ArrasteTrecho.cs` (`ArrasteTests`); `PavimentoEdicao.Calcular` so traduz para os trechos e `ArrastarEstaca` apaga os cobertos antes de alterar os demais, no mesmo comando (um U).
+
+## 7.23 Dynamic Input de estaca e extensao (plugin 2.219.0, Pavimento 0.31.0)
+
+Pedido de 22/12/2026: "clicar em determinado ponto e entrar com estaca final, ou extensao, na edicao a mesma coisa", em planta e no diagrama.
+
+- `EntradaEstaca` (`PavimentoEntradaEstaca.cs`): DrawJig com uma AlignedDimension dinamica (Editable, Focal) da estaca fixa (Base) ate a do cursor. A cota fica no espaco do cursor: em planta no afastamento do cursor, no diagrama na horizontal da barra (EscalaH). Dimlfac = extensao / corda, para mostrar a medida ao longo do eixo.
+- Campo digitado: `OnDimensionValueChanged` so guarda o valor (Base + sentido x valor; sentido pelo lado do cursor). A cota e mexida so no Sampler (mexer nela no evento derruba o Civil, como no HYMEDIDAS). Colecao das cotas criada uma vez, `GC.KeepAlive` depois do Drag. DYNMODE nao e forcado.
+- Linha de comando: texto com `+` ou `m` = estaca (`Estaca.Ler`); numero puro = extensao. O AutoCAD entrega numero puro como distancia direta a partir do LASTPOINT: o plugin poe o ponto base no LASTPOINT e um ponto a distancia redonda (2 casas) dele volta como extensao. Texto que o Drag nao entrega e pedido de novo na linha de comando.
+- Onde: fim do `C3DPAVTRECHO` (Base = inicio); `PavimentoEdicao.PedirEstaca` (estaca inicial/final com Base = a outra ponta, dividir com Base = inicio); `PavimentoCliqueBarra` grips 0/1/3/4 da barra e da planta (Base = outra ponta) e 2 (mover, campo = deslocamento). Todos acabam em `ArrastarEstaca` / `Alterar`: mesmas regras e um U.
+- Teste por script (bancada, VR742): 20 -> extensao 20; -5 -> 5 para tras; 33+18,87; 555,40m; 33+18,87+20; opcao Estaca; 9999 -> limite da faixa; U desfaz. Tempo por movimento: 0,006 ms (VR742), 0,003 ms (SL21).

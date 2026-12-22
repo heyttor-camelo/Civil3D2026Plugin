@@ -225,40 +225,36 @@ internal static class PavimentoEdicao
     /// <summary>
     /// Estaca pedida na linha de comando: clique no diagrama linear ou na planta, ou estaca digitada (27+15,40 ou 555,40m).
     /// </summary>
-    public static double? PedirEstaca(Document doc, PavSessao s, string texto, double de, double ate)
+    public static double? PedirEstaca(Document doc, PavSessao s, string texto, double de, double ate, double? base_ = null, int sinal = 1)
     {
         Editor ed = doc.Editor;
-        var op = new PromptPointOptions($"\n{texto} (clique no diagrama ou na planta, ou digite; entre {Estaca.Texto(de)} e {Estaca.Texto(ate)}): ")
-        { AllowArbitraryInput = true, AllowNone = false };
-        while (true)
+        return new EntradaEstaca
         {
-            PromptPointResult pr = ed.GetPoint(op);
-            double v;
-            if (pr.Status == PromptStatus.OK)
+            Mensagem = $"\n{texto} (clique no diagrama ou na planta{(base_ != null ? ", extensão no campo" : "")} ou estaca; entre {Estaca.Texto(de)} e {Estaca.Texto(ate)})",
+            De = de, Ate = ate, Base = base_, Sinal = sinal,
+            Ler = q => Lugar(doc, s, q),
+            PontoBase = base_ is double bp && s.Modelo != null ? PavimentoCommands.PontoNoEixo(s.Modelo, bp) : null,
+        }.Pedir(ed);
+    }
+
+    /// <summary>
+    /// Estaca sob o ponto (WCS): na barra do diagrama linear pela horizontal (EscalaH), fora dele pela planta. O ponto de
+    /// cada estaca fica no mesmo espaco (para a cota do Dynamic Input).
+    /// </summary>
+    internal static LugarEstaca? Lugar(Document doc, PavSessao s, Point3d q)
+    {
+        PavDiagrama? d = s.Dados.Diagrama;
+        if (d != null && d.Largura > 0 && d.EscalaH > 0)
+        {
+            double ox = d.X, oy = d.Y;
+            if (PavimentoDiagramaDwg.Canto(doc.Database, d) is Point2d c) { ox = c.X + d.LarguraTitulos; oy = c.Y - d.ReguaCima; }
+            if (q.X - ox >= 0 && q.X - ox <= d.Largura && q.Y - oy <= d.ReguaCima && q.Y - oy >= d.Pe)
             {
-                Pt w = PavimentoCommands.Wcs(ed, pr.Value);
-                PavDiagrama? d = s.Dados.Diagrama;
-                double ox = 0, oy = 0;
-                bool tem = d != null && d.Largura > 0 && d.EscalaH > 0;
-                if (tem)
-                {
-                    ox = d!.X; oy = d.Y;
-                    if (PavimentoDiagramaDwg.Canto(doc.Database, d) is Point2d c) { ox = c.X + d.LarguraTitulos; oy = c.Y - d.ReguaCima; }
-                }
-                if (tem && w.X - ox >= 0 && w.X - ox <= d!.Largura && w.Y - oy <= d.ReguaCima && w.Y - oy >= d.Pe)
-                    v = d.Inicio + (w.X - ox) / d.EscalaH;
-                else if (s.Modelo != null) v = s.Modelo.Eixo.Projetar(w).Estaca;
-                else return null;
+                double ini = d.Inicio, esc = d.EscalaH, y = q.Y;
+                return new LugarEstaca(ini + (q.X - ox) / esc, x => new Point3d(ox + (x - ini) * esc, y, q.Z));
             }
-            else if (pr.Status == PromptStatus.Keyword && !string.IsNullOrWhiteSpace(pr.StringResult))
-            {
-                if (!Estaca.Ler(pr.StringResult, out v)) { ed.WriteMessage("\n  Não entendi a estaca."); continue; }
-            }
-            else return null;
-            v = Math.Round(Math.Clamp(v, de, ate), 2);
-            ed.WriteMessage("\n  Estaca " + Estaca.Texto(v));
-            return v;
         }
+        return s.Modelo != null ? PavimentoCommands.LugarNaPlanta(s.Modelo, q) : null;
     }
 
     /// <summary>
@@ -305,7 +301,7 @@ internal static class PavimentoEdicao
         if (!PavimentoCommands.Garantir(s, doc.Editor) || Um(s, trecho) is not { } t || Limites(s.Modelo!, t) is not var (de, ate)) return;
         double lo = ponta == 0 ? Math.Min(t.Inicio, de) : t.Inicio + Minimo;
         double hi = ponta == 0 ? t.Fim - Minimo : Math.Max(t.Fim, ate);
-        if (PedirEstaca(doc, s, ponta == 0 ? "Estaca inicial" : "Estaca final", lo, hi) is not double v) return;
+        if (PedirEstaca(doc, s, ponta == 0 ? "Estaca inicial" : "Estaca final", lo, hi, ponta == 0 ? t.Fim : t.Inicio, ponta == 0 ? -1 : 1) is not double v) return;
         ArrastarEstaca(doc, s, trecho, ponta, v - (ponta == 0 ? t.Inicio : t.Fim));
     }
 
@@ -331,7 +327,7 @@ internal static class PavimentoEdicao
     {
         if (!PavimentoCommands.Garantir(s, doc.Editor) || Um(s, trecho) is not { } t) return;
         if (t.Fim - t.Inicio < 2 * Minimo) return;
-        if (PedirEstaca(doc, s, "Dividir na estaca", t.Inicio + Minimo, t.Fim - Minimo) is not double v) return;
+        if (PedirEstaca(doc, s, "Dividir na estaca", t.Inicio + Minimo, t.Fim - Minimo, t.Inicio) is not double v) return;
         PavTrecho novo = Copia(t);
         novo.Inicio = v;
         Alterar(doc, s, new[] { t.Id }, x => x.Fim = v);

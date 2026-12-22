@@ -210,6 +210,17 @@ internal static class PavimentoCliqueBarra
                     if (_cursor is { } c) { Previa(c.Ponto); Aplicar(doc, s, g, c.Ponto, origem, e0, Estaca); }
                     return;
                 }
+                if (g.Fonte is 0 or 1)
+                {
+                    // grips da barra e da planta: campo Extensao (ponta) ou Deslocamento (mover) e estaca na linha de comando
+                    ed.PointMonitor -= monitor;
+                    if (PedirEstacaDoGrip(doc, s, m, g, origem, barra, x1, x2, y1, y2, vps) is double ds)
+                    {
+                        PavimentoDiagramaGrips.LimparPrevia();
+                        PavimentoEdicao.ArrastarEstaca(doc, s, g.Trecho, g.Tipo, ds);
+                    }
+                    return;
+                }
                 r = ed.GetPoint(op);
             }
             finally { ed.PointMonitor -= monitor; _desde = null; _soltouLonge = false; }
@@ -225,6 +236,47 @@ internal static class PavimentoCliqueBarra
                 barra.Dispose();
             }
         }
+    }
+
+    /// <summary>
+    /// Arraste de grip da barra (fonte 0) ou da planta (fonte 1) pelo pedido de estaca com Dynamic Input: na ponta o campo e
+    /// a extensao do trecho (a outra ponta fica), no grip de mover e o deslocamento. Devolve o deslocamento em estaca.
+    /// </summary>
+    private static double? PedirEstacaDoGrip(Document doc, PavSessao s, ModeloPavimento m, Alvo g, Point3d origem,
+        AcadDb.Polyline? barra, double x1, double x2, double y1, double y2, Autodesk.AutoCAD.Geometry.IntegerCollection vps)
+    {
+        if (s.Dados.Trechos.FirstOrDefault(x => x.Id == g.Trecho) is not PavTrecho t) return null;
+        bool inicio = g.Tipo is 0 or 3, fim = g.Tipo is 1 or 4;
+        PavDiagrama? d = s.Dados.Diagrama;
+        double esc = d != null && d.EscalaH > 0 ? d.EscalaH : 1;
+        // estaca do grip: a da ponta; no de mover, a do ponto pego
+        double eg = inicio ? t.Inicio : fim ? t.Fim
+            : g.Fonte == 0 ? (PavimentoEdicao.Lugar(doc, s, origem)?.Estaca ?? t.Inicio) : m.Eixo.Projetar(new Pt(origem.X, origem.Y)).Estaca;
+        Func<Point3d, LugarEstaca?> ler = g.Fonte == 0
+            ? q => new LugarEstaca(eg + (q.X - origem.X) / esc, x => new Point3d(origem.X + (x - eg) * esc, q.Y, q.Z))
+            : q => PavimentoCommands.LugarNaPlanta(m, q);
+        var tm = Autodesk.AutoCAD.GraphicsInterface.TransientManager.CurrentTransientManager;
+        void Previa(double v)
+        {
+            if (g.Fonte == 0)
+            {
+                double travado = PavimentoDiagramaGrips.AoVivoNaBarra(doc, g.Trecho, g.Tipo, (v - eg) * esc);
+                if (barra != null) { Retangulo(barra, g.Tipo, travado, x1, x2, y1, y2); tm.UpdateTransient(barra, vps); }
+            }
+            else PavimentoDiagramaGrips.AoVivoEmPlanta(doc, g.Trecho, g.Tipo, v - eg);
+        }
+        double? v = new EntradaEstaca
+        {
+            Mensagem = inicio ? "\nEstaca inicial (clique, extensão no campo ou estaca)"
+                : fim ? "\nEstaca final (clique, extensão no campo ou estaca)"
+                : "\nMover o trecho (clique, deslocamento no campo ou estaca nova do ponto)",
+            De = m.Eixo.Inicio, Ate = m.Eixo.Fim, Inicial = eg,
+            Base = inicio ? t.Fim : fim ? t.Inicio : eg,
+            Sinal = inicio ? -1 : 1,
+            Campo = inicio || fim ? "Extensão" : "Deslocamento",
+            Ler = ler, Previa = Previa, PontoBase = origem,
+        }.Pedir(doc.Editor);
+        return v is double e ? e - eg : null;
     }
 
     private static void Aplicar(Document doc, PavSessao s, Alvo g, Point3d q, Point3d origem, double e0, Func<Point3d, double> estaca)

@@ -1,3 +1,11 @@
+## 2.219.0 - PAVIMENTO v0.31.0: Dynamic Input de estaca e extensao ao criar e editar trechos (planta e diagrama)
+
+- Pedido do Heyvid (22/12/2026): clicar num ponto e entrar com a estaca final ou a extensao, ao criar o trecho e na edicao, em planta e no diagrama.
+- Pedido unico de estaca (`PavimentoEntradaEstaca.cs`, DrawJig): depois do primeiro ponto aparece a cota da extensao com o campo do Dynamic Input (editavel); digitar no campo fixa a extensao. Estaca digitada na linha de comando (`33+18,87`, `555,40m`, soma) e a estaca; a opcao Estaca pede so a estaca.
+- Com o Dynamic Input desligado tudo vale pela linha de comando: numero puro = extensao (o AutoCAD trata como distancia direta a partir do ponto base, que o plugin poe no LASTPOINT).
+- Usado no fim do C3DPAVTRECHO (faixa e area), em Estaca inicial/final e Dividir (botao direito no diagrama) e no arraste dos grips da barra e da planta: ponta = extensao do trecho (a outra ponta fica), mover = deslocamento. As regras de arraste continuam (limite nas pontas da faixa, vizinho encolhe), um U por operacao.
+- Tempo por movimento do cursor (estaca + cota): media 0,006 ms no VR742 e 0,003 ms no SL21 (pior 2 ms).
+
 ## 2.218.2 - PAVIMENTO v0.30.2: ponta torta de milimetros nao da mais cota diagonal no PED
 
 - Causa real da cota diagonal do print (SL13, baia): a ponta da regiao fica torta de poucos milimetros (contorno arredondado ao mm, bordo da baia). A secao da ponta era tirada 1 mm para dentro e pegava so parte da largura, entao a ultima cota ia do bordo externo a um ponto no meio da ponta (e a da largura saia curta). Agora, nas pontas, a secao tambem e tirada 1 cm e 5 cm para dentro e vale a mais larga.
