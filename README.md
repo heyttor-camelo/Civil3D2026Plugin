@@ -348,7 +348,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.34.1)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.35.0)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -370,9 +370,11 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
   junto com as Feature lines e completam onde elas faltam), do bordo existente (TOP_SARJETA)
   e do contorno do meio-fio e sarjeta existentes (TOP_BORDO), largura da sarjeta existente onde nao ha contorno.
 - `C3DPAVTRECHO`: clique na faixa (numeros na tela, a faixa acende sob o cursor), marque inicio e fim; a area fecha ao vivo.
-  No fim do trecho, com o Dynamic Input ligado, o campo Extensao (a partir do inicio) aceita a extensao digitada; com ele
-  desligado, numero puro digitado = extensao. Estaca digitada vale sempre (opcao Estaca ou direto: `33+18,87`, `555,40m`, soma `33+18,87+20`).
-  O mesmo vale na edicao (estaca inicial/final, dividir) e no arraste dos grips da barra e da planta (no grip de mover o campo e o deslocamento).
+  Com o Dynamic Input ligado aparecem campos junto ao cursor: Estaca inicial ou Estaca final (conforme a ponta), Extensao (a partir
+  da outra ponta) e, ao arrastar um grip, Delta (a partir de onde o grip esta). Tab troca de campo, Enter aplica, Esc cancela; o valor
+  acompanha o cursor ate ser digitado e fica travado depois. Com o Dynamic Input desligado, numero puro digitado = extensao.
+  Estaca digitada vale sempre (opcao Estaca ou direto: `33+18,87`, `555,40m`, soma `33+18,87+20`).
+  O mesmo vale na edicao (estaca inicial/final, dividir) e no arraste dos grips da barra e da planta.
   Estaca digitada: `27+15,40` ou `555,40m`. Opcoes Solucao e Limite (faixa inteira, ou so o alargamento: do asfalto existente ao
   bordo do pavimento, com o meio-fio e a sarjeta existentes dentro).
   Pelo botao direito numa faixa ou area do painel o comando ja comeca nas estacas dela.

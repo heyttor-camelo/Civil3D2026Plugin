@@ -1,3 +1,10 @@
+## 2.223.0 - PAVIMENTO v0.35.0: campos Estaca, Extensao e Delta junto ao cursor (Dynamic Input)
+
+- Pedido do Heyvid (22/12/2026): "aqui no dinamic input so aparece coordenadas, nao aparece opcao pra lancar a estaca (final ou inicio, a depender do grip) e nem a opcao de lancar Delta ou distancia absoluta".
+- Causa: no Civil dele (13.8, .NET 10) a cota dinamica do jig nao aparece; o Dynamic Input mostrava so o Pointer input (X | Y). O log das 12:56 mostrava o pedido funcionando, sem valor vindo do campo.
+- Agora o plugin desenha os proprios campos junto ao cursor, no proprio jig (sem janela: uma janela flutuante travava o cursor do AutoCAD no teste): Estaca inicial/final (conforme a ponta ou o grip), Extensao (da outra ponta) e Delta (no arraste de grip, da posicao atual). Tab troca, Enter aplica, Esc cancela; digitos, virgula, ponto, + e m vao para o campo; letras seguem para a linha de comando. O Pointer input (X | Y) sai enquanto os campos estao na tela e volta no fim.
+- Visto na tela (2o Civil, copia da Boa Ventura SL15 GEO): criar trecho, Extensao 10 -> 11+16,66 a 12+06,66; grip da ponta mostra Estaca final, Extensao e Delta, Delta -5 -> 12+03,00; Tab muda o campo ativo; Esc cancela sem criar. Campos abaixo da dica do cursor.
+
 ## 2.222.1 - PAVIMENTO v0.34.1: diagrama linear conferido; grip de altura com band de Height proprio; Propriedades no botao direito
 
 - Conferido em copia do VR742 (bancada): diagrama ja existente nao e redesenhado ao gravar sem mudanca (2o gravar: nada, 7 ms); forcado sai com as mesmas 671 entidades, textos no Text style PAV-DIAGRAMA; band Faixa 1 escondida, Faixa 2 e 3 trocadas, Height 12 na Faixa 2, Estacas dos trechos (31 textos girados), regua Bottom desligada, Major interval 5, Bar label so Solucao, Title vazio: 484 entidades, redesenho 18 a 85 ms; salvar e reabrir mantem tudo (lista das bands no JSON) e nao redesenha.

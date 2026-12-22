@@ -300,7 +300,7 @@ public sealed partial class PavimentoCommands
             {
                 Mensagem = texto + " (clique, extensão no campo ou estaca)", De = de, Ate = ate, Base = b,
                 Ler = q => LugarNaPlanta(m, q),
-                PontoBase = _clique ?? PontoNoEixo(m, b),
+                PontoBase = _clique ?? PontoNoEixo(m, b), NomeEstaca = "Estaca final",
             }.Pedir(ed);
             if (v is not double fim) { tela.Modo = PavimentoTela.Fase.Escolha; return false; }
             s = fim;

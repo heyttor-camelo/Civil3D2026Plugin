@@ -37,6 +37,8 @@ internal sealed class EntradaEstaca
     /// (que o AutoCAD trata como distancia direta a partir dele) volta como extensao/deslocamento.
     /// </summary>
     public Point3d? PontoBase { get; init; }
+    /// <summary>Nome do campo da estaca junto ao cursor ("Estaca inicial", "Estaca final").</summary>
+    public string NomeEstaca { get; init; } = "Estaca";
 
     private double Prender(double s) => Math.Round(Math.Clamp(s, De, Ate), 2);
 
@@ -52,10 +54,36 @@ internal sealed class EntradaEstaca
         {
             var jig = new Jig(this);
             PromptResult r;
+            // campos proprios junto ao cursor (Estaca, Extensao, Delta) com o Dynamic Input ligado; as coordenadas X | Y do
+            // Pointer input saem enquanto isso (DYNMODE volta no fim)
+            PavimentoCamposDyn? campos = null;
+            object? dynAntes = null;
+            if (PavimentoCamposDyn.DynLigado())
+            {
+                campos = new PavimentoCamposDyn(NomeEstaca, Base, Inicial, Campo == "Extensão", Sinal) { Prender = Prender };
+                campos.Mudou = v => jig.Digitar(v);
+                jig.Campos = campos;
+                try
+                {
+                    dynAntes = Autodesk.AutoCAD.ApplicationServices.Core.Application.GetSystemVariable("DYNMODE");
+                    int d = Convert.ToInt32(dynAntes, System.Globalization.CultureInfo.InvariantCulture);
+                    if ((d & 1) != 0) Autodesk.AutoCAD.ApplicationServices.Core.Application.SetSystemVariable("DYNMODE", d & ~1);
+                    else dynAntes = null;
+                }
+                catch (System.Exception ex) { dynAntes = null; PluginLog.Diag("PAVIMENTO", "DYNMODE: " + ex.Message); }
+                campos.Ligar(Inicial ?? Base ?? De);
+            }
             try { r = ed.Drag(jig); GC.KeepAlive(jig); }
-            finally { jig.Limpar(); }
-            PluginLog.Diag("PAVIMENTO", $"Entrada de estaca: {r.Status} '{r.StringResult}' cursor {(jig.Atual is double ca ? Estaca.Texto(ca) : "-")} digitado {(jig.Digitado is double cd ? Estaca.Texto(cd) : "-")}");
-            if (jig.Digitado is double dig) return Fim(ed, dig);
+            finally
+            {
+                jig.Limpar();
+                campos?.Dispose();
+                if (dynAntes != null)
+                    try { Autodesk.AutoCAD.ApplicationServices.Core.Application.SetSystemVariable("DYNMODE", dynAntes); }
+                    catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "DYNMODE: " + ex.Message); }
+            }
+            PluginLog.Diag("PAVIMENTO", $"Entrada de estaca: {r.Status} '{r.StringResult}' cursor {(jig.Atual is double ca ? Estaca.Texto(ca) : "-")} campo {(campos?.Valor is double cv ? Estaca.Texto(cv) : "-")}");
+            if (campos?.Valor is double vc && r.Status is PromptStatus.None or PromptStatus.OK) return Fim(ed, vc);
             if (jig.Texto is string tx && !string.IsNullOrWhiteSpace(tx))
             {
                 if (Texto(tx, jig.Sentido) is double vt) return Fim(ed, vt);
@@ -121,11 +149,10 @@ internal sealed class EntradaEstaca
     {
         private readonly EntradaEstaca _e;
         private readonly AcadDb.AlignedDimension? _dim;
-        private AcadDb.DynamicDimensionDataCollection? _ddc;
         private LugarEstaca? _lugar;
         private Point3d _cursor;
         public double? Atual;
-        public double? Digitado;
+        public PavimentoCamposDyn? Campos;
         public string? Texto;
         public int Sentido;
         public Point3d? Cursor => _lugar != null ? _cursor : null;
@@ -139,7 +166,7 @@ internal sealed class EntradaEstaca
             {
                 _dim = new AcadDb.AlignedDimension();
                 _dim.SetDatabaseDefaults();
-                _dim.DynamicDimension = true;
+                _dim.DynamicDimension = false;
                 _dim.Dimdec = 2;
                 _dim.Dimdsep = ',';
             }
@@ -163,7 +190,10 @@ internal sealed class EntradaEstaca
             // texto digitado na linha de comando (estaca ou numero): o Drag nao devolve o texto, so aqui ele vem
             if (r.Status == PromptStatus.Other) { Texto = r.StringResult; return SamplerStatus.Cancel; }
             if (r.Status != PromptStatus.OK) return SamplerStatus.Cancel;
-            if (r.Value.DistanceTo(_cursor) < 1e-9 && _lugar != null) return SamplerStatus.NoChange;
+            // campos mudaram por tecla (sem mexer o mouse): redesenha mesmo no mesmo ponto
+            bool sujo = Campos?.Sujo == true;
+            if (Campos != null) Campos.Sujo = false;
+            if (r.Value.DistanceTo(_cursor) < 1e-9 && _lugar != null && !sujo) return SamplerStatus.NoChange;
             _cursor = r.Value;
             LugarEstaca? l;
             try { l = _e.Ler(r.Value); }
@@ -172,7 +202,12 @@ internal sealed class EntradaEstaca
             double s = _e.Prender(lugar.Estaca);
             _lugar = lugar;
             if (_e.Base is double b && Math.Abs(s - b) > 1e-6) Sentido = s > b ? 1 : -1;
-            if (Atual is double a && Math.Abs(a - s) < 0.005) return SamplerStatus.NoChange;
+            if (Campos != null)
+            {
+                Campos.Cursor(s, Sentido);
+                if (Campos.Valor is double v) s = v;   // valor digitado manda; o cursor so escolhe o lado
+            }
+            if (Atual is double a && Math.Abs(a - s) < 0.005) return Campos != null ? SamplerStatus.OK : SamplerStatus.NoChange;
             Atual = s;
             Colocar();
             try { _e.Previa?.Invoke(s); }
@@ -200,27 +235,23 @@ internal sealed class EntradaEstaca
             catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Cota da extensão: " + ex.Message); }
         }
 
-        protected override bool WorldDraw(WorldDraw draw) => true;
-
-        protected override AcadDb.DynamicDimensionDataCollection GetDynamicDimensionData(double dimScale)
+        // a cota da extensao e so desenho (a cota dinamica do jig nao aparecia no Civil do Heyvid); o valor e nos campos
+        protected override bool WorldDraw(WorldDraw draw)
         {
-            // criada uma vez e sem possuir a cota (o mesmo cuidado do HYMEDIDAS: colecao nova a cada pedido derruba o Civil)
-            if (_ddc != null) return _ddc;
-            var col = new AcadDb.DynamicDimensionDataCollection();
-            if (_dim != null) col.Add(new AcadDb.DynamicDimensionData(_dim, false, true) { Editable = true, Focal = true });
-            _ddc = col;
-            return col;
+            if (_dim != null && _lugar != null && Atual != null)
+                try { draw.Geometry.Draw(_dim); } catch (System.Exception) { }
+            if (Campos != null && _lugar != null)
+                try { Campos.Desenhar(draw, _cursor); } catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Campos: " + ex.Message); }
+            return true;
         }
 
-        protected override void OnDimensionValueChanged(AcadDb.DynamicDimensionChangedEventArgs e)
+        /// <summary>Valor digitado no campo (sem mexer o mouse): previa e cota.</summary>
+        public void Digitar(double s)
         {
-            try
-            {
-                if (_e.Base is not double b || e.Value < 0) return;
-                Digitado = _e.Prender(b + Sentido * e.Value);
-                PluginLog.Diag("PAVIMENTO", $"{_e.Campo} digitada {e.Value:0.###} -> estaca {Estaca.Texto(Digitado.Value)}");
-            }
-            catch (System.Exception) { /* valor ilegivel: fica o anterior */ }
+            Atual = s;
+            Colocar();
+            try { _e.Previa?.Invoke(s); }
+            catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Previa da estaca: " + ex.Message); }
         }
     }
 }
