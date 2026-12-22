@@ -343,25 +343,37 @@ public sealed class DiagramaLinear
         if (o.EstacasNasBarras)
             for (int linha = 0; linha < linhas; linha++)
             {
-                double folga = 0.17 * d.Alturas[linha];
+                // entre a moldura do quadro (8% da linha) e o topo da barra (18%): no meio dessa folga nao cruza nenhuma linha
+                double folga = 0.10 * d.Alturas[linha];
                 double ht = Math.Min(hMenor, folga / 1.15);
                 if (ht < 0.3 * h) continue;
-                var vistas = new SortedSet<double>();
+                // 1 = inicio de barra, 2 = fim, 3 = divisa de duas (inicio de uma e fim de outra)
+                var vistas = new SortedDictionary<double, int>();
                 foreach (BarraDiagrama b in d.Barras.Where(b => b.Linha == linha))
                 {
                     TrechoDiagrama t = porId[b.Trecho];
-                    vistas.Add(Math.Round(Math.Clamp(t.Inicio, ini, fim), 2));
-                    vistas.Add(Math.Round(Math.Clamp(t.Fim, ini, fim), 2));
+                    double a = Math.Round(Math.Clamp(t.Inicio, ini, fim), 2), z = Math.Round(Math.Clamp(t.Fim, ini, fim), 2);
+                    vistas[a] = vistas.GetValueOrDefault(a) | 1;
+                    vistas[z] = vistas.GetValueOrDefault(z) | 2;
                 }
-                double livre = double.MinValue, y = Y(linha, 0.09);
-                foreach (double e in vistas)
+                double livre = double.MinValue, y = Y(linha, 0.13);
+                // codigos das areas ja escritos nesta linha: a estaca nao passa por cima deles
+                double yTopo = Y(linha, 0), yPe = Y(linha, 1);
+                var ocupados = d.Textos.Where(x => x.Posicao.Y <= Math.Max(yTopo, yPe) && x.Posicao.Y >= Math.Min(yTopo, yPe))
+                    .Select(x => (x.Posicao.X - 0.5 * LarguraDoTexto(x.Texto, x.Altura), x.Posicao.X + 0.5 * LarguraDoTexto(x.Texto, x.Altura),
+                        x.Posicao.Y - 0.5 * x.Altura, x.Posicao.Y + 0.5 * x.Altura)).ToList();
+                foreach ((double e, int lado) in vistas)
                 {
                     int inteira = (int)Math.Floor(e / 20.0 + 1e-9);
                     string texto = inteira.ToString(Br) + "+" + (e - inteira * 20.0).ToString("00.00", Br);
                     double w = LarguraDoTexto(texto, ht);
                     if (w > d.Largura) continue;
-                    double x = Math.Clamp(d.X(e), 0.5 * w + 0.2 * ht, d.Largura - 0.5 * w - 0.2 * ht);
+                    // ponta solta: o texto vai para dentro da barra (a lateral do quadro nao corta o texto); divisa: centrado
+                    double x = d.X(e) + (lado == 1 ? 0.5 * w + 0.3 * ht : lado == 2 ? -(0.5 * w + 0.3 * ht) : 0);
+                    x = Math.Clamp(x, 0.5 * w + 0.2 * ht, d.Largura - 0.5 * w - 0.2 * ht);
                     if (x - 0.5 * w < livre) continue;
+                    if (ocupados.Any(o => x - 0.5 * w < o.Item2 + 0.3 * ht && x + 0.5 * w > o.Item1 - 0.3 * ht
+                            && y - 0.5 * ht < o.Item4 && y + 0.5 * ht > o.Item3)) continue;
                     livre = x + 0.5 * w + 0.6 * ht;
                     d.Textos.Add(new TextoDiagrama(new Pt(x, y), texto, ht, true, Estacas));
                 }

@@ -1,3 +1,9 @@
+## 2.224.2 - PAVIMENTO v0.36.2: estacas das barras do diagrama sem cruzar a moldura nem a lateral do quadro
+
+- Conferida a 2.224.0 numa copia do VR742 (diagrama desenhado em SVG, com a caixa real de cada texto e os choques medidos): a estaca ficava em 9% da altura da linha e cruzava a moldura do quadro da faixa (8%); nas pontas soltas a lateral do quadro cortava o texto ao meio.
+- Agora a estaca fica no meio da folga entre a moldura (8%) e o topo da barra (18%), com altura ate 10% da linha / 1,15; na ponta inicial o texto vai para dentro da barra (comeca na estaca), na final termina nela; na divisa de dois trechos continua um texto so, centrado. Nao passa por cima do codigo da area.
+- Resultado na copia: 0 choques texto-texto e 0 estaca-linha com Height 8 e 6 (antes 7 cruzamentos); com Height 4 as estacas somem (nao cabem); desligar na janela e salvar/reabrir mantem desligado sem redesenhar; desenho do diagrama 85-113 ms.
+
 ## 2.224.1 - PAVIMENTO v0.36.1: previa de volta no arraste, sem cota piscando, palavras fim/end e inicio/start
 
 - Retorno do Heyvid sobre a 2.223.0 (22/12/2026): "agora ficou essa merda sem preview com um monte de cota maluca piscando nas estacas, quero poder escrever palavras chave, como fim ou end".
