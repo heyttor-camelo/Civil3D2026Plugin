@@ -1979,7 +1979,7 @@ internal sealed class PavimentoPanel : SW.Window
         if (_s == null) return;
         PavDados d = _s.Dados;
         bool nova = marcada == null;
-        PavSolucao atual = marcada ?? new PavSolucao { Cor = 2 };
+        PavSolucao atual = marcada ?? new PavSolucao { Cor = 2, Rgb = PavCor.RgbDoIndice(2) };
         var (janela, resultado) = PavimentoDialogos.CriarSolucao(atual, nova, d.Solucoes.Where(o => !ReferenceEquals(o, marcada)).Select(o => o.Nome),
             copia =>
             {

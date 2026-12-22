@@ -1,3 +1,12 @@
+## 2.215.0 - PAVIMENTO v0.27.0: cores padrao das solucoes em True Color (RGB)
+
+Pedido do Heyvid em 22/12/2026: "padrao das cores dos diagramas ja em rgb".
+
+- As solucoes padrao (A, B, Tipo 1, Tipo 2, D, PED, Implantacao) nascem com cor True Color, com o mesmo tom do indice que tinham. Vale para o layer, a hachura, a barra do diagrama linear e a legenda.
+- Solucao nova pelo painel e solucao criada pela importacao da nota tambem nascem em RGB.
+- Desenho que ja tem solucoes gravadas nao muda sozinho: a cor de cada uma continua como esta (troca pelo quadradinho da legenda).
+- So compilado na nuvem; build e conferencia no notebook.
+
 ## 2.214.5 - LAYOUTS v1.46.5: destaque da folha com uma hachura por viewport no mapa-chave
 
 - Pedido do Heyvid (21/12/2026, prancha 05/05): o destaque da folha da prancha juntava todas as regioes dela (uma por viewport) como lacos de uma hachura so, e onde duas regioes se sobrepunham a regra par/impar do AutoCAD abria um vazio. Agora cada regiao ganha a sua hachura (mesma layer MAPA_CHAVE_DESTAQUE, cor, padrao, escala, angulo, fundo e transparency, com o mesmo corte pela mascara), no mesmo grupo do mapa. A previa da janela faz igual (um destaque por regiao).

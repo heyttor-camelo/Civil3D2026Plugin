@@ -249,16 +249,19 @@ internal sealed class PavDados
     /// <summary>Legenda das solucoes no DWG (C3DPAVLEGENDA); nulo = nao ha.</summary>
     public PavLegenda? Legenda { get; set; }
 
-    /// <summary>Solucoes da nota de servico de referencia (Av. Waldyr Soeiro), ja com a descricao do tratamento.</summary>
+    /// <summary>
+    /// Solucoes da nota de servico de referencia (Av. Waldyr Soeiro), ja com a descricao do tratamento. As cores padrao sao
+    /// True Color (RGB), iguais as do indice antigo (pedido do Heyvid em 22/12/2026); Cor fica so de reserva.
+    /// </summary>
     public static List<PavSolucao> SolucoesPadrao() => new List<PavSolucao>
     {
-        new PavSolucao { Nome = "A", Cor = 3, Descricao = "Fresagem descontínua 5 cm + CBUQ 5 cm (correção funcional)" },
-        new PavSolucao { Nome = "B", Cor = 4, Descricao = "Fresagem contínua 5 cm + CBUQ 5 cm (renovação)" },
-        new PavSolucao { Nome = "Tipo 1", Cor = 30, Descricao = "Reforço: fresagem 13 cm + regularização da base + CBUQ 13 cm (binder 8 + capa 5)" },
-        new PavSolucao { Nome = "Tipo 2", Cor = 40, Descricao = "Reforço: fresagem 14 cm + regularização da base + CBUQ 14 cm (binder 9 + capa 5)" },
-        new PavSolucao { Nome = "D", Cor = 6, Descricao = "Reconstrução parcial: remoção do revestimento e da base + nova estrutura" },
-        new PavSolucao { Nome = "PED", Cor = 5, Descricao = "Pavimento de concreto armado em placas (parada de ônibus)" },
-        new PavSolucao { Nome = "Implantação", Cor = 1, Descricao = "Pavimento novo: alargamento, baia, aumento de raio" },
+        new PavSolucao { Nome = "A", Cor = 3, Rgb = 0x00FF00, Descricao = "Fresagem descontínua 5 cm + CBUQ 5 cm (correção funcional)" },
+        new PavSolucao { Nome = "B", Cor = 4, Rgb = 0x00FFFF, Descricao = "Fresagem contínua 5 cm + CBUQ 5 cm (renovação)" },
+        new PavSolucao { Nome = "Tipo 1", Cor = 30, Rgb = 0xFF7F00, Descricao = "Reforço: fresagem 13 cm + regularização da base + CBUQ 13 cm (binder 8 + capa 5)" },
+        new PavSolucao { Nome = "Tipo 2", Cor = 40, Rgb = 0xFFBF00, Descricao = "Reforço: fresagem 14 cm + regularização da base + CBUQ 14 cm (binder 9 + capa 5)" },
+        new PavSolucao { Nome = "D", Cor = 6, Rgb = 0xFF00FF, Descricao = "Reconstrução parcial: remoção do revestimento e da base + nova estrutura" },
+        new PavSolucao { Nome = "PED", Cor = 5, Rgb = 0x0000FF, Descricao = "Pavimento de concreto armado em placas (parada de ônibus)" },
+        new PavSolucao { Nome = "Implantação", Cor = 1, Rgb = 0xFF0000, Descricao = "Pavimento novo: alargamento, baia, aumento de raio" },
     }.Select(x => { x.Camadas = PavCamada.Padrao(x.Nome); x.Placa = PavSolucao.PlacaPadrao(x.Nome); return x; }).ToList();
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };

@@ -973,11 +973,13 @@ public sealed class PavimentoCommands
             if (sol == null)
             {
                 string nome = i.Origem.Solucao;
-                var usadas = new HashSet<int>(s.Dados.Solucoes.Where(x => x.Rgb == null).Select(x => x.Cor));
+                // cor inicial ja em True Color (RGB), a primeira da lista que nenhuma solucao usa
+                var usadas = new HashSet<int>(s.Dados.Solucoes.Select(x => x.Rgb ?? PavCor.RgbDoIndice(x.Cor)));
+                int cor = CoresNovas.FirstOrDefault(c => !usadas.Contains(PavCor.RgbDoIndice(c)), 7);
                 s.Dados.Solucoes.Add(new PavSolucao
                 {
                     Nome = nome, Descricao = i.Origem.Descricao,
-                    Cor = CoresNovas.FirstOrDefault(c => !usadas.Contains(c), 7),
+                    Cor = cor, Rgb = PavCor.RgbDoIndice(cor),
                     Camadas = PavCamada.Padrao(nome), Placa = PavSolucao.PlacaPadrao(nome),
                 });
                 novas.Add(nome);

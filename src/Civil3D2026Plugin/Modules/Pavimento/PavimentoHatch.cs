@@ -440,6 +440,13 @@ internal static class PavCor
             ? AcColor.FromRgb((byte)((v >> 16) & 255), (byte)((v >> 8) & 255), (byte)(v & 255))
             : AcColor.FromColorIndex(ColorMethod.ByAci, (short)Math.Clamp(s.Cor, 1, 255));
 
+    /// <summary>RGB (0xRRGGBB) igual ao do indice ACI: cor inicial de solucao nova, ja em True Color.</summary>
+    public static int RgbDoIndice(int aci)
+    {
+        System.Drawing.Color c = AcColor.FromColorIndex(ColorMethod.ByAci, (short)Math.Clamp(aci, 1, 255)).ColorValue;
+        return (c.R << 16) | (c.G << 8) | c.B;
+    }
+
     /// <summary>Grava a cor na solucao (indice quando for ACI, RGB nos outros casos). Devolve true se mudou.</summary>
     public static bool Por(PavSolucao s, AcColor c)
     {
