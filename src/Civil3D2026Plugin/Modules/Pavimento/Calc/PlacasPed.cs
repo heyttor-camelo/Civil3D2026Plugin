@@ -145,13 +145,29 @@ public sealed class PlacasPed
         for (int k = 1; k < n; k++)
             foreach (var c in secoes[k].Cortes) r.Juntas.Add(new JuntaPed(c.Int, c.Ext, Transversal));
 
+        // ponto mais de fora (e mais de dentro) da secao: em regiao recortada (baia, area com chanfro) o corte pode vir em
+        // mais de um pedaco e o ultimo pedaco nao e o de fora; pela distancia ao eixo nao ha engano
+        Pt Extremo(List<(Pt Int, Pt Ext)> cortes, int sinal)
+        {
+            Pt melhor = cortes[0].Int; double mv = double.MinValue;
+            foreach (var (i, e) in cortes)
+                foreach (Pt p in new[] { i, e })
+                {
+                    double v = sinal * lado * eixo.Projetar(p).Afast;
+                    if (v > mv) { mv = v; melhor = p; }
+                }
+            return melhor;
+        }
+
         // cotas das placas, por fora do bordo externo
         for (int k = 0; k < n; k++)
         {
             if (secoes[k].Cortes.Count == 0 || secoes[k + 1].Cortes.Count == 0) continue;
-            Pt a = secoes[k].Cortes[^1].Ext, b = secoes[k + 1].Cortes[^1].Ext;
+            Pt a = Extremo(secoes[k].Cortes, 1), b = Extremo(secoes[k + 1].Cortes, 1);
             double l = Dist(a, b);
             if (l < 0.05) continue;
+            // cota que nao vai ao longo do bordo (ponta em outro canto da regiao): fica de fora
+            if (l > 2.0 * Math.Max(r.Comprimento, r.ComprimentoEixo) + 0.5) continue;
             var f = Fora(0.5 * (secoes[k].S + secoes[k + 1].S));
             double nx = -(b.Y - a.Y) / l, ny = (b.X - a.X) / l;
             if (nx * f.X + ny * f.Y < 0) { nx = -nx; ny = -ny; }
@@ -162,7 +178,7 @@ public sealed class PlacasPed
         // cota da largura, antes do inicio
         if (secoes[0].Cortes.Count > 0)
         {
-            Pt a = secoes[0].Cortes[0].Int, b = secoes[0].Cortes[^1].Ext;
+            Pt a = Extremo(secoes[0].Cortes, -1), b = Extremo(secoes[0].Cortes, 1);
             double d = eixo.Direcao(s1);
             if (Dist(a, b) > 0.05)
                 r.Cotas.Add(new CotaPed(a, b, new Pt(0.5 * (a.X + b.X) - Math.Cos(d) * op.DistLargura, 0.5 * (a.Y + b.Y) - Math.Sin(d) * op.DistLargura)));

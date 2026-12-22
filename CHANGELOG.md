@@ -1,3 +1,9 @@
+## 2.218.1 - PAVIMENTO v0.30.1: cotas das placas do PED em area recortada (baia)
+
+- Print do Heyvid (22/12/2026, SL13, PED na baia de onibus): a ultima cota das placas saia na diagonal, de um canto a outro da placa. Em regiao recortada (baia, area com chanfro) o corte transversal vem em mais de um pedaco e a cota pegava a ponta do ultimo pedaco, que nem sempre e a de fora. Agora as cotas (e a da largura) usam o ponto mais de fora (e o mais de dentro) da secao pela distancia ao eixo, e cota que nao corre ao longo do bordo (mais que o dobro da placa) nao e desenhada.
+- PED em faixa nao muda: as cotas das 13 placas de faixa do SL13 sairam iguais as de antes.
+- O quadro cinza N 7789032,974 / E 602492,969 do print nao e cota: e a dica de coordenada do Civil ao pousar o cursor num grip.
+
 ## 2.218.0 - PAVIMENTO v0.30.0: legenda das solucoes tambem no layout (paper space)
 
 Pedido do Heyvid em 22/12/2026: "as legendas, tem que dar de inserir no layout tambem, e ficar dinamicas la da mesma maneira".
