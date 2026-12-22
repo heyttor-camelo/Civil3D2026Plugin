@@ -1,3 +1,9 @@
+## 2.222.1 - PAVIMENTO v0.34.1: diagrama linear conferido; grip de altura com band de Height proprio; Propriedades no botao direito
+
+- Conferido em copia do VR742 (bancada): diagrama ja existente nao e redesenhado ao gravar sem mudanca (2o gravar: nada, 7 ms); forcado sai com as mesmas 671 entidades, textos no Text style PAV-DIAGRAMA; band Faixa 1 escondida, Faixa 2 e 3 trocadas, Height 12 na Faixa 2, Estacas dos trechos (31 textos girados), regua Bottom desligada, Major interval 5, Bar label so Solucao, Title vazio: 484 entidades, redesenho 18 a 85 ms; salvar e reabrir mantem tudo (lista das bands no JSON) e nao redesenha.
+- Grip de altura da moldura: so as linhas na altura padrao acompanham o arraste (antes dividia por todas, e a band com Height proprio fazia a borda de baixo nao seguir o cursor). Arraste de 20: altura total +19,8.
+- Botao direito numa barra do diagrama ou hachura de trecho: "Propriedades do diagrama..." abre a janela das bands (C3DPAVDIAGRAMA Propriedades), sem precisar da linha de comando.
+
 ## 2.222.0 - PAVIMENTO v0.34.0: diagrama linear do DWG com bands editaveis (janela de propriedades)
 
 Pedido do Heyvid em 22/12/2026, com print de um Profile View: "podemos melhorar o diagrama linear inserido em planta, se baseando nessas bands desse perfil, ele precisa ser mais editavel".

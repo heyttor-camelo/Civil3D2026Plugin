@@ -274,7 +274,9 @@ internal static class PavimentoEdicao
                 d.EscalaH = Math.Round(Math.Clamp(d.EscalaH * Math.Max(0.02 * d.Largura, d.Largura + dx) / d.Largura, 0.01, 100), 4);
                 break;
             case 12:
-                int linhas = PavimentoDiagramaDwg.Desenhado(s)?.Titulos.Count ?? 0;
+                // so as linhas na altura padrao acompanham (a band com Height proprio fica como esta)
+                DiagramaLinear? g = PavimentoDiagramaDwg.Desenhado(s);
+                int linhas = g?.Chaves.Count(k => d.Linhas?.FirstOrDefault(o => o.Chave == k) is not { Altura: > 0 }) ?? 0;
                 if (linhas == 0) return;
                 d.AlturaLinha = Math.Round(Math.Clamp(d.AlturaLinha - dy / linhas, 2.2 * d.Texto, 200), 2);
                 break;
@@ -815,6 +817,8 @@ internal static class PavimentoMenuContexto
             if (PavimentoCommands.Garantir(x, doc.Editor)) PavimentoCommands.Redesenhar(doc, x, x.Dados.Trechos.Where(t => ids.Contains(t.Id)).ToList());
         });
         Comando("Novo trecho...", C3DCommands.Pavimento.Trecho);
+        // janela das bands e demais propriedades do diagrama linear (sem precisar da linha de comando)
+        if (s.Dados.Diagrama != null) Comando("Propriedades do diagrama...", C3DCommands.Pavimento.Diagrama + " Propriedades");
         raiz.MenuItems.Add(new MenuItem(""));
         Comando("Apagar trecho...", C3DCommands.Pavimento.Apagar);
         menu.MenuItems.Add(raiz);
