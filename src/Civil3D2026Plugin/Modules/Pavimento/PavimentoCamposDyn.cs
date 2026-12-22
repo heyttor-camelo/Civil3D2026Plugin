@@ -86,7 +86,7 @@ internal sealed class PavimentoCamposDyn : IDisposable
     private double? Ler(Campo c)
     {
         string x = c.Texto.Replace(" ", "");
-        if (c.Tipo == "estaca") return Estaca.Ler(x, out double s) ? s : null;
+        if (c.Tipo == "estaca") return Palavra?.Invoke(x) ?? (Estaca.Ler(x, out double s) ? s : null);
         if (!double.TryParse(x.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v))
             return null;
         if (c.Tipo == "ext" && _base is double b) return b + Sentido * (v < 0 ? -1 : 1) * Math.Abs(v);
@@ -127,6 +127,12 @@ internal sealed class PavimentoCamposDyn : IDisposable
     [DllImport("user32.dll")] private static extern bool GetKeyboardState(byte[] estado);
     [DllImport("user32.dll")] private static extern int ToUnicode(uint vk, uint scan, byte[] estado, [Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder buf, int tam, uint flags);
 
+    /// <summary>Palavras do campo da estaca ("fim", "end", "inicio", "start"...): estaca da ponta, ou nulo.</summary>
+    public Func<string, double?>? Palavra { get; set; }
+    /// <summary>Enter com so "e" no campo: o usuario quis a opcao Estaca da linha de comando.</summary>
+    public bool PediuOpcaoEstaca { get; private set; }
+    private static readonly string[] Palavras = { "fim", "final", "end", "inicio", "ini", "start" };
+
     private void Tecla(object? sender, Autodesk.AutoCAD.ApplicationServices.PreTranslateMessageEventArgs e)
     {
         try
@@ -149,6 +155,14 @@ internal sealed class PavimentoCamposDyn : IDisposable
             }
             if (vk is VkReturn or VkSpace)
             {
+                Campo ce = _campos.Find(x => x.Tipo == "estaca")!;
+                if (Valor == null && ce != null && ce.Texto.Length > 0 && char.IsLetter(ce.Texto[0]))
+                {
+                    // "e" + Enter: opcao Estaca (o "e" foi parar no campo por ser o comeco de "end")
+                    PediuOpcaoEstaca = ce.Texto.Equals("e", StringComparison.OrdinalIgnoreCase);
+                    ce.Texto = ""; _travado = -1;
+                    return;
+                }
                 if (Valor != null) Confirmado = true;   // segue para o AutoCAD: o pedido termina e o valor digitado vale
                 return;
             }
@@ -159,6 +173,24 @@ internal sealed class PavimentoCamposDyn : IDisposable
             uint scan = (uint)((e.Message.lParam.ToInt64() >> 16) & 0xFF);
             if (ToUnicode((uint)vk, scan, est, sb, sb.Capacity, 4) != 1) return; // flag 4: nao mexe no estado das teclas mortas
             char ch = sb[0];
+            if (char.IsLetter(ch) && _campos.FindIndex(x => x.Tipo == "estaca") is int ie and >= 0)
+            {
+                // palavra no campo da estaca: so letras que formam o comeco de fim/final/end/inicio/ini/start
+                Campo ce = _campos[ie];
+                string atual = ce.Digitado && char.IsLetter(ce.Texto[0]) ? ce.Texto : "";
+                char l = char.ToLowerInvariant(ch) is 'í' or 'ì' ? 'i' : char.ToLowerInvariant(ch);
+                string novo = atual.ToLowerInvariant() + l;
+                if (Array.Exists(Palavras, w => w.StartsWith(novo, StringComparison.Ordinal)))
+                {
+                    _ativo = ie;
+                    ce.Texto = atual + ch;
+                    _travado = ie;
+                    foreach (Campo o in _campos) if (!ReferenceEquals(o, ce)) o.Texto = "";
+                    Recalcular();
+                    e.Handled = true; Redesenhar(); return;
+                }
+                if (atual.Length > 0) { e.Handled = true; return; }   // letra que nao forma palavra: ignora
+            }
             if (!(char.IsDigit(ch) || ch is ',' or '.' or '+' or '-' or 'm' or 'M')) return;
             Campo a = _campos[_ativo];
             if (ch is 'm' or 'M') { if (a.Tipo != "estaca") return; ch = 'm'; }

@@ -276,6 +276,8 @@ internal static class PavimentoCliqueBarra
             Campo = inicio || fim ? "Extensão" : "Deslocamento",
             Ler = ler, Previa = Previa, PontoBase = origem,
             NomeEstaca = inicio ? "Estaca inicial" : fim ? "Estaca final" : "Estaca",
+            PontaInicio = t.Faixa > 0 ? m.ExtensaoDaFaixa(t.Faixa)?.Item1 : null,
+            PontaFim = t.Faixa > 0 ? m.ExtensaoDaFaixa(t.Faixa)?.Item2 : null,
         }.Pedir(doc.Editor);
         return v is double e ? e - eg : null;
     }

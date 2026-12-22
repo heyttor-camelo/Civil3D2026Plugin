@@ -348,7 +348,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.36.0)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.36.1)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -373,6 +373,8 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
   Com o Dynamic Input ligado aparecem campos junto ao cursor: Estaca inicial ou Estaca final (conforme a ponta), Extensao (a partir
   da outra ponta) e, ao arrastar um grip, Delta (a partir de onde o grip esta). Tab troca de campo, Enter aplica, Esc cancela; o valor
   acompanha o cursor ate ser digitado e fica travado depois. Com o Dynamic Input desligado, numero puro digitado = extensao.
+  Palavras: `fim`, `final` ou `end` levam a estaca para a ponta final da faixa; `inicio`, `ini` ou `start`, para a inicial
+  (no campo ou na linha de comando, maiuscula e acento tanto faz).
   Estaca digitada vale sempre (opcao Estaca ou direto: `33+18,87`, `555,40m`, soma `33+18,87+20`).
   O mesmo vale na edicao (estaca inicial/final, dividir) e no arraste dos grips da barra e da planta.
   Estaca digitada: `27+15,40` ou `555,40m`. Opcoes Solucao e Limite (faixa inteira, ou so o alargamento: do asfalto existente ao

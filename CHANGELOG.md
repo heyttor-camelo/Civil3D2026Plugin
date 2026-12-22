@@ -1,3 +1,10 @@
+## 2.224.1 - PAVIMENTO v0.36.1: previa de volta no arraste, sem cota piscando, palavras fim/end e inicio/start
+
+- Retorno do Heyvid sobre a 2.223.0 (22/12/2026): "agora ficou essa merda sem preview com um monte de cota maluca piscando nas estacas, quero poder escrever palavras chave, como fim ou end".
+- Previa: a previa ao vivo do grip (planta e barra) pulava movimentos que vinham a menos de 40 ms do anterior; com os campos redesenhando o jig a cada tecla, ela ficava parada longe do cursor. Agora so pula quando o valor nao muda (fica sempre no ultimo ponto). Tempo acima de 10 ms vai para o log.
+- Cota piscando: a cota da extensao (da outra ponta ate o cursor, as vezes 170 m) nao e mais desenhada quando os campos estao na tela; a extensao fica so no campo.
+- Palavras-chave: `fim`, `final`, `end` = ponta final da faixa; `inicio`, `ini`, `start` = ponta inicial; no campo e na linha de comando (opcoes Inicio/Fim no prompt; os sinonimos ficam escondidos). Sem diferenca de maiuscula/acento. No campo junto ao cursor as letras que formam essas palavras vao para o campo Estaca (o AutoCAD leria "end" como osnap Endpoint); "e" + Enter continua sendo a opcao Estaca. Conferido por script na copia da Boa Ventura: fim/final -> 19+07,13 (ponta final), inicio/start -> 0+00,00. Nao visto na tela.
+
 ## 2.224.0 - PAVIMENTO v0.36.0: estaca nas pontas das barras do diagrama linear; sai a band "Estacas dos trechos"
 
 Pedido do Heyvid em 22/12/2026 (print do diagrama na prancha, seta na divisa de duas barras): "podia inserir as estacas aqui tambem no diagrama, sem aquela band extra, serve de nada".

@@ -37,6 +37,9 @@ internal sealed class EntradaEstaca
     /// (que o AutoCAD trata como distancia direta a partir dele) volta como extensao/deslocamento.
     /// </summary>
     public Point3d? PontoBase { get; init; }
+    /// <summary>Pontas da faixa para as palavras "inicio"/"start" e "fim"/"end"/"final"; nulas = De e Ate.</summary>
+    public double? PontaInicio { get; init; }
+    public double? PontaFim { get; init; }
     /// <summary>Nome do campo da estaca junto ao cursor ("Estaca inicial", "Estaca final").</summary>
     public string NomeEstaca { get; init; } = "Estaca";
 
@@ -62,6 +65,7 @@ internal sealed class EntradaEstaca
             {
                 campos = new PavimentoCamposDyn(NomeEstaca, Base, Inicial, Campo == "Extensão", Sinal) { Prender = Prender };
                 campos.Mudou = v => jig.Digitar(v);
+                campos.Palavra = Palavra;
                 jig.Campos = campos;
                 try
                 {
@@ -84,6 +88,7 @@ internal sealed class EntradaEstaca
             }
             PluginLog.Diag("PAVIMENTO", $"Entrada de estaca: {r.Status} '{r.StringResult}' cursor {(jig.Atual is double ca ? Estaca.Texto(ca) : "-")} campo {(campos?.Valor is double cv ? Estaca.Texto(cv) : "-")}");
             if (campos?.Valor is double vc && r.Status is PromptStatus.None or PromptStatus.OK) return Fim(ed, vc);
+            bool opEstaca = campos?.PediuOpcaoEstaca == true && r.Status is PromptStatus.None or PromptStatus.OK;
             if (jig.Texto is string tx && !string.IsNullOrWhiteSpace(tx))
             {
                 if (Texto(tx, jig.Sentido) is double vt) return Fim(ed, vt);
@@ -91,14 +96,14 @@ internal sealed class EntradaEstaca
                 continue;
             }
             // distancia direta (numero digitado sem o campo): ponto a uma distancia redonda do ponto base
-            if (r.Status == PromptStatus.OK && Base is double bd && PontoBase is Point3d pb2 && jig.Cursor is Point3d pc)
+            if (!opEstaca && r.Status == PromptStatus.OK && Base is double bd && PontoBase is Point3d pb2 && jig.Cursor is Point3d pc)
             {
                 double d = new Point2d(pc.X, pc.Y).GetDistanceTo(new Point2d(pb2.X, pb2.Y));
                 if (d > 0.001 && Math.Abs(d * 100 - Math.Round(d * 100)) < 1e-6)
                     return Fim(ed, bd + (jig.Atual is double ad && ad < bd ? -1 : 1) * d);
             }
-            if (r.Status == PromptStatus.OK && jig.Atual is double a) return Fim(ed, a);
-            if (r.Status == PromptStatus.Keyword && r.StringResult == "Estaca")
+            if (!opEstaca && r.Status == PromptStatus.OK && jig.Atual is double a) return Fim(ed, a);
+            if (opEstaca || r.Status == PromptStatus.Keyword && r.StringResult == "Estaca")
             {
                 var os = new PromptStringOptions($"\nEstaca (27+15,40; 555,40m; 27+15,40+20), entre {Estaca.Texto(De)} e {Estaca.Texto(Ate)}: ") { AllowSpaces = false };
                 PromptResult rs = ed.GetString(os);
@@ -138,11 +143,23 @@ internal sealed class EntradaEstaca
     internal double? Texto(string t, int sentido)
     {
         string x = t.Trim().Replace(" ", "");
+        if (Palavra(x) is double p) return p;
         bool numero = x.Length > 0 && x.All(c => char.IsDigit(c) || c is ',' or '.' or '-');
         if (numero && Base is double b && double.TryParse(x.Replace(',', '.'), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out double ext))
             return b + (ext < 0 ? -1 : 1) * sentido * Math.Abs(ext);
         return Estaca.Ler(x, out double s) ? s : null;
+    }
+
+    /// <summary>"fim", "end", "final" = ponta final; "inicio", "ini", "start" = ponta inicial (sem maiuscula nem acento).</summary>
+    internal double? Palavra(string x)
+    {
+        string k = new string(x.Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+            .ToArray()).ToLowerInvariant();
+        if (k is "fim" or "end" or "final" or "f") return PontaFim ?? Ate;
+        if (k is "inicio" or "ini" or "start" or "i") return PontaInicio ?? De;
+        return null;
     }
 
     private sealed class Jig : DrawJig
@@ -184,7 +201,9 @@ internal sealed class EntradaEstaca
                 UserInputControls = UserInputControls.Accept3dCoordinates | UserInputControls.NullResponseAccepted
                     | UserInputControls.AcceptOtherInputString,
             };
-            o.Keywords.Add("Estaca");
+            o.Keywords.Add("Estaca"); o.Keywords.Add("Inicio"); o.Keywords.Add("Fim");
+            // sinonimos escondidos: "end", "final", "start", "ini" (o texto livre nao chega ao jig)
+            foreach (string k in new[] { "Final", "End", "Start", "Ini" }) o.Keywords.Add(k, k, k, false, true);
             o.AppendKeywordsToMessage = true;
             PromptPointResult r = prompts.AcquirePoint(o);
             // texto digitado na linha de comando (estaca ou numero): o Drag nao devolve o texto, so aqui ele vem
@@ -238,7 +257,8 @@ internal sealed class EntradaEstaca
         // a cota da extensao e so desenho (a cota dinamica do jig nao aparecia no Civil do Heyvid); o valor e nos campos
         protected override bool WorldDraw(WorldDraw draw)
         {
-            if (_dim != null && _lugar != null && Atual != null)
+            // a cota da extensao nao e mais desenhada: ia da outra ponta (as vezes 170 m) e piscava; a extensao fica nos campos
+            if (Campos == null && _dim != null && _lugar != null && Atual != null)
                 try { draw.Geometry.Draw(_dim); } catch (System.Exception) { }
             if (Campos != null && _lugar != null)
                 try { Campos.Desenhar(draw, _cursor); } catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Campos: " + ex.Message); }

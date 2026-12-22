@@ -558,10 +558,13 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
         PavTrecho? t = trecho > 0 ? s?.Dados.Trechos.FirstOrDefault(x => x.Id == trecho) : null;
         if (s?.Modelo == null || t == null) return;
         long agora = Environment.TickCount64;
-        if (_vivo.Trecho == trecho && _vivo.Grip == grip && (Math.Abs(_vivo.Dx - ds) < 0.02 || agora - _vivo.Quando < 40)) return;
+        // so pula o que nao muda: pular por tempo deixava a previa parada antes do ponto final do cursor
+        if (_previa && _vivo.Trecho == trecho && _vivo.Grip == grip && Math.Abs(_vivo.Dx - ds) < 0.02) return;
         _vivo = (trecho, grip, ds, agora);
         _previa = true;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         PavimentoDestaque.Mostrar(PavimentoDestaque.Cursor, doc, PavimentoEdicao.Previa(s, PavimentoEdicao.Calcular(s, t, grip, ds)), emComando: true);
+        if (sw.ElapsedMilliseconds > 10) PluginLog.Diag("PAVIMENTO", $"Previa do grip em planta: {sw.ElapsedMilliseconds} ms");
     }
 
     /// <summary>Previa do arraste de um grip de barra feito pelo plugin (clique na marca); devolve o deslocamento travado.</summary>
@@ -598,7 +601,7 @@ internal sealed class PavimentoDiagramaGrips : AcadDb.GripOverrule
         foreach (var (x, a, b) in novos) if (x.Id == t.Id) { ini = a; fim = b; }
         double travado = (grip is 1 or 4 ? fim - t.Fim : ini - t.Inicio) * d.EscalaH;
         long agora = Environment.TickCount64;
-        if (_vivo.Trecho == trecho && _vivo.Grip == grip && (Math.Abs(_vivo.Dx - travado) < 0.02 * d.EscalaH || agora - _vivo.Quando < 40)) return travado;
+        if (_previa && _vivo.Trecho == trecho && _vivo.Grip == grip && Math.Abs(_vivo.Dx - travado) < 0.02 * d.EscalaH) return travado;
         _vivo = (trecho, grip, travado, agora);
         _previa = true;
         PavimentoDestaque.Mostrar(PavimentoDestaque.Cursor, doc, PavimentoEdicao.Previa(s, novos), emComando: true);
