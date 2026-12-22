@@ -1,3 +1,9 @@
+## 2.224.3 - PAVIMENTO v0.36.3: estacas das barras legiveis (a barra da faixa desce); teste na tela do Dynamic Input
+
+- Visto na tela (2o Civil, copia do VR742): na 2.224.2 as estacas cabiam na fresta de 10% entre a moldura e a barra e ficavam minusculas. Com as estacas nas pontas ligadas, a barra da faixa desce (32% a 88% da linha; Alargamento 46% a 76%) e a estaca fica no meio da folga de cima, com a mesma altura dos textos menores do diagrama. Desligadas, a barra volta para 18% a 82%. Linha das areas sem mudanca.
+- Visto na tela (copia da Boa Ventura) com a 2.224.1: a previa da hachura acompanha o cursor ao criar o trecho e ao arrastar o grip de ponta (contorno amarelo andando junto), sem cota piscando, so os campos; `end` digitado no campo Estaca final levou o trecho a ponta da faixa (12+08,00); Esc no meio do arraste cancela e limpa a previa.
+- Copia do VR742: 0 choques texto-texto e estaca-linha com Height 8 e 5; desenho 103-104 ms.
+
 ## 2.224.2 - PAVIMENTO v0.36.2: estacas das barras do diagrama sem cruzar a moldura nem a lateral do quadro
 
 - Conferida a 2.224.0 numa copia do VR742 (diagrama desenhado em SVG, com a caixa real de cada texto e os choques medidos): a estaca ficava em 9% da altura da linha e cruzava a moldura do quadro da faixa (8%); nas pontas soltas a lateral do quadro cortava o texto ao meio.

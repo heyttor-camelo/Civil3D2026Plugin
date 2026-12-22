@@ -129,12 +129,12 @@ public class DiagramaTests
         // so o trecho da faixa visivel tem barra, na linha 0, e o texto dela nao traz a area
         BarraDiagrama b = Assert.Single(d.Barras);
         Assert.Equal(2, b.Trecho);
-        Assert.Equal(d.Y(0, 0.18), b.YCima, 9);
+        Assert.Equal(d.Y(0, 0.32), b.YCima, 9);   // com as estacas nas pontas a barra desce (0.18 sem elas)
         Assert.DoesNotContain(d.Textos, t => t.Texto.Contains("m²"));
         // estacas do trecho escritas na folga de cima da linha da barra, sem passar da moldura
         var nasPontas = d.Textos.Where(x => x.Camada == DiagramaLinear.Estacas && x.Texto.Contains('+')).ToList();
         Assert.Equal(2, nasPontas.Count);
-        Assert.All(nasPontas, x => Assert.InRange(x.Posicao.Y, b.YCima, d.Y(0, 0)));
+        Assert.All(nasPontas, x => Assert.InRange(x.Posicao.Y, b.YCima + 0.5 * x.Altura, d.Y(0, 0.08) - 0.5 * x.Altura));
         Assert.All(nasPontas, x => Assert.InRange(x.Posicao.X, 0, d.Largura));
         Assert.NotEqual(padrao.Assinatura(), d.Assinatura());
         // linha nova na via (nao citada na lista) continua aparecendo

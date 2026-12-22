@@ -287,7 +287,10 @@ public sealed class DiagramaLinear
             double x1 = d.X(Math.Max(t.Inicio, ini)), x2 = d.X(Math.Min(t.Fim, fim));
             if (x2 < x1 + 0.05) x2 = x1 + 0.05;
             // na linha das areas a barra desce um pouco: em cima dela vai o codigo da area
-            (double c, double b) = t.Faixa > 0 ? (t.Alargamento ? (0.34, 0.66) : (0.18, 0.82)) : (t.Alargamento ? (0.48, 0.76) : (0.36, 0.88));
+            // com as estacas nas pontas, a barra da faixa desce para abrir espaco legivel para elas em cima
+            (double c, double b) = t.Faixa > 0
+                ? (o.EstacasNasBarras ? (t.Alargamento ? (0.46, 0.76) : (0.32, 0.88)) : (t.Alargamento ? (0.34, 0.66) : (0.18, 0.82)))
+                : (t.Alargamento ? (0.48, 0.76) : (0.36, 0.88));
             d.Barras.Add(new BarraDiagrama(t.Id, t.Solucao, linha, x1, x2, Y(linha, c), Y(linha, b), t.Alargamento));
         }
 
@@ -343,8 +346,11 @@ public sealed class DiagramaLinear
         if (o.EstacasNasBarras)
             for (int linha = 0; linha < linhas; linha++)
             {
-                // entre a moldura do quadro (8% da linha) e o topo da barra (18%): no meio dessa folga nao cruza nenhuma linha
-                double folga = 0.10 * d.Alturas[linha];
+                // entre a moldura do quadro (8% da linha) e o topo da barra (32% na faixa, 36% nas areas): no meio dessa
+                // folga nao cruza nenhuma linha
+                bool deFaixa = linhaFaixa.ContainsValue(linha);
+                double topoBarra = deFaixa ? 0.32 : 0.36;
+                double folga = (topoBarra - 0.08 - 0.02) * d.Alturas[linha];
                 double ht = Math.Min(hMenor, folga / 1.15);
                 if (ht < 0.3 * h) continue;
                 // 1 = inicio de barra, 2 = fim, 3 = divisa de duas (inicio de uma e fim de outra)
@@ -356,7 +362,7 @@ public sealed class DiagramaLinear
                     vistas[a] = vistas.GetValueOrDefault(a) | 1;
                     vistas[z] = vistas.GetValueOrDefault(z) | 2;
                 }
-                double livre = double.MinValue, y = Y(linha, 0.13);
+                double livre = double.MinValue, y = Y(linha, 0.5 * (0.08 + topoBarra));
                 // codigos das areas ja escritos nesta linha: a estaca nao passa por cima deles
                 double yTopo = Y(linha, 0), yPe = Y(linha, 1);
                 var ocupados = d.Textos.Where(x => x.Posicao.Y <= Math.Max(yTopo, yPe) && x.Posicao.Y >= Math.Min(yTopo, yPe))
