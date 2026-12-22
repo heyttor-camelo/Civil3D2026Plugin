@@ -200,17 +200,70 @@ internal static class PavimentoHatch
         t.Hachuras.Add(e.Handle.Value.ToString("X"));
     }
 
+    /// <summary>Dimension style e Text style proprios das cotas e etiquetas das placas (pedido do Heyvid em 22/12/2026).</summary>
+    public const string EstiloCotas = "PAV-COTAS";
+
+    /// <summary>
+    /// Dimension style das cotas das placas. Criado uma vez, com as medidas das pranchas de referencia para a altura de
+    /// texto da Config, e nunca mais mexido pelo plugin: a cota nao leva ajuste proprio, entao editar o estilo muda todas.
+    /// </summary>
+    private static AcadDb.ObjectId GarantirEstiloCotas(AcadDb.Transaction tr, AcadDb.Database db, double h, AcadDb.ObjectId texto)
+    {
+        var tab = (AcadDb.DimStyleTable)tr.GetObject(db.DimStyleTableId, AcadDb.OpenMode.ForRead);
+        if (tab.Has(EstiloCotas)) return tab[EstiloCotas];
+        double k = h / 0.30;
+        tab.UpgradeOpen();
+        var e = new AcadDb.DimStyleTableRecord { Name = EstiloCotas };
+        AcadDb.ObjectId id = tab.Add(e);
+        tr.AddNewlyCreatedDBObject(e, true);
+        e.Dimscale = 1; e.Dimlfac = 1;
+        e.Dimtxt = h; e.Dimasz = 0.5 * h;
+        e.Dimexo = 0.35 * k; e.Dimexe = 0.20 * k; e.Dimgap = 0.25 * h;
+        e.Dimdec = 2; e.Dimzin = 0; e.Dimdsep = ',';
+        e.Dimtad = 1; e.Dimtih = false; e.Dimtoh = false; e.Dimtix = true;
+        if (!texto.IsNull) e.Dimtxsty = texto;
+        return id;
+    }
+
+    /// <summary>Text style das cotas e das etiquetas de junta; criado em Arial uma vez e nunca mais mexido.</summary>
+    private static AcadDb.ObjectId GarantirTextoCotas(AcadDb.Transaction tr, AcadDb.Database db)
+    {
+        var tab = (AcadDb.TextStyleTable)tr.GetObject(db.TextStyleTableId, AcadDb.OpenMode.ForRead);
+        if (tab.Has(EstiloCotas)) return tab[EstiloCotas];
+        tab.UpgradeOpen();
+        var e = new AcadDb.TextStyleTableRecord
+        {
+            Name = EstiloCotas, TextSize = 0, XScale = 1,
+            Font = new Autodesk.AutoCAD.GraphicsInterface.FontDescriptor("Arial", false, false, 0, 34),
+        };
+        AcadDb.ObjectId id = tab.Add(e);
+        tr.AddNewlyCreatedDBObject(e, true);
+        return id;
+    }
+
     /// <summary>
     /// Placas de concreto do trecho (pavimento rigido): contorno e juntas transversais no layer "-JUNTAS"; cotas (Dimension
-    /// alinhada, medida real) e etiquetas do tipo de junta (II, IV, V em circulo) no layer "-COTAS". Texto com a altura da
-    /// Config, sem escala anotativa. Tudo marcado com o trecho: e apagado e refeito junto com a hachura.
+    /// alinhada, medida real) e etiquetas do tipo de junta (II, IV, V em circulo) no layer "-COTAS". Cotas no Dimension
+    /// style PAV-COTAS, sem ajuste proprio; etiquetas com a altura de texto desse estilo. Tudo marcado com o trecho: e
+    /// apagado e refeito junto com a hachura.
     /// </summary>
     private static void DesenharPlacas(AcadDb.Database db, AcadDb.Transaction tr, AcadDb.BlockTableRecord ms, PavDados dados, PavSolucao sol,
         PavTrecho t, PlacasPed placas)
     {
         AcadDb.ObjectId juntas = GarantirLayerAuxiliar(tr, db, LayerJuntas(dados.Config, sol));
         AcadDb.ObjectId cotas = GarantirLayerAuxiliar(tr, db, LayerCotas(dados.Config, sol));
-        double h = Math.Clamp(dados.Config.TextoPlacas, 0.05, 5), k = h / 0.30;
+        AcadDb.ObjectId estiloTexto = GarantirTextoCotas(tr, db);
+        AcadDb.ObjectId estilo = GarantirEstiloCotas(tr, db, Math.Clamp(dados.Config.TextoPlacas, 0.05, 5), estiloTexto);
+        // etiquetas de junta acompanham a altura de texto do Dimension style (a da Config so vale ao criar o estilo)
+        double h = Math.Clamp(dados.Config.TextoPlacas, 0.05, 5);
+        try
+        {
+            var reg = (AcadDb.DimStyleTableRecord)tr.GetObject(estilo, AcadDb.OpenMode.ForRead);
+            double escala = reg.Dimscale > 1e-9 ? reg.Dimscale : 1;
+            if (reg.Dimtxt * escala > 1e-6) h = reg.Dimtxt * escala;
+        }
+        catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Dimension style das placas: " + ex.Message); }
+        double k = h / 0.30;
         static Point3d P(Pt p) => new(p.X, p.Y, 0);
 
         foreach (List<Pt> anel in placas.Contorno)
@@ -229,15 +282,9 @@ internal static class PavimentoHatch
         {
             try
             {
-                var dim = new AcadDb.AlignedDimension(P(c.A), P(c.B), P(c.Linha), "", db.Dimstyle);
+                // sem ajuste proprio: tudo vem do Dimension style PAV-COTAS, para a edicao do estilo valer em todas
+                var dim = new AcadDb.AlignedDimension(P(c.A), P(c.B), P(c.Linha), "", estilo);
                 Anexar(db, tr, ms, t, dim, cotas);
-                // medidas das pranchas de referencia (texto de 0,30 m), por cima do Dimension style corrente
-                dim.Annotative = AcadDb.AnnotativeStates.False;
-                dim.Dimscale = 1; dim.Dimlfac = 1;
-                dim.Dimtxt = h; dim.Dimasz = 0.5 * h;
-                dim.Dimexo = 0.35 * k; dim.Dimexe = 0.20 * k; dim.Dimgap = 0.25 * h;
-                dim.Dimdec = 2; dim.Dimzin = 0; dim.Dimdsep = ',';
-                dim.Dimtad = 1; dim.Dimtih = false; dim.Dimtoh = false; dim.Dimtix = true;
                 // placa: a cota mostra o comprimento pelo eixo (de junta a junta em estaca), nao o do bordo curvo
                 if (c.Valor > 0) dim.DimensionText = c.Valor.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
                 dim.RecomputeDimensionBlock(true);
@@ -256,7 +303,7 @@ internal static class PavimentoHatch
                     Attachment = AcadDb.AttachmentPoint.MiddleCenter, Rotation = e.Direcao,
                 };
                 Anexar(db, tr, ms, t, txt, cotas);
-                txt.TextStyleId = db.Textstyle;
+                txt.TextStyleId = estiloTexto;
             }
             catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", $"Etiqueta de junta do trecho {t.Id}: {ex.Message}"); }
         }

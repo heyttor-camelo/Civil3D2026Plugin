@@ -1,3 +1,13 @@
+## 2.217.0 - PAVIMENTO v0.29.0: Dimension style proprio das cotas das placas (PAV-COTAS)
+
+Pedido do Heyvid em 22/12/2026: "as cotas podem ter um estilo proprio tambem, ai eu edito o estilo e elas ja ajustam automaticamente".
+
+- As cotas das placas do PED usam o Dimension style `PAV-COTAS` e nao levam mais nenhum ajuste proprio (antes cada cota sobrescrevia texto, seta, afastamentos e casas por cima do estilo corrente). Editar o estilo no DIMSTYLE muda todas.
+- Text style `PAV-COTAS` (Arial) para o texto das cotas e para as etiquetas de junta (II, IV, V), que tambem acompanham a altura de texto do Dimension style.
+- Os dois estilos sao criados so quando nao existem, com as medidas de antes para a altura de texto da Config, e nunca mais sao mexidos pelo plugin. A altura da Config passa a valer so na criacao do estilo.
+- Cotas ja desenhadas passam para o estilo quando o trecho e redesenhado ("Redesenhar hachuras").
+- So compilado na nuvem; build e conferencia no notebook.
+
 ## 2.216.0 - PAVIMENTO v0.28.0: janela para escolher o Hatch pattern pela amostra
 
 - Pedido do Heyvid (22/12/2026): botao `...` ao lado do Hatch pattern na janela da solucao abre a escolha no jeito da Hatch Pattern Palette: abas All, ANSI, ISO, Other Predefined e Custom, amostra desenhada de cada pattern, Search pelo nome e pela descricao, duplo clique escolhe e a descricao do marcado aparece no rodape.
