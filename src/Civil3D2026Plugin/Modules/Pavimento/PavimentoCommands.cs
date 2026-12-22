@@ -1104,7 +1104,7 @@ public sealed partial class PavimentoCommands
             PavDiagrama? atual = s.Dados.Diagrama;
             // medidas em edicao: as do diagrama que ja existe ou as padrao
             var d = new PavDiagrama();
-            if (atual != null) { d.Texto = atual.Texto; d.AlturaLinha = atual.AlturaLinha; d.EscalaH = atual.EscalaH; d.Tracking = atual.Tracking; }
+            if (atual != null) d.CopiarOpcoes(atual);
 
             bool Numero(string pergunta, double valor, double min, out double novo)
             {
@@ -1123,11 +1123,27 @@ public sealed partial class PavimentoCommands
                 var op = new PromptPointOptions(atual == null
                     ? "\nCanto superior esquerdo do diagrama linear"
                     : "\nNovo canto superior esquerdo do diagrama linear <redesenhar no lugar>") { AllowNone = atual != null };
+                op.Keywords.Add("Propriedades");
                 op.Keywords.Add("Texto"); op.Keywords.Add("Altura", "aLtura", "aLtura"); op.Keywords.Add("Escala");
                 if (atual != null) { op.Keywords.Add("Tracking", "TRacking", "TRacking"); op.Keywords.Add("Apagar"); }
                 op.AppendKeywordsToMessage = true;
                 PromptPointResult r = ed.GetPoint(op);
-                if (r.Status == PromptStatus.Keyword)
+                bool noLugar = false;
+                if (r.Status == PromptStatus.Keyword && r.StringResult == "Propriedades")
+                {
+                    // janela das linhas (bands) e das demais propriedades; com o diagrama ja desenhado, aplica no lugar
+                    string prefixo = s.Dados.Config.PrefixoFaixa ?? PavConfig.PrefixoPadrao;
+                    var (janela, resultado) = PavimentoDiagramaJanela.Criar(d, DiagramaLinear.LinhasPadrao(s.Modelo!, prefixo),
+                        PavimentoDiagramaDwg.TituloPadrao(s.Dados));
+                    using (janela)
+                    {
+                        if (AcApp.ShowModalDialog(janela) != System.Windows.Forms.DialogResult.OK || resultado() is not PavDiagrama novo) continue;
+                        d.CopiarOpcoes(novo);
+                    }
+                    if (atual == null) continue;
+                    noLugar = true;
+                }
+                if (r.Status == PromptStatus.Keyword && !noLugar)
                 {
                     switch (r.StringResult)
                     {
@@ -1154,7 +1170,7 @@ public sealed partial class PavimentoCommands
                     }
                     continue;
                 }
-                if (r.Status == PromptStatus.None && atual != null)
+                if ((r.Status == PromptStatus.None || noLugar) && atual != null)
                 {
                     // no lugar: o canto de fora continua onde esta, mesmo que a altura do texto mude
                     cantoX = atual.X - atual.LarguraTitulos; cantoY = atual.Y + atual.ReguaCima;
@@ -1173,7 +1189,7 @@ public sealed partial class PavimentoCommands
             {
                 if (atual != null)
                 {
-                    atual.Texto = d.Texto; atual.AlturaLinha = d.AlturaLinha; atual.EscalaH = d.EscalaH;
+                    atual.CopiarOpcoes(d);
                     d = atual;
                 }
                 s.Dados.Diagrama = d;

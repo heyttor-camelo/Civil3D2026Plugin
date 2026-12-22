@@ -36,8 +36,31 @@ internal static class PavimentoDiagramaDwg
         {
             Texto = d.Texto, AlturaLinha = d.AlturaLinha, EscalaH = d.EscalaH,
             PrefixoFaixa = dados.Config.PrefixoFaixa ?? PavConfig.PrefixoPadrao,
-            Titulo = "DIAGRAMA LINEAR DO PAVIMENTO" + (dados.Config.Alignment.Length > 0 ? " - " + dados.Config.Alignment : ""),
+            Titulo = d.Titulo ?? TituloPadrao(dados),
+            ReguaCima = d.ReguaCimaLigada, ReguaBaixo = d.ReguaBaixoLigada, CadaEstaca = d.CadaEstaca,
+            TextoSolucao = d.TextoSolucao, TextoExtensao = d.TextoExtensao, TextoArea = d.TextoArea, Linhas = d.Linhas,
         });
+    }
+
+    public static string TituloPadrao(PavDados dados)
+        => "DIAGRAMA LINEAR DO PAVIMENTO" + (dados.Config.Alignment.Length > 0 ? " - " + dados.Config.Alignment : "");
+
+    /// <summary>Text style de todos os textos do diagrama; criado em Arial na primeira vez e nunca mais mexido pelo plugin.</summary>
+    public const string EstiloTexto = "PAV-DIAGRAMA";
+
+    private static AcadDb.ObjectId GarantirEstilo(AcadDb.Transaction tr, AcadDb.Database db)
+    {
+        var tab = (AcadDb.TextStyleTable)tr.GetObject(db.TextStyleTableId, AcadDb.OpenMode.ForRead);
+        if (tab.Has(EstiloTexto)) return tab[EstiloTexto];
+        tab.UpgradeOpen();
+        var e = new AcadDb.TextStyleTableRecord
+        {
+            Name = EstiloTexto, TextSize = 0, XScale = 1,
+            Font = new Autodesk.AutoCAD.GraphicsInterface.FontDescriptor("Arial", false, false, 0, 34),
+        };
+        AcadDb.ObjectId id = tab.Add(e);
+        tr.AddNewlyCreatedDBObject(e, true);
+        return id;
     }
 
     /// <summary>O diagrama como esta desenhado (para o station tracking); guardado ate o desenho dele mudar.</summary>
@@ -177,6 +200,9 @@ internal static class PavimentoDiagramaDwg
         };
         var ms = (AcadDb.BlockTableRecord)tr.GetObject(AcadDb.SymbolUtilityServices.GetBlockModelSpaceId(db), AcadDb.OpenMode.ForWrite);
         double ox = d.X, oy = d.Y;
+        AcadDb.ObjectId estiloTexto = db.Textstyle;
+        try { estiloTexto = GarantirEstilo(tr, db); }
+        catch (System.Exception ex) { PluginLog.Aviso(Modulo, "Text style do diagrama: " + ex.Message); }
 
         void Por(AcadDb.Entity e, AcadDb.ObjectId layer, string marca, int trecho = 0)
         {
@@ -253,7 +279,8 @@ internal static class PavimentoDiagramaDwg
                     Attachment = t.Centro ? AcadDb.AttachmentPoint.MiddleCenter : AcadDb.AttachmentPoint.MiddleLeft,
                 };
                 Por(txt, LayerDe(t.Camada), MarcaItem);
-                txt.TextStyleId = db.Textstyle;
+                txt.TextStyleId = estiloTexto;
+                if (Math.Abs(t.Giro) > 1e-9) txt.Rotation = t.Giro;
                 if (t.Fundo)
                 {
                     // texto sobre a hachura da barra: mascara na cor do fundo da tela, como nas etiquetas do Civil

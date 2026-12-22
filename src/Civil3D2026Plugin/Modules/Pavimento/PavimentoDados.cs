@@ -185,6 +185,28 @@ internal sealed class PavDiagrama
     public double LarguraTitulos { get; set; }
     public double ReguaCima { get; set; }
     public double Pe { get; set; }
+
+    // ---- propriedades editaveis (janela "Propriedades do diagrama"); os padroes dao o diagrama de antes
+    /// <summary>Titulo em cima do diagrama; nulo = "DIAGRAMA LINEAR DO PAVIMENTO - alignment".</summary>
+    public string? Titulo { get; set; }
+    public bool ReguaCimaLigada { get; set; } = true;
+    public bool ReguaBaixoLigada { get; set; } = true;
+    /// <summary>Numero na regua a cada N estacas; 0 = automatico.</summary>
+    public int CadaEstaca { get; set; }
+    public bool TextoSolucao { get; set; } = true;
+    public bool TextoExtensao { get; set; } = true;
+    public bool TextoArea { get; set; } = true;
+    /// <summary>Linhas (bands): ordem, visibilidade, titulo e altura de cada uma; nulo = padrao.</summary>
+    public List<Calc.LinhaOpcao>? Linhas { get; set; }
+
+    /// <summary>Copia o que o usuario edita (nao a posicao nem o que foi desenhado).</summary>
+    public void CopiarOpcoes(PavDiagrama de)
+    {
+        Texto = de.Texto; AlturaLinha = de.AlturaLinha; EscalaH = de.EscalaH; Tracking = de.Tracking;
+        Titulo = de.Titulo; ReguaCimaLigada = de.ReguaCimaLigada; ReguaBaixoLigada = de.ReguaBaixoLigada; CadaEstaca = de.CadaEstaca;
+        TextoSolucao = de.TextoSolucao; TextoExtensao = de.TextoExtensao; TextoArea = de.TextoArea;
+        Linhas = de.Linhas?.ToList();
+    }
 }
 
 /// <summary>

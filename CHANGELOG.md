@@ -1,3 +1,14 @@
+## 2.222.0 - PAVIMENTO v0.34.0: diagrama linear do DWG com bands editaveis (janela de propriedades)
+
+Pedido do Heyvid em 22/12/2026, com print de um Profile View: "podemos melhorar o diagrama linear inserido em planta, se baseando nessas bands desse perfil, ele precisa ser mais editavel".
+
+- `C3DPAVDIAGRAMA` > **Propriedades**: janela no molde da aba Bands do Profile View Properties. Lista das bands (uma por faixa, a das areas e a nova "Estacas dos trechos") com caixa de visivel, Title, Height proprio e setas para a ordem; mais Title do diagrama, Text height, Band height, Horizontal scale, Major interval da regua (0 = automatico), regua Top/Bottom e o que o texto das barras mostra (Solucao, Extensao, Area). Com o diagrama ja desenhado, Aplicar redesenha no lugar; U desfaz.
+- Band nova **Estacas dos trechos** (desligada por padrao): escreve de pe a estaca onde cada trecho comeca e acaba, como as bands de dados do perfil.
+- Todos os textos do diagrama passam a usar o Text style **PAV-DIAGRAMA** (criado em Arial na primeira vez, nunca sobrescrito): editar o estilo no STYLE muda o diagrama. Diagrama antigo pega o estilo no proximo redesenho.
+- Sem mexer na janela, o diagrama sai igual ao de antes (mesmas contas e mesmo resumo). Linha nova da via (faixa criada depois) entra no fim da lista, visivel.
+- `Calc/DiagramaLinear`: `LinhaOpcao`, `LinhasPadrao`, `Resolver`, alturas por linha (`Y(i, f)`), texto girado. 95 testes.
+- So compilado na nuvem; build, foto da janela e conferencia no notebook.
+
 ## 2.221.0 - PAVIMENTO v0.33.0: Prolongar faixas interativo (clique na faixa, previa ao vivo, clique nas areas)
 
 - Pedido do Heyvid (22/12/2026, fim da Boa Ventura SL15 GEO): "essa nao prolongou, e o comando precisa me pedir qual faixa quero prolongar, inclusive com o preview in live".

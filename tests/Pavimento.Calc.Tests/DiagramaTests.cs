@@ -94,4 +94,51 @@ public class DiagramaTests
         Assert.True(d.CadaEstaca * 20 * 0.1 >= 40 * 1.5);
         Assert.Empty(d.Barras);
     }
+
+    [Fact]
+    public void BandsMudamOrdemVisibilidadeTituloEAltura()
+    {
+        var e = WaldyrTests.Carregar();
+        if (e == null) return;
+        ModeloPavimento m = ModeloPavimento.Montar(e);
+        int f1 = m.NumerosDeFaixa[0], f2 = m.NumerosDeFaixa[1];
+        (double de, double ate) = m.ExtensaoDaFaixa(f1)!.Value;
+        var trechos = new List<TrechoDiagrama> { new(1, f1, "", de, de + 100, false, "A", 700), new(2, f2, "", de, de + 50, false, "B", 300) };
+        DiagramaLinear padrao = DiagramaLinear.Montar(m, trechos, new OpcoesDiagrama());
+        Assert.Equal(padrao.Titulos.Count * padrao.AlturaLinha, padrao.AlturaTotal, 9);
+        Assert.DoesNotContain(DiagramaLinear.ChaveEstacas, padrao.Chaves);
+
+        // a faixa 2 primeiro, com titulo e altura proprios; a faixa 1 escondida; a band das estacas ligada; o resto segue
+        var o = new OpcoesDiagrama
+        {
+            ReguaBaixo = false, CadaEstaca = 3, TextoArea = false,
+            Linhas = new List<LinhaOpcao>
+            {
+                new(DiagramaLinear.ChaveFaixa(f2), true, "PISTA X", 20),
+                new(DiagramaLinear.ChaveFaixa(f1), false),
+                new(DiagramaLinear.ChaveEstacas, true),
+            },
+        };
+        DiagramaLinear d = DiagramaLinear.Montar(m, trechos, o);
+        Assert.Equal("PISTA X", d.Titulos[0]);
+        Assert.Equal(20, d.Alturas[0], 9);
+        Assert.Equal(DiagramaLinear.ChaveEstacas, d.Chaves[1]);
+        Assert.DoesNotContain(DiagramaLinear.ChaveFaixa(f1), d.Chaves);
+        Assert.Equal(padrao.Titulos.Count, d.Titulos.Count);   // saiu uma faixa, entrou a band das estacas
+        Assert.Equal(0, d.ReguaBaixo, 9);
+        Assert.Equal(3, d.CadaEstaca);
+        Assert.Equal(-d.AlturaTotal, d.Pe, 9);
+        // so o trecho da faixa visivel tem barra, na linha 0, e o texto dela nao traz a area
+        BarraDiagrama b = Assert.Single(d.Barras);
+        Assert.Equal(2, b.Trecho);
+        Assert.Equal(d.Y(0, 0.18), b.YCima, 9);
+        Assert.DoesNotContain(d.Textos, t => t.Texto.Contains("m²"));
+        // estacas do trecho escritas de pe na band delas
+        var dePé = d.Textos.Where(t => Math.Abs(t.Giro) > 1).ToList();
+        Assert.Equal(2, dePé.Count);
+        Assert.All(dePé, t => Assert.InRange(t.Posicao.Y, d.Y(1, 1), d.Y(1, 0)));
+        Assert.NotEqual(padrao.Assinatura(), d.Assinatura());
+        // linha nova na via (nao citada na lista) continua aparecendo
+        Assert.Equal(DiagramaLinear.LinhasPadrao(m, "FAIXA ").Count, DiagramaLinear.Resolver(DiagramaLinear.LinhasPadrao(m, "FAIXA "), o.Linhas).Count);
+    }
 }
