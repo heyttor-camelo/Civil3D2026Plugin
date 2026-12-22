@@ -1,3 +1,8 @@
+## 2.218.2 - PAVIMENTO v0.30.2: ponta torta de milimetros nao da mais cota diagonal no PED
+
+- Causa real da cota diagonal do print (SL13, baia): a ponta da regiao fica torta de poucos milimetros (contorno arredondado ao mm, bordo da baia). A secao da ponta era tirada 1 mm para dentro e pegava so parte da largura, entao a ultima cota ia do bordo externo a um ponto no meio da ponta (e a da largura saia curta). Agora, nas pontas, a secao tambem e tirada 1 cm e 5 cm para dentro e vale a mais larga.
+- Teste novo (PlacasTests.PontaTortaDeMilimetrosNaoDaCotaDiagonal): ponta torta de 3 mm dava cota de 5,39 m na diagonal; agora 4 cotas de 5,00 no bordo e largura 3,00. PED em faixa do SL13 sem mudanca (65 cotas iguais).
+
 ## 2.218.1 - PAVIMENTO v0.30.1: cotas das placas do PED em area recortada (baia)
 
 - Print do Heyvid (22/12/2026, SL13, PED na baia de onibus): a ultima cota das placas saia na diagonal, de um canto a outro da placa. Em regiao recortada (baia, area com chanfro) o corte transversal vem em mais de um pedaco e a cota pegava a ponta do ultimo pedaco, que nem sempre e a de fora. Agora as cotas (e a da largura) usam o ponto mais de fora (e o mais de dentro) da secao pela distancia ao eixo, e cota que nao corre ao longo do bordo (mais que o dobro da placa) nao e desenhada.

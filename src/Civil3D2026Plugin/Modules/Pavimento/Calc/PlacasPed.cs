@@ -128,12 +128,25 @@ public sealed class PlacasPed
         if (n < 1) return null;
         var r = new PlacasPed { Placas = n, Comprimento = compFaixa / n, ComprimentoEixo = comp / n, ComprimentoFaixa = compFaixa, Inicio = s1, Fim = s2, Lado = lado };
         r.Contorno.AddRange(regiao.Aneis());
+        // largura de uma secao (soma dos pedacos)
+        static double Largura(List<(Pt Int, Pt Ext)> c) => c.Sum(x => Dist(x.Int, x.Ext));
         var secoes = new List<(double S, List<(Pt Int, Pt Ext)> Cortes)>();
         for (int k = 0; k <= n; k++)
         {
             double s = s1 + comp * k / n;
             double sc = k == 0 ? s + dentro : k == n ? s - dentro : s;
             var cortes = Secao(sc);
+            if (k == 0 || k == n)
+            {
+                // ponta quase perpendicular mas torta de milimetros (contorno arredondado ao mm, bordo da baia): 1 mm para
+                // dentro a secao pode pegar so parte da largura e a cota da ultima placa sai na diagonal; tenta mais fundo
+                foreach (double fundo in new[] { 0.01, 0.05 })
+                {
+                    double sf = k == 0 ? Math.Min(s + fundo, s2) : Math.Max(s - fundo, s1);
+                    var c2 = Secao(sf);
+                    if (Largura(c2) > Largura(cortes) + 0.01) { cortes = c2; sc = sf; }
+                }
+            }
             if (sc != s)
             {
                 // de volta para a estaca da ponta: as cotas medem ate o canto da placa

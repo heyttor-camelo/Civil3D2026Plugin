@@ -1,4 +1,5 @@
 using Civil3D2026Plugin.Modules.Pavimento.Calc;
+using Clipper2Lib;
 using Xunit;
 
 namespace Civil3D2026Plugin.Modules.Pavimento.Tests;
@@ -16,6 +17,26 @@ public class PlacasTests
     [InlineData(19.0, 0.0, 0)]
     public void DivideEmPlacasIguais(double comprimento, double placa, int esperado)
         => Assert.Equal(esperado, PlacasPed.Dividir(comprimento, placa));
+
+    [Fact]
+    public void PontaTortaDeMilimetrosNaoDaCotaDiagonal()
+    {
+        // print do Heyvid (22/12/2026, SL13, PED na baia): ponta da regiao torta de 3 mm; a secao 1 mm para dentro pegava so
+        // parte da largura e a ultima cota ia do bordo externo a um ponto no meio da ponta
+        var eixo = new EixoRef(new[] { (0.0, 0.0, 0.0), (100.0, 100.0, 0.0) });
+        Paths64 Q(params (double X, double Y)[] p) => new() { new Path64(p.Select(q => new Point64((long)Math.Round(q.X * 1000), (long)Math.Round(q.Y * 1000)))) };
+        // eixo ao longo de X; afastamento + = Y menor (lado direito). Placa de 3 m entre -7 e -10 (Y), de 40 a 60; ponta final torta
+        var reg = new Regiao(Q((40, -7), (40, -10), (59.997, -10), (60, -7)), 0, 0);
+        var p = PlacasPed.Calcular(eixo, reg, 40, 60, new OpcoesPlacas { Placa = 5.0 })!;
+        Assert.Equal(4, p.Placas);
+        foreach (CotaPed c in p.Cotas.Take(4))
+        {
+            Assert.InRange(D(c.A, c.B), 4.99, 5.01);
+            Assert.Equal(-10.0, c.A.Y, 2);
+            Assert.Equal(-10.0, c.B.Y, 2);
+        }
+        Assert.InRange(D(p.Cotas[4].A, p.Cotas[4].B), 2.99, 3.01);
+    }
 
     [Fact]
     public void PedDe19mNaFaixaDaDireita()
