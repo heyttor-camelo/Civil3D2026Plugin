@@ -348,7 +348,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.31.0)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.32.0)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -396,6 +396,11 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
   `C3DPAVTEXTOFAIXAS` (texto que identifica a faixa, inserido por clique com previa no cursor e no sentido da faixa, ou em todas as faixas pela opcao Todas; prefixo na numeracao; muda sozinho quando a faixa e renumerada), `C3DPAVLEGENDA` (legenda das solucoes com trecho lancado, com amostra da hachura; acompanha os trechos),
   `C3DPAVDIVISA` (divisa manual por cliques, com previa: polyline no layer `PAV-DIVISA`, que divide sempre; opcao Bordo desenha no
   `PAV-BORDO`, que vale como bordo do pavimento; os dois layers do proprio desenho sao lidos sempre, sem Configuracao; apagar a linha desfaz),
+  `C3DPAVPROLONGAR` (Prolongar faixas: a faixa cuja linha de fora acaba antes do pavimento segue pela paralela ao eixo; a baia
+  encostada numa faixa adicional sem meio-fio entre elas passa a ser da faixa; nas pontas da via a embocadura entra nas faixas e as
+  faixas de fora levam os raios de esquina; boca de rua lateral, retorno, ciclovia e tira por fora do meio-fio continuam area. Lista
+  o que muda com area, faixa e m2 e pede confirmacao; desenha as divisas em `PAV-DIVISA`, numeros das faixas ficam, areas sao
+  renumeradas, trecho lancado numa area que vira faixa passa para a faixa; U desfaz),
   `C3DPAVZERAR` (DWG copiado de outro viario: volta a Configuracao ao padrao ou apaga tambem trechos, hachuras, diagrama, textos e legenda, com confirmacao),
   `C3DPAVLAYER` (layer do XREF por clique). Em `C3DPAVTRECHO`, Solucao e uma lista de opcoes na linha de comando.
 - Listas: clique no cabecalho ordena; botao direito no cabecalho filtra a coluna (texto, ou um valor da propria coluna). Ao lado das listas, o quadro Propriedades / Camadas mostra os dados do que esta marcado (somas quando sao varias linhas, volumes por camada, placas e juntas do PED); Ctrl+C copia; liga e desliga em Exibir.

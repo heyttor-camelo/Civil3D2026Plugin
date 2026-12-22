@@ -1,3 +1,14 @@
+## 2.220.0 - PAVIMENTO v0.32.0: Prolongar faixas (baia, linha de fora que acaba antes e pontas da via)
+
+- Pedido do Heyvid (22/12/2026): "alguma forma de extend nas faixas, para evitar classificacao de regioes que sao faixas, como areas"; escolheu "Baia inteira vira Faixa 9" (SL13) e pediu a embocadura toda na faixa no inicio da Boa Ventura.
+- Comando novo `C3DPAVPROLONGAR` (botao Prolongar faixas no painel). Nada muda sozinho: lista o que muda (faixa, area, m2), pede confirmacao (Aplicar/Cancelar, padrao Cancelar) e faz tudo num comando so; U desfaz.
+- Tres casos (`Calc/ProlongarFaixas.cs`): faixa cuja linha de fora (meio-fio) acaba antes e a divisa de dentro continua segue pela paralela ao eixo (SL13 fim da obra F1 e F4, SL21 inicio da F4); baia encostada numa faixa adicional pela divisa, sem meio-fio entre elas, passa a ser da faixa (SL13 A16 -> F9); ponta da via (embocadura entre o comeco ou o fim das faixas e o fim do pavimento): as linhas seguem ate o fim do pavimento e as faixas de fora levam os raios de esquina (sobra ate 15 m na transversal e 30 m de comprimento; rua que cruza fica area).
+- As linhas novas vao para o layer `PAV-DIVISA` (como a divisa manual). Numeros das faixas ficam; areas sao renumeradas; trecho lancado numa area que vira faixa passa para a faixa com as mesmas estacas.
+- Ficam de fora: tira por fora do meio-fio, boca de rua lateral, retorno, ciclovia e area por fora do bordo encostada numa faixa principal (A2 do SL21, para C3DPAVUNIR).
+- Divisa manual emenda na linha que ja existe sem vao: o corte da divisa automatica perto da manual agora e no ponto exato (antes ia ao metro inteiro seguinte e sobrava 1 m sem linha).
+- Depois de U/REDO, se as linhas `PAV-DIVISA`/`PAV-BORDO` mudaram, o desenho e relido (antes a divisa desfeita continuava valendo ate Ler o desenho).
+- Conferido em copias: SL13 F1 +245,9 m2, F4 +246,8 m2, A16 (656,3 m2) -> F9 com o trecho dela; SL21 F4 ate 0+03,46 +190,2 m2, A2 intacta; Boa Ventura inicio 0+04,73 a 0+13,25 +63,8 m2 na Faixa 1; SL11 fim da via F1 +105,4 m2 (a rua que cruza fica area); U volta tudo. Testes novos em `ProlongarTests`.
+
 ## 2.219.0 - PAVIMENTO v0.31.0: Dynamic Input de estaca e extensao ao criar e editar trechos (planta e diagrama)
 
 - Pedido do Heyvid (22/12/2026): clicar num ponto e entrar com a estaca final ou a extensao, ao criar o trecho e na edicao, em planta e no diagrama.

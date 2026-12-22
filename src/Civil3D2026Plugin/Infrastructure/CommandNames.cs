@@ -105,6 +105,7 @@ public static class CommandNames
         public const string Legenda = "C3DPAVLEGENDA";
         public const string Zerar = "C3DPAVZERAR";
         public const string DivisaManual = "C3DPAVDIVISA";
+        public const string Prolongar = "C3DPAVPROLONGAR";
         public const string Executar = "C3DPAVEXEC";
     }
 

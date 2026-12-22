@@ -120,7 +120,9 @@ public static class CadeiaBuilder
     /// (maior), e a ligacao inteira sai quando a linha desenhada numa das pontas dela ja esta perto. Sem isso a ligacao de uma
     /// linha de continuidade, de uma boca de rua a outra, virava divisa e criava uma faixa de centimetros junto do bordo.
     /// </summary>
-    public static List<Cadeia> AfastarDe(List<Cadeia> cadeias, List<Cadeia> outras, double dist, double compMin, double distVao = 0)
+    /// <param name="preciso">Corta no ponto exato em que a outra linha comeca ou acaba (e nao no metro inteiro seguinte):
+    /// usado com as divisas manuais, que emendam na linha que ja existe (Prolongar faixas) sem deixar vao.</param>
+    public static List<Cadeia> AfastarDe(List<Cadeia> cadeias, List<Cadeia> outras, double dist, double compMin, double distVao = 0, bool preciso = false)
     {
         var saida = new List<Cadeia>();
         foreach (var c in cadeias)
@@ -133,14 +135,28 @@ public static class CadeiaBuilder
             var vaosFora = distVao > 0
                 ? c.Vaos.Where(x => x.Ate - x.De > 1e-6 && (Perto(x.De, dist) || Perto(x.Ate, dist))).ToList()
                 : new List<(double De, double Ate)>();
+            double? antes = null; bool pertoAntes = false;
+            // ponto entre a e b em que o "perto" muda (a e b com estados diferentes)
+            double Limite(double a, double b, bool pertoEmA)
+            {
+                for (int k = 0; k < 20; k++) { double q = 0.5 * (a + b); if (Perto(q, dist) == pertoEmA) a = q; else b = q; }
+                return pertoEmA ? b : a;
+            }
             foreach (double s in est)
             {
                 double o = c.Afast(s);
                 bool noVao = distVao > 0 && c.Vaos.Any(x => s > x.De + 1e-6 && s < x.Ate - 1e-6);
                 bool perto = Perto(s, noVao ? Math.Max(dist, distVao) : dist)
                     || (noVao && vaosFora.Any(x => s > x.De + 1e-6 && s < x.Ate - 1e-6));
+                if (preciso && antes is double sa && perto != pertoAntes && s - sa > 1e-3)
+                {
+                    double b = Limite(sa, s, pertoAntes);
+                    b = Math.Clamp(b, sa + 1e-3, s - 1e-3);
+                    if (b > sa && b < s) atual.Add(new EstAf(b, c.Afast(b)));
+                }
                 if (perto) { cortou = true; if (atual.Count >= 2) pedacos.Add(atual); atual = new List<EstAf>(); }
                 else atual.Add(new EstAf(s, o));
+                antes = s; pertoAntes = perto;
             }
             if (atual.Count >= 2) pedacos.Add(atual);
             if (!cortou) { saida.Add(c); continue; }

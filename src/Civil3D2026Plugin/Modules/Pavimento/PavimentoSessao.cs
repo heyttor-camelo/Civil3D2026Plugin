@@ -82,7 +82,33 @@ internal sealed class PavSessao
     public void RelerDados()
     {
         Dados = PavimentoStore.Ler(Doc.Database);
-        if (Leitura != null) MontarModelo();
+        if (Leitura == null) return;
+        // U de uma divisa manual ou do Prolongar faixas: as linhas PAV-DIVISA/PAV-BORDO mudaram, a leitura tem de ser refeita
+        if (AssinaturaManuais() != _manuais) { Montar(true); return; }
+        MontarModelo();
+    }
+
+    private string? _manuais;
+
+    /// <summary>Handles das linhas de apoio (PAV-DIVISA, PAV-BORDO) no Model space: muda quando uma e criada ou desfeita.</summary>
+    private string AssinaturaManuais()
+    {
+        var sb = new System.Text.StringBuilder();
+        try
+        {
+            using AcadDb.Transaction tr = Doc.Database.TransactionManager.StartOpenCloseTransaction();
+            var ms = (AcadDb.BlockTableRecord)tr.GetObject(AcadDb.SymbolUtilityServices.GetBlockModelSpaceId(Doc.Database), AcadDb.OpenMode.ForRead);
+            foreach (AcadDb.ObjectId id in ms)
+            {
+                if (!id.ObjectClass.IsDerivedFrom(Autodesk.AutoCAD.Runtime.RXObject.GetClass(typeof(AcadDb.Curve)))) continue;
+                if (tr.GetObject(id, AcadDb.OpenMode.ForRead) is AcadDb.Entity e
+                    && (e.Layer.Equals(PavConfig.LayerDivisaManual, StringComparison.OrdinalIgnoreCase) || e.Layer.Equals(PavConfig.LayerBordoManual, StringComparison.OrdinalIgnoreCase)))
+                    sb.Append(id.Handle.ToString()).Append(';');
+            }
+            tr.Commit();
+        }
+        catch (System.Exception ex) { PluginLog.Aviso(Modulo, "Linhas de apoio: " + ex.Message); }
+        return sb.ToString();
     }
 
     /// <summary>
@@ -190,6 +216,7 @@ internal sealed class PavSessao
         {
             Leitura = null; Modelo = null;
             Leitura = PavimentoReader.Ler(Doc.Database, Dados.Config);
+            _manuais = AssinaturaManuais();
         }
         return MontarModelo();
     }

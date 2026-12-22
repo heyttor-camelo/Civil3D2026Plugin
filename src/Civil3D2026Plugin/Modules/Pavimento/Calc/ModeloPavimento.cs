@@ -268,7 +268,7 @@ public sealed class ModeloPavimento
         {
             // divisa manual manda: a automatica no mesmo lugar sai, e a manual entra sem filtro nenhum
             var manuais = CadeiaBuilder.Montar(m.Eixo, e.DivisasManuais, Cadeia.Divisa, new OpcoesCadeia { TolAfast = op.Divisas.TolAfast, CompMin = 0.5, VaoMax = 0 });
-            divisas = CadeiaBuilder.AfastarDe(divisas, manuais, 0.6, op.Divisas.CompMin);
+            divisas = CadeiaBuilder.AfastarDe(divisas, manuais, 0.6, op.Divisas.CompMin, preciso: true);
             divisas.AddRange(manuais);
         }
         m.Cadeias.AddRange(guias); m.Cadeias.AddRange(divisas);

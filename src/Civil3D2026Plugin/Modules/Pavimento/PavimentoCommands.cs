@@ -15,7 +15,7 @@ namespace Civil3D2026Plugin.Modules.Pavimento;
 /// O usuario escolhe a solucao, clica na faixa (numeros na tela), marca inicio e fim; o plugin fecha a area
 /// pelas divisas da sinalizacao (xref) e pelo bordo do pavimento do Corridor (GUIA/Flange) e desenha a hachura.
 /// </summary>
-public sealed class PavimentoCommands
+public sealed partial class PavimentoCommands
 {
     private const string Modulo = "PAVIMENTO";
 
