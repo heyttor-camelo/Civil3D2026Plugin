@@ -1,3 +1,11 @@
+## 2.221.0 - PAVIMENTO v0.33.0: Prolongar faixas interativo (clique na faixa, previa ao vivo, clique nas areas)
+
+- Pedido do Heyvid (22/12/2026, fim da Boa Ventura SL15 GEO): "essa nao prolongou, e o comando precisa me pedir qual faixa quero prolongar, inclusive com o preview in live".
+- `C3DPAVPROLONGAR` agora pergunta: "Clique na faixa a prolongar [Todas]". Com o cursor sobre uma faixa aparece preenchido o que ela ganharia (areas encostadas na ponta dela e do lado sem meio-fio) e os m2 na dica. Depois do clique: clique nas areas que entram (marca/desmarca, com destaque e m2 sob o cursor; Limpar desmarca), Enter aplica num comando so (U desfaz). Area com meio-fio entre ela e a faixa (boca de rua, A3 e A4 da Boa Ventura em 6+10) so entra se clicada.
+- Na ponta: as linhas da faixa seguem pela paralela ate o fim da area, cada uma do ponto em que acaba (`Calc/ProlongarFaixas.Candidatas`); os raios entram so do lado da faixa (o do outro lado e da faixa vizinha).
+- Todas: a lista automatica de antes, com confirmacao. Correcao: a ponta da via anda pelo meio de cada faixa (antes andava junto do meio-fio e saia do pavimento quando ele afina, por isso o fim da Boa Ventura dava "Nada a prolongar") e para onde comeca a rua que cruza.
+- Bancada (copias): Boa Ventura GEO fim A5 -> Faixa 1 +45,0 m2 (12+08,00 a 12+17,11), U volta 1652,7 m2; Boa Ventura PAV inicio +63,8 m2 e fim +45,0 m2; SL13, SL21 iguais a 2.220.0; SL11 fim F1 +96,1 m2. Candidatas de todas as faixas calculadas uma vez ao abrir (SL13, 10 faixas: 0,63 s; Boa Ventura 23 ms); a previa ao passar o cursor so le o que ja esta pronto.
+
 ## 2.220.0 - PAVIMENTO v0.32.0: Prolongar faixas (baia, linha de fora que acaba antes e pontas da via)
 
 - Pedido do Heyvid (22/12/2026): "alguma forma de extend nas faixas, para evitar classificacao de regioes que sao faixas, como areas"; escolheu "Baia inteira vira Faixa 9" (SL13) e pediu a embocadura toda na faixa no inicio da Boa Ventura.

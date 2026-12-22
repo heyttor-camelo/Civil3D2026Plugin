@@ -48,6 +48,28 @@ internal sealed class PavimentoTela : IDisposable
     public string Titulo { get; set; } = "";
     /// <summary>Limite Alargamento: na escolha, o destaque e a dica mostram so a parte nova da faixa ou da area.</summary>
     public bool SoParteNova { get; set; }
+    /// <summary>
+    /// Na escolha, o que mais mostrar sob o cursor (faixa, area): regiao preenchida e texto da dica (Prolongar faixas: o
+    /// que a faixa ganharia). Chamado so quando a faixa ou a area sob o cursor muda.
+    /// </summary>
+    public Func<int, int, (Regiao? Regiao, string Dica)?>? Extra { get; set; }
+    private string _extraDica = "";
+
+    /// <summary>Regioes fixas preenchidas (marcadas), ate a proxima chamada ou o fim.</summary>
+    public void Fixas(IEnumerable<Regiao> regioes, short cor)
+    {
+        Limpar(_previa);
+        double esp = _vSize / 300.0;
+        foreach (Regiao r in regioes)
+        {
+            foreach (var anel in r.Aneis()) Contorno(anel, cor, esp, _previa);
+            Preencher(r, _previa, cor, null, 90);
+        }
+        try { _ed.UpdateScreen(); } catch (System.Exception) { }
+    }
+
+    /// <summary>Refaz o destaque sob o cursor (depois de marcar ou desmarcar).</summary>
+    public void Redesenhar() { _hoverFaixa = -1; _hoverArea = -1; }
 
     public PavimentoTela(Document doc, ModeloPavimento modelo)
     {
@@ -167,7 +189,7 @@ internal sealed class PavimentoTela : IDisposable
             _hoverFaixa = nf; _hoverArea = na; _hoverNova = SoParteNova;
             RefazerHover();
         }
-        string nova = SoParteNova && !double.IsNaN(_areaNova) ? $"\nAlargamento na vista {Estaca.N(_areaNova, "0.0")} m²" : "";
+        string nova = (SoParteNova && !double.IsNaN(_areaNova) ? $"\nAlargamento na vista {Estaca.N(_areaNova, "0.0")} m²" : "") + _extraDica;
         if (t != null)
         {
             EstAf ea = _m.Eixo.Projetar(p);
@@ -177,7 +199,7 @@ internal sealed class PavimentoTela : IDisposable
             e.AppendToolTipText($"Faixa {unida}\nÁrea {a.Codigo} unida\n{Estaca.N(a.Area.Area, "0.0")} m²" + nova);
         else if (a != null)
             e.AppendToolTipText($"Área {a.Codigo}\nEstaca {Estaca.Texto(a.De)} a {Estaca.Texto(a.Ate)}\n{Estaca.N(a.Area.Area, "0.0")} m²" +
-                (SoParteNova && !double.IsNaN(_areaNova) ? $"\nAlargamento {Estaca.N(_areaNova, "0.0")} m²" : ""));
+                (SoParteNova && !double.IsNaN(_areaNova) ? $"\nAlargamento {Estaca.N(_areaNova, "0.0")} m²" : "") + _extraDica);
     }
 
     private bool _hoverNova;
@@ -198,6 +220,24 @@ internal sealed class PavimentoTela : IDisposable
         }
         if (Modo != Fase.Escolha) return;
         double esp = _vSize / 350.0;
+        _extraDica = "";
+        if (Extra != null)
+        {
+            try
+            {
+                var x = Extra(_hoverFaixa, _hoverArea);
+                if (x is { } v)
+                {
+                    _extraDica = v.Dica.Length > 0 ? "\n" + v.Dica : "";
+                    if (v.Regiao is Regiao rx && !rx.Vazia)
+                    {
+                        foreach (var anel in rx.Aneis()) Contorno(anel, 1, esp * 1.5, _hover);
+                        Preencher(rx, _hover, 1, null, 140);
+                    }
+                }
+            }
+            catch (System.Exception ex) { PluginLog.Diag("PAVIMENTO", "Previa extra: " + ex.Message); }
+        }
         // Alargamento: o contorno inteiro fica fino (so para situar) e a parte nova, que e o que vai ser hachurado, grossa
         double inteiro = SoParteNova ? esp * 0.35 : esp;
         if (_hoverFaixa > 0)
@@ -286,7 +326,9 @@ internal sealed class PavimentoTela : IDisposable
     }
 
     // preenchimento da area ao vivo; se a hachura transiente nao funcionar nesta maquina, fica so o contorno
-    private void Preencher(Regiao r)
+    private void Preencher(Regiao r) => Preencher(r, _previa, CorPrevia, CorSolucao, 110);
+
+    private void Preencher(Regiao r, List<AcadDb.Entity> lista, int cor, Autodesk.AutoCAD.Colors.Color? corReal, byte transparencia)
     {
         if (!_hachuraOk) return;
         foreach (Regiao parte in r.Partes())
@@ -297,9 +339,9 @@ internal sealed class PavimentoTela : IDisposable
                 h = new AcadDb.Hatch();
                 h.SetDatabaseDefaults(_doc.Database);
                 h.SetHatchPattern(AcadDb.HatchPatternType.PreDefined, "SOLID");
-                h.ColorIndex = CorPrevia;
-                if (CorSolucao != null) h.Color = CorSolucao;
-                h.Transparency = new Autodesk.AutoCAD.Colors.Transparency((byte)110);
+                h.ColorIndex = cor;
+                if (corReal != null) h.Color = corReal;
+                h.Transparency = new Autodesk.AutoCAD.Colors.Transparency(transparencia);
                 var aneis = parte.Aneis();
                 for (int i = 0; i < aneis.Count; i++)
                 {
@@ -308,7 +350,7 @@ internal sealed class PavimentoTela : IDisposable
                     h.AppendLoop((i == 0 ? AcadDb.HatchLoopTypes.External : AcadDb.HatchLoopTypes.Default) | AcadDb.HatchLoopTypes.Polyline, loop, bulges);
                 }
                 h.EvaluateHatch(false);
-                if (Por_(h)) _previa.Add(h);
+                if (Por_(h)) lista.Add(h);
             }
             catch (System.Exception ex)
             {

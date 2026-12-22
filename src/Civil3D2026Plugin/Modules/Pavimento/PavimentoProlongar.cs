@@ -11,9 +11,10 @@ namespace Civil3D2026Plugin.Modules.Pavimento;
 public sealed partial class PavimentoCommands
 {
     /// <summary>
-    /// Prolongar faixas (pedido de 22/12/2026): a faixa cuja linha de fora acaba antes do pavimento segue pela paralela ao
-    /// eixo (divisa no layer PAV-DIVISA) e a baia encostada numa faixa sem meio-fio entre elas passa a ser da faixa. Mostra a
-    /// lista, pede confirmacao e faz tudo num comando (U desfaz). Trecho lancado numa area que vira faixa passa para a faixa.
+    /// Prolongar faixas (pedidos de 22/12/2026): clique na faixa; ao passar o cursor aparece o que ela ganharia (areas
+    /// encostadas na ponta, que seguem pela paralela com os raios, e do lado sem meio-fio); depois clique nas areas que
+    /// entram (marca/desmarca; com meio-fio entre a area e a faixa so entra clicando) e Enter aplica. Opcao Todas: a lista
+    /// automatica da via toda, com confirmacao. Um comando so (U desfaz); trecho lancado numa area que vira faixa passa para a faixa.
     /// </summary>
     [CommandMethod(C3DCommands.Pavimento.Prolongar, CommandFlags.Modal)]
     public void Prolongar()
@@ -25,8 +26,112 @@ public sealed partial class PavimentoCommands
         {
             PavSessao s = PavSessao.De(doc);
             if (!Garantir(s, ed) || s.Modelo is not { } m) return;
+            var escolha = EscolherProlongamento(doc, s, m);
+            if (escolha == null) return;
+            if (escolha.Value.Todas)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var (p0, u0, t0) = ProlongarFaixas.Propor(m);
+                PluginLog.Info(Modulo, $"Prolongar faixas (Todas): proposta em {sw.ElapsedMilliseconds} ms");
+                AplicarProlongar(doc, ed, s, m, p0, u0, t0, confirmar: true);
+            }
+            else AplicarProlongar(doc, ed, s, m, new List<Prolongamento>(), escolha.Value.Unir, escolha.Value.Pontas, confirmar: false);
+        }
+        catch (System.Exception ex) { Falha(ex, "prolongar as faixas"); }
+        PavSessao.Avisar();
+    }
+
+    /// <summary>Clique na faixa e nas areas que entram, com previa ao vivo; nulo = cancelou.</summary>
+    private static (bool Todas, List<UniaoBaia> Unir, List<PontaVia> Pontas)? EscolherProlongamento(Document doc, PavSessao s, ModeloPavimento m)
+    {
+        Editor ed = doc.Editor;
+        var cache = new Dictionary<int, List<GanhoFaixa>>();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        List<GanhoFaixa> Cands(int f)
+        {
+            if (cache.TryGetValue(f, out var l)) return l;
+            sw.Restart();
+            l = ProlongarFaixas.Candidatas(m, f);
+            PluginLog.Diag(Modulo, $"Prolongar: candidatas da Faixa {f} ({l.Count}) em {sw.ElapsedMilliseconds} ms");
+            return cache[f] = l;
+        }
+        static Regiao? Juntar(IEnumerable<GanhoFaixa> gs)
+        {
+            var l = gs.ToList();
+            if (l.Count == 0) return null;
+            var c = new Clipper2Lib.Paths64();
+            foreach (GanhoFaixa g in l) c.AddRange(g.Regiao.Caminhos);
+            return new Regiao(Clipper2Lib.Clipper.Union(c, Clipper2Lib.FillRule.NonZero), l[0].Regiao.Ox, l[0].Regiao.Oy);
+        }
+        // as candidatas de todas as faixas antes (no SL13 sao ~0,1 s por faixa): a previa ao passar o cursor fica imediata
+        var tudo = System.Diagnostics.Stopwatch.StartNew();
+        foreach (int f in m.NumerosDeFaixa) Cands(f);
+        PluginLog.Info(Modulo, $"Prolongar: candidatas de {m.NumerosDeFaixa.Count} faixas em {tudo.ElapsedMilliseconds} ms");
+        using var tela = new PavimentoTela(doc, m);
+        tela.Extra = (nf, na) =>
+        {
+            if (nf <= 0) return null;
+            var l = Cands(nf).Where(g => !g.ComMeioFio).ToList();
+            if (l.Count == 0) return (null, "Nada a prolongar nesta faixa");
+            return (Juntar(l), $"Ganharia {Estaca.N(l.Sum(g => g.M2), "0.0")} m² ({string.Join(", ", l.Select(g => g.AreaCodigo))})");
+        };
+        tela.Modo = PavimentoTela.Fase.Escolha;
+        tela.Ligar();
+        int faixa = 0;
+        while (faixa <= 0)
+        {
+            var op = new PromptPointOptions("\nClique na faixa a prolongar") { AllowNone = true };
+            op.Keywords.Add("Todas");
+            PromptPointResult pr = ed.GetPoint(op);
+            if (pr.Status == PromptStatus.Keyword) return (true, new(), new());
+            if (pr.Status != PromptStatus.OK) return null;
+            Pt p = Wcs(ed, pr.Value);
+            faixa = m.FaixaEm(p)?.Numero ?? (m.AreaEm(p)?.UnidaAFaixa ?? 0);
+            if (faixa <= 0) { ed.WriteMessage("\n  Clique dentro de uma faixa (números na tela)."); continue; }
+            if (Cands(faixa).Count == 0) { ed.WriteMessage($"\n  A Faixa {faixa} não tem área encostada."); faixa = 0; }
+        }
+        var cands = Cands(faixa);
+        var marcadas = new HashSet<GanhoFaixa>(cands.Where(g => !g.ComMeioFio));
+        void Mostrar()
+        {
+            tela.Fixas(marcadas.Select(g => g.Regiao), 2);
+            tela.Redesenhar();
+        }
+        tela.Extra = (nf, na) =>
+        {
+            AreaAParte? a = na > 0 ? m.Areas.FirstOrDefault(x => x.Id == na) : null;
+            GanhoFaixa? g = a == null ? null : cands.FirstOrDefault(c => c.AreaCodigo == a.Codigo);
+            if (g == null) return na > 0 ? (null, $"Não encosta na Faixa {faixa}") : null;
+            string estado = marcadas.Contains(g) ? "marcada, clique desmarca" : "clique marca";
+            return (g.Regiao, $"+{Estaca.N(g.M2, "0.0")} m² na Faixa {faixa}{(g.Ponta ? ", pela paralela" : "")}{(g.ComMeioFio ? "\nMeio-fio entre a área e a faixa" : "")}\n{estado}");
+        };
+        Mostrar();
+        while (true)
+        {
+            var op = new PromptPointOptions($"\nÁreas que entram na Faixa {faixa} (clique marca ou desmarca, Enter aplica)") { AllowNone = true };
+            op.Keywords.Add("Limpar");
+            PromptPointResult pr = ed.GetPoint(op);
+            if (pr.Status == PromptStatus.Keyword) { marcadas.Clear(); Mostrar(); continue; }
+            if (pr.Status == PromptStatus.None) break;
+            if (pr.Status != PromptStatus.OK) return null;
+            Pt p = Wcs(ed, pr.Value);
+            AreaAParte? a = m.AreaEm(p);
+            GanhoFaixa? g = a == null ? null : cands.FirstOrDefault(c => c.AreaCodigo == a.Codigo);
+            if (g == null) { ed.WriteMessage(a == null ? "\n  Clique numa área." : $"\n  A área {a.Codigo} não encosta na Faixa {faixa}."); continue; }
+            if (!marcadas.Remove(g)) marcadas.Add(g);
+            ed.WriteMessage($"\n  {g.AreaCodigo} {(marcadas.Contains(g) ? "marcada" : "desmarcada")} (+{Estaca.N(g.M2, "0.0")} m²).");
+            Mostrar();
+        }
+        if (marcadas.Count == 0) { ed.WriteMessage("\n  Nada marcado: nada mudou."); return null; }
+        return (false, marcadas.Where(g => g.Uniao != null).Select(g => g.Uniao!).ToList(),
+            marcadas.Where(g => g.Plano != null).Select(g => g.Plano!).ToList());
+    }
+
+    private static void AplicarProlongar(Document doc, Editor ed, PavSessao s, ModeloPavimento m,
+        List<Prolongamento> pro, List<UniaoBaia> uni, List<PontaVia> pon, bool confirmar)
+    {
+        {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var (pro, uni, pon) = ProlongarFaixas.Propor(m);
             // pontas da via: simula (as paralelas entram, os raios vao para a faixa vizinha) para listar o que muda de fato
             var raiosSim = new List<AjusteArea>();
             var nRaios = new Dictionary<PontaVia, int>();
@@ -43,7 +148,8 @@ public sealed partial class PavimentoCommands
                         foreach (PontaVia p in pon)
                         {
                             double Faixas(ModeloPavimento q) => p.Faixas.Sum(n => q.RegiaoFaixa(n, p.De - 2, p.Ate + 2, false).Area);
-                            var rs = sim.Areas.Where(a => ProlongarFaixas.EhRaio(a, p)).ToList();
+                            var rs = sim.Areas.Where(a => ProlongarFaixas.EhRaio(a, p)
+                                && (p.Ganho == null || p.Ganho.Contem(sim.Eixo.Ponto(a.Referencia)))).ToList();
                             double ganho = Faixas(sim) - Faixas(m) + rs.Sum(a => a.Area.Area);
                             if (ganho < 1) continue;
                             PontaVia q = p with { M2 = ganho };
@@ -74,14 +180,17 @@ public sealed partial class PavimentoCommands
             foreach (PontaVia p in pon)
                 ed.WriteMessage($"\n  {(p.Inicio ? "Início" : "Fim")} da via ({Estaca.Texto(p.De)} a {Estaca.Texto(p.Ate)}): {(p.Faixas.Count == 1 ? "a Faixa " : "as Faixas ")}{string.Join(", ", p.Faixas)} {(p.Faixas.Count == 1 ? "vai" : "vão")} até o fim do pavimento{(nRaios.GetValueOrDefault(p) > 0 ? ", com os raios de esquina" : "")}, +{Estaca.N(p.M2, "0.0")} m² (área {string.Join(", ", p.Areas)}).");
             foreach (UniaoBaia u in uni)
-                ed.WriteMessage($"\n  Área {u.AreaCodigo} (baia, {Estaca.N(u.M2, "0.0")} m²) passa a ser da Faixa {u.Faixa}.");
+                ed.WriteMessage($"\n  Área {u.AreaCodigo} ({Estaca.N(u.M2, "0.0")} m²) passa a ser da Faixa {u.Faixa}.");
             if (naArea > 0) ed.WriteMessage($"\n  {naArea} trecho(s) lançado(s) nessas áreas passam para a faixa, com as mesmas estacas.");
             ed.WriteMessage("\n  Os números das faixas ficam; as áreas são renumeradas. U desfaz.");
-            var ok = new PromptKeywordOptions("\nAplicar? ") { AllowNone = true };
-            ok.Keywords.Add("Aplicar"); ok.Keywords.Add("Cancelar");
-            ok.Keywords.Default = "Cancelar";
-            PromptResult r = ed.GetKeywords(ok);
-            if (r.Status != PromptStatus.OK || r.StringResult != "Aplicar") { ed.WriteMessage("\n  Nada mudou."); return; }
+            if (confirmar)
+            {
+                var ok = new PromptKeywordOptions("\nAplicar? ") { AllowNone = true };
+                ok.Keywords.Add("Aplicar"); ok.Keywords.Add("Cancelar");
+                ok.Keywords.Default = "Cancelar";
+                PromptResult r = ed.GetKeywords(ok);
+                if (r.Status != PromptStatus.OK || r.StringResult != "Aplicar") { ed.WriteMessage("\n  Nada mudou."); return; }
+            }
 
             // 1) divisas pela paralela
             var linhas = pro.Select(p => p.Linha).Concat(pon.SelectMany(p => p.Linhas)).ToList();
@@ -136,9 +245,7 @@ public sealed partial class PavimentoCommands
             s.Gravar();
             if (redesenhar.Count > 0) Redesenhar(doc, s, redesenhar);
             ed.WriteMessage($"\n  {pro.Count + pon.Count} prolongamento(s), {uni.Count} baia(s) unida(s), {mudados.Count} trecho(s) passaram para a faixa. U desfaz.");
-            PluginLog.Info(Modulo, $"Prolongar faixas aplicado: {pro.Count} prolongamentos, {pon.Count} pontas ({raios} raios unidos), {uni.Count} baias, {mudados.Count} trechos de area para faixa, {redesenhar.Count} redesenhados");
+            PluginLog.Info(Modulo, $"Prolongar faixas aplicado: {pro.Count} prolongamentos, {pon.Count} pontas ({raios} raios unidos), {uni.Count} unioes, {mudados.Count} trechos de area para faixa, {redesenhar.Count} redesenhados");
         }
-        catch (System.Exception ex) { Falha(ex, "prolongar as faixas"); }
-        PavSessao.Avisar();
     }
 }

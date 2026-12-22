@@ -552,3 +552,15 @@ Pedido de 22/12/2026: "alguma forma de extend nas faixas, para evitar classifica
 - Ficam de fora: tira por fora do meio-fio, boca de rua lateral, retorno, ciclovia, area por fora do bordo encostada numa faixa principal (A2 do SL21).
 - Ajustes no modelo: o corte da divisa automatica perto da manual e no ponto exato (`AfastarDe(..., preciso: true)`); U/REDO que muda as linhas PAV-DIVISA/PAV-BORDO rele o desenho (`PavSessao.AssinaturaManuais`).
 - Conferencia em copias (bancada): SL13 F1 141+19,92 a 148+18,42 +245,9 m2, F4 ate 146+16,42 +246,8 m2, A16 656,3 m2 -> F9 (trecho de Implantacao da A16 passa para a F9); SL21 F4 desde 0+03,46 +190,2 m2, A2 intacta; Boa Ventura (copia, Corridor 15_RBC_16_RJG_SPLIT) inicio 0+04,73 a 0+13,25 +63,8 m2 na F1, com 2 raios; SL11 fim da via F1 +105,4 m2, cruzamento de 807 m2 fica area; U volta tudo. Testes `ProlongarTests` (via sem ponta nao muda; embocadura com duas faixas e raios entra inteira).
+
+## 7.25 Prolongar faixas interativo (plugin 2.221.0, Pavimento 0.33.0)
+
+Pedido de 22/12/2026 (fim da Boa Ventura, SL15 GEO): "o comando precisa me pedir qual faixa quero prolongar, inclusive com o preview in live".
+
+- Fase 1: "Clique na faixa a prolongar [Todas]" com os numeros das faixas (`PavimentoTela`, fase Escolha). `PavimentoTela.Extra` mostra, preenchido sob o cursor, o que a faixa ganharia (so areas sem meio-fio entre elas e a faixa) e os m2 na dica.
+- Fase 2: clique nas areas (marca/desmarca; `PavimentoTela.Fixas` mostra as marcadas), Limpar, Enter aplica. Area com meio-fio entre ela e a faixa aparece com o aviso e so entra clicada.
+- `Calc/ProlongarFaixas.Candidatas(m, faixa)`: areas com 1 m ou mais de contato com a faixa. Na ponta (`PlanoDaPonta`): anda pelo meio da faixa enquanto ha a area e nao comeca a rua que cruza (pavimento a mais de 15 m alem da faixa); as linhas da faixa que acabam antes do fim da area seguem pela paralela (`Paralela`) do ponto em que acabam; ganho = pavimento entre as paralelas + raios do lado da faixa (o do lado de outra faixa e dela). Do lado: a area inteira (`UniaoBaia`).
+- Aplicar reusa o fluxo de antes (divisas em PAV-DIVISA, simulacao dos raios limitada a regiao ganha, unioes, trechos de area para faixa).
+- Todas: `Propor` de antes; a ponta da via agora anda pelo meio de cada faixa (`Andar`) e cada linha segue do proprio fim (antes: so a linha que acabava no limite, e o passo junto do meio-fio saia do pavimento quando ele afina).
+- Desempenho: candidatas de todas as faixas no inicio (SL13 0,63 s; Boa Ventura 23 ms), previa so le o cache.
+- A3 e A4 da Boa Ventura GEO (6+06 a 6+16, 59,0 e 40,3 m2): pavimento alem do meio-fio dos dois lados, boca de rua/rebaixo; ficam area salvo clique.

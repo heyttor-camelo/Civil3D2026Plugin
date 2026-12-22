@@ -65,4 +65,20 @@ public class ProlongarTests
         Assert.All(m3.Areas, a => Assert.True(a.UnidaAFaixa > 0));
         Assert.Empty(ProlongarFaixas.Propor(m3).Pontas);
     }
+
+    [Fact]
+    public void CliqueNaFaixaMostraAEmbocadura()
+    {
+        var m = ModeloPavimento.Montar(Embocadura());
+        GanhoFaixa g = Assert.Single(ProlongarFaixas.Candidatas(m, 1));
+        Assert.True(g.Ponta);
+        Assert.False(g.ComMeioFio);
+        Assert.NotNull(g.Plano);
+        // a Faixa 1 (-4..0) leva a parte dela da embocadura (10 x 4) e o raio do lado dela (5 x 4)
+        Assert.InRange(g.M2, 55, 65);
+        // via sem ponta: as bocas de rua tem meio-fio entre a area e a faixa (so entram clicadas)
+        var v = ModeloPavimento.Montar(ModeloTests.Via());
+        foreach (int f in v.NumerosDeFaixa)
+            Assert.All(ProlongarFaixas.Candidatas(v, f).Where(c => !c.Ponta), c => Assert.True(c.ComMeioFio || c.M2 < 1000));
+    }
 }
