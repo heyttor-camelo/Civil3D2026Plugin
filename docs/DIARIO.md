@@ -8,6 +8,15 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 22/12/2026 (tarde) - notebook (LAPTOP-11TNS6P8) - 2.221.0 e 2.222.1 (Pavimento 0.33.0 e 0.34.1)
+
+- 2.221.0: `C3DPAVPROLONGAR` interativo (clique na faixa com previa ao vivo dos ganhos, clique nas areas, Enter; Todas = lista automatica). Corrigido o fim da Boa Ventura SL15 GEO (A5 +45,0 m2): a ponta anda pelo meio da faixa e cada linha segue do proprio fim; para onde comeca a rua que cruza. Conferido em copias (Boa Ventura GEO/PAV, SL13, SL21, SL11).
+- 2.222.1: conferida a 2.222.0 da nuvem (diagrama com bands) na copia do VR742 pela bancada; grip de altura com band de Height proprio; "Propriedades do diagrama..." no botao direito. Foto da janela tirada fora do Civil (DrawToBitmap na bancada, `ZZKPB`).
+- Pendente: campos proprios do Dynamic Input (Estaca/Extensao/Delta, `PavimentoCamposDyn.cs`) estao escritos e compilam, SEM commit, aguardando teste na tela. Tentativa as 13:58 falhou: o 2o Civil abriu noutro monitor e o clique/texto do teste cairam no Explorador de Layouts do Civil do Heyvid (sem efeito visivel no log). Proximo teste so quando ele disser que largou o computador, levando a janela de teste para o monitor certo e tirando um screenshot de tela cheia antes do primeiro clique.
+- Bancada: `ZZKNB` (candidatas do prolongar por faixa), `ZZKOB` (diagrama: info/gravar/forcar/mudar/gripN), `ZZKPB` (foto da janela do diagrama); `srcold` = bancada compilada com o codigo antigo (para comparar).
+
+---
+
 ## 22/12/2026 - notebook (LAPTOP-11TNS6P8) - 2.218.1 a 2.220.0 (Pavimento 0.30.1 a 0.32.0)
 
 - 2.218.1/2.218.2: cota diagonal no PED de baia (SL13). Causa: corte da ponta torta em milimetros, tomado 1 mm para dentro; agora a secao da ponta e a mais larga entre 0,01 e 0,05 m. Teste `PontaTortaDeMilimetrosNaoDaCotaDiagonal`.
