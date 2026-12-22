@@ -8,6 +8,16 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 22/12/2026 - notebook (LAPTOP-11TNS6P8) - 2.218.1 a 2.220.0 (Pavimento 0.30.1 a 0.32.0)
+
+- 2.218.1/2.218.2: cota diagonal no PED de baia (SL13). Causa: corte da ponta torta em milimetros, tomado 1 mm para dentro; agora a secao da ponta e a mais larga entre 0,01 e 0,05 m. Teste `PontaTortaDeMilimetrosNaoDaCotaDiagonal`.
+- 2.219.0: Dynamic Input de estaca e extensao ao criar e editar trechos, em planta e no diagrama (`PavimentoEntradaEstaca.cs`). Conferido por script; o campo visual do DYN na tela ainda nao foi visto (o Heyvid estava usando o PC).
+- 2.220.0: `C3DPAVPROLONGAR` (Prolongar faixas): prolongamento pela paralela (SL13 fim da obra, SL21 inicio da F4), baia inteira na faixa adicional (SL13 A16 -> F9) e pontas da via com os raios (Boa Ventura inicio, SL11 fim). Numeros em CHANGELOG e PAVIMENTO-PLANO 7.24.
+- Bancada: copias com xrefs em `C:\Temp\hydro-build\teste-pavimento\mir` (SL13, SL11, Boa Ventura em `mir\bv`, com a sinalizacao copiada) e `tc\w\4` (SL21). A copia da Boa Ventura (`7 BOAVENTURA\VR742-PB-SL12-PAV-PLA-001-R00.dwg`) estava com a Configuracao do Visconde de Ibituruna; na bancada foi trocada para o Corridor 15_RBC_16_RJG_SPLIT e o Alignment 2_R_BOA_VENTURA_C.
+- Pendencias: teste visual do campo DYN num segundo Civil; "Ignorar linha" (clicar numa linha do xref para ela nao dividir); "fora da numeracao" manual pelo botao direito.
+
+---
+
 ## 21/12/2026 (tarde) - nuvem - 2.214.0 (Pavimento 0.26.0): Text style dos textos das faixas
 
 - Textos das faixas com Text style `PAV-FAIXAS` (criado em Arial se nao existir, nunca sobrescrito) e sem fonte dentro do conteudo. So `PavimentoAnotacoes.cs`.
