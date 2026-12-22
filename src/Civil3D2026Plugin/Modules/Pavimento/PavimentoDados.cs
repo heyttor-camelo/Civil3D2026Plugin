@@ -196,6 +196,8 @@ internal sealed class PavDiagrama
     public bool TextoSolucao { get; set; } = true;
     public bool TextoExtensao { get; set; } = true;
     public bool TextoArea { get; set; } = true;
+    /// <summary>Estaca escrita nas pontas de cada barra.</summary>
+    public bool EstacasNasBarras { get; set; } = true;
     /// <summary>Linhas (bands): ordem, visibilidade, titulo e altura de cada uma; nulo = padrao.</summary>
     public List<Calc.LinhaOpcao>? Linhas { get; set; }
 
@@ -204,7 +206,7 @@ internal sealed class PavDiagrama
     {
         Texto = de.Texto; AlturaLinha = de.AlturaLinha; EscalaH = de.EscalaH; Tracking = de.Tracking;
         Titulo = de.Titulo; ReguaCimaLigada = de.ReguaCimaLigada; ReguaBaixoLigada = de.ReguaBaixoLigada; CadaEstaca = de.CadaEstaca;
-        TextoSolucao = de.TextoSolucao; TextoExtensao = de.TextoExtensao; TextoArea = de.TextoArea;
+        TextoSolucao = de.TextoSolucao; TextoExtensao = de.TextoExtensao; TextoArea = de.TextoArea; EstacasNasBarras = de.EstacasNasBarras;
         Linhas = de.Linhas?.ToList();
     }
 }

@@ -27,17 +27,17 @@ public sealed class OpcoesDiagrama
     public bool TextoSolucao { get; set; } = true;
     public bool TextoExtensao { get; set; } = true;
     public bool TextoArea { get; set; } = true;
+    /// <summary>Escreve a estaca nas pontas de cada barra, na folga de cima da propria linha.</summary>
+    public bool EstacasNasBarras { get; set; }
     /// <summary>
     /// Linhas (bands) na ordem em que aparecem, com visibilidade, titulo e altura proprios. Nulo = todas as faixas e as
-    /// areas, na ordem padrao. Linha que existe na via e nao esta na lista entra no fim, visivel (menos a das estacas
-    /// dos trechos, que so aparece se estiver na lista).
+    /// areas, na ordem padrao. Linha que existe na via e nao esta na lista entra no fim, visivel.
     /// </summary>
     public List<LinhaOpcao>? Linhas { get; set; }
 }
 
 /// <summary>
-/// Uma linha (band) do diagrama. Chave: "F" + numero da faixa, <see cref="DiagramaLinear.ChaveAreas"/> ou
-/// <see cref="DiagramaLinear.ChaveEstacas"/>. Titulo vazio = o padrao; Altura 0 = a altura geral das linhas.
+/// Uma linha (band) do diagrama. Chave: "F" + numero da faixa ou <see cref="DiagramaLinear.ChaveAreas"/>. Titulo vazio = o padrao; Altura 0 = a altura geral das linhas.
 /// </summary>
 public sealed record LinhaOpcao(string Chave, bool Visivel = true, string Titulo = "", double Altura = 0);
 
@@ -67,9 +67,9 @@ public sealed record BarraDiagrama(int Trecho, string Solucao, int Linha, double
 public sealed class DiagramaLinear
 {
     public const string Moldura = "MOLDURA", Estacas = "ESTACAS", Grade = "GRADE", Texto = "TEXTO";
-    /// <summary>Chaves das linhas que nao sao de faixa: as areas a parte e a das estacas onde os trechos comecam e acabam.</summary>
-    public const string ChaveAreas = "AREAS", ChaveEstacas = "EST";
-    public const string TituloAreas = "ÁREAS", TituloEstacas = "ESTACAS DOS TRECHOS";
+    /// <summary>Chave da linha das areas a parte (as das faixas sao "F" + numero).</summary>
+    public const string ChaveAreas = "AREAS";
+    public const string TituloAreas = "ÁREAS";
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
     public List<string> Titulos { get; } = new();
@@ -118,7 +118,6 @@ public sealed class DiagramaLinear
         var r = new List<LinhaOpcao>();
         foreach (int n in m.NumerosDeFaixa) r.Add(new LinhaOpcao(ChaveFaixa(n), true, (prefixoFaixa + n.ToString(Br)).Trim()));
         if (m.Areas.Count > 0) r.Add(new LinhaOpcao(ChaveAreas, true, TituloAreas));
-        r.Add(new LinhaOpcao(ChaveEstacas, false, TituloEstacas));
         return r;
     }
 
@@ -182,8 +181,7 @@ public sealed class DiagramaLinear
         d.Inicio = ini; d.Fim = fim;
         d.Largura = (fim - ini) * d.EscalaH;
 
-        // linhas (bands): uma por faixa; as areas, em tantas linhas quantas precisarem para nao se sobrepor; e a das
-        // estacas dos trechos. Ordem, visibilidade, titulo e altura vem das opcoes
+        // linhas (bands): uma por faixa; as areas, em tantas linhas quantas precisarem para nao se sobrepor. Ordem, visibilidade, titulo e altura vem das opcoes
         double hMenor = 0.667 * h;
         var fins = new List<double>();
         var faixaArea = new Dictionary<string, int>();
@@ -195,7 +193,6 @@ public sealed class DiagramaLinear
         }
         var linhaFaixa = new Dictionary<int, int>();
         var linhaArea = new Dictionary<string, int>();
-        int linhaEstacas = -1;
         foreach (LinhaOpcao l in Resolver(LinhasPadrao(m, o.PrefixoFaixa), o.Linhas))
         {
             if (!l.Visivel) continue;
@@ -209,13 +206,6 @@ public sealed class DiagramaLinear
                     d.Titulos.Add(i > 0 ? "" : l.Titulo.Length > 0 ? l.Titulo : TituloAreas);
                     d.Chaves.Add(l.Chave); d.Alturas.Add(alt);
                 }
-            }
-            else if (l.Chave == ChaveEstacas)
-            {
-                linhaEstacas = d.Titulos.Count;
-                d.Titulos.Add(l.Titulo.Length > 0 ? l.Titulo : TituloEstacas);
-                d.Chaves.Add(l.Chave);
-                d.Alturas.Add(l.Altura > 0 ? alt : Math.Max(H, LarguraDoTexto("000+00,00", hMenor) + hMenor));
             }
             else
             {
@@ -348,28 +338,34 @@ public sealed class DiagramaLinear
                 d.Textos.Add(new TextoDiagrama(new Pt(0.5 * (x1 + x2), Y(linha, 0.22)), a.Codigo, hMenor, true, Grade));
             }
 
-        // estacas dos trechos: onde cada trecho desenhado comeca e acaba, escritas de pe, como numa band de perfil
-        if (linhaEstacas >= 0)
-        {
-            var vistas = new SortedSet<double>();
-            foreach (BarraDiagrama b in d.Barras)
+        // estaca nas pontas de cada barra, na folga de cima da linha dela (divisa de dois trechos: uma so); quando duas
+        // ficam coladas, so a primeira tem texto
+        if (o.EstacasNasBarras)
+            for (int linha = 0; linha < linhas; linha++)
             {
-                TrechoDiagrama t = porId[b.Trecho];
-                vistas.Add(Math.Round(Math.Clamp(t.Inicio, ini, fim), 2));
-                vistas.Add(Math.Round(Math.Clamp(t.Fim, ini, fim), 2));
+                double folga = 0.17 * d.Alturas[linha];
+                double ht = Math.Min(hMenor, folga / 1.15);
+                if (ht < 0.3 * h) continue;
+                var vistas = new SortedSet<double>();
+                foreach (BarraDiagrama b in d.Barras.Where(b => b.Linha == linha))
+                {
+                    TrechoDiagrama t = porId[b.Trecho];
+                    vistas.Add(Math.Round(Math.Clamp(t.Inicio, ini, fim), 2));
+                    vistas.Add(Math.Round(Math.Clamp(t.Fim, ini, fim), 2));
+                }
+                double livre = double.MinValue, y = Y(linha, 0.09);
+                foreach (double e in vistas)
+                {
+                    int inteira = (int)Math.Floor(e / 20.0 + 1e-9);
+                    string texto = inteira.ToString(Br) + "+" + (e - inteira * 20.0).ToString("00.00", Br);
+                    double w = LarguraDoTexto(texto, ht);
+                    if (w > d.Largura) continue;
+                    double x = Math.Clamp(d.X(e), 0.5 * w + 0.2 * ht, d.Largura - 0.5 * w - 0.2 * ht);
+                    if (x - 0.5 * w < livre) continue;
+                    livre = x + 0.5 * w + 0.6 * ht;
+                    d.Textos.Add(new TextoDiagrama(new Pt(x, y), texto, ht, true, Estacas));
+                }
             }
-            double ultimo = double.MinValue, yc = Y(linhaEstacas, 0.5), y1 = Y(linhaEstacas, 0), marca = 0.5 * hMenor;
-            foreach (double e in vistas)
-            {
-                double x = d.X(e);
-                d.Linhas.Add(new LinhaDiagrama(new Pt(x, y1), new Pt(x, y1 - marca), Estacas));
-                if (x - ultimo < 1.4 * hMenor) continue;   // estacas coladas: so a primeira tem texto
-                ultimo = x;
-                int inteira = (int)Math.Floor(e / 20.0 + 1e-9);
-                string texto = inteira.ToString(Br) + "+" + (e - inteira * 20.0).ToString("00.00", Br);
-                d.Textos.Add(new TextoDiagrama(new Pt(x, yc), texto, hMenor, true, Estacas, Giro: Math.PI / 2));
-            }
-        }
         return d;
     }
 

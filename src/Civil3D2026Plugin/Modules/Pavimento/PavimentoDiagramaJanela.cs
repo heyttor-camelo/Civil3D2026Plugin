@@ -20,7 +20,7 @@ internal static class PavimentoDiagramaJanela
         => double.TryParse(t.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
 
     private static string NomeDaChave(LinhaOpcao padrao)
-        => padrao.Chave == DiagramaLinear.ChaveAreas ? "Áreas" : padrao.Chave == DiagramaLinear.ChaveEstacas ? "Estacas dos trechos" : "Faixa " + padrao.Chave[1..];
+        => padrao.Chave == DiagramaLinear.ChaveAreas ? "Áreas" : "Faixa " + padrao.Chave[1..];
 
     /// <summary>
     /// <paramref name="atual"/>: propriedades em edicao; <paramref name="padrao"/>: as linhas que a via tem, com o titulo
@@ -30,9 +30,9 @@ internal static class PavimentoDiagramaJanela
     {
         var d = new DialogoNativo("Propriedades do diagrama linear",
             "Diagrama linear do pavimento desenhado no DWG.\n\n" +
-            "Bands: uma linha por faixa, a das áreas e a das estacas dos trechos. Marque as que aparecem, mude o título e a " +
+            "Bands: uma linha por faixa e a das áreas. Marque as que aparecem, mude o título e a " +
             "altura (em branco = altura geral) e use as setas para a ordem.\n" +
-            "Estacas dos trechos: escreve a estaca onde cada trecho começa e acaba.\n" +
+            "Station labels: escreve a estaca nas pontas de cada barra, na própria linha da faixa.\n" +
             "Text height: os demais tamanhos acompanham. A fonte vem do Text style PAV-DIAGRAMA, que você edita no STYLE.\n" +
             "Horizontal scale: unidades do desenho por metro de via.\n" +
             "Major interval: estacas entre os números da régua (0 = automático).\n" +
@@ -110,6 +110,7 @@ internal static class PavimentoDiagramaJanela
         WF.CheckBox tSol = d.Caixa("Solução", atual.TextoSolucao, "Nome da solução na barra.");
         WF.CheckBox tExt = d.Caixa("Extensão", atual.TextoExtensao, "Extensão do trecho na barra.");
         WF.CheckBox tArea = d.Caixa("Área", atual.TextoArea, "Área do trecho na barra.");
+        WF.CheckBox tEst = d.Caixa("Nas pontas das barras", atual.EstacasNasBarras, "Estaca onde cada trecho começa e acaba, escrita acima da barra.");
         d.Adicionar(DialogoNativo.Campos(
             (d.Rotulo("Title", "Título em cima do diagrama."), titulo),
             (d.Rotulo("Text height", "Altura do texto."), texto),
@@ -117,7 +118,8 @@ internal static class PavimentoDiagramaJanela
             (d.Rotulo("Horizontal scale", "Unidades do desenho por metro de via."), escala),
             (d.Rotulo("Major interval", "Estacas entre os números da régua. 0 = automático."), cada),
             (d.Rotulo("Station ruler", "Réguas de estacas."), DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight, rCima, rBaixo)),
-            (d.Rotulo("Bar label", "O que o texto de cada barra mostra."), DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight, tSol, tExt, tArea))));
+            (d.Rotulo("Bar label", "O que o texto de cada barra mostra."), DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight, tSol, tExt, tArea)),
+            (d.Rotulo("Station labels", "Estaca nas pontas de cada barra."), tEst)));
         d.LarguraMinima = 480;
 
         WF.Button padraoBtn = d.NoRodape(d.Botao("Padrão", "Volta às bands e às medidas padrão."));
@@ -128,7 +130,7 @@ internal static class PavimentoDiagramaJanela
             foreach (LinhaOpcao l in padrao) Linha(l);
             titulo.Text = tituloPadrao; texto.Text = p.Texto.ToString("0.###", Br); altura.Text = p.AlturaLinha.ToString("0.###", Br);
             escala.Text = p.EscalaH.ToString("0.####", Br); cada.Text = "0";
-            rCima.Checked = rBaixo.Checked = tSol.Checked = tExt.Checked = tArea.Checked = true;
+            rCima.Checked = rBaixo.Checked = tSol.Checked = tExt.Checked = tArea.Checked = tEst.Checked = true;
         };
 
         PavDiagrama? resultado = null;
@@ -149,7 +151,7 @@ internal static class PavimentoDiagramaJanela
                 string alt = (r.Cells[3].Value as string ?? "").Trim();
                 double av = 0;
                 if (alt.Length > 0 && (!Num(alt, out av) || av < 0.05 || av > 10000)) { d.Aviso("Height inválido na band " + NomeDaChave(p) + "."); grade.CurrentCell = r.Cells[3]; return false; }
-                alguma |= ver && p.Chave != DiagramaLinear.ChaveEstacas;
+                alguma |= ver;
                 // titulo igual ao padrao fica em branco: assim acompanha o prefixo e a renumeracao das faixas
                 linhas.Add(new LinhaOpcao(p.Chave, ver, t == p.Titulo ? "" : t, av));
             }
@@ -162,7 +164,7 @@ internal static class PavimentoDiagramaJanela
                 Texto = h, AlturaLinha = a, EscalaH = k, Tracking = atual.Tracking, CadaEstaca = n,
                 Titulo = tit == tituloPadrao ? null : tit,
                 ReguaCimaLigada = rCima.Checked, ReguaBaixoLigada = rBaixo.Checked,
-                TextoSolucao = tSol.Checked, TextoExtensao = tExt.Checked, TextoArea = tArea.Checked,
+                TextoSolucao = tSol.Checked, TextoExtensao = tExt.Checked, TextoArea = tArea.Checked, EstacasNasBarras = tEst.Checked,
                 Linhas = padraoLinhas ? null : linhas,
             };
             return true;

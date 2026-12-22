@@ -38,7 +38,7 @@ internal static class PavimentoDiagramaDwg
             PrefixoFaixa = dados.Config.PrefixoFaixa ?? PavConfig.PrefixoPadrao,
             Titulo = d.Titulo ?? TituloPadrao(dados),
             ReguaCima = d.ReguaCimaLigada, ReguaBaixo = d.ReguaBaixoLigada, CadaEstaca = d.CadaEstaca,
-            TextoSolucao = d.TextoSolucao, TextoExtensao = d.TextoExtensao, TextoArea = d.TextoArea, Linhas = d.Linhas,
+            TextoSolucao = d.TextoSolucao, TextoExtensao = d.TextoExtensao, TextoArea = d.TextoArea, EstacasNasBarras = d.EstacasNasBarras, Linhas = d.Linhas,
         });
     }
 

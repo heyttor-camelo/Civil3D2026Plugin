@@ -1,3 +1,12 @@
+## 2.224.0 - PAVIMENTO v0.36.0: estaca nas pontas das barras do diagrama linear; sai a band "Estacas dos trechos"
+
+Pedido do Heyvid em 22/12/2026 (print do diagrama na prancha, seta na divisa de duas barras): "podia inserir as estacas aqui tambem no diagrama, sem aquela band extra, serve de nada".
+
+- A estaca onde cada trecho comeca e acaba e escrita na propria linha da faixa, na folga acima da barra (uma so na divisa de dois trechos; estacas coladas: so a primeira; nas pontas do diagrama o texto fica dentro da moldura). Layer DL_ESTACAS, Text style PAV-DIAGRAMA.
+- Ligado por padrao, inclusive nos diagramas ja desenhados (ganham as estacas no proximo redesenho). Desliga em Propriedades do diagrama > Station labels.
+- A band "Estacas dos trechos" da 2.222.0 foi retirada (quem a ligou deixa de ve-la).
+- 95 testes. So compilado na nuvem; conferencia no notebook.
+
 ## 2.223.0 - PAVIMENTO v0.35.0: campos Estaca, Extensao e Delta junto ao cursor (Dynamic Input)
 
 - Pedido do Heyvid (22/12/2026): "aqui no dinamic input so aparece coordenadas, nao aparece opcao pra lancar a estaca (final ou inicio, a depender do grip) e nem a opcao de lancar Delta ou distancia absoluta".
