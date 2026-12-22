@@ -329,15 +329,7 @@ internal static class PavimentoAnotacoes
                 AcadDb.ObjectId layerSol = PavimentoHatch.LayerDaSolucao(tr, db, dados.Config, sol);
                 var hat = new AcadDb.Hatch();
                 Por(db, tr, ms, hat, layerSol, MarcaLegenda, l.Entidades);
-                string padrao = string.IsNullOrWhiteSpace(sol.Padrao) ? "SOLID" : sol.Padrao.Trim().ToUpperInvariant();
-                try { hat.SetHatchPattern(AcadDb.HatchPatternType.PreDefined, padrao); }
-                catch (System.Exception) { padrao = "SOLID"; hat.SetHatchPattern(AcadDb.HatchPatternType.PreDefined, padrao); }
-                if (padrao != "SOLID")
-                {
-                    hat.PatternScale = Math.Max(0.001, sol.Escala);
-                    hat.PatternAngle = sol.Angulo * Math.PI / 180.0;
-                    hat.SetHatchPattern(AcadDb.HatchPatternType.PreDefined, padrao);
-                }
+                PavPadroes.Aplicar(hat, db, sol.Padrao, sol.Escala, sol.Angulo);
                 hat.Associative = false;
                 hat.HatchStyle = AcadDb.HatchStyle.Normal;
                 double x1 = l.X + margem, x2 = x1 + larguraAmostra, y1 = l.Y + yc + 0.5 * altAmostra, y2 = l.Y + yc - 0.5 * altAmostra;

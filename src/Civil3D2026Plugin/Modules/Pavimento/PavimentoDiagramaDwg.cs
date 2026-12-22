@@ -217,15 +217,7 @@ internal static class PavimentoDiagramaDwg
             {
                 var h = new AcadDb.Hatch();
                 Por(h, PavimentoHatch.LayerDaSolucao(tr, db, dados.Config, sol), MarcaBarra, t.Id);
-                string padrao = string.IsNullOrWhiteSpace(sol.Padrao) ? "SOLID" : sol.Padrao.Trim().ToUpperInvariant();
-                try { h.SetHatchPattern(AcadDb.HatchPatternType.PreDefined, padrao); }
-                catch (System.Exception) { padrao = "SOLID"; h.SetHatchPattern(AcadDb.HatchPatternType.PreDefined, padrao); }
-                if (padrao != "SOLID")
-                {
-                    h.PatternScale = Math.Max(0.001, sol.Escala);
-                    h.PatternAngle = sol.Angulo * Math.PI / 180.0;
-                    h.SetHatchPattern(AcadDb.HatchPatternType.PreDefined, padrao);
-                }
+                PavPadroes.Aplicar(h, db, sol.Padrao, sol.Escala, sol.Angulo);
                 h.Associative = false;
                 h.HatchStyle = AcadDb.HatchStyle.Normal;
                 var loop = new Point2dCollection

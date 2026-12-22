@@ -29,7 +29,7 @@ internal static class PavimentoDialogos
     /// (Index Color / True Color) e devolve a cor escolhida; <paramref name="corDe"/> da a cor para pintar o quadro.
     /// </summary>
     internal static (WF.Form Janela, Func<SolucaoEditada?> Resultado) CriarSolucao(PavSolucao atual, bool nova, IEnumerable<string> outrosNomes,
-        Func<PavSolucao, bool>? escolherCor, Func<PavSolucao, SD.Color> corDe)
+        Func<PavSolucao, bool>? escolherCor, Func<PavSolucao, SD.Color> corDe, Func<(List<ItemPadrao> Itens, string? Falha)>? patterns = null)
     {
         var d = new DialogoNativo(nova ? "Nova solução" : "Editar solução - " + atual.Nome,
             "Solução: tipo de tratamento do pavimento aplicado aos trechos.\n\n" +
@@ -69,6 +69,29 @@ internal static class PavimentoDialogos
         var padrao = d.Dica(new WF.ComboBox { DropDownStyle = WF.ComboBoxStyle.DropDown, Width = 140, FlatStyle = WF.FlatStyle.System }, "Hatch pattern da solução em planta.");
         padrao.Items.AddRange(Padroes.Cast<object>().ToArray());
         padrao.Text = string.IsNullOrWhiteSpace(atual.Padrao) ? "SOLID" : atual.Padrao;
+        var padraoBtn = d.Botao("...", "Escolher o Hatch pattern pela amostra, como na Hatch Pattern Palette.");
+        padraoBtn.AutoSize = false; padraoBtn.Width = 30; padraoBtn.Height = 22;
+        padraoBtn.Enabled = patterns != null;
+        padraoBtn.Click += (_, _) =>
+        {
+            try
+            {
+                var (itens, falha) = patterns!();
+                var (j, r) = PavimentoPadraoJanela.Criar(itens, padrao.Text.Trim(), falha);
+                using (j)
+                    if (j.ShowDialog(d.Form) == WF.DialogResult.OK && r() is string nomeP)
+                    {
+                        if (!padrao.Items.Contains(nomeP)) padrao.Items.Add(nomeP);
+                        padrao.Text = nomeP;
+                    }
+            }
+            catch (System.Exception ex)
+            {
+                DialogoNativo.Registrar("PAVIMENTO", "Janela da solução: escolha do Hatch pattern", ex);
+                d.Aviso("Não deu para abrir a lista de patterns. Log: Ctrl+Shift+L.");
+            }
+        };
+        WF.FlowLayoutPanel linhaPadrao = DialogoNativo.Fluxo(WF.FlowDirection.LeftToRight, padrao, padraoBtn);
         var escala = d.Dica(new WF.TextBox { Text = atual.Escala.ToString("0.###", Br), Width = 70 }, "Pattern scale.");
         var angulo = d.Dica(new WF.TextBox { Text = atual.Angulo.ToString("0.#", Br), Width = 70 }, "Pattern angle, em graus.");
         var peso = d.Dica(new WF.ComboBox { DropDownStyle = WF.ComboBoxStyle.DropDownList, Width = 140, FlatStyle = WF.FlatStyle.System }, "Lineweight do layer da solução.");
@@ -86,13 +109,13 @@ internal static class PavimentoDialogos
             (d.Rotulo("Descrição", "Descrição do tratamento."), desc),
             (d.Rotulo("Color", "Color do layer da solução: Index Color ou True Color."), linhaCor),
             (d.Rotulo("Lineweight", "Lineweight do layer da solução."), peso),
-            (d.Rotulo("Hatch pattern", "Hatch pattern da solução em planta."), padrao),
+            (d.Rotulo("Hatch pattern", "Hatch pattern da solução em planta."), linhaPadrao),
             (d.Rotulo("Scale", "Pattern scale. Não vale para SOLID."), escala),
             (d.Rotulo("Angle", "Pattern angle, em graus. Não vale para SOLID."), angulo),
             (d.Rotulo("Placa (m)", dicaPlaca), placa));
         d.Dica(corTxt, "Color do layer: número do Index Color ou R,G,B do True Color.");
         // so a descricao estica com a janela
-        foreach (WF.Control c in new WF.Control[] { nome, linhaCor, peso, padrao, escala, angulo, placa }) c.Anchor = WF.AnchorStyles.Left;
+        foreach (WF.Control c in new WF.Control[] { nome, linhaCor, peso, linhaPadrao, escala, angulo, placa }) c.Anchor = WF.AnchorStyles.Left;
         d.Adicionar(campos);
 
         SolucaoEditada? resultado = null;

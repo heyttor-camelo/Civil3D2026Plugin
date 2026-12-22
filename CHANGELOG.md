@@ -1,3 +1,9 @@
+## 2.216.0 - PAVIMENTO v0.28.0: janela para escolher o Hatch pattern pela amostra
+
+- Pedido do Heyvid (22/12/2026): botao `...` ao lado do Hatch pattern na janela da solucao abre a escolha no jeito da Hatch Pattern Palette: abas All, ANSI, ISO, Other Predefined e Custom, amostra desenhada de cada pattern, Search pelo nome e pela descricao, duplo clique escolhe e a descricao do marcado aparece no rodape.
+- A lista vem dos arquivos de verdade: acad.pat ou acadiso.pat conforme o MEASUREMENT do desenho, e Custom com os .pat das pastas de Support (um pattern por arquivo, de mesmo nome). Leitor de .pat em Calc (LeitorPat, com testes; aceita ANSI, UTF-8 e UTF-16). Leitura em cache: 13 ms na primeira vez, 2 ms depois; janela aberta em ~0,2 s com 61 amostras.
+- Hachuras da planta, do diagrama linear e da legenda aplicam o pattern com o tipo certo (PreDefined ou CustomDefined); nome que nao existe vira SOLID com aviso no log.
+
 ## 2.215.0 - PAVIMENTO v0.27.0: cores padrao das solucoes em True Color (RGB)
 
 Pedido do Heyvid em 22/12/2026: "padrao das cores dos diagramas ja em rgb".

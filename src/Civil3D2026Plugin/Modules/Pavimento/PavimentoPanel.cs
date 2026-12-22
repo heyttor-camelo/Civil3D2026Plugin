@@ -1986,7 +1986,13 @@ internal sealed class PavimentoPanel : SW.Window
                 Autodesk.AutoCAD.Colors.Color? c = PedirCor(copia);
                 return c != null && PavCor.Por(copia, c);
             },
-            copia => { var (r, g, b) = PavCor.Rgb(copia); return System.Drawing.Color.FromArgb(r, g, b); });
+            copia => { var (r, g, b) = PavCor.Rgb(copia); return System.Drawing.Color.FromArgb(r, g, b); },
+            () =>
+            {
+                var db = (_doc ?? AcApp.DocumentManager.MdiActiveDocument).Database;
+                List<ItemPadrao> itens = PavPadroes.Listar(db, out string? falha);
+                return (itens, falha);
+            });
         using (janela)
         {
             if (AcApp.ShowModalDialog(janela) != WF.DialogResult.OK || resultado() is not { } e) return;

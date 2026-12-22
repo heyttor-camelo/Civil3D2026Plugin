@@ -348,7 +348,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.27.0)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.28.0)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -362,7 +362,7 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
   formulas; "Copiar" leva as tabelas para colar. O volume vem das Camadas da solucao (material e espessura).
   Roda = zoom, arrastar = pan, clique marca na lista, duplo clique = zoom no desenho, botao direito = menu do item.
   Passar o cursor numa linha, num objeto do visor ou numa solucao da legenda destaca o item no desenho.
-- Solucoes: nome, descricao, Camadas, layer proprio (`PAV-SOL-<solucao>`) e Hatch pattern. Color e Lineweight da solucao sao os do layer
+- Solucoes: nome, descricao, Camadas, layer proprio (`PAV-SOL-<solucao>`) e Hatch pattern. O `...` ao lado do Hatch pattern abre a escolha pela amostra (abas ANSI, ISO, Other Predefined, Custom e Search), com os patterns do acad.pat/acadiso.pat e os .pat das pastas de Support. Color e Lineweight da solucao sao os do layer
   (hachuras ByLayer): clique no quadro da cor (lista ou legenda) abre a janela de cor do AutoCAD, Index Color ou True Color;
   botao direito troca Color, Lineweight e Hatch pattern.
 - Configuracao (janela propria; layers por lista com caixa de marcar ou clicando no desenho): Corridors (um ou varios do mesmo viario, com caixa de marcar; podem ser por data shortcut, so sao lidos), Alignment de referencia (o do centro, o mesmo para todos), Link code do topo do
