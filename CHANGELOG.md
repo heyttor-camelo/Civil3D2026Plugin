@@ -14,6 +14,7 @@
 - A estaca inicial que voce deu ao alinhamento de um eixo continua quando o eixo muda (antes voltava para zero).
 - Via desenhada com a ponta quase encostada em outra (a menos de 1 m): o alinhamento, os Profiles e as elevacoes tambem vao ate o eixo dela, como a pista ja ia. Antes as elevacoes daquela via ficavam deslocadas dessa distancia.
 - A Surface e a vista 3D passam por toda quebra de rampa, mesmo sem curva vertical, e ficam a menos de 5 mm do Profile nas chegadas das intersecoes (antes, ate 1,5 cm).
+- Conferida sem tela dentro do Civil 3D (CAMELO), OK 672, FALHA 0: o comando com respostas digitadas, a Superelevation nativa, o Profile do bordo e um Corridor com pista de catalogo a cada mudanca, o Greide em 12 mudancas seguidas do eixo, salvar e reabrir, e de novo a Surface, os Profiles e os pontos no meio-fio das versoes anteriores. Rede de 11 x 11 vias: 2,0 s para criar a Surface e 2,4 a 2,6 s para acompanhar um raio. Puxar a seta e os quadradinhos com o mouse so pode ser visto na tela.
 
 ## 2.228.0 - VIARIO v0.22.0: ponto de alargamento arrastado no meio-fio, na planta e na vista 3D
 

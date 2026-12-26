@@ -17,6 +17,7 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 - Os eixos dos objetos do Civil e das elevacoes sao sempre os de `ViarioResult.Axes` (com a ponta quase encostada levada ate o outro eixo), nunca os desenhados: a estaca de um ponto tem de ser a mesma na rede, no alinhamento e no Profile. As funcoes nem recebem mais os desenhados.
 - `Entities.Clear()` num Alignment volta a estaca inicial para zero; `BuildEntities` devolve a que ele tinha.
 - Achados da API do Civil 2026, medidos com `tests/viario/civil/SondaSuper.cs` e `SondaCorredor.cs`: caimento e fracao, negativo quando desce do eixo para o bordo; o Civil cria sozinho uma curva por arco e as estacas Begin e End alignment, com zero; refazer a geometria apaga as outras, e a colecao vem vazia ate alguem ler `SuperelevationCurves.Count`; `Profile.OffsetParameters.Stations` aceita um caimento por estaca (a estaca e a do eixo pai) e o perfil so acompanha no fim do comando; LaneSuperelevationAOR, LaneOutsideSuperMultiLayer e LaneOutsideSuperWithWidening seguem o Alignment com diferenca 0,00000, e a BasicLane ignora.
+- Conferida sem tela no CAMELO (`tests/viario/civil`, nove rodadas em e08baad: 672 OK, 0 falhas) e entregue so como DLL numerada (Civil dele aberto).
 - Pendencias: teste do Heyvid na tela (puxar a seta e os quadradinhos com o mouse; previa na planta).
 
 ---
