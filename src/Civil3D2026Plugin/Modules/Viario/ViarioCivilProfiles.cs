@@ -184,6 +184,10 @@ internal static class ViarioCivilProfiles
                     SyncPavement(tr, axis, side, edge, edgeId, al, tied.IsNull ? grade.Id : tied, relevo.Caimento(axis.Key, -side), religar, como, report);
                 }
             }
+            catch (PerfilRecusado ex)
+            {
+                report.Messages.Add(ex.Message);
+            }
             catch (System.Exception ex)
             {
                 report.Messages.Add($"Perfis do eixo {axis.Key}: {ex.Message}");
@@ -200,10 +204,22 @@ internal static class ViarioCivilProfiles
                 if (!id.IsNull && !id.IsErased && voltas[curb.Key].FirstOrDefault(v => MesmoArco(v.Volta.Seg!, curb.Arc)) is VoltaVertical volta && TemElevacao(volta.Volta.AxisA))
                     SyncCurb(tr, (CivilDb.Alignment)tr.GetObject(id, AcadDb.OpenMode.ForRead), curb, volta, relevo, como, report);
             }
+            catch (PerfilRecusado ex)
+            {
+                report.Messages.Add(ex.Message);
+            }
             catch (System.Exception ex)
             {
                 report.Messages.Add($"Perfil do curb return {curb.Key}: {ex.Message}");
             }
+        }
+    }
+
+    /// <summary>O Civil nao aceitou as PVIs; a mensagem ja diz de qual perfil.</summary>
+    private sealed class PerfilRecusado : System.Exception
+    {
+        public PerfilRecusado(string mensagem) : base(mensagem)
+        {
         }
     }
 
@@ -329,13 +345,16 @@ internal static class ViarioCivilProfiles
         }
 
         if (erro is not null)
-            throw new InvalidOperationException($"{p.Name}: {erro}");
+            throw new PerfilRecusado($"\"{p.Name}\" nao pode ser refeito ({erro}). Apague esse Profile e rode C3DVIARIOCIVIL > Perfis > Refazer.");
         Tag(tr, id, key, role, 0, geom, MethodLayout);
         return id;
     }
 
     private static void LancarPvis(CivilDb.Profile p, IReadOnlyList<Pvi> pvis, double s0, double s1)
     {
+        // Com curva vertical presa nela, o Civil recusa tirar a PVI: as curvas saem antes.
+        foreach (CivilDb.ProfileEntity e in p.Entities.Cast<CivilDb.ProfileEntity>().Where(e => e.EntityType != CivilDb.ProfileEntityType.Tangent).ToList())
+            p.Entities.Remove(e);
         CivilDb.ProfilePVICollection c = p.PVIs;
         while (c.Count > 2)
             c.RemoveAt(c.Count - 2);
