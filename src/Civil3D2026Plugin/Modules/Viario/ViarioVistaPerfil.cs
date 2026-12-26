@@ -66,8 +66,9 @@ internal sealed class VistaPerfil : SW.FrameworkElement
         double ppd = WM.VisualTreeHelper.GetDpi(this).PixelsPerDip;
         if (Desenho is null)
         {
+            // Quebra em linhas: numa vista estreita o aviso saia cortado na borda.
             if (_aviso.Length > 0)
-                Escrever(dc, new TracoTexto(_aviso, 10, 10, 11, new CorTela(190, 190, 190), Alinhado.Esquerda), ppd);
+                Escrever(dc, new TracoTexto(_aviso, 10, 10, 11, new CorTela(190, 190, 190), Alinhado.Esquerda), ppd, Math.Max(40.0, RenderSize.Width - 20.0));
             return;
         }
 
@@ -98,10 +99,13 @@ internal sealed class VistaPerfil : SW.FrameworkElement
         }
     }
 
-    private static void Escrever(WM.DrawingContext dc, TracoTexto x, double ppd)
+    /// <param name="largura">Maior que zero: o texto quebra em linhas nesta largura.</param>
+    private static void Escrever(WM.DrawingContext dc, TracoTexto x, double ppd, double largura = 0.0)
     {
         WM.FormattedText f = new(x.Texto, CultureInfo.InvariantCulture, SW.FlowDirection.LeftToRight, Fonte, x.Tamanho,
             Pincel(x.Cor), null, WM.TextFormattingMode.Display, ppd);
+        if (largura > 0.0)
+            f.MaxTextWidth = largura;
         double dx = x.Lado switch
         {
             Alinhado.Centro => f.Width / 2.0,

@@ -65,11 +65,15 @@ dotnet build src\Civil3D2026Plugin\Civil3D2026Plugin.csproj -c Debug -p:Platform
   do cursor, não o do Object Snap), `C3DVIARIOSUPER`, `C3DVIARIOPONTO` arrastado e com a largura digitada,
   `C3DVIARIOCOTAR`, um grip e `C3DVIARIOEIXO`, com o 3D acompanhando. Depois de cada mudança, o que ficou gravado e os
   objetos do Civil, na hora de soltar e no fim de um comando. `ZZV3UMONTAR`, `ZZV3UPREPARAR`, `ZZARRASTE`.
+  O relatório diz também cada trava do desenho entre uma mudança e o `U` (quem trava o desenho fora de um comando abre
+  um passo no Undo), mede o `U` logo depois de uma mudança no painel e depois de um comando em planta, e lê os pixels da
+  tela para conferir o rótulo ao lado do cursor e os quadradinhos (no arraste o AutoCAD mostra a 50% o que é
+  preenchimento).
 
 Relatório e fotos em `%TEMP%\viario-3d-tela`; acaba na linha `=== FIM`. `ZZPARTES` escolhe as partes do `ZZARRASTE`
 (`SETA;U`); com `ZZSAIR=1` o Civil fecha sozinho no fim, sem salvar. As partes: `SETA`, `TRANSICAO`, `ALARGAMENTO`,
-`TAXA DIGITADA`, `RAIO DIGITADO`, `U`, `PLANTA: OSNAP`, `PLANTA: SUPER`, `PLANTA: PONTO`, `PLANTA: PONTO DIGITADO`,
-`PLANTA: COTA`, `PLANTA: GRIP`, `PLANTA: EIXO` e `NO FIM`.
+`TAXA DIGITADA`, `RAIO DIGITADO`, `PREVIA DE COMANDO`, `U`, `PLANTA: OSNAP`, `PLANTA: SUPER`, `PLANTA: PONTO`,
+`PLANTA: PONTO DIGITADO`, `PLANTA: COTA`, `PLANTA: GRIP`, `PLANTA: EIXO` e `NO FIM`.
 
 O roteiro maximiza o Civil no monitor principal, põe o painel à direita e trabalha na área de desenho que sobra livre.
 Liga `OSMODE` 7407 e `DYNMODE` 3 (como o Heyvid usa) e devolve os de antes no fim. As partes da vista 3D também rodam sem

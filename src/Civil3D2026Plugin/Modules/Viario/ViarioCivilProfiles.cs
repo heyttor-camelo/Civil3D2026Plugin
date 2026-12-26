@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Autodesk.Civil.ApplicationServices;
+using Civil3D2026Plugin.Infrastructure;
 
 namespace Civil3D2026Plugin.Modules.Viario;
 
@@ -192,12 +193,15 @@ internal static class ViarioCivilProfiles
     /// Leva os greides para os eixos que mudaram (ver ViarioPerfis.NoEixoNovo); com outra estaca inicial, o greide vai junto
     /// com ela. Chamado antes de ler as elevacoes.
     /// </summary>
+    /// <param name="olhar">So le, sem o documento travado: nulo se algum greide tem de ser levado.</param>
     /// <returns>Impressao das estacas iniciais dos eixos: as PVIs dos perfis calculados dependem delas.</returns>
-    public static string Acompanhar(AcadDb.Database db, ViarioCivil.Report civil, ViarioStore.CivilProfiles settings, List<string> mensagens)
+    public static string? Acompanhar(AcadDb.Database db, ViarioCivil.Report civil, ViarioStore.CivilProfiles settings, List<string> mensagens, bool olhar = false)
     {
         Impressao inicios = new();
         List<string> foram = new();
-        using AcadDb.Transaction tr = db.TransactionManager.StartTransaction();
+        using LeituraCurta? leitura = olhar ? new LeituraCurta(db) : null;
+        using AcadDb.Transaction? propria = olhar ? null : db.TransactionManager.StartTransaction();
+        AcadDb.Transaction tr = leitura?.Tr ?? propria!;
         foreach (AxisInput axis in civil.Plan?.Axes ?? new List<AxisInput>())
         {
             if (!civil.AxisIds.TryGetValue(axis.Key, out AcadDb.ObjectId alId) || alId.IsNull || alId.IsErased)
@@ -215,6 +219,8 @@ internal static class ViarioCivilProfiles
             double comeco = p.StartingStation - al.StartingStation;
             if (antes is null && visto is not null && Math.Abs(visto.Inicio - al.StartingStation) < 1e-3 && Math.Abs(visto.Comeco - comeco) < 1e-3)
                 continue;
+            if (olhar)
+                return null;
 
             try
             {
@@ -236,7 +242,7 @@ internal static class ViarioCivilProfiles
             }
         }
 
-        tr.Commit();
+        propria?.Commit();
         if (foram.Count > 0)
             mensagens.Add("Greide levado com o eixo: " + string.Join(", ", foram.Take(8)) + (foram.Count > 8 ? $" e mais {foram.Count - 8}" : "") + ".");
         return inicios.ToString();

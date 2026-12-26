@@ -618,8 +618,9 @@ internal sealed partial class ViarioPanel
             }
         }
 
+        // Caixa que nao alcanca nenhum eixo (um alargamento no meio-fio de uma avenida): a elevacao do eixo mais perto.
         if (min > max)
-            min = max = relevo is null ? camera.Elevacao : 0.0;
+            min = max = relevo is null ? camera.Elevacao : ElevacaoPerto(relevo, Centro(caixa));
         camera.Enquadrar(caixa, min, max, _vista3D.Aspecto, _3dExagero);
     }
 

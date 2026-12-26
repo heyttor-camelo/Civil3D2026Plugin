@@ -391,17 +391,28 @@ internal readonly struct Tela
     public static readonly EntityColor Laranja = new(255, 159, 85), Aceso = new(255, 224, 130), Claro = new(255, 255, 255);
     private static readonly EntityColor Papel = new(240, 240, 240), Moldura = new(160, 160, 160), Tinta = new(40, 40, 40);
 
-    private readonly Vector3d _x, _y;
+    /// <summary>Distancia entre as linhas que pintam uma area (pixels): tres por pixel nao deixam fresta, nem com a suavizacao ligada.</summary>
+    private const double Trama = 0.34;
 
-    private Tela(double pixel, double giro)
+    /// <summary>Letra de traco: sai inteira no arraste, e a caixa e medida por ela.</summary>
+    private const string Fonte = "romans.shx";
+
+    private readonly Vector3d _x, _y;
+    private readonly AcadDb.ObjectId _continuo;
+
+    private Tela(double pixel, double giro, AcadDb.ObjectId continuo)
     {
         Pixel = pixel;
         _x = new Vector3d(Math.Cos(giro), -Math.Sin(giro), 0);
         _y = new Vector3d(Math.Sin(giro), Math.Cos(giro), 0);
+        _continuo = continuo;
     }
 
     /// <summary>Unidades do desenho num pixel.</summary>
     public double Pixel { get; }
+
+    /// <summary>O ultimo rotulo desenhado: o ponto dele e a caixa, em pixels a partir do ponto. O teste na tela le os pixels dali.</summary>
+    internal static (V2 Ponto, double X, double Y, double Largura, double Altura, string Texto)? UltimoRotulo { get; private set; }
 
     public static Tela Atual()
     {
@@ -409,37 +420,60 @@ internal readonly struct Tela
         {
             double altura = Convert.ToDouble(CoreApp.GetSystemVariable("VIEWSIZE"), CultureInfo.InvariantCulture);
             double giro = Convert.ToDouble(CoreApp.GetSystemVariable("VIEWTWIST"), CultureInfo.InvariantCulture);
-            return new Tela(altura / Math.Max(((Point2d)CoreApp.GetSystemVariable("SCREENSIZE")).Y, 100.0), giro);
+            return new Tela(altura / Math.Max(((Point2d)CoreApp.GetSystemVariable("SCREENSIZE")).Y, 100.0), giro,
+                AcadDb.HostApplicationServices.WorkingDatabase?.ContinuousLinetype ?? AcadDb.ObjectId.Null);
         }
         catch
         {
-            return new Tela(0.05, 0);
+            return new Tela(0.05, 0, AcadDb.ObjectId.Null);
         }
     }
 
     private Point3d Em(V2 p, double x, double y) => new Point3d(p.X, p.Y, 0) + (_x * (x * Pixel)) + (_y * (y * Pixel));
 
-    private void Caixa(WorldDraw draw, V2 p, double x, double y, double largura, double altura, EntityColor? dentro, EntityColor borda)
+    /// <summary>Linha fina e continua, qualquer que seja o Linetype e o Lineweight correntes do desenho.</summary>
+    private void Traco(WorldDraw draw, EntityColor cor)
     {
-        using Point3dCollection pontos = new() { Em(p, x, y), Em(p, x + largura, y), Em(p, x + largura, y + altura), Em(p, x, y + altura) };
         SubEntityTraits t = draw.SubEntityTraits;
-        if (dentro is EntityColor cor)
+        t.TrueColor = cor;
+        t.LineWeight = AcadDb.LineWeight.LineWeight000;
+        if (!_continuo.IsNull)
+            t.LineType = _continuo;
+    }
+
+    /// <summary>
+    /// Area cheia, pintada com linhas coladas. Durante o arraste o AutoCAD mostra a 50% tudo que e preenchimento
+    /// (Polygon com FillAlways e polilinha com largura; medido na tela em 26/12/2026) e o desenho aparece por tras.
+    /// As linhas saem inteiras.
+    /// </summary>
+    private void Pintar(WorldDraw draw, V2 p, double x, double y, double largura, double altura, EntityColor cor)
+    {
+        int n = Math.Max(1, (int)Math.Ceiling(altura / Trama));
+        using Point3dCollection pontos = new();
+        for (int i = 0; i <= n; i++)
         {
-            t.FillType = FillType.FillAlways;
-            t.TrueColor = cor;
-            draw.Geometry.Polygon(pontos);
-            t.FillType = FillType.FillNever;
+            double h = y + (altura * i / n);
+            pontos.Add(Em(p, i % 2 == 0 ? x : x + largura, h));
+            pontos.Add(Em(p, i % 2 == 0 ? x + largura : x, h));
         }
 
-        t.TrueColor = borda;
-        pontos.Add(Em(p, x, y));
+        Traco(draw, cor);
+        draw.Geometry.Polyline(pontos, Vector3d.ZAxis, IntPtr.Zero);
+    }
+
+    private void Caixa(WorldDraw draw, V2 p, double x, double y, double largura, double altura, EntityColor? dentro, EntityColor borda)
+    {
+        if (dentro is EntityColor cor)
+            Pintar(draw, p, x, y, largura, altura, cor);
+        using Point3dCollection pontos = new() { Em(p, x, y), Em(p, x + largura, y), Em(p, x + largura, y + altura), Em(p, x, y + altura), Em(p, x, y) };
+        Traco(draw, borda);
         draw.Geometry.Polyline(pontos, Vector3d.ZAxis, IntPtr.Zero);
     }
 
     /// <summary>Quadrado centrado no ponto; sem cor de dentro, so a borda.</summary>
     public void Marca(WorldDraw draw, V2 p, double lado, EntityColor? dentro, EntityColor borda) => Caixa(draw, p, -lado / 2, -lado / 2, lado, lado, dentro, borda);
 
-    /// <summary>Caminho com espessura fixa na tela.</summary>
+    /// <summary>Caminho com espessura fixa na tela: a faixa larga sai a 50% no arraste, a linha do meio sai inteira.</summary>
     public void Linha(WorldDraw draw, GPath caminho, double espessura, EntityColor cor)
     {
         if (caminho.IsEmpty)
@@ -447,6 +481,11 @@ internal readonly struct Tela
         using AcadDb.Polyline linha = ViarioStore.ToPolyline(caminho.Segs.ToList(), false);
         linha.ConstantWidth = espessura * Pixel;
         linha.Color = Autodesk.AutoCAD.Colors.Color.FromRgb(cor.Red, cor.Green, cor.Blue);
+        linha.LineWeight = AcadDb.LineWeight.LineWeight000;
+        if (!_continuo.IsNull)
+            linha.LinetypeId = _continuo;
+        draw.Geometry.Draw(linha);
+        linha.ConstantWidth = 0;
         draw.Geometry.Draw(linha);
     }
 
@@ -465,9 +504,29 @@ internal readonly struct Tela
     /// <summary>Texto numa caixa clara, acima e a direita do ponto (fora do cursor, que tem as dicas dele embaixo).</summary>
     public void Rotulo(WorldDraw draw, V2 p, string texto)
     {
-        const double altura = 9, folga = 6;
-        Caixa(draw, p, 14, 12, (texto.Length * altura * 0.68) + (2 * folga), altura + (2 * folga), Papel, Moldura);
-        draw.SubEntityTraits.TrueColor = Tinta;
-        draw.Geometry.Text(Em(p, 14 + folga, 12 + folga), Vector3d.ZAxis, _x, altura * Pixel, 1.0, 0.0, texto);
+        const double altura = 11, folga = 6, x = 14, y = 12;
+        using TextStyle letra = new() { FileName = Fonte, TextSize = altura * Pixel, XScale = 1.0 };
+        double largura = Medir(draw, letra, texto, altura) + (2 * folga);
+        Caixa(draw, p, x, y, largura, altura + (2 * folga), Papel, Moldura);
+        Traco(draw, Tinta);
+        draw.Geometry.Text(Em(p, x + folga, y + folga), Vector3d.ZAxis, _x, texto, true, letra);
+        UltimoRotulo = (p, x, y, largura, altura + (2 * folga), texto);
+    }
+
+    /// <summary>Largura do texto na letra do rotulo (pixels). Se o AutoCAD nao medir, uma conta folgada pelo numero de letras.</summary>
+    private double Medir(WorldDraw draw, TextStyle letra, string texto, double altura)
+    {
+        double folgada = texto.Length * altura * 0.95;
+        try
+        {
+            _ = letra.LoadStyleRec;
+            AcadDb.Extents2d caixa = letra.ExtentsBox(texto, true, true, draw);
+            double medida = Math.Max(caixa.MaxPoint.X, caixa.MaxPoint.X - caixa.MinPoint.X) / Pixel;
+            return double.IsFinite(medida) && medida > altura && medida < 2.0 * folgada ? medida : folgada;
+        }
+        catch
+        {
+            return folgada;
+        }
     }
 }

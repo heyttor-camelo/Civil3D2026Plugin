@@ -40,6 +40,18 @@ internal interface IDesenhoDoRoteiro
 
     /// <summary>Cancela o comando que tiver ficado aberto.</summary>
     void Cancelar();
+
+    /// <summary>
+    /// As vezes que o documento foi travado ou destravado desde a ultima pergunta, e se a conferencia de fundo do plugin
+    /// rodou. Cada trava fora de um comando e um passo do Undo, mesmo sem gravar nada.
+    /// </summary>
+    string Travas();
+
+    /// <summary>Trava e destrava o documento sem gravar nada.</summary>
+    void TravaVazia();
+
+    /// <summary>As ultimas linhas da linha de comando: o que o AutoCAD disse do U.</summary>
+    string Dito();
 }
 
 /// <summary>
@@ -71,6 +83,7 @@ public sealed class Arraste
         ("ALARGAMENTO", Alargamento),
         ("TAXA DIGITADA", TaxaDigitada),
         ("RAIO DIGITADO", RaioDigitado),
+        ("PREVIA DE COMANDO", PreviaDeComando),
         ("U", Desfazer)
     };
 
@@ -189,6 +202,7 @@ public sealed class Arraste
         int vezes = Atualizacoes;
         string antes = Desenho.Gravado();
         System.Diagnostics.Stopwatch r = System.Diagnostics.Stopwatch.StartNew();
+        Desenho.Travas();
         soltar();
         yield return Ate(() => Atualizacoes > vezes && Assentada, 60000, nome + ": a rede gravada chega ao painel");
         long ms = r.ElapsedMilliseconds;
@@ -200,9 +214,14 @@ public sealed class Arraste
             yield break;
         Diz("      logo depois de soltar, sem comando:");
         Desenho.Conferir();
+
+        // Com o desenho parado, o plugin nao pode travar o documento de novo: sobraria um passo vazio no Undo.
+        yield return Ms(1200);
+        Diz("      da mudanca ate o desenho parado: " + Desenho.Travas());
         Diz("      no fim de um comando:");
         foreach (Espera e in Desenho.Comando("ZZV3UVIU"))
             yield return e;
+        Diz("      no comando: " + Desenho.Travas());
     }
 
     // ------------------------------------------------------------------
@@ -314,6 +333,39 @@ public sealed class Arraste
         {
             return "no pixel: " + ex.GetType().Name;
         }
+    }
+
+    /// <summary>
+    /// O que um comando em planta faz com a vista 3D: com a camera noutro lugar, a previa de um alargamento no meio-fio da
+    /// AV M tem de aparecer na vista. A caixa do alargamento nao alcanca o eixo da avenida, e e do eixo que sai a elevacao.
+    /// </summary>
+    private static IEnumerable<Espera> PreviaDeComando()
+    {
+        foreach (Espera e in OlharCurva(Curva("RUA S", 1)))
+            yield return e;
+        AxisInput av = Rua("AV M");
+        const double s = 28;
+        V2 lado = av.Path.TangentAt(s).Left, meioFio = av.Path.PointAt(s) + (lado * Rede.Offsets[(av.Key, 1, EdgeLevel.FaceMF)](s));
+        if (ViarioPontos.Pegar(Rede, meioFio, 0.0, 1.5) is not PontoPego pego)
+        {
+            Passo("O meio-fio da AV M aceita um alargamento", false, $"{meioFio}");
+            yield break;
+        }
+
+        ViarioResult previa = ViarioEngine.Compute(ViarioPontos.Trocar(Desenhados, pego, ViarioPontos.Mover(pego, pego.Ponto.U, 2.4)), De<EngineSettings>(P!, "_engine")!);
+        ViarioPanel.AoVivo(previa);
+        yield return Ate(() => NaPrevia, 8000, "A previa do comando chega na vista 3D");
+        yield return Ms(300);
+        Navegacao3D camera = Vista.Camera;
+        double z = Relevo.Eixo(av.Key, s);
+        SW.Point? q = NaVista(meioFio + (lado * 1.2), z);
+        bool dentro = q is SW.Point p && p.X > 0 && p.X < Vista.ActualWidth && p.Y > 0 && p.Y < Vista.ActualHeight;
+        Passo("A previa de um comando em planta aparece na vista 3D", dentro && Math.Abs(camera.Elevacao - z) < 5,
+            $"alargamento em {(q is SW.Point v ? $"{v.X:0},{v.Y:0}" : "fora")} de {Vista.ActualWidth:0}x{Vista.ActualHeight:0}, camera na elevacao {camera.Elevacao.ToString("0.00", Inv)}, via na {z.ToString("0.00", Inv)}" +
+            (q is SW.Point t && dentro ? ", " + NoPixel(NaTela(t)) : ""));
+        Tirar("previa-de-comando");
+        ViarioPanel.FimAoVivo(true);
+        yield return Ate(() => Assentada, 8000, "Sem o comando, a vista volta para a rede gravada");
     }
 
     private static IEnumerable<Espera> Alargamento()
@@ -475,21 +527,87 @@ public sealed class Arraste
         yield return Ate(() => NaPrevia, 5000, nome + ": a previa do que foi digitado");
     }
 
+    /// <summary>Um U, ate a vista voltar.</summary>
+    private static IEnumerable<Espera> UmU(string nome)
+    {
+        foreach (Espera e in Desenho.Comando("_.U"))
+            yield return e;
+        yield return Ate(() => Assentada, 30000, nome + ": a vista volta");
+        yield return Ms(250);
+    }
+
     /// <summary>Um U para cada mudanca feita na vista, ate a rede do comeco.</summary>
     private static IEnumerable<Espera> Desfazer()
     {
+        Desenho.Travas();
         for (int n = 1; Historico.Count > 0; n++)
         {
-            string antes = Historico.Pop();
-            foreach (Espera e in Desenho.Comando("_.U"))
-                yield return e;
-            yield return Ate(() => Assentada, 30000, $"U {n}: a vista volta");
-            yield return Ms(250);
-            string ha = Desenho.Gravado();
-            Passo($"U {n}: desfez uma mudanca, e so ela", ha == antes, ha == antes ? $"\"{Status}\"" : Diferenca(ha, antes));
+            string antes = Historico.Pop(), estava = Desenho.Gravado(), ha = estava;
+
+            // Um U que nao desfaz nada gastou um passo vazio: segue ate desfazer alguma coisa, para o resto nao sair do lugar.
+            int dados = 0;
+            List<string> ditos = new();
+            while (ha == estava && dados < 3)
+            {
+                dados++;
+                foreach (Espera e in UmU($"U {n}"))
+                    yield return e;
+                ditos.Add(Desenho.Dito());
+                ha = Desenho.Gravado();
+            }
+
+            Passo($"U {n}: desfez uma mudanca, e so ela", ha == antes && dados == 1,
+                (dados == 1 ? "" : $"foram precisos {dados} U (os primeiros nao desfizeram nada); ") + (ha == antes ? $"\"{Status}\"" : Diferenca(ha, antes)) + "; " + Desenho.Travas());
+            if (ditos.Any(d => d.Length > 0))
+                Diz("      a linha de comando em cada U: " + string.Join(" // ", ditos));
         }
 
         Desenho.Conferir();
+        foreach (Espera e in PassosDoUndo())
+            yield return e;
+    }
+
+    /// <summary>
+    /// O que conta como um passo do Undo. Um raio de esquina mudado pelo painel e o U logo depois, com o desenho parado e sem
+    /// comando nenhum no meio: tem de desfazer. Depois o mesmo com uma trava vazia do documento antes do U, que e o que um
+    /// servico de fundo deixaria ao travar sem ter o que gravar: so mede como o AutoCAD conta.
+    /// </summary>
+    private static IEnumerable<Espera> PassosDoUndo()
+    {
+        if (Desenho is not NoCivil)
+            yield break;
+        string esquina = Rede.Corners.First(c => c.Arc is not null).Key;
+        foreach (bool vazia in new[] { false, true })
+        {
+            CornerInfo c = Rede.Corners.First(x => x.Key == esquina);
+            string antes = Desenho.Gravado();
+            int vezes = Atualizacoes;
+            Desenho.Travas();
+            Chama("SetCornerRadius", c, (double?)(c.Radius + (vazia ? 1.0 : 0.5)));
+            yield return Ate(() => Atualizacoes > vezes && Assentada, 60000, "Raio pelo painel: a rede gravada chega ao painel");
+            string mudado = Desenho.Gravado();
+            yield return Ms(1500);
+            string travas = Desenho.Travas();
+            if (vazia)
+                Desenho.TravaVazia();
+            foreach (Espera e in UmU("U logo depois"))
+                yield return e;
+            string ha = Desenho.Gravado(), dito = Desenho.Dito();
+            string deu = ha == antes ? "desfez a mudanca" : ha == mudado ? "nao desfez nada" : "deu outra coisa: " + Diferenca(ha, antes);
+            if (vazia)
+                Diz($"      com uma trava vazia do documento antes do U, o U {deu} ({(ha == mudado ? "a trava vazia e um passo do Undo" : "a trava vazia nao conta")}); {travas}; a linha de comando: {dito}");
+            else
+                Passo("U logo depois de uma mudanca no painel, sem comando no meio: desfez", mudado != antes && ha == antes, $"{deu}; {travas}; a linha de comando: {dito}");
+
+            // De volta ao comeco, para o que vem depois.
+            for (int i = 0; i < 2 && Desenho.Gravado() != antes; i++)
+            {
+                foreach (Espera e in UmU("U de volta"))
+                    yield return e;
+            }
+
+            Diz("      depois do U: " + Desenho.Travas());
+        }
     }
 
     // ------------------------------------------------------------------
@@ -588,6 +706,7 @@ public sealed class Arraste
             yield return e;
         yield return Ms(600);
         FotoDaTela("planta-super-1");
+        RotuloNaTela("C3DVIARIOSUPER");
         Planta.Clicar();
         yield return Ate(() => AoVivo is not null, 5000, "O clique na curva abre a previa no 3D");
         Mao.Escreve("4");
@@ -629,6 +748,8 @@ public sealed class Arraste
         double largura = previa.Pontos.Max(p => p.Largura);
         Passo("O alargamento em planta segue o cursor, com o 3D junto", Math.Abs(largura - 2.4) < 0.2 + Planta.Alcance, $"{largura.ToString("0.00", Inv)} m, {_quadros}");
         FotoDaTela("planta-ponto");
+        RotuloNaTela("C3DVIARIOPONTO");
+        MarcaNaTela(AoVivo!.Contornos.First(x => x.AxisKey == av.Key).Pontos[0].P);
         string esperado = Com(av.Key, null, previa);
         Planta.Clicar();
         yield return Ms(3000);
@@ -648,6 +769,7 @@ public sealed class Arraste
         const double s = 28;
         V2 Bordo(double alem) => av.Path.PointAt(s) + (av.Path.TangentAt(s).Left * (Rede.Offsets[(av.Key, -1, EdgeLevel.FaceMF)](s) - alem));
         V2 meioFio = Bordo(0), fora = Bordo(1.2);
+        string antes = Desenho.Gravado();
         foreach (Espera e in Planta.Enquadrar(meioFio, 45))
             yield return e;
         Enviar("C3DVIARIOPONTO ");
@@ -664,6 +786,7 @@ public sealed class Arraste
         Mao.Escreve("3");
         yield return Ms(300);
         FotoDaTela("planta-ponto-digitado");
+        RotuloNaTela("C3DVIARIOPONTO com a medida sendo digitada");
         Mao.Tecla(Mao.Enter);
         yield return Ms(3000);
         EnterNoComando();
@@ -672,6 +795,15 @@ public sealed class Arraste
         AxisEvent? novo = Rua("AV M").Events.FirstOrDefault(x => x.Kind == AxisEventKind.Pontos && x.Side == -1);
         double largura = novo?.Pontos.Max(p => p.Largura) ?? 0;
         Passo("C3DVIARIOPONTO com a largura digitada: 3 m", Math.Abs(largura - 3) < 0.001, $"{largura.ToString("0.000", Inv)} m, \"{Status}\"");
+        foreach (Espera e in Desenho.Comando("ZZV3UVIU"))
+            yield return e;
+
+        // Um U so desfaz o comando inteiro, com os objetos do Civil junto.
+        Desenho.Travas();
+        foreach (Espera e in UmU("U depois do comando"))
+            yield return e;
+        string voltou = Desenho.Gravado();
+        Passo("Um U desfaz o C3DVIARIOPONTO inteiro", voltou == antes, (voltou == antes ? $"\"{Status}\"" : Diferenca(voltou, antes)) + "; " + Desenho.Travas() + "; a linha de comando: " + Desenho.Dito());
         foreach (Espera e in Desenho.Comando("ZZV3UVIU"))
             yield return e;
     }
@@ -741,13 +873,22 @@ public sealed class Arraste
         Passo("O 3D acompanha o grip", Math.Abs(naPrevia - antes - 12) < 0.3 + Planta.Alcance, $"de {antes.ToString("0.00", Inv)} para {naPrevia.ToString("0.00", Inv)} m, {_quadros}");
         FotoDaTela("planta-grip");
         Planta.Clicar();
+
+        // Parado em cima do grip, o cursor abre o menu dele (Stretch Vertex, Add Vertex...), e com o menu aberto o AutoCAD
+        // nao comeca o comando seguinte: sai de cima logo, como quem esta desenhando.
+        foreach (Espera e in Planta.Ir(destino + (rumo * 6) + (rumo.Left * 5), 5))
+            yield return e;
         yield return Ms(300);
         foreach (Espera e in Acabou("O grip"))
             yield return e;
         double agora = Rua("RUA R").Path.Length;
         Passo("Grip solto: a via ficou como na previa", Math.Abs(agora - naPrevia) < 0.01, $"{agora.ToString("0.000", Inv)} m, previa {naPrevia.ToString("0.000", Inv)} m");
-        using (Doc.LockDocument())
-            Doc.Editor.SetImpliedSelection(Array.Empty<AcadDb.ObjectId>());
+
+        // Esc Esc tira a selecao e os grips.
+        Desenho.Cancelar();
+        yield return Ms(500);
+        if (Mao.FecharMenu())
+            Diz("      o menu do grip abriu mesmo assim: fechado");
         foreach (Espera e in Desenho.Comando("ZZV3UVIU"))
             yield return e;
     }
@@ -827,6 +968,9 @@ public sealed class Arraste
         private static void Ouvir(object sender, PointMonitorEventArgs e) => _lido = new V2(e.Context.RawPoint.X, e.Context.RawPoint.Y);
 
         private static SW.Point Em(V2 p) => new(_x0 + (_kx * p.X), _y0 + (_ky * p.Y));
+
+        /// <summary>Onde um ponto do desenho aparece na tela (pixels).</summary>
+        internal static SW.Point NaTela(V2 p) => Em(p);
 
         internal static IEnumerable<Espera> Ir(V2 p, int passos) => _livre.Contains(Em(p))
             ? Levar(Em(p), passos)
@@ -949,6 +1093,100 @@ public sealed class Arraste
 
     private static IntPtr JanelaDoPainel => new SW.Interop.WindowInteropHelper(P!).Handle;
 
+    /// <summary>Os pixels de um retangulo da tela.</summary>
+    private static System.Drawing.Bitmap Pixels(int x, int y, int largura, int altura)
+    {
+        System.Drawing.Bitmap b = new(largura, altura);
+        using System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(b);
+        g.CopyFromScreen(x, y, 0, 0, b.Size);
+        return b;
+    }
+
+    /// <summary>
+    /// O rotulo que o comando desenha ao lado do cursor, lido nos pixels da tela: o fundo tapa o desenho (durante o
+    /// arraste o AutoCAD mostra a 50% tudo que e preenchimento) e o texto cabe na caixa.
+    /// </summary>
+    private static void RotuloNaTela(string onde)
+    {
+        string passo = onde + ": o rotulo ao lado do cursor tapa o desenho e o texto cabe nele";
+        if (Tela.UltimoRotulo is not { } r)
+        {
+            Passo(passo, false, "o comando nao desenhou rotulo");
+            return;
+        }
+
+        try
+        {
+            // Tres pixels para dentro da moldura: o que a conta do lugar do rotulo pode errar.
+            const int dentro = 3;
+            SW.Point o = Planta.NaTela(r.Ponto);
+            int largura = (int)Math.Round(r.Largura), altura = (int)Math.Round(r.Altura);
+            using System.Drawing.Bitmap b = Pixels((int)Math.Round(o.X + r.X), (int)Math.Round(o.Y - r.Y) - altura, largura, altura);
+            int claros = 0, letra = 0, desenho = 0, total = 0, primeira = int.MaxValue, ultima = -1;
+            long vermelho = 0, verde = 0, azul = 0;
+            for (int x = dentro; x < largura - dentro; x++)
+            {
+                for (int y = dentro; y < altura - dentro; y++)
+                {
+                    System.Drawing.Color c = b.GetPixel(x, y);
+                    int maior = Math.Max(c.R, Math.Max(c.G, c.B)), menor = Math.Min(c.R, Math.Min(c.G, c.B));
+                    total++;
+                    if (maior - menor > 24)
+                    {
+                        desenho++;
+                    }
+                    else if (menor >= 215)
+                    {
+                        claros++;
+                        (vermelho, verde, azul) = (vermelho + c.R, verde + c.G, azul + c.B);
+                    }
+                    else if (maior <= 120)
+                    {
+                        letra++;
+                        (primeira, ultima) = (Math.Min(primeira, x), Math.Max(ultima, x));
+                    }
+                }
+            }
+
+            int esquerda = letra == 0 ? 0 : primeira, direita = letra == 0 ? 0 : largura - 1 - ultima;
+            string fundo = claros == 0 ? "nenhum pixel claro" : $"fundo {vermelho / claros},{verde / claros},{azul / claros} em {100 * claros / total}% dos pixels";
+            Passo(passo, claros >= 0.55 * total && desenho <= 0.01 * total && letra >= 40 && esquerda >= 4 && direita >= 4,
+                $"\"{r.Texto}\", caixa de {largura}x{altura} px, {fundo}, {letra} pixels de letra com {esquerda} px livres a esquerda e {direita} a direita, {desenho} pixels do desenho aparecendo");
+        }
+        catch (System.Exception ex)
+        {
+            Passo(passo, false, ex.Message);
+        }
+    }
+
+    /// <summary>Um quadradinho laranja de ponto de alargamento, na planta: sai na cor cheia, sem o desenho por tras.</summary>
+    private static void MarcaNaTela(V2 ponto)
+    {
+        const string passo = "Os quadradinhos laranja da planta saem na cor cheia";
+        try
+        {
+            SW.Point o = Planta.NaTela(ponto);
+            using System.Drawing.Bitmap b = Pixels((int)Math.Round(o.X) - 1, (int)Math.Round(o.Y) - 1, 3, 3);
+            int vermelho = 0, verde = 0, azul = 0;
+            for (int x = 0; x < 3; x++)
+            {
+                for (int y = 0; y < 3; y++)
+                {
+                    System.Drawing.Color c = b.GetPixel(x, y);
+                    (vermelho, verde, azul) = (vermelho + c.R, verde + c.G, azul + c.B);
+                }
+            }
+
+            (vermelho, verde, azul) = (vermelho / 9, verde / 9, azul / 9);
+            Passo(passo, Math.Abs(vermelho - Tela.Laranja.Red) <= 30 && Math.Abs(verde - Tela.Laranja.Green) <= 30 && Math.Abs(azul - Tela.Laranja.Blue) <= 30,
+                $"{vermelho},{verde},{azul} no meio do quadradinho; a cor pedida e {Tela.Laranja.Red},{Tela.Laranja.Green},{Tela.Laranja.Blue}");
+        }
+        catch (System.Exception ex)
+        {
+            Passo(passo, false, ex.Message);
+        }
+    }
+
     /// <summary>A janela do desenho como esta na tela, com o painel por cima; so essa area.</summary>
     private static void FotoDaTela(string nome)
     {
@@ -1013,7 +1251,10 @@ public sealed class Arraste
 
     private sealed class NoCivil : IDesenhoDoRoteiro
     {
+        private readonly List<string> _travas = new();
+        private readonly System.Diagnostics.Stopwatch _relogio = System.Diagnostics.Stopwatch.StartNew();
         private int _comecados, _acabados;
+        private DateTime _fundo;
 
         internal void Seguir(Document doc)
         {
@@ -1021,6 +1262,48 @@ public sealed class Arraste
             doc.CommandEnded += (_, _) => _acabados++;
             doc.CommandCancelled += (_, _) => _acabados++;
             doc.CommandFailed += (_, _) => _acabados++;
+            AcApp.DocumentManager.DocumentLockModeChanged += (_, e) =>
+            {
+                if (e.Document == doc)
+                    _travas.Add($"{_relogio.ElapsedMilliseconds} ms \"{e.GlobalCommandName}\" {e.MyPreviousMode}>{e.MyCurrentMode}");
+            };
+            _fundo = Fundo();
+        }
+
+        /// <summary>Quando a conferencia de fundo das elevacoes rodou pela ultima vez (passou do "nada mudou").</summary>
+        private static DateTime Fundo()
+        {
+            object a = typeof(ViarioCivilRelevo).GetMethod("De", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, new object[] { Doc.Database })!;
+            return De<DateTime>(a, "Fim");
+        }
+
+        public string Travas()
+        {
+            DateTime fundo = Fundo();
+            string s = (_travas.Count == 0 ? "nenhuma trava do documento" : $"{_travas.Count} mudanca(s) de trava: " + string.Join(" | ", _travas)) +
+                       (fundo != _fundo ? "; a conferencia de fundo do plugin rodou" : "");
+            _travas.Clear();
+            _fundo = fundo;
+            return s;
+        }
+
+        public void TravaVazia()
+        {
+            using (Doc.LockDocument())
+            {
+            }
+        }
+
+        public string Dito()
+        {
+            try
+            {
+                return string.Join(" | ", Autodesk.AutoCAD.Internal.Utils.GetLastCommandLines(3, true).Select(l => l.Trim()).Where(l => l.Length > 0));
+            }
+            catch (System.Exception ex)
+            {
+                return "(linha de comando nao lida: " + ex.Message + ")";
+            }
         }
 
         public IEnumerable<Espera> Abrir()
@@ -1060,6 +1343,19 @@ public sealed class Arraste
             string V(string nome) => $"{nome} {Convert.ToString(AcApp.GetSystemVariable(nome), Inv)}";
             Diz($"      plugin {PluginVersions.Plugin}, escala da tela {WM.VisualTreeHelper.GetDpi(P!).DpiScaleX.ToString("0.##", Inv)}, desenho {d}, painel {Mao.Janela(JanelaDoPainel)}, " +
                 $"vista 3D {Vista.ActualWidth:0}x{Vista.ActualHeight:0}, {string.Join(", ", new[] { "OSMODE", "AUTOSNAP", "ORTHOMODE", "SNAPMODE", "DYNMODE", "GRIPS", "PICKFIRST", "_VERNUM" }.Select(V))}");
+            string Seguro(string nome)
+            {
+                try
+                {
+                    return V(nome);
+                }
+                catch (System.Exception)
+                {
+                    return nome + " ?";
+                }
+            }
+
+            Diz("      " + string.Join(", ", new[] { "CLAYER", "CETRANSPARENCY", "TRANSPARENCYDISPLAY", "LINESMOOTHING", "LWDISPLAY", "CURSORSIZE", "PICKBOX", "GRIPSIZE", "SELECTIONEFFECT", "VIEWSIZE", "SCREENSIZE" }.Select(Seguro)));
             Tirar("aberto");
             FotoDaTela("tela");
         }
@@ -1076,7 +1372,12 @@ public sealed class Arraste
         {
             int antes = _comecados;
             Enviar(texto + " ");
-            yield return Ate(() => _comecados > antes && _acabados >= _comecados && !Ocupado, 90000, texto + " termina");
+            yield return Ate(() =>
+            {
+                if (Mao.FecharMenu())
+                    Diz("      um menu do AutoCAD estava aberto e segurava o comando: fechado");
+                return _comecados > antes && _acabados >= _comecados && !Ocupado;
+            }, 90000, texto + " termina");
             yield return Ms(150);
         }
 
@@ -1094,6 +1395,8 @@ public sealed class Arraste
         while (Erros.TryDequeue(out string? erro))
             Diz("FALHA NO LOG: " + erro);
         _quadros = null;
+        if (Mao.FecharMenu())
+            Diz("      um menu do AutoCAD tinha ficado aberto: fechado");
         Desenho.Cancelar();
         if (P is null)
             return;

@@ -168,12 +168,16 @@ internal static class ViarioCivilRelevo
 
         try
         {
+            (_, ViarioResult rede) = ViarioSync.Current(db);
+            if (rede.Axes.Count == 0)
+                return;
+
+            // Travar o documento fora de um comando abre um passo do Undo, mesmo sem gravar nada: so trava com o que gravar.
+            if (!opcoes && EmDia(db, a, rede, perfis))
+                return;
+
             using (doc.LockDocument())
             {
-                (_, ViarioResult rede) = ViarioSync.Current(db);
-                if (rede.Axes.Count == 0)
-                    return;
-
                 // Uma opcao pode ser o caimento normal, que tambem esta na Superelevation dos alinhamentos.
                 ViarioCivil.Report? civil = !perfis && !(opcoes && alinhamentos) ? null
                     : !opcoes && ReferenceEquals(a.Rede, rede) && a.Civil is not null ? a.Civil.SameObjects() : ViarioCivil.Sync(doc, rede, create: false);
@@ -190,6 +194,41 @@ internal static class ViarioCivilRelevo
         {
             a.Fim = DateTime.UtcNow;
         }
+    }
+
+    /// <summary>
+    /// Olha, sem travar o documento e sem gravar nada, se os perfis e a Surface ja estao com as elevacoes de agora: e o que o
+    /// Gravar concluiria, acompanhando a edicao, antes de calcular.
+    /// </summary>
+    private static bool EmDia(AcadDb.Database db, Acompanhamento a, ViarioResult rede, bool perfis)
+    {
+        if (!ReferenceEquals(a.Rede, rede) || (perfis && a.Civil is null))
+            return false;
+        string? inicios = perfis ? ViarioCivilProfiles.Acompanhar(db, a.Civil!.SameObjects(), ViarioStore.LoadCivilProfiles(db), new List<string>(), olhar: true) : "";
+        return inicios is not null && Ler(db, a, rede, perfis, inicios).Marca == a.Marca;
+    }
+
+    /// <summary>As elevacoes lidas dos greides e a marca de tudo de que os perfis e a Surface dependem.</summary>
+    private static (Dictionary<string, Greide> Greides, RelevoOpcoes Opcoes, string Marca) Ler(AcadDb.Database db, Acompanhamento a, ViarioResult rede, bool perfis, string inicios)
+    {
+        ViarioRelevoFonte fonte = ViarioRelevoFonte.Para(db);
+        RelevoOpcoes op = ViarioStore.LoadRelevo(db);
+        fonte.Conferir(op.Superficie, rede.Axes);
+        a.Visto = fonte.Estado;
+        Dictionary<string, Greide> greides = new();
+        Impressao lido = new();
+        foreach (AxisInput axis in rede.Axes)
+        {
+            if (fonte.De(axis) is not Greide g)
+                continue;
+            greides[axis.Key] = g;
+            lido.Junta((long)greides.Count).Junta((long)g.Fonte);
+            foreach (double s in g.Estacas)
+                lido.Junta(s).Junta(g.Em(s));
+        }
+
+        // O que conta e a elevacao lida: profile so tocado ou Surface mexida longe da rede nao refazem nada.
+        return (greides, op, $"{lido}|{op.Marca()}|{perfis}|{inicios}");
     }
 
     /// <summary>Mostra o que ha de novo a dizer.</summary>
@@ -225,24 +264,8 @@ internal static class ViarioCivilRelevo
         Stopwatch relogio = Stopwatch.StartNew();
 
         // Os greides vao com os eixos que mudaram antes de as elevacoes serem lidas deles.
-        string inicios = perfis ? ViarioCivilProfiles.Acompanhar(db, civil!, ViarioStore.LoadCivilProfiles(db), r.Mensagens) : "";
-        RelevoOpcoes op = ViarioStore.LoadRelevo(db);
-        fonte.Conferir(op.Superficie, rede.Axes);
-        a.Visto = fonte.Estado;
-        Dictionary<string, Greide> greides = new();
-        Impressao lido = new();
-        foreach (AxisInput axis in rede.Axes)
-        {
-            if (fonte.De(axis) is not Greide g)
-                continue;
-            greides[axis.Key] = g;
-            lido.Junta((long)greides.Count).Junta((long)g.Fonte);
-            foreach (double s in g.Estacas)
-                lido.Junta(s).Junta(g.Em(s));
-        }
-
-        // O que conta e a elevacao lida: profile so tocado ou Surface mexida longe da rede nao refazem nada.
-        string marca = $"{lido}|{op.Marca()}|{perfis}|{inicios}";
+        string inicios = perfis ? ViarioCivilProfiles.Acompanhar(db, civil!, ViarioStore.LoadCivilProfiles(db), r.Mensagens)! : "";
+        (Dictionary<string, Greide> greides, RelevoOpcoes op, string marca) = Ler(db, a, rede, perfis, inicios);
         if (ReferenceEquals(a.Rede, rede) && a.Marca == marca && pedido == Pedido.Nada && civil?.Changed != true && (sozinho || !a.Atrasada))
             return null;
 

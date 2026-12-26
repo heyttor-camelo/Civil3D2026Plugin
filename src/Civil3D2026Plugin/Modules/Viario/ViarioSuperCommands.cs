@@ -273,7 +273,7 @@ internal sealed class EscolherCurvaJig : DrawJig
             foreach (CurvaPega s in _superelevadas)
                 tela.Marca(draw, s.Eixo.Path.PointAt(s.Curva.Meio), 9, Tela.Laranja, Tela.Claro);
             if (Pega is CurvaPega dela)
-                tela.Rotulo(draw, dela.Eixo.Path.PointAt(dela.Curva.Meio), ViarioSuper.Rotulo(dela));
+                tela.Rotulo(draw, _cursor ?? dela.Eixo.Path.PointAt(dela.Curva.Meio), ViarioSuper.Rotulo(dela));
         }
         catch
         {

@@ -134,6 +134,9 @@ internal static class Mao
     [DllImport("user32.dll")] private static extern uint MapVirtualKey(uint tecla, uint como);
     [DllImport("user32.dll")] private static extern void mouse_event(uint oque, int dx, int dy, uint dados, UIntPtr extra);
     [DllImport("user32.dll")] private static extern void keybd_event(byte tecla, byte codigo, uint oque, UIntPtr extra);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr pai, IntPtr depoisDe, string classe, string? titulo);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr janela);
+    [DllImport("user32.dll")] private static extern bool EndMenu();
 
     /// <summary>Por que o roteiro tem de parar; nulo enquanto esta tudo certo.</summary>
     internal static string? Motivo { get; private set; }
@@ -277,6 +280,23 @@ internal static class Mao
     }
 
     internal static bool NaFrente => Nossa(GetForegroundWindow());
+
+    /// <summary>
+    /// Fecha um menu do Windows deste programa que tenha ficado aberto (o do grip, com o cursor parado em cima dele):
+    /// enquanto ele esta aberto, o AutoCAD nao comeca o comando seguinte. Verdadeiro se havia um.
+    /// </summary>
+    internal static bool FecharMenu()
+    {
+        for (IntPtr j = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "#32768", null); j != IntPtr.Zero; j = FindWindowEx(IntPtr.Zero, j, "#32768", null))
+        {
+            if (!Nossa(j) || !IsWindowVisible(j))
+                continue;
+            EndMenu();
+            return true;
+        }
+
+        return false;
+    }
 }
 
 /// <summary>O que esperar antes do proximo passo; com o texto da falha, passar do limite reprova e encerra a parte.</summary>

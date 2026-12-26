@@ -184,11 +184,22 @@ O defeito so aparece com a gravacao de Undo ligada, como num desenho aberto: tes
 
 ## 7.2 Clique que so escolhe o que esta debaixo do cursor
 
-`GetPoint` e `AcquirePoint` devolvem o ponto do Object Snap, nao o do cursor. Com o Center ligado, o cursor em cima de
-um arco vira o centro dele, a dezenas de metros da via clicada: o comando nao acha a via ou pega outra. Quando o clique
+`GetPoint` e `AcquirePoint` devolvem o ponto do Object Snap, nao o do cursor. Com ele ligado, o cursor em cima de
+um arco vira o ponto de Object Snap mais proximo (o meio ou a ponta do arco, ou o centro dele; medido na tela, a 10 m do
+clique): o comando nao acha a via ou pega outra. Quando o clique
 so escolhe (uma via, uma curva, um meio-fio, uma ilha), use `SemOsnap.GetPoint` e `SemOsnap.Drag`
 (`Infrastructure/SemOsnap.cs`), que desligam o Object Snap enquanto a resposta nao vem. Quando o ponto e a resposta (onde
 comeca um eixo, onde fica um ponto), use os do Editor. Sem tela isto nao aparece: ponto digitado nao passa pelo Object Snap.
+
+## 7.3 Desenho durante o arraste (jig): preenchimento sai a 50%
+
+Dentro do `WorldDraw` de um jig o AutoCAD mostra a 50% tudo que e preenchimento: `Polygon` com `FillType.FillAlways`,
+polilinha com largura (texto TrueType tambem e preenchimento, mas nao foi medido). O desenho aparece por tras, e uma caixa clara em fundo escuro
+vira cinza. As linhas e o texto de traco (SHX) saem inteiros, e o que e desenhado depois tapa o que veio antes. Medido pela
+cor dos pixels num Civil 3D 2026 com janela (26/12/2026), em 2D Wireframe. Para marca, caixa e rotulo que tem de tapar o
+desenho, use `Tela` (`Modules/Viario/ViarioPontosCommands.cs`): ela pinta a area com linhas coladas, mede a caixa pelo texto
+(`TextStyle.ExtentsBox`, nao pelo numero de letras) e fixa Linetype continuo e Lineweight fino, que no jig vem do desenho.
+Sem tela isto nao aparece: o roteiro `ZZARRASTE` confere lendo os pixels (`RotuloNaTela`).
 
 ## 8. Padrao de interface: o painel do Viario
 
