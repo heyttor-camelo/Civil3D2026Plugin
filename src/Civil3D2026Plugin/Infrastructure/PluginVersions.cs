@@ -6,7 +6,7 @@ namespace Civil3D2026Plugin.Infrastructure;
 /// </summary>
 public static class PluginVersions
 {
-    public const string Plugin = "2.226.0";
+    public const string Plugin = "2.226.1";
 
     public const string Hydro = "0.19.7";
     public const string DrenExcel = "5.2";
@@ -16,7 +16,7 @@ public static class PluginVersions
     public const string SolidArray = "1.3.0";
     public const string SolidLink = "1.4.0";
     public const string QuadroRuas = "1.0.0";
-    public const string Viario = "0.20.0";
+    public const string Viario = "0.20.1";
     public const string PlanVisibility = "1.5.0";
     /// <summary>Ordem dos Material Area Fill do Corridor em planta (C3DORDEMFILL).</summary>
     public const string FillOrder = "1.0.0";
@@ -31,7 +31,7 @@ public static class PluginVersions
     public const string Secao = "0.4.0";
     public const string Pavimento = "0.36.3";
     public const string Ifc = "1.8.0";
-    public const string Peds = "1.4.0";
+    public const string Peds = "1.4.1";
     /// <summary>Alinhamentos e perfis (C3DCOPIARPERFIL).</summary>
     public const string Perfis = "1.0.0";
     /// <summary>Referencias de data shortcut (C3DREFERENCIAS).</summary>

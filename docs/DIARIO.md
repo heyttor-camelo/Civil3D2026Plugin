@@ -8,6 +8,15 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 26/12/2026 - nuvem - 2.226.1 (Viario 0.20.1, PEDs 1.4.1): gravacao das opcoes de elevacao
+
+- O teste sem tela da 2.226.0 no CAMELO (`tests/viario/civil/Teste3D.cs`) conferiu as elevacoes por Profile e Surface, o Undo e o encontro das vias, e achou um defeito: `StartOpenCloseTransaction` aberta para ler no meio de uma gravacao, e encerrada sem `Commit`, desfaz o registro novo da transacao de fora. Perdia o `RELEVO` (sempre que ele ainda nao existia), o `CONFIG` gravado junto e, no `C3DVIARIOCOPIAR`, a secao nova.
+- Correcao: `Infrastructure/LeituraCurta.cs` (le pela transacao aberta; regra em `docs/DEVELOPMENT.md` 7.1), usada em `ViarioStore` e em `PedStore`. Varredura no plugin inteiro: o mesmo padrao so existia no Viario e no `PEDIMPORTAR`.
+- `ViarioTransfer.CopyNetwork` separado do comando, para testar a copia sem tela. Testes novos: `ZZV3DGRAVAR`, `ZZV3DCOPIAR` e `ZZTRANSACOES`.
+- Pendencias: teste do painel 3D na tela; versao seguinte = TinSurface e Profile dos curb returns acompanhando a rede.
+
+---
+
 ## 26/12/2026 - nuvem - 2.226.0 (Viario 0.20.0): cruzamento em 3D ao vivo
 
 - Continuacao da meta do Heyvid para o Viario (video do InfraGrid 3D). Painel com a vista 3D da rede (caixa 3D, `C3DVIARIO3D`), refeita durante o desenho e o arraste dos eixos, com raio, elevacao, rampa, caimento e ponto baixo; raio editavel no proprio 3D; via principal e ligacao (bordo ou eixo) por intersecao.

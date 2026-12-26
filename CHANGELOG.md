@@ -1,3 +1,12 @@
+## 2.226.1 - VIARIO v0.20.1 / PEDs v1.4.1: as opcoes de elevacao ficam gravadas; C3DVIARIOCOPIAR nao perde dados
+
+- Defeito da 2.226.0, achado no teste sem tela dentro do Civil: a via principal, a ligacao, os caimentos e a Surface escolhidos nao ficavam no desenho, sem aviso; o Salvar da Configuracao tambem perdia a configuracao quando ela ainda nao existia no desenho. Causa: uma leitura no meio da gravacao desfazia o registro novo. Agora essa leitura usa a mesma transacao.
+- `C3DVIARIOCOPIAR`: pelo mesmo motivo, secao nova (e, na 2.226.0, tudo o que vai junto com os eixos) podia nao chegar ao destino. Corrigido. O raio e a faixa livre da segunda intersecao entre as mesmas duas vias tambem sao copiados agora, e os do destino nao saem mais.
+- `C3DVIARIOCIVIL > Perfis`: a superficie sugerida passa a ser a mesma que a vista 3D usa como terreno (antes, a primeira em ordem alfabetica, que podia ser a de projeto).
+- A planta nao fica mais pendente quando so as opcoes de elevacao ou dos perfis foram gravadas num desenho sem rede.
+- `PEDIMPORTAR`: tinha a mesma leitura no meio da gravacao; corrigido do mesmo jeito, sem teste com uma planilha de PEDs.
+- 2.226.0 conferida sem tela dentro do Civil 3D (CAMELO): greide pelo Profile (inclusive alinhamento ao contrario e a 5 cm do eixo, com curva vertical), pela Surface automatica e pela escolhida; PVI e Surface editadas; Undo; encontro das vias sem degrau; `C3DVIARIOCIVIL` Gerar e Perfis com OK 28, FALHA 0 no `C3DVIARIOTESTE`.
+
 ## 2.226.0 - VIARIO v0.20.0: cruzamento em 3D ao vivo, com as elevacoes da rede
 
 - Referencia do Heyvid (26/12/2026): video do InfraGrid 3D, "isso e o que eu esperaria no civil 3d". Desenhar a via e ver o cruzamento nascer pronto em 3D, com raio, elevacao, rampa e caimento.

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using AcColors = Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.Geometry;
+using Civil3D2026Plugin.Infrastructure;
 
 namespace Civil3D2026Plugin.Modules.Viario;
 
@@ -280,7 +281,8 @@ internal static class ViarioStore
     public static Dictionary<string, string> ReadAxisNames(AcadDb.Database db, IEnumerable<string> keys)
     {
         Dictionary<string, string> names = new(StringComparer.Ordinal);
-        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        using LeituraCurta leitura = new(db);
+        AcadDb.Transaction tr = leitura.Tr;
         foreach (string key in keys)
         {
             try
@@ -376,7 +378,8 @@ internal static class ViarioStore
     {
         Dictionary<string, RoadSection> result = new(StringComparer.Ordinal);
 
-        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        using LeituraCurta leitura = new(db);
+        AcadDb.Transaction tr = leitura.Tr;
         AcadDb.DBDictionary? root = TryRoot(tr, db);
         if (root is not null)
         {
@@ -905,9 +908,8 @@ internal static class ViarioStore
         };
         foreach ((string key, NoRelevo no) in op.Nos.Where(n => !n.Value.Vazio))
             list.AddRange(new[] { Texto(key), Texto(no.Principal), Inteiro((int)no.Ligacao) });
-        WriteRecord(tr, db, ReliefKey, new AcadDb.ResultBuffer(list.ToArray()));
-
         CivilProfiles perfis = LoadCivilProfiles(db);
+        WriteRecord(tr, db, ReliefKey, new AcadDb.ResultBuffer(list.ToArray()));
         if (Math.Abs(perfis.CrossSlope - op.Pista) > 1e-9)
         {
             perfis.CrossSlope = op.Pista;
@@ -967,15 +969,18 @@ internal static class ViarioStore
     /// Assinatura (hash) dos registros do modulo que mudam a rede - secoes, raios de esquina,
     /// faixas livres, ilhas eliminadas e raios de ilha, e tolerancias da configuracao: muda
     /// quando qualquer um deles muda (inclusive por UNDO). Sinalizacao, linhas desvinculadas,
-    /// cotas, hachura e a atualizacao automatica ficam de fora (nao mudam o calculo).
+    /// cotas, hachura e a atualizacao automatica ficam de fora (nao mudam o calculo). Vazia quando
+    /// o desenho nao tem nenhum desses registros.
     /// </summary>
     public static string RecordsSignature(AcadDb.Database db)
     {
-        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        using LeituraCurta leitura = new(db);
+        AcadDb.Transaction tr = leitura.Tr;
         AcadDb.DBDictionary? root = TryRoot(tr, db);
         if (root is null)
             return "";
 
+        bool algum = false;
         ulong hash = 14695981039346656037UL;
         void Mix(string text)
         {
@@ -1000,6 +1005,7 @@ internal static class ViarioStore
                 continue;
             }
 
+            algum = true;
             Mix(entry.Key);
             AcadDb.TypedValue[] values = data.AsArray();
             for (int i = 0; i < values.Length; i++)
@@ -1012,12 +1018,13 @@ internal static class ViarioStore
             }
         }
 
-        return hash.ToString("X16", CultureInfo.InvariantCulture);
+        return algum ? hash.ToString("X16", CultureInfo.InvariantCulture) : "";
     }
 
     private static AcadDb.TypedValue[]? ReadRecord(AcadDb.Database db, string key)
     {
-        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        using LeituraCurta leitura = new(db);
+        AcadDb.Transaction tr = leitura.Tr;
         AcadDb.DBDictionary? root = TryRoot(tr, db);
         if (root is null || !root.Contains(key))
             return null;

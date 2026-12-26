@@ -167,175 +167,16 @@ internal static class ViarioTransfer
         // ---------- Copia ----------
         List<string> report = new();
         AcadDb.Database dst = dest.Database;
-        Dictionary<string, string> handleMap = new(StringComparer.Ordinal);
-        bool destHadNetwork = ViarioStore.RecordsSignature(dst).Length > 0;
         bool destAuto;
         bool regenerated = false;
 
         using (dest.LockDocument())
         {
-            AcadDb.ObjectId destMs;
-            using (AcadDb.Transaction tr = dst.TransactionManager.StartOpenCloseTransaction())
-            {
-                AcadDb.BlockTable bt = (AcadDb.BlockTable)tr.GetObject(dst.BlockTableId, AcadDb.OpenMode.ForRead);
-                destMs = bt[AcadDb.BlockTableRecord.ModelSpace];
-            }
-
-            AcadDb.IdMapping map = new();
-            src.WblockCloneObjects(ids, destMs, map, AcadDb.DuplicateRecordCloning.Ignore, false);
-
-            Dictionary<AcadDb.ObjectId, AcadDb.ObjectId> cloned = new();
-            foreach (AcadDb.ObjectId id in ids)
-            {
-                AcadDb.IdPair pair = map[id];
-                if (pair.IsCloned && !pair.Value.IsNull)
-                {
-                    cloned[id] = pair.Value;
-                    handleMap[id.Handle.ToString()] = pair.Value.Handle.ToString();
-                }
-            }
-
-            using (AcadDb.Transaction tr = dst.TransactionManager.StartTransaction())
-            {
-                ViarioStore.EnsureRegApp(tr, dst);
-                ViarioStore.EnsureRegApp(tr, dst, ViarioStore.RegAppName);
-                ViarioStore.EnsureLayers(tr, dst);
-
-                // Secoes: mesma la fica; mesmo codigo com medidas diferentes ganha codigo novo.
-                Dictionary<string, RoadSection> srcSections = ViarioStore.LoadSections(src).GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.First());
-                List<RoadSection> destSections = destHadNetwork ? ViarioStore.LoadSections(dst) : new List<RoadSection>();
-                Dictionary<string, string> sectionMap = new(StringComparer.Ordinal);
-                int sectionsAdded = 0, sectionsRenamed = 0;
-                foreach (string sid in sectionOf.Values.Distinct())
-                {
-                    if (!srcSections.TryGetValue(sid, out RoadSection? s))
-                    {
-                        sectionMap[sid] = sid; // secao que nem a origem tem: segue a regra de la (primeira secao)
-                        continue;
-                    }
-
-                    RoadSection? same = destSections.FirstOrDefault(d => Same(d, s));
-                    if (same is not null)
-                    {
-                        sectionMap[sid] = same.Id;
-                        continue;
-                    }
-
-                    RoadSection copy = s.Clone();
-                    if (destSections.Any(d => d.Id == sid))
-                    {
-                        copy.Id = ViarioStore.NextSectionId(destSections);
-                        copy.Name = s.Name + " (copiada)";
-                        sectionsRenamed++;
-                        report.Add($"Secao {sid} \"{s.Name}\" ja existia no destino com outras medidas: copiada como {copy.Id}.");
-                    }
-
-                    ViarioStore.SaveSection(tr, dst, copy);
-                    destSections.Add(copy);
-                    sectionMap[sid] = copy.Id;
-                    sectionsAdded++;
-                }
-
-                int relinked = 0;
-                foreach ((AcadDb.ObjectId srcId, AcadDb.ObjectId dstId) in cloned)
-                {
-                    string sid = sectionOf[srcId];
-                    if (!sectionMap.TryGetValue(sid, out string? target) || target == sid)
-                        continue;
-                    if (tr.GetObject(dstId, AcadDb.OpenMode.ForWrite, false) is AcadDb.Entity ent)
-                    {
-                        ViarioStore.UpdateAxis(ent, sectionId: target);
-                        relinked++;
-                    }
-                }
-
-                // Raios de esquina e faixas livres: chaves pelos handles novos, somadas as do destino.
-                Dictionary<string, double> radii = destHadNetwork ? ViarioStore.LoadCornerRadii(dst) : new Dictionary<string, double>();
-                int radiiCopied = 0;
-                foreach ((string key, double r) in ViarioStore.LoadCornerRadii(src))
-                {
-                    if (RemapCornerKey(key, handleMap) is string nk)
-                    {
-                        radii[nk] = r;
-                        radiiCopied++;
-                    }
-                }
-
-                // Chaves de eixos que nao existem mais no destino (copia desfeita, eixo apagado) saem.
-                int orphanRadii = radii.Keys.Where(k => !KeyAlive(dst, k)).ToList().Count(k => radii.Remove(k));
-                if (radiiCopied > 0 || orphanRadii > 0)
-                    ViarioStore.SaveCornerRadii(tr, dst, radii);
-
-                Dictionary<string, SlipLane> slips = destHadNetwork ? ViarioStore.LoadSlipLanes(dst) : new Dictionary<string, SlipLane>();
-                int slipsCopied = 0;
-                foreach ((string key, SlipLane slip) in ViarioStore.LoadSlipLanes(src))
-                {
-                    if (RemapCornerKey(key, handleMap) is string nk)
-                    {
-                        slips[nk] = slip;
-                        slipsCopied++;
-                    }
-                }
-
-                int orphanSlips = slips.Keys.Where(k => !KeyAlive(dst, k)).ToList().Count(k => slips.Remove(k));
-                if (slipsCopied > 0 || orphanSlips > 0)
-                    ViarioStore.SaveSlipLanes(tr, dst, slips);
-
-                // Por posicao: ilhas eliminadas, raios de ilha, linhas soltas (copiadas no mesmo lugar).
-                List<V2> removed = ViarioStore.LoadRemovedIslands(src);
-                if (removed.Count > 0)
-                {
-                    List<V2> merged = destHadNetwork ? ViarioStore.LoadRemovedIslands(dst) : new List<V2>();
-                    merged.AddRange(removed.Where(p => !merged.Any(q => V2.Dist(p, q) < 1e-6)));
-                    ViarioStore.SaveRemovedIslands(tr, dst, merged);
-                }
-
-                List<(V2 Seed, double Radius)> islandRadii = ViarioStore.LoadIslandRadii(src);
-                if (islandRadii.Count > 0)
-                {
-                    List<(V2 Seed, double Radius)> merged = destHadNetwork ? ViarioStore.LoadIslandRadii(dst) : new List<(V2, double)>();
-                    merged.AddRange(islandRadii.Where(p => !merged.Any(q => V2.Dist(p.Seed, q.Seed) < 1e-6)));
-                    ViarioStore.SaveIslandRadii(tr, dst, merged);
-                }
-
-                HashSet<string> released = ViarioStore.LoadReleased(src);
-                if (released.Count > 0)
-                {
-                    HashSet<string> merged = destHadNetwork ? ViarioStore.LoadReleased(dst) : new HashSet<string>(StringComparer.Ordinal);
-                    merged.UnionWith(released);
-                    ViarioStore.SaveReleased(tr, dst, merged);
-                }
-
-                // Via principal e ligacao de cada intersecao (vista 3D); os caimentos so vao para um destino sem rede.
-                RelevoOpcoes relief = ViarioStore.LoadRelevo(src), destRelief = destHadNetwork ? ViarioStore.LoadRelevo(dst) : relief.Clone();
-                if (!destHadNetwork)
-                    destRelief.Nos.Clear();
-                foreach ((string key, NoRelevo no) in relief.Nos)
-                {
-                    if (RemapNodeKey(key, handleMap) is string nk)
-                        destRelief.Nos[nk] = no with { Principal = handleMap.TryGetValue(no.Principal, out string? main) ? main : "" };
-                }
-
-                if (destRelief.Marca() != ViarioStore.LoadRelevo(dst).Marca())
-                    ViarioStore.SaveRelevo(tr, dst, destRelief);
-
-                // Configuracao e atualizacao automatica: so num destino sem rede (nao mexe no que ja esta la).
-                if (!destHadNetwork)
-                {
-                    ViarioStore.SaveSettings(tr, dst, ViarioStore.LoadSettings(src));
-                    ViarioStore.SaveAutoUpdate(tr, dst, ViarioStore.LoadAutoUpdate(src));
-                }
-
-                tr.Commit();
-
-                report.Insert(0, $"{cloned.Count} eixo(s) copiados para \"{Path.GetFileName(dest.Name)}\" (mesmas coordenadas); " +
-                                 $"secoes: {sectionsAdded} nova(s) ({sectionsRenamed} com codigo novo), {relinked} eixo(s) reapontados; " +
-                                 $"raios de esquina {radiiCopied}, faixas livres {slipsCopied}, ilhas eliminadas {removed.Count}, raios de ilha {islandRadii.Count}, linhas soltas {released.Count}.");
-            }
+            List<AcadDb.ObjectId> copied = CopyNetwork(src, dst, ids, sectionOf, Path.GetFileName(dest.Name), report);
 
             // A rede e refeita no destino. Os eventos do banco nao servem aqui: no ObjectAppended
             // do clone a XData ainda nao e legivel, entao os eixos novos sao registrados a mao.
-            ViarioSync.NotifyImported(dst, cloned.Values);
+            ViarioSync.NotifyImported(dst, copied);
             destAuto = ViarioSync.IsAuto(dst);
             if (destAuto)
             {
@@ -364,10 +205,181 @@ internal static class ViarioTransfer
         ed.WriteMessage("\n  Nao copiados (gere la, se quiser): hachura, sinalizacao, cotas, placas e objetos do Civil. Para desfazer no destino: U naquele desenho.");
     }
 
+    /// <summary>
+    /// Clona os eixos no destino e traduz o que fica guardado no desenho, num Undo so. Devolve os eixos novos;
+    /// a rede do destino ainda tem que ser refeita.
+    /// </summary>
+    internal static List<AcadDb.ObjectId> CopyNetwork(AcadDb.Database src, AcadDb.Database dst, AcadDb.ObjectIdCollection ids,
+        IReadOnlyDictionary<AcadDb.ObjectId, string> sectionOf, string destName, List<string> report)
+    {
+        Dictionary<string, string> handleMap = new(StringComparer.Ordinal);
+        bool destHadNetwork = ViarioStore.RecordsSignature(dst).Length > 0;
+        AcadDb.ObjectId destMs;
+        using (AcadDb.Transaction tr = dst.TransactionManager.StartOpenCloseTransaction())
+        {
+            AcadDb.BlockTable bt = (AcadDb.BlockTable)tr.GetObject(dst.BlockTableId, AcadDb.OpenMode.ForRead);
+            destMs = bt[AcadDb.BlockTableRecord.ModelSpace];
+        }
+
+        AcadDb.IdMapping map = new();
+        src.WblockCloneObjects(ids, destMs, map, AcadDb.DuplicateRecordCloning.Ignore, false);
+
+        Dictionary<AcadDb.ObjectId, AcadDb.ObjectId> cloned = new();
+        foreach (AcadDb.ObjectId id in ids)
+        {
+            AcadDb.IdPair pair = map[id];
+            if (pair.IsCloned && !pair.Value.IsNull)
+            {
+                cloned[id] = pair.Value;
+                handleMap[id.Handle.ToString()] = pair.Value.Handle.ToString();
+            }
+        }
+
+        using (AcadDb.Transaction tr = dst.TransactionManager.StartTransaction())
+        {
+            ViarioStore.EnsureRegApp(tr, dst);
+            ViarioStore.EnsureRegApp(tr, dst, ViarioStore.RegAppName);
+            ViarioStore.EnsureLayers(tr, dst);
+
+            // Secoes: mesma la fica; mesmo codigo com medidas diferentes ganha codigo novo.
+            Dictionary<string, RoadSection> srcSections = ViarioStore.LoadSections(src).GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.First());
+            List<RoadSection> destSections = destHadNetwork ? ViarioStore.LoadSections(dst) : new List<RoadSection>();
+            Dictionary<string, string> sectionMap = new(StringComparer.Ordinal);
+            int sectionsAdded = 0, sectionsRenamed = 0;
+            foreach (string sid in sectionOf.Values.Distinct())
+            {
+                if (!srcSections.TryGetValue(sid, out RoadSection? s))
+                {
+                    sectionMap[sid] = sid; // secao que nem a origem tem: segue a regra de la (primeira secao)
+                    continue;
+                }
+
+                RoadSection? same = destSections.FirstOrDefault(d => Same(d, s));
+                if (same is not null)
+                {
+                    sectionMap[sid] = same.Id;
+                    continue;
+                }
+
+                RoadSection copy = s.Clone();
+                if (destSections.Any(d => d.Id == sid))
+                {
+                    copy.Id = ViarioStore.NextSectionId(destSections);
+                    copy.Name = s.Name + " (copiada)";
+                    sectionsRenamed++;
+                    report.Add($"Secao {sid} \"{s.Name}\" ja existia no destino com outras medidas: copiada como {copy.Id}.");
+                }
+
+                ViarioStore.SaveSection(tr, dst, copy);
+                destSections.Add(copy);
+                sectionMap[sid] = copy.Id;
+                sectionsAdded++;
+            }
+
+            int relinked = 0;
+            foreach ((AcadDb.ObjectId srcId, AcadDb.ObjectId dstId) in cloned)
+            {
+                string sid = sectionOf[srcId];
+                if (!sectionMap.TryGetValue(sid, out string? target) || target == sid)
+                    continue;
+                if (tr.GetObject(dstId, AcadDb.OpenMode.ForWrite, false) is AcadDb.Entity ent)
+                {
+                    ViarioStore.UpdateAxis(ent, sectionId: target);
+                    relinked++;
+                }
+            }
+
+            // Raios de esquina e faixas livres: chaves pelos handles novos, somadas as do destino.
+            Dictionary<string, double> radii = destHadNetwork ? ViarioStore.LoadCornerRadii(dst) : new Dictionary<string, double>();
+            int radiiCopied = 0;
+            foreach ((string key, double r) in ViarioStore.LoadCornerRadii(src))
+            {
+                if (RemapCornerKey(key, handleMap) is string nk)
+                {
+                    radii[nk] = r;
+                    radiiCopied++;
+                }
+            }
+
+            // Chaves de eixos que nao existem mais no destino (copia desfeita, eixo apagado) saem.
+            int orphanRadii = radii.Keys.Where(k => !KeyAlive(dst, k)).ToList().Count(k => radii.Remove(k));
+            if (radiiCopied > 0 || orphanRadii > 0)
+                ViarioStore.SaveCornerRadii(tr, dst, radii);
+
+            Dictionary<string, SlipLane> slips = destHadNetwork ? ViarioStore.LoadSlipLanes(dst) : new Dictionary<string, SlipLane>();
+            int slipsCopied = 0;
+            foreach ((string key, SlipLane slip) in ViarioStore.LoadSlipLanes(src))
+            {
+                if (RemapCornerKey(key, handleMap) is string nk)
+                {
+                    slips[nk] = slip;
+                    slipsCopied++;
+                }
+            }
+
+            int orphanSlips = slips.Keys.Where(k => !KeyAlive(dst, k)).ToList().Count(k => slips.Remove(k));
+            if (slipsCopied > 0 || orphanSlips > 0)
+                ViarioStore.SaveSlipLanes(tr, dst, slips);
+
+            // Por posicao: ilhas eliminadas, raios de ilha, linhas soltas (copiadas no mesmo lugar).
+            List<V2> removed = ViarioStore.LoadRemovedIslands(src);
+            if (removed.Count > 0)
+            {
+                List<V2> merged = destHadNetwork ? ViarioStore.LoadRemovedIslands(dst) : new List<V2>();
+                merged.AddRange(removed.Where(p => !merged.Any(q => V2.Dist(p, q) < 1e-6)));
+                ViarioStore.SaveRemovedIslands(tr, dst, merged);
+            }
+
+            List<(V2 Seed, double Radius)> islandRadii = ViarioStore.LoadIslandRadii(src);
+            if (islandRadii.Count > 0)
+            {
+                List<(V2 Seed, double Radius)> merged = destHadNetwork ? ViarioStore.LoadIslandRadii(dst) : new List<(V2, double)>();
+                merged.AddRange(islandRadii.Where(p => !merged.Any(q => V2.Dist(p.Seed, q.Seed) < 1e-6)));
+                ViarioStore.SaveIslandRadii(tr, dst, merged);
+            }
+
+            HashSet<string> released = ViarioStore.LoadReleased(src);
+            if (released.Count > 0)
+            {
+                HashSet<string> merged = destHadNetwork ? ViarioStore.LoadReleased(dst) : new HashSet<string>(StringComparer.Ordinal);
+                merged.UnionWith(released);
+                ViarioStore.SaveReleased(tr, dst, merged);
+            }
+
+            // Via principal e ligacao de cada intersecao (vista 3D); os caimentos so vao para um destino sem rede.
+            RelevoOpcoes relief = ViarioStore.LoadRelevo(src), destRelief = destHadNetwork ? ViarioStore.LoadRelevo(dst) : relief.Clone();
+            if (!destHadNetwork)
+                destRelief.Nos.Clear();
+            foreach ((string key, NoRelevo no) in relief.Nos)
+            {
+                if (RemapNodeKey(key, handleMap) is string nk)
+                    destRelief.Nos[nk] = no with { Principal = handleMap.TryGetValue(no.Principal, out string? main) ? main : "" };
+            }
+
+            if (destRelief.Marca() != ViarioStore.LoadRelevo(dst).Marca())
+                ViarioStore.SaveRelevo(tr, dst, destRelief);
+
+            // Configuracao e atualizacao automatica: so num destino sem rede (nao mexe no que ja esta la).
+            if (!destHadNetwork)
+            {
+                ViarioStore.SaveSettings(tr, dst, ViarioStore.LoadSettings(src));
+                ViarioStore.SaveAutoUpdate(tr, dst, ViarioStore.LoadAutoUpdate(src));
+            }
+
+            tr.Commit();
+
+            report.Insert(0, $"{cloned.Count} eixo(s) copiados para \"{destName}\" (mesmas coordenadas); " +
+                             $"secoes: {sectionsAdded} nova(s) ({sectionsRenamed} com codigo novo), {relinked} eixo(s) reapontados; " +
+                             $"raios de esquina {radiiCopied}, faixas livres {slipsCopied}, ilhas eliminadas {removed.Count}, raios de ilha {islandRadii.Count}, linhas soltas {released.Count}.");
+        }
+
+        return cloned.Values.ToList();
+    }
+
     /// <summary>Os dois eixos da chave de esquina "A+|B-" ainda existem no desenho.</summary>
     private static bool KeyAlive(AcadDb.Database db, string key)
     {
-        string[] parts = key.Split('|');
+        string[] parts = SplitOrdinal(key).Body.Split('|');
         if (parts.Length != 2)
             return false;
         foreach (string p in parts)
@@ -402,10 +414,18 @@ internal static class ViarioTransfer
         return sb.ToString();
     }
 
+    /// <summary>Dois eixos que se cruzam mais de uma vez: "A+|B-#2" e a mesma esquina na segunda intersecao.</summary>
+    private static (string Body, string Ordinal) SplitOrdinal(string key)
+    {
+        int cut = key.IndexOf('#');
+        return cut < 0 ? (key, "") : (key[..cut], key[cut..]);
+    }
+
     /// <summary>Chave de esquina "A+|B-" (handles e sentidos) reescrita com os handles do destino; null se um dos eixos nao foi copiado.</summary>
     private static string? RemapCornerKey(string key, IReadOnlyDictionary<string, string> handleMap)
     {
-        string[] parts = key.Split('|');
+        (string body, string ordinal) = SplitOrdinal(key);
+        string[] parts = body.Split('|');
         if (parts.Length != 2)
             return null;
         string[] mapped = new string[2];
@@ -422,22 +442,22 @@ internal static class ViarioTransfer
             mapped[i] = nh + dir;
         }
 
-        return mapped[0] + "|" + mapped[1];
+        return mapped[0] + "|" + mapped[1] + ordinal;
     }
 
     /// <summary>Chave de intersecao "A|B#2" com os handles novos (null quando algum eixo ficou de fora).</summary>
     private static string? RemapNodeKey(string key, IReadOnlyDictionary<string, string> handleMap)
     {
-        int cut = key.IndexOf('#');
+        (string body, string ordinal) = SplitOrdinal(key);
         List<string> mapped = new();
-        foreach (string p in (cut < 0 ? key : key[..cut]).Split('|'))
+        foreach (string p in body.Split('|'))
         {
             if (!handleMap.TryGetValue(p, out string? nh))
                 return null;
             mapped.Add(nh);
         }
 
-        return string.Join("|", mapped.OrderBy(k => k, StringComparer.Ordinal)) + (cut < 0 ? "" : key[cut..]);
+        return string.Join("|", mapped.OrderBy(k => k, StringComparer.Ordinal)) + ordinal;
     }
 
     /// <summary>Mesma secao (medidas, lados, tipo, faixas e velocidade), independentemente do codigo e do nome.</summary>

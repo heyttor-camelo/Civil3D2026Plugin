@@ -5,8 +5,12 @@ Não entram na DLL do plugin: são compilados junto com os fontes dele numa cóp
 `C:\Temp\hydro-build\teste-viario`; o `montar.sh` de lá copia esta pasta) e rodados pelo `accoreconsole`.
 
 1. Desenho novo.
-2. `ZZV3DMONTAR`, `ZZV3DCONFERIR`, `ZZV3DSUBIR`, `U`, `ZZV3DVOLTOU`, `ZZV3DTEMPO`.
+2. `ZZV3DMONTAR`, `ZZV3DCONFERIR`, `ZZV3DSUBIR`, `U`, `ZZV3DVOLTOU`, `ZZV3DTEMPO`, `ZZV3DGRAVAR` (registros gravados e
+   lidos na mesma transação), `ZZV3DCOPIAR` (o que o `C3DVIARIOCOPIAR` leva, para um desenho vazio e para um com rede).
 3. Relatório com OK / FALHA no arquivo da variável `ZZOUT` ou em `%TEMP%\viario-3d.txt`.
+
+`ZZTRANSACOES` (`Transacoes.cs`) não usa o plugin: mostra o que cada jeito de ler faz com o que uma transação aberta já
+gravou (ver `docs/DEVELOPMENT.md` 7.1).
 
 Sem `[assembly: CommandClass]` aqui: um só faria o AutoCAD ignorar os outros comandos da bancada.
 

@@ -180,6 +180,14 @@ internal sealed class ViarioRelevoFonte
         }
     }
 
+    /// <summary>Nome da Surface que serve de terreno para estes eixos: a pedida, a dos perfis do Civil ou a automatica (vazio = nenhuma).</summary>
+    public static string Terreno(AcadDb.Database db, string pedida, IReadOnlyList<AxisInput> eixos)
+    {
+        ViarioRelevoFonte f = new(db);
+        f.Conferir(pedida, eixos);
+        return f.Surface;
+    }
+
     /// <summary>A Surface em uso mudou: a extensao dela pode ter crescido.</summary>
     private void AtualizarCaixa()
     {

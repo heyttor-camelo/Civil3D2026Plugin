@@ -14,7 +14,7 @@ namespace Civil3D2026Plugin.Modules.Viario;
 /// <summary>
 /// Teste sem tela das elevacoes da rede dentro do Civil, com Surface, alinhamento e Profile criados por codigo.
 /// NAO faz parte do plugin: compile junto com os fontes dele numa copia (ver README desta pasta).
-/// Ordem, num desenho novo: ZZV3DMONTAR, ZZV3DCONFERIR, ZZV3DSUBIR, U, ZZV3DVOLTOU, ZZV3DTEMPO.
+/// Ordem, num desenho novo: ZZV3DMONTAR, ZZV3DCONFERIR, ZZV3DSUBIR, U, ZZV3DVOLTOU, ZZV3DTEMPO, ZZV3DGRAVAR, ZZV3DCOPIAR.
 /// Relatorio: o arquivo da variavel ZZOUT ou %TEMP%\viario-3d.txt.
 /// </summary>
 public sealed class Teste3D
@@ -138,7 +138,8 @@ public sealed class Teste3D
         al.Entities.AddFixedLine(a, b);
         AcadDb.ObjectId perfil = CivilDb.Profile.CreateByLayout("GREIDE " + nome, id, db.Clayer, Primeiro(civil.Styles.ProfileStyles), Primeiro(civil.Styles.LabelSetStyles.ProfileLabelSetStyles));
         CivilDb.Profile p = (CivilDb.Profile)tr.GetObject(perfil, AcadDb.OpenMode.ForWrite);
-        foreach ((double s, double z, double l) in pvis)
+        // As curvas por ultimo: AddPVISymParabola precisa da PVI seguinte ja lancada.
+        foreach ((double s, double z, double l) in pvis.OrderBy(v => v.L > 0))
         {
             if (l > 0)
                 p.PVIs.AddPVISymParabola(s, z, l);
@@ -363,6 +364,179 @@ public sealed class Teste3D
     {
         Dictionary<string, string> nomes = ViarioSync.AxisNames(Doc.Database, eixos.Select(e => e.Key));
         return _fonte!.De(eixos.First(e => nomes[e.Key] == "RUA A"))!.Em(160);
+    }
+
+    // ------------------------------------------------------------------
+    // Gravacao dos registros e copia para outro desenho
+    // ------------------------------------------------------------------
+
+    private static void Em(AcadDb.Database db, Action<AcadDb.Transaction> acao)
+    {
+        using AcadDb.Transaction tr = db.TransactionManager.StartTransaction();
+        acao(tr);
+        tr.Commit();
+    }
+
+    /// <summary>Varios registros gravados e lidos dentro da mesma transacao, num desenho que ainda nao tem nenhum.</summary>
+    [CommandMethod("ZZV3DGRAVAR")]
+    public void GravarRegistros()
+    {
+        foreach (double caimento in new[] { new RelevoOpcoes().Pista, 0.021 })
+        {
+            Parte("Gravacao", () =>
+            {
+                using AcadDb.Database novo = new(true, true);
+                string antes = ViarioStore.RecordsSignature(novo);
+                RelevoOpcoes op = new() { Pista = caimento, MeioFio = 0.17, Ligacao = LigacaoNo.Eixo, Superficie = "TERRENO" };
+                op.Nos["1A|2B"] = new NoRelevo("2B", LigacaoNo.Bordo);
+                Em(novo, tr => ViarioStore.SaveRelevo(tr, novo, op));
+                Passo($"Elevacoes num desenho sem registros ({caimento:0.###})", ViarioStore.LoadRelevo(novo).Marca() == op.Marca(), ViarioStore.LoadRelevo(novo).Marca());
+                Passo("A planta nao fica pendente", ViarioStore.RecordsSignature(novo) == antes, $"'{antes}' / '{ViarioStore.RecordsSignature(novo)}'");
+
+                op.MeioFio = 0.12;
+                Em(novo, tr => ViarioStore.SaveRelevo(tr, novo, op));
+                Passo("Elevacoes regravadas", ViarioStore.LoadRelevo(novo).Marca() == op.Marca());
+            });
+            Parte("Salvar da Configuracao", () =>
+            {
+                using AcadDb.Database novo = new(true, true);
+                RelevoOpcoes op = new() { Pista = caimento, Transicao = 33 };
+                ViarioStore.Settings cfg = ViarioStore.LoadSettings(novo);
+                cfg.Capture = 7.5;
+                Em(novo, tr =>
+                {
+                    ViarioStore.SaveSettings(tr, novo, cfg);
+                    ViarioStore.SaveRelevo(tr, novo, op);
+                });
+                Passo($"Configuracao e elevacoes juntas ({caimento:0.###})", Math.Abs(ViarioStore.LoadSettings(novo).Capture - 7.5) < 1e-9 && ViarioStore.LoadRelevo(novo).Marca() == op.Marca(),
+                    $"captura {ViarioStore.LoadSettings(novo).Capture:0.##}, {ViarioStore.LoadRelevo(novo).Marca()}");
+            });
+        }
+
+        Parte("Leitura no meio da gravacao", () =>
+        {
+            using AcadDb.Database novo = new(true, true);
+            RoadSection s = ViarioStore.DefaultSection();
+            s.Id = "P9";
+            s.Pista = 8.4;
+            bool viu = false;
+            Em(novo, tr =>
+            {
+                ViarioStore.SaveSection(tr, novo, s);
+                _ = ViarioStore.LoadCornerRadii(novo);
+                _ = ViarioStore.LoadRelevo(novo);
+                _ = ViarioStore.RecordsSignature(novo);
+                viu = ViarioStore.LoadSections(novo).Any(x => x.Id == "P9");
+            });
+            Passo("Secao nova, com leitura no meio", viu && ViarioStore.LoadSections(novo).Any(x => x.Id == "P9" && Math.Abs(x.Pista - 8.4) < 1e-9), $"dentro da transacao {viu}, depois {ViarioStore.LoadSections(novo).Count(x => x.Id == "P9")}");
+        });
+        Gravar("GRAVAR");
+    }
+
+    /// <summary>C3DVIARIOCOPIAR sem os prompts: para um desenho vazio e para um que ja tem a rede dele.</summary>
+    [CommandMethod("ZZV3DCOPIAR")]
+    public void Copiar()
+    {
+        AcadDb.Database db = Doc.Database;
+        Parte("Copiar", () =>
+        {
+            (List<AxisInput> eixos, ViarioResult rede, _) = ViarioSync.ComputeCurrent(db);
+            string esquina = rede.Corners[0].Key, outra = rede.Corners[1].Key;
+            RoadSection secao = ViarioStore.LoadSections(db).First(s => s.Id == eixos[0].Section.Id);
+            secao.Pista = 7.6;
+            RelevoOpcoes op = new() { Pista = 0.022, Calcada = 0.025 };
+            op.Nos[rede.Nodes[0].Key] = new NoRelevo(rede.Nodes[0].Key.Split('|')[1], LigacaoNo.Eixo);
+            ViarioStore.Settings cfg = ViarioStore.LoadSettings(db);
+            cfg.Capture = 6.5;
+            Em(db, tr =>
+            {
+                ViarioStore.SaveSection(tr, db, secao);
+                ViarioStore.SaveCornerRadii(tr, db, new Dictionary<string, double> { [esquina] = 9.5, [esquina + "#2"] = 11.5 });
+                ViarioStore.SaveSlipLanes(tr, db, new Dictionary<string, SlipLane> { [outra] = new() { Radius = 21 } });
+                ViarioStore.SaveRemovedIslands(tr, db, new[] { new V2(1, 2) });
+                ViarioStore.SaveIslandRadii(tr, db, new[] { (new V2(3, 4), 0.7) });
+                ViarioStore.SaveReleased(tr, db, new[] { "SOLTA" });
+                ViarioStore.SaveSettings(tr, db, cfg);
+                ViarioStore.SaveAutoUpdate(tr, db, false);
+                ViarioStore.SaveRelevo(tr, db, op);
+            });
+
+            AcadDb.ObjectIdCollection ids = new();
+            Dictionary<AcadDb.ObjectId, string> secaoDe = new();
+            foreach (AxisInput e in eixos)
+            {
+                AcadDb.ObjectId id = db.GetObjectId(false, new AcadDb.Handle(Convert.ToInt64(e.Key, 16)), 0);
+                ids.Add(id);
+                secaoDe[id] = e.Section.Id;
+            }
+
+            Parte("Destino vazio", () =>
+            {
+                using AcadDb.Database vazio = new(true, true);
+                List<string> relatorio = new();
+                List<AcadDb.ObjectId> novos = ViarioTransfer.CopyNetwork(db, vazio, ids, secaoDe, "vazio.dwg", relatorio);
+                string De(string chave) => novos[eixos.FindIndex(e => e.Key == chave)].Handle.ToString();
+                string Traduz(string esq) => string.Join("|", esq.Split('|').Select(p => De(p[..^1]) + p[^1]));
+                Diz("  " + relatorio[0]);
+                Passo("Eixos copiados", novos.Count == eixos.Count);
+                Passo("Nomes dos eixos", ViarioStore.ReadAxisNames(vazio, novos.Select(n => n.Handle.ToString())).Values.OrderBy(n => n).SequenceEqual(new[] { "RUA A", "RUA B", "RUA C" }));
+                Passo("Secao", ViarioStore.LoadSections(vazio).Any(s => s.Id == secao.Id && Math.Abs(s.Pista - 7.6) < 1e-9), string.Join(" ", ViarioStore.LoadSections(vazio).Select(s => s.Id + "=" + s.Pista)));
+                Dictionary<string, double> raios = ViarioStore.LoadCornerRadii(vazio);
+                Passo("Raios de esquina", raios.Count == 2 && raios.GetValueOrDefault(Traduz(esquina)) == 9.5 && raios.GetValueOrDefault(Traduz(esquina) + "#2") == 11.5, string.Join(" ", raios.Select(r => r.Key + "=" + r.Value)));
+                Passo("Faixa livre", ViarioStore.LoadSlipLanes(vazio).TryGetValue(Traduz(outra), out SlipLane? livre) && Math.Abs(livre.Radius - 21) < 1e-9);
+                Passo("Ilhas e linhas soltas", ViarioStore.LoadRemovedIslands(vazio).Count == 1 && ViarioStore.LoadIslandRadii(vazio).Count == 1 && ViarioStore.LoadReleased(vazio).Contains("SOLTA"));
+                Passo("Configuracao e atualizacao automatica", Math.Abs(ViarioStore.LoadSettings(vazio).Capture - 6.5) < 1e-9 && !ViarioStore.LoadAutoUpdate(vazio));
+                RelevoOpcoes la = ViarioStore.LoadRelevo(vazio);
+                Passo("Elevacoes: caimentos, via principal e ligacao", Math.Abs(la.Pista - 0.022) < 1e-9 && Math.Abs(la.Calcada - 0.025) < 1e-9 && la.Nos.Count == 1 &&
+                                                                     la.Nos.Values.First() == new NoRelevo(De(op.Nos.Values.First().Principal), LigacaoNo.Eixo), la.Marca());
+            });
+
+            Parte("Destino com rede", () =>
+            {
+                using AcadDb.Database cheio = new(true, true);
+                List<string> relatorio = new();
+                string la1 = "", la2 = "";
+                Em(cheio, tr =>
+                {
+                    ViarioStore.EnsureRegApp(tr, cheio);
+                    AcadDb.BlockTableRecord ms = (AcadDb.BlockTableRecord)tr.GetObject(AcadDb.SymbolUtilityServices.GetBlockModelSpaceId(cheio), AcadDb.OpenMode.ForWrite);
+                    foreach (double y in new[] { 500.0, 600.0 })
+                    {
+                        AcadDb.Polyline pl = new();
+                        pl.AddVertexAt(0, new Point2d(0, y), 0, 0, 0);
+                        pl.AddVertexAt(1, new Point2d(100, y), 0, 0, 0);
+                        ms.AppendEntity(pl);
+                        tr.AddNewlyCreatedDBObject(pl, true);
+                        ViarioStore.SetAxis(pl, secao.Id, null);
+                        (la1, la2) = (la2, pl.Handle.ToString());
+                    }
+
+                    RoadSection deles = secao.Clone();
+                    deles.Pista = 6.0;
+                    ViarioStore.SaveSection(tr, cheio, deles);
+                    ViarioStore.SaveCornerRadii(tr, cheio, new Dictionary<string, double> { [$"{la1}+|{la2}-"] = 4.5, [$"{la1}+|{la2}-#2"] = 5.5, ["FFFF1+|FFFF2-"] = 1 });
+                    ViarioStore.Settings outros = new() { Capture = 3.0 };
+                    ViarioStore.SaveSettings(tr, cheio, outros);
+                });
+
+                List<AcadDb.ObjectId> novos = ViarioTransfer.CopyNetwork(db, cheio, ids, secaoDe, "cheio.dwg", relatorio);
+                foreach (string linha in relatorio)
+                    Diz("  " + linha);
+                List<RoadSection> secoes = ViarioStore.LoadSections(cheio);
+                RoadSection? nova = secoes.FirstOrDefault(s => Math.Abs(s.Pista - 7.6) < 1e-9);
+                Passo("Secao de la intacta e a copiada com codigo novo", secoes.Any(s => s.Id == secao.Id && Math.Abs(s.Pista - 6.0) < 1e-9) && nova is not null && nova.Id != secao.Id, string.Join(" ", secoes.Select(s => s.Id + "=" + s.Pista)));
+                using (AcadDb.Transaction tr = cheio.TransactionManager.StartOpenCloseTransaction())
+                {
+                    Passo("Eixos copiados apontam para a secao nova", nova is not null && novos.All(id => ViarioStore.ReadAxis(tr.GetObject(id, AcadDb.OpenMode.ForRead), out string sid, out _) && sid == nova.Id));
+                }
+
+                Dictionary<string, double> raios = ViarioStore.LoadCornerRadii(cheio);
+                Passo("Raios de la ficam, os de eixo apagado saem", raios.Count == 4 && raios.GetValueOrDefault($"{la1}+|{la2}-") == 4.5 && raios.GetValueOrDefault($"{la1}+|{la2}-#2") == 5.5, string.Join(" ", raios.Select(r => r.Key + "=" + r.Value)));
+                Passo("Configuracao de la intacta", Math.Abs(ViarioStore.LoadSettings(cheio).Capture - 3.0) < 1e-9 && ViarioStore.LoadAutoUpdate(cheio));
+                Passo("Via principal e ligacao copiadas, caimentos de la", ViarioStore.LoadRelevo(cheio).Nos.Count == 1 && Math.Abs(ViarioStore.LoadRelevo(cheio).Pista - new RelevoOpcoes().Pista) < 1e-9, ViarioStore.LoadRelevo(cheio).Marca());
+            });
+        });
+        Gravar("COPIAR");
     }
 
     // ------------------------------------------------------------------

@@ -171,6 +171,17 @@ using AcadEntity = Autodesk.AutoCAD.DatabaseServices.Entity;
 
 O script `tools/ValidateProject.ps1` bloqueia segmentos de modulo reservados e avisa quando um arquivo importa simultaneamente os dois `DatabaseServices` de forma ampla.
 
+## 7.1 Ler o desenho no meio de uma gravacao
+
+Funcao que recebe so o `Database` e le registros, layers ou entidades nao abre `StartOpenCloseTransaction` por conta propria se puder ser chamada de dentro de outra transacao: ao sair sem `Commit`, ela cancela, sem erro nem aviso, o que a transacao de fora ja mudou nos objetos lidos (registro novo no dicionario sumia: Viario 2.226.0, `SaveRelevo`). Use `Infrastructure/LeituraCurta.cs`, que le pela transacao aberta quando ha uma:
+
+```csharp
+using LeituraCurta leitura = new(db);
+AcadDb.Transaction tr = leitura.Tr;
+```
+
+Teste de como cada jeito de ler se comporta: `tests/viario/civil/Transacoes.cs` (`ZZTRANSACOES`).
+
 ## 8. Padrao de interface: o painel do Viario
 
 Decisao do David (out/2026): **o painel da rede viaria (`C3DVIARIO`, `Modules/Viario/ViarioPanel.cs` + `ViarioIcons.cs`) e o padrao para todos os plugins/modulos novos** - icones, estruturacao do modulo, monitor (vista grafica), painel e menus. Antes de criar uma tela nova, abrir esses dois arquivos e seguir o mesmo molde; nao inventar outro layout. (Explorador de layouts, MFREBAIXO e Visualizador de secao ja seguem a mesma estrutura de janela.)

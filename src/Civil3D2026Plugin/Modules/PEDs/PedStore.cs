@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Civil3D2026Plugin.Infrastructure;
 
 namespace Civil3D2026Plugin.Modules.PEDs;
 
@@ -64,13 +65,15 @@ internal static class PedStore
 
     public static bool HasData(AcadDb.Database db)
     {
-        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        using LeituraCurta leitura = new(db);
+        AcadDb.Transaction tr = leitura.Tr;
         return Root(tr, db, create: false) is not null;
     }
 
     public static PedMeta? LoadMeta(AcadDb.Database db)
     {
-        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        using LeituraCurta leitura = new(db);
+        AcadDb.Transaction tr = leitura.Tr;
         AcadDb.DBDictionary? root = Root(tr, db, create: false);
         List<string>? v = root is null ? null : ReadTexts(tr, root, MetaKey);
         if (v is null || v.Count < 7 || v[0] != MetaSig)
@@ -91,7 +94,8 @@ internal static class PedStore
     /// <summary>Linhas da ficha escondidas (PEDCAMPOS): chaves de PedFichaBlock.Rows.</summary>
     public static HashSet<string> LoadHiddenRows(AcadDb.Database db)
     {
-        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        using LeituraCurta leitura = new(db);
+        AcadDb.Transaction tr = leitura.Tr;
         AcadDb.DBDictionary? root = Root(tr, db, create: false);
         List<string>? v = root is null ? null : ReadTexts(tr, root, HiddenKey);
         HashSet<string> set = new(StringComparer.OrdinalIgnoreCase);
@@ -108,7 +112,8 @@ internal static class PedStore
 
     public static List<PedColumn> LoadColumns(AcadDb.Database db)
     {
-        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        using LeituraCurta leitura = new(db);
+        AcadDb.Transaction tr = leitura.Tr;
         AcadDb.DBDictionary? root = Root(tr, db, create: false);
         List<string>? v = root is null ? null : ReadTexts(tr, root, ColsKey);
         List<PedColumn> cols = new();
@@ -122,7 +127,8 @@ internal static class PedStore
     public static List<PedStored> LoadAll(AcadDb.Database db)
     {
         List<PedStored> list = new();
-        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        using LeituraCurta leitura = new(db);
+        AcadDb.Transaction tr = leitura.Tr;
         AcadDb.DBDictionary? root = Root(tr, db, create: false);
         if (root is null)
             return list;
@@ -140,7 +146,8 @@ internal static class PedStore
 
     public static PedStored? Load(AcadDb.Database db, string code)
     {
-        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        using LeituraCurta leitura = new(db);
+        AcadDb.Transaction tr = leitura.Tr;
         AcadDb.DBDictionary? root = Root(tr, db, create: false);
         string key = PedPrefix + KeyOf(code);
         if (root is null || !root.Contains(key))

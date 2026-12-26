@@ -428,7 +428,7 @@ public sealed class ViarioCommands
         {
             ed.WriteMessage("\n  Superficies do desenho: " + string.Join(", ", surfaces.Select((n, i) => $"[{i + 1}] {n}")));
             string current = profiles.Surface.Length > 0 && surfaces.Contains(profiles.Surface, StringComparer.OrdinalIgnoreCase)
-                ? profiles.Surface : surfaces[0];
+                ? profiles.Surface : SuggestTerrain(db, surfaces);
             PromptStringOptions sopt = new($"\nSuperficie do terreno (numero ou nome; 0 = nenhuma) <{current}>: ") { AllowSpaces = true };
             PromptResult sr = ed.GetString(sopt);
             if (sr.Status != PromptStatus.OK)
@@ -486,6 +486,14 @@ public sealed class ViarioCommands
             ed.WriteMessage("\n  Ainda nao havia objetos do Civil: gerando eixos, bordos e curb returns junto (rede inteira).");
 
         RunProfiles(doc, profiles, ed);
+    }
+
+    /// <summary>A mesma surface que a vista 3D usa como terreno; sem nenhuma, a primeira da lista.</summary>
+    private static string SuggestTerrain(AcadDb.Database db, List<string> surfaces)
+    {
+        string view = ViarioStore.LoadRelevo(db).Superficie;
+        string terrain = ViarioRelevoFonte.Terreno(db, view == RelevoOpcoes.SemSuperficie ? "" : view, ViarioSync.CurrentAxesOnly(db));
+        return surfaces.Contains(terrain, StringComparer.OrdinalIgnoreCase) ? terrain : surfaces[0];
     }
 
     private static void RunProfiles(Document doc, ViarioStore.CivilProfiles profiles, Editor ed)
