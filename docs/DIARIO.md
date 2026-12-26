@@ -8,6 +8,17 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 26/12/2026 - nuvem - 2.228.0 (Viario 0.22.0): ponto de alargamento arrastado no meio-fio
+
+- `C3DVIARIOPONTO` na planta, quadradinhos laranja na vista 3D e tabela na ficha do painel. O alargamento e mais um elemento gravado no eixo (`AxisEventKind.Pontos`), entao hachura, cotas, sinalizacao, malha 3D e Surface acompanham sem codigo proprio.
+- C# puro, com testes: `ViarioContorno.cs` (a linha do meio-fio com as retas e os arcos concordados, e as paralelas dela), `ViarioPontos.cs` (pegar, mover, ler numero digitado) e `ViarioPerfis.Bordo` (Profile de um bordo cuja distancia ao eixo varia).
+- No Civil, um lado com pontos deixa de ser offset dinamico (as regioes de alargamento do Civil nao dao conta de qualquer forma) e vira alinhamento com a linha propria, refeito no mesmo objeto: Profile e target de Corridor continuam ligados. Metodo `LINHA` na marca do alinhamento.
+- Achados do AutoCAD, para outros comandos com jig de ponto: um numero digitado volta como ponto clicado a essa distancia da base, na direcao do cursor; se for a primeira resposta (script, ou digitado antes de o cursor mexer) nao ha direcao para comparar. A conta que separa numero, clique e coordenada esta em `ViarioPontos.Digitada`. "3,5" vira a coordenada (3, 5). Texto livre so chega com `AcceptOtherInputString`, como `PromptStatus.Other`, dentro do Sampler.
+- Conferida sem tela no CAMELO (`tests/viario/civil`: casos dos pontos mais a regressao das versoes anteriores, 158 OK, 0 falhas) e entregue so como DLL numerada (Civil dele aberto).
+- Pendencias: teste do Heyvid na tela (arraste com o mouse na planta e no 3D); proxima versao = superelevacao.
+
+---
+
 ## 26/12/2026 - nuvem - 2.227.0 (Viario 0.21.0): Surface da rede e Profiles das intersecoes no Civil
 
 - `C3DVIARIOCIVIL > Surface` grava a rede em 3D numa TIN Surface, e `Perfis` ganhou o greide amarrado nas principais e os curb returns. Tudo sai da mesma conta da vista 3D (`ViarioRelevo`) e acompanha a rede, o Greide e o terreno.
