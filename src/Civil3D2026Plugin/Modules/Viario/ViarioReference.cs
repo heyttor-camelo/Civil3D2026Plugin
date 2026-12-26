@@ -51,6 +51,24 @@ internal static class ViarioReference
         },
         new()
         {
+            Id = "especiais", Title = "Onibus, ciclofaixa e estacionamento",
+            Source = "SeMob/WRI, Sistemas de Prioridade ao Onibus (2016) p.16; MBST Vol. VIII (CONTRAN, 2022) Tab.4.1, p.31; IPR-740 Tab.72, p.311",
+            Keys = new[] { "Prioridade ao Onibus", "MBST VIII", "IPR-740 Tab.72" },
+            Columns = new[] { "Faixa", "Minimo (m)", "Desejavel (m)", "Condicao" },
+            Rows = new[]
+            {
+                R("Onibus (faixa dedicada)", "3,20", "ate 3,70", "conforme a velocidade de projeto"),
+                R("Ciclofaixa num sentido", "1,00", "1,50", "ate 1.000 bicicletas/h; largura util, fora as linhas"),
+                R("Ciclofaixa num sentido", "1,50", "2,00", "1.000 a 2.500 bicicletas/h"),
+                R("Ciclofaixa nos dois sentidos", "2,00", "2,50", "ate 1.000 bicicletas/h por sentido"),
+                R("Ciclofaixa nos dois sentidos", "2,50", "3,00", "1.000 a 2.500 bicicletas/h por sentido"),
+                R("Estacionamento", "2,20", "2,50", "3,00 com veiculos comerciais")
+            },
+            Note = "Com obstaculo fixo pontual e estudo, a largura util da ciclofaixa pode cair a 0,80 m (um sentido) ou 1,60 m (dois). " +
+                   "Linhas da ciclofaixa: branca continua de 0,20 m com vermelha de 0,10 m por dentro (MBST Vol. IV)."
+        },
+        new()
+        {
             Id = "bordos", Title = "Sarjeta, meio-fio e passeio", Source = "IPR-740 p.99-104, p.306, p.316",
             Keys = new[] { "IPR-740 p.306", "IPR-740 p.100", "IPR-740 p.102" },
             Columns = new[] { "Elemento", "Valor", "Condicao" },

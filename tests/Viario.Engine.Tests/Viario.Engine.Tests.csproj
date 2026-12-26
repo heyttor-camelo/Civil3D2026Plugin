@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Testes da geometria pura do Viario (motor da rede + contorno da hachura), sem AutoCAD.
+    Testes da geometria pura do Viario (motor da rede, contorno da hachura, secao por faixas, corte), sem AutoCAD.
     Os arquivos puros de Modules/Viario entram por link, para o plugin continuar numa DLL so.
     Rodar: dotnet test tests/Viario.Engine.Tests
     Refazer o calculo de um desenho do Heyvid: VIARIO_DUMP=<caminho do viario-*.json> dotnet test tests/Viario.Engine.Tests
@@ -23,6 +23,13 @@
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioElements.cs" Link="Viario\ViarioElements.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioHatch.cs" Link="Viario\ViarioHatch.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioDump.cs" Link="Viario\ViarioDump.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioFaixas.cs" Link="Viario\ViarioFaixas.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioCorte.cs" Link="Viario\ViarioCorte.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioPerfilDesenho.cs" Link="Viario\ViarioPerfilDesenho.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioDimensionPlan.cs" Link="Viario\ViarioDimensionPlan.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioSignage.cs" Link="Viario\ViarioSignage.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioNorms.cs" Link="Viario\ViarioNorms.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioReference.cs" Link="Viario\ViarioReference.cs" />
   </ItemGroup>
 
   <ItemGroup>

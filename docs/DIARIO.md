@@ -8,6 +8,16 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 26/12/2026 - nuvem - 2.225.0 (Viario 0.19.0): secao por faixas e corte ao vivo
+
+- Pesquisa do Autodesk Forma (Street Design) feita a pedido do Heyvid; ele escolheu comecar por "Secao por faixas + corte ao vivo". Meta dele para o Viario: video do InfraGrid 3D (cruzamento 3D que nasce ao desenhar a via); depois desta entrega vem o cruzamento em 3D ao vivo (elevacoes da rede pelo greide de cada eixo, amarracao no bordo ou no eixo da principal, Profile dos curb returns, Surface).
+- Comandos `C3DVIARIOFAIXAS` e `C3DVIARIOCORTE`; painel com a caixa Corte. Codigo puro em `ViarioFaixas.cs` (modelo), `ViarioCorte.cs` (corte na estaca) e `ViarioPerfilDesenho.cs` (desenho cotado, usado pelo painel WPF e pela janela WinForms); `ViarioCorteAoVivo.cs` (PointMonitor + linha transiente), `ViarioPanel.Corte.cs` (painel).
+- Gravacao: a composicao vai em campos novos no Xrecord da secao; versoes antigas do plugin leem a secao pela soma (pista, canteiro, calcada).
+- Conferido na nuvem: compila sem erro e sem aviso novo; 43 testes em `tests/Viario.Engine.Tests`; 60 redes de teste com resultado identico ao da 2.224.3; janela de faixas aberta e usada fora do Civil (Wine) e o desenho do corte do painel fotografado.
+- Pendencias: teste do Heyvid na tela (corte ao vivo no desenho, janela pelo comando, sinalizacao da secao por faixas).
+
+---
+
 ## 22/12/2026 (tarde) - notebook (LAPTOP-11TNS6P8) - 2.221.0 e 2.222.1 (Pavimento 0.33.0 e 0.34.1)
 
 - 2.221.0: `C3DPAVPROLONGAR` interativo (clique na faixa com previa ao vivo dos ganhos, clique nas areas, Enter; Todas = lista automatica). Corrigido o fim da Boa Ventura SL15 GEO (A5 +45,0 m2): a ponta anda pelo meio da faixa e cada linha segue do proprio fim; para onde comeca a rua que cruza. Conferido em copias (Boa Ventura GEO/PAV, SL13, SL21, SL11).

@@ -102,6 +102,12 @@ public sealed class ViarioCommands
     [CommandMethod(C3DCommands.Viario.Atrativos, CommandFlags.Modal)]
     public void Atrativos() => Run(C3DCommands.Viario.Atrativos, ViarioAtrativos.Command);
 
+    [CommandMethod(C3DCommands.Viario.Faixas, CommandFlags.Modal)]
+    public void Faixas() => Run(C3DCommands.Viario.Faixas, ViarioFaixasCommands.Command);
+
+    [CommandMethod(C3DCommands.Viario.Corte, CommandFlags.Modal)]
+    public void Corte() => Run(C3DCommands.Viario.Corte, ViarioPanel.CorteCommand);
+
     [CommandMethod(C3DCommands.Viario.Cotar, CommandFlags.Modal)]
     public void Cotar() => Run(C3DCommands.Viario.Cotar, ViarioDimensions.Command);
 
@@ -505,7 +511,7 @@ public sealed class ViarioCommands
         // grande) ficam so no painel, para o comando nao calcular a rede inteira.
         bool auto = ViarioSync.IsAuto(doc.Database);
         bool hints = auto && command != C3DCommands.Viario.Teste && command != C3DCommands.Viario.Diag && command != C3DCommands.Viario.Painel &&
-                     command != C3DCommands.Viario.Copiar;
+                     command != C3DCommands.Viario.Copiar && command != C3DCommands.Viario.Corte;
         HashSet<string> before = hints ? HintKeys(doc) : new HashSet<string>();
 
         // Saidas (Civil, sinalizacao, hachura, cotas) seguem os eixos atuais; com a rede
@@ -932,7 +938,8 @@ public sealed class ViarioCommands
             keysChanged |= FlipCornerKeys(slips, key);
 
             if (sections.TryGetValue(sectionId, out RoadSection? sec) && !sec.Simetrica)
-                notes.Add($"{key}: a secao {sec.Name} tem lados diferentes; esquerda e direita trocam neste eixo.");
+                notes.Add($"{key}: a secao {sec.Name} tem lados diferentes; esquerda e direita trocam neste eixo" +
+                          (sec.PorFaixas ? ", e os sentidos das faixas tambem." : "."));
 
             count++;
         }
@@ -1141,7 +1148,8 @@ public sealed class ViarioCommands
             return;
 
         double island = radiusResult.Status == PromptStatus.OK ? radiusResult.Value : 15.0;
-        double axisRadius = island + section.EdgeOffset(EdgeLevel.FaceMF);
+        // O anel e desenhado no sentido anti-horario: a ilha fica a esquerda do eixo.
+        double axisRadius = island + section.EdgeOffset(EdgeLevel.FaceMF, RoadSection.Esquerda);
 
         using (AcadDb.Transaction tr = db.TransactionManager.StartTransaction())
         {
@@ -1712,7 +1720,7 @@ public sealed class ViarioCommands
     }
 
     private static string Describe(RoadSection s) =>
-        $"{s.Name} [{s.Id}, {s.Tipo}]: pista {Num(s.Pista)} ({s.FaixasPorSentido * 2} faixas)" +
+        $"{s.Name} [{s.Id}, {s.Tipo}]: pista {Num(s.Pista)} ({(s.PorFaixas ? s.FaixasTexto() : $"{s.FaixasPorSentido * 2} faixas")})" +
         (s.Canteiro > 0 ? $" | canteiro {Num(s.Canteiro)}" : "") +
         $" | sarjeta {Num(s.Sarjeta)}{LadosSufixo(s.LadosSarjeta)} | meio-fio {Num(s.MeioFio)}{LadosSufixo(s.LadosMeioFio)}" +
         $" | calcada {Num(s.Calcada)}{LadosSufixo(s.LadosCalcada)} | raio {Num(s.Raio)}" +
@@ -1830,6 +1838,8 @@ public sealed class ViarioCommands
         double? raio = AskDouble(ed, "Raio de esquina na face do meio-fio (m, 0 = canto vivo)", s.Raio, allowZero: true);
         if (raio is null) return false;
 
+        Lados calcadaAntes = s.LadosCalcada;
+
         // Lados: sarjeta, meio-fio e calcada podem existir so de um lado (pista de mao unica, bordo
         // junto de um talude...). Esquerda/direita no sentido do eixo.
         string ladosAtual = s.Simetrica ? "Ambos" : "Detalhar";
@@ -1862,7 +1872,14 @@ public sealed class ViarioCommands
         }
 
         // Largura de pista mudou pela linha de comando: faixas voltam ao automatico.
-        if (Math.Abs(pista.Value - s.Pista) > 1e-6 || Math.Abs(canteiro.Value - s.Canteiro) > 1e-6)
+        bool mudouPista = Math.Abs(pista.Value - s.Pista) > 1e-6 || Math.Abs(canteiro.Value - s.Canteiro) > 1e-6;
+        if (s.PorFaixas && (mudouPista || Math.Abs(calcada.Value - s.Calcada) > 1e-6 || s.LadosCalcada != calcadaAntes))
+        {
+            s.FaixasIguais();
+            ed.WriteMessage("\n  A secao deixou de ser por faixas: a pista volta a ter faixas iguais. Para mudar uma faixa use " + C3DCommands.Viario.Faixas + ".");
+        }
+
+        if (mudouPista)
             s.Faixas = 0;
         s.Pista = pista.Value;
         s.Canteiro = canteiro.Value;

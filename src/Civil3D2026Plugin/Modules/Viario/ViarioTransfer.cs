@@ -419,6 +419,8 @@ internal static class ViarioTransfer
         return Eq(a.Pista, b.Pista) && Eq(a.Canteiro, b.Canteiro) && Eq(a.Sarjeta, b.Sarjeta) && Eq(a.MeioFio, b.MeioFio) &&
                Eq(a.Calcada, b.Calcada) && Eq(a.Raio, b.Raio) && Eq(a.Velocidade, b.Velocidade) && a.Faixas == b.Faixas &&
                string.Equals(a.Tipo, b.Tipo, StringComparison.OrdinalIgnoreCase) &&
-               a.LadosSarjeta == b.LadosSarjeta && a.LadosMeioFio == b.LadosMeioFio && a.LadosCalcada == b.LadosCalcada;
+               a.LadosSarjeta == b.LadosSarjeta && a.LadosMeioFio == b.LadosMeioFio && a.LadosCalcada == b.LadosCalcada &&
+               ViarioFaixas.Iguais(a.Composicao, b.Composicao) && a.EixoNaDivisao == b.EixoNaDivisao &&
+               Eq(a.LarguraDisponivel, b.LarguraDisponivel);
     }
 }

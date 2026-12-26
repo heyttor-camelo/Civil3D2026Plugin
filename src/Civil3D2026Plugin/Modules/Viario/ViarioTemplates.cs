@@ -388,7 +388,7 @@ internal static class ViarioTemplates
     private static TemplateBuild Roundabout(Func<string, double> p, TemplateSections s, double[] angles)
     {
         TemplateBuild b = new();
-        double ring = p("ri") + s.Anel.EdgeOffset(EdgeLevel.FaceMF);
+        double ring = p("ri") + s.Anel.EdgeOffset(EdgeLevel.FaceMF, RoadSection.Esquerda);
         b.Axes.Add(new TemplateAxis { Role = TemplateRole.Anel, IsCircle = true, Center = new V2(0, 0), Radius = ring });
 
         bool gotas = p("gotas") >= 0.5;

@@ -1,3 +1,18 @@
+## 2.225.0 - VIARIO v0.19.0: secao por faixas e corte ao vivo na estaca do cursor
+
+- Escolha do Heyvid em 26/12/2026, na pesquisa do Autodesk Forma: montar a secao com as faixas em sequencia e ver o corte na estaca do cursor.
+- `C3DVIARIOFAIXAS` (Ribbon; painel > Desenho; botao "Faixas..." nas propriedades da secao e do eixo): clique na via e monte a secao da esquerda para a direita com rolamento, onibus, ciclofaixa, estacionamento, canteiro e calcada, cada faixa com largura e sentido. O corte cotado muda enquanto se digita; Adicionar, Remover, subir e descer, Espelhar, Inverter lados; clicar numa faixa do desenho marca a linha dela.
+- "So neste eixo" cria uma secao so para a via clicada; desmarcado, o botao mostra quantos eixos mudam. "Voltar a faixas iguais" (propriedades da secao) desfaz a composicao e mantem a largura da pista.
+- Largura disponivel por secao (distancia entre os alinhamentos): a janela, o corte e as recomendacoes mostram quanto falta quando a secao nao cabe.
+- Eixo no centro da pista, na divisao de sentidos (lados com larguras diferentes) ou, com canteiro, no centro dele.
+- `C3DVIARIOCORTE` e a caixa Corte no painel: ao lado da planta, o corte medido na rede na estaca do cursor, com alargamento, conversao, abertura de canteiro, ilha e esquina na largura que tem ali. Vale com o cursor no desenho (Model, sem comando ativo) ou na planta do painel; uma linha atravessada marca a estaca (transiente, nao entra no DWG). Roda, arrasto e duplo clique no corte; botao direito: Faixas..., Zoom no desenho, Enquadrar corte.
+- A soma das faixas alimenta a pista, o canteiro e as calcadas que o calculo ja usava: esquinas, hachura, cotas, alinhamentos do Civil e copia para outro desenho funcionam com a secao nova. As secoes atuais nao mudam (60 redes de teste com resultado identico ao da 2.224.3).
+- `C3DVIARIOCOTAR` cota cada faixa. Sinalizacao previa pela divisa: LFO entre sentidos, LMS no mesmo sentido, MFE na faixa de onibus (amarela dupla no contrafluxo), MCI na ciclofaixa (branca com vermelha por dentro, layer nova `VIARIO-SH-VERMELHA`) e MER no estacionamento; retencao so nas faixas de quem chega.
+- Recomendacoes por faixa: rolamento e estacionamento (IPR-740), onibus (SeMob/WRI, Prioridade ao Onibus), ciclofaixa (MBST Vol. VIII), com a tabela em Consulta.
+- Rotatoria e modelos com anel: o raio usa o lado da ilha (esquerda) da secao; so muda em secao com lados diferentes.
+- Vista da secao tipo: uma cota por faixa; saiu a cota vertical "h" (mostrava a largura do meio-fio, nao a altura dele); "Cotas (secao)" no menu Textos liga e desliga as cotas inteiras.
+- Compilado e testado na nuvem (43 testes da geometria; janela aberta e usada fora do Civil). Nao testado dentro do Civil 3D.
+
 ## 2.224.3 - PAVIMENTO v0.36.3: estacas das barras legiveis (a barra da faixa desce); teste na tela do Dynamic Input
 
 - Visto na tela (2o Civil, copia do VR742): na 2.224.2 as estacas cabiam na fresta de 10% entre a moldura e a barra e ficavam minusculas. Com as estacas nas pontas ligadas, a barra da faixa desce (32% a 88% da linha; Alargamento 46% a 76%) e a estaca fica no meio da folga de cima, com a mesma altura dos textos menores do diagrama. Desligadas, a barra volta para 18% a 82%. Linha das areas sem mudanca.

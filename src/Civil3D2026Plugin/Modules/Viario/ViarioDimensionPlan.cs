@@ -11,6 +11,9 @@ internal static class ViarioDimensionPlan
     public static List<double> Breaks(AxisInput axis, double s, ViarioResult result, bool detail)
     {
         RoadSection sec = axis.Section;
+        if (sec.PorFaixas)
+            return PorFaixas(axis, s, result, detail);
+
         GPath path = axis.Path;
         V2 p0 = path.PointAt(s);
         V2 n = path.TangentAt(s).Left;
@@ -94,6 +97,27 @@ internal static class ViarioDimensionPlan
         }
 
         return clean;
+    }
+
+    /// <summary>
+    /// Secao montada faixa a faixa: as divisas do corte medido nesta estaca. Sem detalhe, sarjeta e
+    /// meio-fio ficam numa cota so.
+    /// </summary>
+    private static List<double> PorFaixas(AxisInput axis, double s, ViarioResult result, bool detail)
+    {
+        List<PecaPerfil> pecas = ViarioCorte.NaEstaca(axis, s, IndiceDeLinhas.De(result)).Pecas;
+        static bool Guia(PecaPerfil p) => p.Tipo is TipoPeca.Sarjeta or TipoPeca.MeioFio;
+
+        List<double> breaks = new();
+        for (int i = pecas.Count - 1; i >= 0; i--)
+        {
+            if (breaks.Count == 0)
+                breaks.Add(pecas[i].Ate);
+            if (detail || i == 0 || !Guia(pecas[i]) || !Guia(pecas[i - 1]))
+                breaks.Add(pecas[i].De);
+        }
+
+        return breaks;
     }
 
     private static Box2 Bounds(IEnumerable<Seg> segs)

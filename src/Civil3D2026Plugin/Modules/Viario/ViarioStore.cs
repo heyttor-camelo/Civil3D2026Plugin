@@ -420,6 +420,14 @@ internal static class ViarioStore
                         s.Tipo = GuessTipo(s);
                     }
 
+                    // Secao montada por faixas (v0.19): versoes anteriores ignoram estes valores.
+                    if (v.Length >= 16)
+                    {
+                        s.LarguraDisponivel = Real(v[14], 0.0);
+                        if (ViarioFaixas.Ler(v[13].Value as string) is List<Faixa> faixasLidas)
+                            s.Compor(faixasLidas, Convert.ToInt32(v[15].Value, CultureInfo.InvariantCulture) == 1);
+                    }
+
                     result[s.Id] = s;
                 }
                 else if (legacy && v[0].Value as string == LegacyProfileSignature && v.Length >= 6)
@@ -470,7 +478,10 @@ internal static class ViarioStore
             new AcadDb.TypedValue((int)AcadDb.DxfCode.Text, s.Tipo),
             new AcadDb.TypedValue((int)AcadDb.DxfCode.Int32, s.Faixas),
             new AcadDb.TypedValue((int)AcadDb.DxfCode.Real, s.Velocidade),
-            new AcadDb.TypedValue((int)AcadDb.DxfCode.Int32, PackLados(s))));
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.Int32, PackLados(s)),
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.Text, ViarioFaixas.Texto(s.Composicao)),
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.Real, s.LarguraDisponivel),
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.Int32, s.EixoNaDivisao ? 1 : 0)));
 
         EraseRecord(tr, db, LegacyProfilePrefix + s.Id);
     }

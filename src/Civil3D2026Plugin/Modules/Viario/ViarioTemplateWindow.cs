@@ -92,7 +92,7 @@ internal sealed class ViarioTemplateWindow
         foreach (WF.ComboBox combo in new[] { _principal, _secundaria, _anel })
         {
             foreach (RoadSection s in _sections)
-                combo.Items.Add($"{s.Name} (pista {N(s.Pista)}" + (s.Canteiro > 0 ? $", canteiro {N(s.Canteiro)}" : "") + ")");
+                combo.Items.Add($"{s.Name} (pista {N(s.Pista)}" + (s.Canteiro > 0 ? $", canteiro {N(s.Canteiro)}" : "") + (s.PorFaixas ? ", por faixas" : "") + ")");
             combo.DropDownWidth = Math.Max(combo.Width, combo.Items.Cast<string>().Select(x => WF.TextRenderer.MeasureText(x, _d.Form.Font).Width).DefaultIfEmpty(0).Max() + 24);
             combo.SelectedIndex = Math.Max(0, _sections.FindIndex(s => s.Id == current.Id));
             combo.SelectedIndexChanged += (_, _) => RenderPreview();

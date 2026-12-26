@@ -18,6 +18,7 @@ internal static class ViarioSignageSync
     public const string LayerRef = "VIARIO-SINALIZACAO";
     public const string LayerWhite = "VIARIO-SH-BRANCA";
     public const string LayerYellow = "VIARIO-SH-AMARELA";
+    public const string LayerRed = "VIARIO-SH-VERMELHA";
     public const string LayerOutline = "VIARIO-SH-CONTORNO";
 
     public static bool Exists(AcadDb.Database db)
@@ -42,6 +43,8 @@ internal static class ViarioSignageSync
         EnsureLayer(tr, db, LayerRef, 7);
         EnsureLayer(tr, db, LayerWhite, 7);
         EnsureLayer(tr, db, LayerYellow, 2);
+        if (marks.Any(m => m.Red))
+            EnsureLayer(tr, db, LayerRed, 1);
         EnsureLayer(tr, db, LayerOutline, 8, transparencyPercent: 50);
 
         AcadDb.BlockTableRecord block;
@@ -76,7 +79,7 @@ internal static class ViarioSignageSync
             {
                 pl = ViarioStore.ToPolyline(mark.Segs, false);
                 pl.SetDatabaseDefaults(db);
-                pl.Layer = mark.Yellow ? LayerYellow : LayerWhite;
+                pl.Layer = mark.Red ? LayerRed : mark.Yellow ? LayerYellow : LayerWhite;
                 pl.ConstantWidth = mark.Width;
             }
 
@@ -119,7 +122,7 @@ internal static class ViarioSignageSync
         AcadDb.Database db = doc.Database;
         using AcadDb.Transaction tr = db.TransactionManager.StartTransaction();
         AcadDb.LayerTable table = (AcadDb.LayerTable)tr.GetObject(db.LayerTableId, AcadDb.OpenMode.ForRead);
-        foreach (string name in new[] { LayerRef, LayerWhite, LayerYellow, LayerOutline })
+        foreach (string name in new[] { LayerRef, LayerWhite, LayerYellow, LayerRed, LayerOutline })
         {
             if (!table.Has(name))
                 continue;

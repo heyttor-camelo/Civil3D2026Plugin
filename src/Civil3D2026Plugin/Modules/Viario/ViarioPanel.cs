@@ -24,7 +24,7 @@ namespace Civil3D2026Plugin.Modules.Viario;
 /// detalhe (propriedades, recomendacoes do DNIT e itens relacionados).
 /// Tema claro ou escuro (Preferencias).
 /// </summary>
-internal sealed class ViarioPanel : SW.Window
+internal sealed partial class ViarioPanel : SW.Window
 {
     private static ViarioPanel? _instance;
 
@@ -192,7 +192,7 @@ internal sealed class ViarioPanel : SW.Window
         ("escala", "Escala grafica e norte"),
         ("titulo", "Titulo e LE/LD (secao)"),
         ("componentes", "Nomes dos componentes (secao)"),
-        ("cotas", "Textos das cotas (secao)")
+        ("cotas", "Cotas (secao)")
     };
 
     private static HashSet<string> _texts = LoadTextPreference();
@@ -223,6 +223,9 @@ internal sealed class ViarioPanel : SW.Window
             "Transforma polilinhas, linhas, arcos ou circulos existentes em eixos da rede.", new[] { "Selecione as curvas e confirme." }),
         new("ROTATORIA", "C3DVIARIO RO ", "Rotatoria", "Desenho",
             "Anel circular com a secao corrente; eixos que chegam viram ramos.", new[] { "Clique o centro.", "Raio da ilha central (face do meio-fio)." }),
+        new("FAIXAS", "C3DVIARIOFAIXAS ", "Secao por faixas", "Desenho",
+            "Monta a secao faixa a faixa (rolamento, onibus, ciclofaixa, estacionamento, canteiro, calcada), com largura e sentido, e confere a largura disponivel.",
+            new[] { "Clique na via (Enter = secao corrente).", "Monte as faixas da esquerda para a direita; o corte muda na hora.", "Aplicar grava a secao e refaz a rede." }),
         new("MODELOS", "C3DVIARIOMODELOS ", "Modelos de intersecao", "Desenho",
             "Intersecoes prontas (cruz, T, Y, gotas, faixas livres, conversao, rotatorias).", new[] { "Escolha modelo, secoes e parametros.", "Clique o ponto e gire." }),
         new("REMOVEREIXO", "C3DVIARIO RE ", "Tirar eixo da rede", "Desenho",
@@ -299,7 +302,12 @@ internal sealed class ViarioPanel : SW.Window
         if (_instance is null)
         {
             _instance = new ViarioPanel();
-            _instance.Closed += (_, _) => _instance = null;
+            _instance.Closed += (_, _) =>
+            {
+                _instance = null;
+                ViarioCorteAoVivo.Desligar();
+            };
+            _instance.AcompanharCursor();
             AcApp.DocumentManager.DocumentActivated += OnDocumentActivated;
             AcApp.ShowModelessWindow(_instance);
         }
@@ -349,6 +357,8 @@ internal sealed class ViarioPanel : SW.Window
             return;
         }
 
+        // Outro desenho: a estaca do corte era do anterior.
+        _instance._corteEixo = null;
         NotifyChanged(e.Document);
     }
 
@@ -442,9 +452,7 @@ internal sealed class ViarioPanel : SW.Window
         WC.Grid.SetRow(commandRow, 1);
         root.Children.Add(commandRow);
 
-        WC.Border graphic = new() { BorderBrush = T.Line, BorderThickness = new SW.Thickness(1), Child = _graphic, Margin = new SW.Thickness(4, 0, 4, 0) };
         _graphic.SizeChanged += (_, _) => Dispatcher.BeginInvoke(new Action(() => _render?.Invoke()), System.Windows.Threading.DispatcherPriority.Render);
-        graphic.SizeChanged += (_, _) => Dispatcher.BeginInvoke(new Action(() => _render?.Invoke()), System.Windows.Threading.DispatcherPriority.Loaded);
         _graphic.MouseMove += OnGraphicMouseMove;
         _graphic.MouseWheel += OnGraphicWheel;
         _graphic.MouseDown += (_, e) =>
@@ -469,6 +477,9 @@ internal sealed class ViarioPanel : SW.Window
         WC.StackPanel toggles = new() { Orientation = WC.Orientation.Horizontal };
         toggles.Children.Add(Toggle("Grade", () => _showGrid, v => _showGrid = v));
         toggles.Children.Add(Toggle("Eixos", () => _showAxes, v => _showAxes = v));
+        _caixaCorte = Toggle("Corte", () => _corteLigado, LigarCorte);
+        _caixaCorte.ToolTip = "Corte transversal na estaca do cursor, no desenho ou na planta.";
+        toggles.Children.Add(_caixaCorte);
         toggles.Children.Add(TextMenu());
         WC.DockPanel.SetDock(toggles, WC.Dock.Left);
         graphicBar.Children.Add(toggles);
@@ -486,7 +497,7 @@ internal sealed class ViarioPanel : SW.Window
         WC.DockPanel graphicPane = new();
         WC.DockPanel.SetDock(graphicBar, WC.Dock.Bottom);
         graphicPane.Children.Add(graphicBar);
-        graphicPane.Children.Add(graphic);
+        graphicPane.Children.Add(MontarMonitor());
         WC.Grid.SetRow(graphicPane, 2);
         root.Children.Add(graphicPane);
 
@@ -1230,6 +1241,7 @@ internal sealed class ViarioPanel : SW.Window
         {
             set(box.IsChecked == true);
             _render?.Invoke();
+            AgendarCorte();
         };
         return box;
     }
@@ -1261,6 +1273,7 @@ internal sealed class ViarioPanel : SW.Window
                         _texts.Remove(key);
                     SaveTextPreference();
                     _render?.Invoke();
+                    AgendarCorte();
                 };
                 menu.Items.Add(mi);
             }
@@ -1273,6 +1286,7 @@ internal sealed class ViarioPanel : SW.Window
                     _texts.Add(key);
                 SaveTextPreference();
                 _render?.Invoke();
+                AgendarCorte();
             };
             menu.Items.Add(all);
             WC.MenuItem none = new() { Header = "Nenhum" };
@@ -1281,6 +1295,7 @@ internal sealed class ViarioPanel : SW.Window
                 _texts.Clear();
                 SaveTextPreference();
                 _render?.Invoke();
+                AgendarCorte();
             };
             menu.Items.Add(none);
             menu.IsOpen = true;
@@ -1458,6 +1473,7 @@ internal sealed class ViarioPanel : SW.Window
         UpdateAutoButton();
         FillCategories();
         FillList();
+        RefazerCorte();
     }
 
     private int CountFor(string category) => category switch
@@ -1570,9 +1586,9 @@ internal sealed class ViarioPanel : SW.Window
                         Id = "SEC:" + s.Id, Icon = "SECAO", Data = s,
                         Cells = new[]
                         {
-                            s.Name + (s.Id == _settings.CurrentSectionId ? " (corrente)" : ""), s.Tipo, N(s.Pista, 2), (s.FaixasPorSentido * 2).ToString(CultureInfo.InvariantCulture),
+                            s.Name + (s.Id == _settings.CurrentSectionId ? " (corrente)" : ""), s.Tipo, N(s.Pista, 2), QuantasFaixas(s).ToString(CultureInfo.InvariantCulture),
                             N(s.Canteiro, 2), N(s.Sarjeta, 2), N(s.MeioFio, 2), N(s.Calcada, 2),
-                            s.Simetrica ? "ambos" : $"{ViarioStore.LadosNome(s.LadosSarjeta)}/{ViarioStore.LadosNome(s.LadosMeioFio)}/{ViarioStore.LadosNome(s.LadosCalcada)}",
+                            s.PorFaixas ? "por faixas" : s.Simetrica ? "ambos" : $"{ViarioStore.LadosNome(s.LadosSarjeta)}/{ViarioStore.LadosNome(s.LadosMeioFio)}/{ViarioStore.LadosNome(s.LadosCalcada)}",
                             N(s.Raio, 2), N(s.Velocidade), _axes.Count(a => a.Section.Id == s.Id).ToString(CultureInfo.InvariantCulture)
                         }
                     });
@@ -1699,7 +1715,9 @@ internal sealed class ViarioPanel : SW.Window
                          {
                              ("LFO", "Divisoria de fluxos opostos (amarela)"), ("LMS", "Divisao de faixas do mesmo sentido"),
                              ("LBO", "Linha de bordo"), ("FTP", "Faixa de pedestres zebrada (listras)"),
-                             ("LRE", "Linha de retencao"), ("LDP", "Linha de 'De a preferencia' (rotatorias)")
+                             ("LRE", "Linha de retencao"), ("LDP", "Linha de 'De a preferencia' (rotatorias)"),
+                             ("MFE", "Marcacao de faixa exclusiva de onibus"), ("MCI", "Marcacao de ciclofaixa"),
+                             ("MER", "Marcacao de estacionamento")
                          })
                 {
                     rows.Add(new Row
@@ -2242,6 +2260,8 @@ internal sealed class ViarioPanel : SW.Window
         string texto =
             "Barra de comandos: pouse o cursor em cada botao para ver o que faz e os passos.\n\n" +
             "Vista: roda = zoom, arrastar = mover, duplo clique = enquadrar. Menu Textos liga e desliga os textos da vista.\n" +
+            "Corte: com a caixa Corte marcada, o cursor sobre uma via (no desenho ou na planta) mostra o corte medido naquela estaca. " +
+            "Se a secao passa da largura disponivel, a cota fica vermelha com quanto falta. Botao direito no corte: Faixas e Zoom no desenho.\n" +
             "Lista: clique mostra o item na vista; duplo clique da zoom no desenho; caixas de marcar escolhem os itens para acoes em lote " +
             "(Shift/Ctrl, Espaco); cabecalho filtra e ordena; botao direito abre as acoes do item.\n" +
             "Recomendacoes: clique mostra o local na vista, duplo clique da zoom no desenho, clique na fonte abre a tabela de consulta. " +
@@ -2677,14 +2697,15 @@ internal sealed class ViarioPanel : SW.Window
         return box;
     }
 
-    private void Act(string text, Action action, bool primary = false)
+    private void Act(string text, Action action, bool primary = false, string? dica = null)
     {
         WC.Button b = new()
         {
             Content = text,
             Margin = new SW.Thickness(0, 0, 4, 4),
             Padding = new SW.Thickness(8, 2, 8, 2),
-            FontWeight = primary ? SW.FontWeights.Bold : SW.FontWeights.Normal
+            FontWeight = primary ? SW.FontWeights.Bold : SW.FontWeights.Normal,
+            ToolTip = dica
         };
         b.Click += (_, _) => action();
         _actions.Children.Add(b);
@@ -2726,22 +2747,43 @@ internal sealed class ViarioPanel : SW.Window
         EditProp("Name", "Nome", s.Name);
         ChoiceProp("Tipo", "Tipo de via", ViarioStore.Tipos.Select(t => (t, t)), s.Tipo, () => _render?.Invoke());
         EditProp("Velocidade", "Velocidade (km/h)", N(s.Velocidade));
-        Category("Pista");
-        EditProp("Pista", "Largura de rolamento (m)", N(s.Pista));
-        EditProp("Faixas", "Faixas, dois sentidos (0 = auto)", s.Faixas.ToString(CultureInfo.InvariantCulture));
-        EditProp("Canteiro", "Canteiro central (m)", N(s.Canteiro));
+        if (s.PorFaixas)
+        {
+            // Largura e sentido de cada faixa mudam na janela de faixas.
+            Category("Faixas, da esquerda para a direita");
+            foreach (Faixa f in s.Composicao)
+                Prop(ViarioFaixas.Nome(f.Tipo), N(f.Largura) + " m" + (f.TemSentido ? ", " + ViarioFaixas.NomeSentido(f.Sentido).ToLowerInvariant() : ""));
+            Prop("Eixo", s.Canteiro > 1e-3 ? "centro do canteiro" : s.EixoNaDivisao ? "divisao de sentidos" : "centro da pista");
+        }
+        else
+        {
+            Category("Pista");
+            EditProp("Pista", "Largura de rolamento (m)", N(s.Pista));
+            EditProp("Faixas", "Faixas, dois sentidos (0 = auto)", s.Faixas.ToString(CultureInfo.InvariantCulture));
+            EditProp("Canteiro", "Canteiro central (m)", N(s.Canteiro));
+        }
+
         Category("Bordos (lados no sentido do eixo)");
         IEnumerable<(string, string)> lados = ViarioStore.LadosOpcoes.Select(o => (o.Text, o.Text));
         EditProp("Sarjeta", "Sarjeta (m)", N(s.Sarjeta));
         ChoiceProp("LadosSarjeta", "Sarjeta em", lados, ViarioStore.LadosNome(s.LadosSarjeta), () => _render?.Invoke());
         EditProp("MeioFio", "Meio-fio (m)", N(s.MeioFio));
         ChoiceProp("LadosMeioFio", "Meio-fio em", lados, ViarioStore.LadosNome(s.LadosMeioFio), () => _render?.Invoke());
-        EditProp("Calcada", "Calcada (m)", N(s.Calcada));
-        ChoiceProp("LadosCalcada", "Calcada em", lados, ViarioStore.LadosNome(s.LadosCalcada), () => _render?.Invoke());
+        if (!s.PorFaixas)
+        {
+            EditProp("Calcada", "Calcada (m)", N(s.Calcada));
+            ChoiceProp("LadosCalcada", "Calcada em", lados, ViarioStore.LadosNome(s.LadosCalcada), () => _render?.Invoke());
+        }
+
         EditProp("Raio", "Raio de esquina (m)", N(s.Raio));
+        EditProp("LarguraDisponivel", "Largura disponivel (m, 0 = nao conferir)", N(s.LarguraDisponivel))
+            .ToolTip = "Distancia entre os alinhamentos. O corte e as recomendacoes avisam quando a secao nao cabe.";
         Category("Calculado");
-        Prop("Faixa de rolamento", N((s.Pista / 2.0) / s.FaixasPorSentido) + " m");
-        Prop("Largura total", N(s.TotalWidth) + " m");
+        if (s.PorFaixas)
+            Prop("Pista", N(s.Pista) + " m");
+        else
+            Prop("Faixa de rolamento", N((s.Pista / 2.0) / s.FaixasPorSentido) + " m");
+        Prop("Largura total", N(s.TotalWidth) + " m" + (s.Excesso > 0 ? $" (faltam {N(s.Excesso)} m)" : ""));
         Prop("Codigo interno", s.Id + (s.Id == _settings.CurrentSectionId ? " (secao corrente)" : ""));
 
         foreach (SW.FrameworkElement f in _fields.Values)
@@ -2751,6 +2793,9 @@ internal sealed class ViarioPanel : SW.Window
         }
 
         Act("Salvar", () => SaveSection(s), true);
+        Act("Faixas...", () => EditarFaixas(EditedSection(s) ?? s, null), dica: "Monta a secao faixa a faixa, com largura, sentido e o corte na hora.");
+        if (s.PorFaixas)
+            Act("Voltar a faixas iguais", () => VoltarFaixasIguais(EditedSection(s) ?? s), dica: "A pista volta a ser dividida em faixas de mesma largura. A largura da pista fica.");
         Act("Tornar corrente", () => MakeCurrent(s));
         Act("Aplicar aos selecionados", () => ApplyToSelected(s));
         Act("Nova", () => NewSection(null));
@@ -2766,25 +2811,33 @@ internal sealed class ViarioPanel : SW.Window
             s.Name = name;
         if (Text("Tipo") is { Length: > 0 } tipo)
             s.Tipo = tipo;
-        double? pista = Number("Pista", 0.5), faixas = Number("Faixas"), canteiro = Number("Canteiro"), sarjeta = Number("Sarjeta"),
-            meio = Number("MeioFio"), calcada = Number("Calcada"), raio = Number("Raio"), vel = Number("Velocidade");
-        if (pista is null || faixas is null || canteiro is null || sarjeta is null || meio is null || calcada is null || raio is null || vel is null)
+        // Secao por faixas: pista, canteiro e calcada saem das faixas e nao tem campo aqui.
+        if (!s.PorFaixas)
+        {
+            double? pista = Number("Pista", 0.5), faixas = Number("Faixas"), canteiro = Number("Canteiro"), calcada = Number("Calcada");
+            if (pista is null || faixas is null || canteiro is null || calcada is null)
+                return null;
+            s.Pista = pista.Value;
+            s.Faixas = (int)Math.Round(faixas.Value);
+            s.Canteiro = canteiro.Value;
+            s.Calcada = calcada.Value;
+            if (Text("LadosCalcada") is { Length: > 0 } lc)
+                s.LadosCalcada = ViarioStore.LadosDe(lc);
+        }
+
+        double? sarjeta = Number("Sarjeta"), meio = Number("MeioFio"), raio = Number("Raio"), vel = Number("Velocidade"), disponivel = Number("LarguraDisponivel");
+        if (sarjeta is null || meio is null || raio is null || vel is null || disponivel is null)
             return null;
 
-        s.Pista = pista.Value;
-        s.Faixas = (int)Math.Round(faixas.Value);
-        s.Canteiro = canteiro.Value;
         s.Sarjeta = sarjeta.Value;
         s.MeioFio = meio.Value;
-        s.Calcada = calcada.Value;
         s.Raio = raio.Value;
         s.Velocidade = vel.Value;
+        s.LarguraDisponivel = disponivel.Value;
         if (Text("LadosSarjeta") is { Length: > 0 } ls)
             s.LadosSarjeta = ViarioStore.LadosDe(ls);
         if (Text("LadosMeioFio") is { Length: > 0 } lm)
             s.LadosMeioFio = ViarioStore.LadosDe(lm);
-        if (Text("LadosCalcada") is { Length: > 0 } lc)
-            s.LadosCalcada = ViarioStore.LadosDe(lc);
         return s;
     }
 
@@ -2941,6 +2994,7 @@ internal sealed class ViarioPanel : SW.Window
         Act("Salvar nome", () => SetNames(new[] { a }, Text("NomeEixo")));
         Act("Nome pelo texto proximo...", () => OpenNameDialog(new List<AxisInput> { a }));
         Act("Aplicar secao", () => AssignSection(a));
+        Act("Faixas...", () => EditarFaixas(a.Section, a), dica: "Monta a secao faixa a faixa, so desta via ou de todas que usam a mesma secao.");
         if (!a.Path.Closed)
         {
             Act("Inverter sentido", () => ReverseAxis(a));
@@ -4760,7 +4814,7 @@ internal sealed class ViarioPanel : SW.Window
             if (o.Vazada)
                 sh.Add(ViarioSignage.Outline(m), dim ? Brush(90, 90, 90) : Brush(175, 175, 175), 0.8, true);
             else
-                sh.Add(m.Segs, dim ? Brush(95, 95, 95) : m.Yellow ? Brush(240, 190, 30) : Brush(245, 245, 245), -m.Width);
+                sh.Add(m.Segs, dim ? Brush(95, 95, 95) : m.Red ? Brush(205, 70, 55) : m.Yellow ? Brush(240, 190, 30) : Brush(245, 245, 245), -m.Width);
         }
 
         Draw(sh, null);
@@ -4783,6 +4837,10 @@ internal sealed class ViarioPanel : SW.Window
             _pan = new V2(_pan.X - ((p.X - f.X) / _vScale), _pan.Y + ((p.Y - f.Y) / _vScale));
             _dragFrom = p;
             _render?.Invoke();
+        }
+        else if (!_sectionView)
+        {
+            CorteEm(w, Math.Max(2.0, 8.0 / _vScale));
         }
     }
 
@@ -4838,6 +4896,7 @@ internal sealed class ViarioPanel : SW.Window
         {
             _vScale = 0;
             Label("Sem eixos na rede.", 10, 10);
+            MarcarCorte();
             return;
         }
 
@@ -5002,6 +5061,7 @@ internal sealed class ViarioPanel : SW.Window
         double den = 1000.0 / (scale * (25.4 / 96.0));
         string denText = den >= 100 ? Math.Round(den / 10.0) * 10 + "" : Math.Round(den) + "";
         _graphicInfo.Text = $"Grade {N(step)} m   Estacas {N(stStep)} m   Esc. 1:{denText}";
+        MarcarCorte();
     }
 
     private void DrawRulers(double step, double dw, double dh, double x0, double x1, double y0, double y1)
@@ -5203,243 +5263,6 @@ internal sealed class ViarioPanel : SW.Window
 
     private static WC.TextBlock Mono(string text, double size, WM.Brush? brush = null) =>
         new() { Text = text, Foreground = brush ?? GraphicText, FontSize = size, FontFamily = MonoFont };
-
-    // ------------------------------------------------------------------
-    // Corte transversal da secao tipo (desenho cotado)
-    // ------------------------------------------------------------------
-
-    private void RenderSection(RoadSection s)
-    {
-        _graphic.Children.Clear();
-        double w = _graphic.ActualWidth, h = _graphic.ActualHeight;
-        if (w < 60 || h < 60)
-            return;
-
-        double aL = s.EdgeOffset(EdgeLevel.Alinhamento, RoadSection.Esquerda);
-        double aR = s.EdgeOffset(EdgeLevel.Alinhamento, RoadSection.Direita);
-        double margin = Math.Max(1.5, (aL + aR) * 0.08);
-        double k = (w - 60) / (aL + aR + (2 * margin)) * _zoom;
-        double xMid = ((aR - aL) / 2.0) + _pan.X;
-        // Roda e arrasto valem tambem aqui (so na horizontal): a vista guarda escala e centro.
-        _vScale = k;
-        _vCx = xMid;
-        _vCy = 0;
-        _vOx = w / 2.0;
-        _vOy = h / 2.0;
-        _vW = w;
-        _vH = h;
-        double X(double x) => (w / 2.0) + ((x - xMid) * k);
-        double xVis0 = xMid - (w / 2.0 / k), xVis1 = xMid + (w / 2.0 / k);
-
-        double road = h * 0.40;
-        double curbH = 10;                 // altura do meio-fio em px (sem escala vertical)
-        double curbTop = road - curbH;
-        double ground = road + 14;
-        WM.Brush ink = Brush(225, 225, 225);
-        WM.Brush dim = Brush(190, 190, 190);
-        WM.Brush soft = Brush(140, 140, 140);
-
-        WS.Line L(double xa, double ya, double xb, double yb, WM.Brush b, double t = 1.0, WM.DoubleCollection? dash = null)
-        {
-            WS.Line line = new() { X1 = xa, Y1 = ya, X2 = xb, Y2 = yb, Stroke = b, StrokeThickness = t };
-            if (dash is not null)
-                line.StrokeDashArray = dash;
-            _graphic.Children.Add(line);
-            return line;
-        }
-
-        void Txt(string text, double x, double y, double size, WM.Brush b, bool center = true, bool right = false)
-        {
-            WC.TextBlock t = Mono(text, size, b);
-            t.Measure(new SW.Size(double.PositiveInfinity, double.PositiveInfinity));
-            double dx = center ? t.DesiredSize.Width / 2.0 : right ? t.DesiredSize.Width : 0;
-            WC.Canvas.SetLeft(t, x - dx);
-            WC.Canvas.SetTop(t, y);
-            _graphic.Children.Add(t);
-        }
-
-        // Regua de offsets (embaixo) e grade vertical a cada metro.
-        double rulerY = h - RulerBottom;
-        _graphic.Children.Add(new WS.Rectangle { Width = w, Height = RulerBottom, Fill = GraphicRuler }.At(0, rulerY));
-        L(0, rulerY + 0.5, w, rulerY + 0.5, GraphicGridMajor);
-        double labStep = k >= 40 ? 1 : k >= 18 ? 2 : k >= 8 ? 5 : 10;
-        double tickStep = k >= 4 ? 1 : labStep;
-        for (double x = Math.Ceiling(xVis0 / tickStep) * tickStep; x <= xVis1; x += tickStep)
-        {
-            double px = Math.Round(X(x)) + 0.5;
-            bool lab = Math.Abs((x / labStep) - Math.Round(x / labStep)) < 1e-9;
-            if (_showGrid)
-                L(px, 0, px, rulerY, lab ? GraphicGridMajor : GraphicGrid);
-            L(px, rulerY, px, rulerY + (lab ? 5 : 3), GraphicText);
-            if (lab)
-                Txt(x.ToString("+0;-0;0", CultureInfo.InvariantCulture), px, rulerY + 2, 9.5, GraphicText);
-        }
-
-        // Terreno/base e eixo.
-        L(X(-aL - (margin * 0.7)), ground + 0.5, X(aR + (margin * 0.7)), ground + 0.5, soft, 1, new WM.DoubleCollection { 6, 3 });
-        if (_showAxes)
-        {
-            L(X(0), 22, X(0), ground + 8, Brush(220, 80, 80), 0.9, new WM.DoubleCollection { 14, 4, 2, 4 });
-            if (Show("titulo"))
-                Txt("EIXO", X(0), 8, 9, Brush(220, 80, 80));
-        }
-
-        double c = s.Canteiro / 2.0;
-        List<double> breaks = new();
-        List<(double A, double B, string T)> rowA = new(), rowB = new();
-        List<(string T, double A, double B)> names = new();
-
-        foreach (int side in new[] { RoadSection.Esquerda, RoadSection.Direita })
-        {
-            double sg = side == RoadSection.Esquerda ? -1 : 1;
-            double p = c + (s.Pista / 2.0);
-            double f = p + s.SarjetaEm(side);
-            double b = f + s.MeioFioEm(side);
-            double a = b + s.CalcadaEm(side);
-            bool hasCurb = s.MeioFioEm(side) > 1e-3;
-            bool hasWalk = s.CalcadaEm(side) > 1e-3;
-            bool hasGutter = s.SarjetaEm(side) > 1e-3;
-
-            // Pista.
-            L(X(sg * c), road + 0.5, X(sg * p), road + 0.5, ink, 1.4);
-            // Sarjeta (leve caimento para a guia).
-            if (hasGutter)
-                L(X(sg * p), road + 0.5, X(sg * f), road + 3.5, ink, 1.2);
-            double edgeY = hasGutter ? road + 3.5 : road + 0.5;
-            if (hasCurb)
-            {
-                // Face, topo e costas do meio-fio; costas descem ate a base.
-                L(X(sg * f), edgeY, X(sg * f), curbTop, ink, 1.4);
-                L(X(sg * f), curbTop + 0.5, X(sg * b), curbTop + 0.5, ink, 1.4);
-                L(X(sg * b), curbTop, X(sg * b), ground, dim, 0.8);
-                L(X(sg * f), edgeY, X(sg * f), ground, dim, 0.8);
-            }
-            else
-            {
-                // Bordo livre: pequena saia ate a base.
-                L(X(sg * f), edgeY, X(sg * (f + 0.6)), ground, dim, 0.9);
-            }
-
-            if (hasWalk)
-            {
-                double top = hasCurb ? curbTop : edgeY - 2;
-                L(X(sg * b), top + 0.5, X(sg * a), top + 0.5, ink, 1.2);
-                L(X(sg * a), top, X(sg * a), ground, dim, 0.8);
-                // Hachura de calcada (pontilhado de concreto).
-                double x0 = Math.Min(X(sg * b), X(sg * a)), x1 = Math.Max(X(sg * b), X(sg * a));
-                for (double hx = x0 + 6; hx < x1 - 3; hx += 9)
-                    L(hx, top + 3, hx + 1.5, top + 4.5, soft, 0.8);
-            }
-
-            // Faixas de rolamento (LMS) e nomes.
-            int n = s.FaixasPorSentido;
-            for (int i = 1; i < n; i++)
-            {
-                double x = sg * (c + (i * (s.Pista / 2.0) / n));
-                L(X(x), road - 6, X(x), road, Brush(245, 245, 245), 1.2, new WM.DoubleCollection { 2, 2 });
-            }
-
-            names.Add(($"PISTA {N(s.Pista / 2.0)} ({n} x {N((s.Pista / 2.0) / n)})", sg * c, sg * p));
-            if (hasWalk)
-                names.Add(($"CALCADA {N(s.CalcadaEm(side))}", sg * b, sg * a));
-
-            // Cotas: componentes (linha A) e meia pista (linha B).
-            if (hasGutter)
-                rowA.Add((sg * p, sg * f, N(s.Sarjeta)));
-            if (hasCurb)
-                rowA.Add((sg * f, sg * b, N(s.MeioFio)));
-            if (hasWalk)
-                rowA.Add((sg * b, sg * a, N(s.Calcada)));
-            rowB.Add((sg * c, sg * p, N(s.Pista / 2.0)));
-            breaks.AddRange(new[] { sg * c, sg * p, sg * f, sg * b, sg * a });
-        }
-
-        // Canteiro central ou linha de eixo (LFO).
-        if (c > 1e-3)
-        {
-            L(X(-c), road + 0.5, X(-c), curbTop, ink, 1.4);
-            L(X(c), road + 0.5, X(c), curbTop, ink, 1.4);
-            L(X(-c), curbTop + 0.5, X(c), curbTop + 0.5, ink, 1.4);
-            for (double hx = X(-c) + 5; hx < X(c) - 3; hx += 8)
-                L(hx, curbTop - 3, hx + 1, curbTop, Brush(110, 170, 110), 0.9);
-            names.Add(($"CANTEIRO {N(s.Canteiro)}", -c, c));
-            rowB.Add((-c, c, N(s.Canteiro)));
-        }
-        else
-        {
-            L(X(0), road - 6, X(0), road, Brush(240, 190, 30), 1.6);
-        }
-
-        // Nomes dos componentes acima do corte.
-        foreach ((string text, double a, double b) in names)
-        {
-            double px = Math.Abs(X(b) - X(a));
-            if (px < 44 || !Show("componentes"))
-                continue;
-            Txt(text, (X(a) + X(b)) / 2.0, curbTop - 18, 9, dim);
-        }
-
-        // Cotas estilo CAD: linhas de chamada, linha de cota continua, tracos obliquos, texto acima.
-        double yA = ground + 26, yB = yA + 18, yC = yB + 18;
-        if (yC > rulerY - 6)
-        {
-            yA = ground + 20;
-            yB = yA + 15;
-            yC = yB + 15;
-        }
-
-        void Tick(double x, double y)
-        {
-            L(x - 3, y + 3, x + 3, y - 3, ink, 1.0);
-        }
-
-        void Dim(double a, double b, double y, string text)
-        {
-            if (Math.Abs(b - a) < 1e-4)
-                return;
-            double xa = X(Math.Min(a, b)), xb = X(Math.Max(a, b));
-            L(xa, y + 0.5, xb, y + 0.5, ink, 0.9);
-            Tick(xa, y + 0.5);
-            Tick(xb, y + 0.5);
-            if (xb - xa >= 18 && Show("cotas"))
-                Txt(text, (xa + xb) / 2.0, y - 13, 9.5, ink);
-        }
-
-        foreach (double bx in breaks.Distinct().OrderBy(v => v))
-            L(X(bx), ground + 4, X(bx), yC + 4, dim, 0.6);
-
-        foreach ((double a, double b, string t) in rowA)
-            Dim(a, b, yA, t);
-        foreach ((double a, double b, string t) in rowB)
-            Dim(a, b, yB, t);
-        Dim(-aL, aR, yC, N(aL + aR));
-
-        // Altura do meio-fio (cota vertical, no lado direito se houver).
-        int curbSide = s.MeioFioEm(RoadSection.Direita) > 1e-3 ? RoadSection.Direita : s.MeioFioEm(RoadSection.Esquerda) > 1e-3 ? RoadSection.Esquerda : 0;
-        if (curbSide != 0)
-        {
-            double sg = curbSide == RoadSection.Direita ? 1 : -1;
-            double b = c + (s.Pista / 2.0) + s.SarjetaEm(curbSide) + s.MeioFioEm(curbSide);
-            double x = X(sg * b) + (sg * 14);
-            L(x, curbTop, x, road + 4, dim, 0.7);
-            L(x - 3, curbTop + 0.5, x + 3, curbTop + 0.5, dim, 0.7);
-            L(x - 3, road + 4.5, x + 3, road + 4.5, dim, 0.7);
-            if (Show("cotas"))
-                Txt("h " + N(s.MeioFio), x + (sg > 0 ? 5 : -5), road - 14, 8.5, dim, center: false, right: sg < 0);
-        }
-
-        if (Show("titulo"))
-        {
-            Txt($"SECAO TIPO  {s.Name.ToUpperInvariant()} [{s.Id}]   {s.Tipo.ToUpperInvariant()}   " +
-                 $"{s.FaixasPorSentido * 2} FAIXAS x {N((s.Pista / 2.0) / s.FaixasPorSentido)} m   {N(s.Velocidade)} km/h   R ESQ. {N(s.Raio)} m   LARGURA {N(aL + aR)} m",
-                8, 6, 9.5, GraphicText, center: false);
-            Txt("LE", X(-aL - (margin * 0.6)), road - 7, 9, soft);
-            Txt("LD", X(aR + (margin * 0.6)), road - 7, 9, soft);
-        }
-
-        _graphicInfo.Text = "Corte transversal, offsets em m (esquerda negativa); sem escala vertical";
-        _sectionView = true;
-    }
 
     // ------------------------------------------------------------------
     // Utilitarios

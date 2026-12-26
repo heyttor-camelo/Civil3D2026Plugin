@@ -74,17 +74,21 @@ internal sealed class SignageOptions
 
 internal sealed class MarkLine
 {
-    public MarkLine(List<Seg> segs, double width, bool yellow, string kind)
+    public MarkLine(List<Seg> segs, double width, bool yellow, string kind, bool red = false)
     {
         Segs = segs;
         Width = width;
         Yellow = yellow;
         Kind = kind;
+        Red = red;
     }
 
     public List<Seg> Segs { get; }
     public double Width { get; }
     public bool Yellow { get; }
+
+    /// <summary>Linha vermelha de contraste, por dentro da ciclofaixa.</summary>
+    public bool Red { get; }
     public string Kind { get; }
 }
 
@@ -135,6 +139,12 @@ internal static class ViarioSignage
 
             List<(double A, double B)> free = Free(path.Length, cuts);
             List<(double A, double B)> freeCentral = Free(path.Length, centralCuts);
+
+            if (sec.PorFaixas)
+            {
+                BuildPorFaixas(marks, axis, approaches, free, freeCentral, islands, o);
+                continue;
+            }
 
             // Longitudinais: continuas nos ultimos metros antes de cada retencao.
             double centerHalf = 0.0;
@@ -254,6 +264,208 @@ internal static class ViarioSignage
         return marks;
     }
 
+    /// <summary>
+    /// Secao montada faixa a faixa: cada divisa recebe a linha do par de faixas (LFO entre sentidos, LMS no
+    /// mesmo sentido, MFE no onibus, MCI na ciclofaixa, MER no estacionamento), a retencao cobre so as faixas
+    /// de quem chega e a faixa de pedestres vai de meio-fio a meio-fio.
+    /// </summary>
+    private static void BuildPorFaixas(List<MarkLine> marks, AxisInput axis, List<Approach> approaches,
+        List<(double A, double B)> free, List<(double A, double B)> freeCentral, List<List<Seg>> islands, SignageOptions o)
+    {
+        GPath path = axis.Path;
+        RoadSection sec = axis.Section;
+        double c = sec.Canteiro / 2.0;
+        (double lineW, double dash, double gap) = o.Cadence(sec.Velocidade);
+        List<FaixaPosta> faixas = sec.FaixasPostas();
+        double centerHalf = !o.Central ? 0.0 : o.CentralTipo == "Dupla" ? 1.5 * lineW : lineW / 2.0;
+
+        // Onibus no contrafluxo: anda contra todas as faixas de rolamento da via.
+        bool Contrafluxo(Faixa f) => f.Tipo == TipoFaixa.Onibus && f.Sentido != 0 &&
+                                     faixas.Any(x => x.Faixa.Tipo == TipoFaixa.Rolamento) &&
+                                     faixas.All(x => x.Faixa.Tipo != TipoFaixa.Rolamento || x.Faixa.Sentido == -f.Sentido);
+        static bool Opostas(Faixa a, Faixa b) => a.Sentido * b.Sentido < 0 || (a.Sentido == 0) != (b.Sentido == 0);
+
+        void Continua(double off, double width, bool yellow, string kind, bool red = false)
+        {
+            foreach ((double a, double b) in free)
+                Add(marks, path, a, b, off, width, yellow, kind, red);
+        }
+
+        void Seccionada(List<(double A, double B)> onde, List<Approach> chegando, double continuaAntes, double[] offs, bool yellow, string kind)
+        {
+            (List<(double A, double B)> solid, List<(double A, double B)> dashed) = Split(onde, chegando, continuaAntes);
+            foreach (double off in offs)
+            {
+                foreach ((double a, double b) in solid)
+                    Add(marks, path, a, b, off, lineW, yellow, kind);
+                foreach ((double a, double b) in dashed)
+                    Dashes(marks, path, a, b, off, lineW, dash, gap, yellow, kind);
+            }
+        }
+
+        // Longitudinais: uma linha por divisa de faixas.
+        for (int i = 0; i + 1 < faixas.Count; i++)
+        {
+            Faixa esq = faixas[i].Faixa, dir = faixas[i + 1].Faixa;
+            double x = faixas[i].Ate;
+            if (!esq.NaPista || !dir.NaPista)
+                continue;
+
+            List<Approach> chegando = approaches.Where(ap => esq.Sentido != ap.Dir || dir.Sentido != ap.Dir).ToList();
+            if (esq.Tipo == TipoFaixa.Ciclofaixa || dir.Tipo == TipoFaixa.Ciclofaixa)
+            {
+                if (!o.Faixas)
+                    continue;
+                if (esq.Tipo == dir.Tipo)
+                {
+                    Seccionada(free, chegando, 0.0, new[] { x }, Opostas(esq, dir), "MCI");
+                    continue;
+                }
+
+                const double branca = 0.20, vermelha = 0.10;
+                Continua(x, branca, false, "MCI");
+                Continua(x + ((esq.Tipo == TipoFaixa.Ciclofaixa ? 1 : -1) * (branca + vermelha) / 2.0), vermelha, false, "MCI", red: true);
+            }
+            else if (esq.Tipo == TipoFaixa.Estacionamento || dir.Tipo == TipoFaixa.Estacionamento)
+            {
+                if (o.Faixas && esq.Tipo != dir.Tipo)
+                    Continua(x, lineW, false, "MER");
+            }
+            else if (Opostas(esq, dir) && (Contrafluxo(esq) || Contrafluxo(dir)))
+            {
+                if (o.Faixas)
+                {
+                    Continua(x - 0.10, 0.10, true, "MFE");
+                    Continua(x + 0.10, 0.10, true, "MFE");
+                }
+            }
+            else if (Opostas(esq, dir))
+            {
+                if (o.Central)
+                    Seccionada(freeCentral, approaches, o.CentralTipo == "Seccionada" ? o.ContinuaAntes : double.MaxValue,
+                        o.CentralTipo == "Dupla" ? new[] { x - lineW, x + lineW } : new[] { x }, true, "LFO");
+            }
+            else if (esq.Tipo != dir.Tipo)
+            {
+                if (o.Faixas)
+                    Continua(x, 0.20, false, "MFE");
+            }
+            else if (o.Faixas)
+            {
+                Seccionada(free, chegando, o.FaixasContinuasAntes, new[] { x }, false, "LMS");
+            }
+        }
+
+        if (o.Bordo)
+        {
+            for (int i = 0; i < faixas.Count; i++)
+            {
+                if (!faixas[i].Faixa.Motor)
+                    continue;
+                if (i == 0 || !faixas[i - 1].Faixa.NaPista)
+                    Continua(faixas[i].De - 0.15, lineW, false, "LBO");
+                if (i == faixas.Count - 1 || !faixas[i + 1].Faixa.NaPista)
+                    Continua(faixas[i].Ate + 0.15, lineW, false, "LBO");
+            }
+        }
+
+        // Travessia de meio-fio a meio-fio; com canteiro, uma de cada lado.
+        const double margin = 0.30;
+        double bordoEsq = sec.PistaEm(RoadSection.Esquerda), bordoDir = sec.PistaEm(RoadSection.Direita);
+        List<(double From, double To)> travessias = c > 1e-3
+            ? new() { (c + margin, bordoEsq - margin), (-bordoDir + margin, -c - margin) }
+            : new() { (-bordoDir + margin, bordoEsq - margin) };
+
+        foreach (Approach ap in approaches)
+        {
+            if (o.Travessia && !double.IsNaN(ap.U0))
+            {
+                double s0 = Clamp(path, ap.SNode + (ap.Dir * ap.U0));
+                double s1 = Clamp(path, ap.SNode + (ap.Dir * (ap.U0 + o.TravessiaLargura)));
+                double sMid = (s0 + s1) / 2.0;
+                V2 mid = path.PointAt(sMid), left = path.TangentAt(sMid).Unit().Left;
+                double step = o.ListraLargura + o.ListraEspaco;
+                foreach ((double from, double to) in travessias)
+                {
+                    int count = (int)Math.Floor(((to - from) + o.ListraEspaco) / step);
+                    if (count <= 0)
+                        continue;
+                    double used = (count * step) - o.ListraEspaco;
+                    double first = from + (((to - from) - used) / 2.0) + (o.ListraLargura / 2.0);
+                    for (int k = 0; k < count; k++)
+                    {
+                        double t = first + (k * step);
+                        if (!islands.Any(ring => ViarioEngine.RingContains(ring, mid + (left * t))))
+                            Add(marks, path, Math.Min(s0, s1), Math.Max(s0, s1), t, o.ListraLargura, false, "FTP");
+                    }
+                }
+            }
+
+            if (o.Retencao)
+                Retencao(ap);
+        }
+
+        // Retencao so nas faixas de quem chega (anda contra Dir); faixa de mao dupla entra pela metade.
+        void Retencao(Approach ap)
+        {
+            List<(double De, double Ate)> chegada = new();
+            foreach (FaixaPosta f in faixas.Where(f => f.Faixa.TemSentido))
+            {
+                double de = f.De, ate = f.Ate;
+                if (f.Faixa.Sentido == ap.Dir)
+                    continue;
+                if (f.Faixa.Sentido == 0)
+                {
+                    if (ap.Dir > 0)
+                        ate = f.Meio;
+                    else
+                        de = f.Meio;
+                }
+
+                if (chegada.Count > 0 && Math.Abs(chegada[^1].Ate - de) < 1e-6)
+                    chegada[^1] = (chegada[^1].De, ate);
+                else
+                    chegada.Add((de, ate));
+            }
+
+            // Folga ate a linha amarela, e fora da gota.
+            double folga = centerHalf > 0 ? centerHalf + 0.10 : 0.0;
+            bool Divisoria(double x) => faixas.Any(f => f.Faixa.Motor && f.Faixa.Sentido == ap.Dir && (Math.Abs(f.De - x) < 1e-6 || Math.Abs(f.Ate - x) < 1e-6));
+            AxisEvent? gota = axis.Events.FirstOrDefault(e => e.Kind == AxisEventKind.Gota && e.Dir == ap.Dir && Math.Abs(e.S - ap.SNode) < 1.0);
+            double livre = gota is null ? 0.0 : (gota.Width / 2.0) + 0.30;
+
+            double s = Clamp(path, ap.SNode + (ap.Dir * ap.UStop));
+            V2 p = path.PointAt(s);
+            V2 normal = path.TangentAt(s).Unit().Left;
+            foreach ((double de, double ate) in chegada)
+            {
+                double x0 = de - (Divisoria(de) ? folga : 0.0), x1 = ate + (Divisoria(ate) ? folga : 0.0);
+                if (livre > 0)
+                {
+                    if (ap.Dir > 0)
+                        x1 = Math.Max(x1, livre);
+                    else
+                        x0 = Math.Min(x0, -livre);
+                }
+
+                double len = x0 - x1;
+                if (len < 0.5)
+                    continue;
+                if (!ap.Yield)
+                {
+                    marks.Add(new MarkLine(new List<Seg> { Seg.Line(p + (normal * x1), p + (normal * x0)) }, o.RetencaoLargura, false, "LRE"));
+                    continue;
+                }
+
+                for (double x = 0.0; x < len; x += 1.0)
+                {
+                    double xa = x1 + x, xb = x1 + Math.Min(len, x + 0.5);
+                    marks.Add(new MarkLine(new List<Seg> { Seg.Line(p + (normal * xa), p + (normal * xb)) }, 0.40, false, "LDP"));
+                }
+            }
+        }
+    }
+
     /// <summary>Aproximacoes deste eixo nos nos com esquina (cruzamento, T, rotatoria).</summary>
     private static List<Approach> Approaches(AxisInput axis, Dictionary<string, AxisInput> byKey, ViarioResult result, SignageOptions o)
     {
@@ -268,15 +480,29 @@ internal static class ViarioSignage
             .Select(pr => pr.S)
             .ToList();
 
+        // Face do meio-fio no lado do ponto (secao por faixas pode ter meias pistas diferentes).
+        double FaceNoLado(V2 q, double s, V2 noEixo) => !axis.Section.PorFaixas
+            ? face
+            : axis.Section.EdgeOffset(EdgeLevel.FaceMF, V2.Dot(q - noEixo, path.TangentAt(s).Left) >= 0 ? RoadSection.Esquerda : RoadSection.Direita);
+
         foreach (NodeInfo node in result.Nodes.Where(nd => nd.AxisKeys.Contains(axis.Key)))
         {
             (double sN, _, double dist) = path.Project(node.Point);
             if (dist > 0.5)
                 continue;
 
-            double crossHalf = node.AxisKeys
+            // Meia pista da via transversal, do lado para onde este ramo sai.
+            double CrossHalf(int dir) => node.AxisKeys
                 .Where(k => k != axis.Key && byKey.ContainsKey(k))
-                .Select(k => byKey[k].Section.EdgeOffset(EdgeLevel.FaceMF))
+                .Select(k =>
+                {
+                    AxisInput other = byKey[k];
+                    if (!other.Section.PorFaixas || other.Path.IsEmpty)
+                        return other.Section.EdgeOffset(EdgeLevel.FaceMF);
+                    V2 left = other.Path.TangentAt(other.Path.Project(node.Point).S).Left;
+                    return other.Section.EdgeOffset(EdgeLevel.FaceMF,
+                        V2.Dot(path.TangentAt(sN) * dir, left) >= 0 ? RoadSection.Esquerda : RoadSection.Direita);
+                })
                 .DefaultIfEmpty(0.0)
                 .Max();
 
@@ -290,14 +516,15 @@ internal static class ViarioSignage
                 if (!exists)
                     continue;
 
+                double crossHalf = CrossHalf(dir);
                 double uArc = -1.0;
                 foreach (CornerInfo cr in corners)
                 {
                     foreach (V2 q in new[] { cr.Arc!.A, cr.Arc.B })
                     {
-                        (double s, _, double d) = path.Project(q);
+                        (double s, V2 noEixo, double d) = path.Project(q);
                         double u = (s - sN) * dir;
-                        if (u > 0 && Math.Abs(d - face) < 1.5)
+                        if (u > 0 && Math.Abs(d - FaceNoLado(q, s, noEixo)) < 1.5)
                             uArc = Math.Max(uArc, u);
                     }
                 }
@@ -425,7 +652,8 @@ internal static class ViarioSignage
 
     private static double Clamp(GPath path, double s) => Math.Clamp(s, 0.0, path.Length);
 
-    private static void Add(List<MarkLine> marks, GPath path, double a, double b, double offset, double width, bool yellow, string kind)
+    private static void Add(List<MarkLine> marks, GPath path, double a, double b, double offset, double width, bool yellow, string kind,
+        bool red = false)
     {
         if (b - a < 0.05)
             return;
@@ -434,7 +662,7 @@ internal static class ViarioSignage
         if (Math.Abs(offset) > 1e-9)
             piece = piece.Offset(offset);
         if (!piece.IsEmpty)
-            marks.Add(new MarkLine(piece.Segs.ToList(), width, yellow, kind));
+            marks.Add(new MarkLine(piece.Segs.ToList(), width, yellow, kind, red));
     }
 
     private static void Dashes(List<MarkLine> marks, GPath path, double a, double b, double offset,

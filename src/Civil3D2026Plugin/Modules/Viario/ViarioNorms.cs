@@ -85,7 +85,9 @@ internal static class ViarioNorms
             _ => (3.00, 3.30)
         };
 
-        if (lane < min - 1e-6)
+        if (s.PorFaixas)
+            CheckFaixas(s, min, desired, Add);
+        else if (lane < min - 1e-6)
             Add(HintLevel.Atencao, $"faixa de {N(lane)} m abaixo do minimo de {N(min)} m para via {s.Tipo.ToLowerInvariant()}", "IPR-740 Tab.70/77-83");
         else if (lane < desired - 1e-6)
             Add(HintLevel.Info, $"faixa de {N(lane)} m; desejavel {N(desired)} m (3,00 m so em area restrita)", "IPR-740 Tab.70");
@@ -95,15 +97,22 @@ internal static class ViarioNorms
         if (s.Sarjeta > 1e-3 && s.Sarjeta < 0.30 - 1e-6)
             Add(HintLevel.Info, $"sarjeta de {N(s.Sarjeta)} m; o afastamento da faixa ao meio-fio deve ser >= 0,30 m", "IPR-740 p.306");
 
-        if (s.Calcada > 1e-3)
+        // Por faixas as calcadas podem ser diferentes: vale a mais estreita.
+        double calcada = !s.PorFaixas
+            ? s.Calcada
+            : new[] { s.CalcadaEm(RoadSection.Esquerda), s.CalcadaEm(RoadSection.Direita) }.Where(v => v > 1e-3).DefaultIfEmpty(0.0).Min();
+        if (calcada > 1e-3)
         {
-            if (s.Calcada < 1.20 - 1e-6)
-                Add(HintLevel.Atencao, $"calcada de {N(s.Calcada)} m; faixa livre minima de 1,20 m", "IPR-740 p.100");
-            else if (s.Tipo == "Arterial" && s.Calcada < 2.40 - 1e-6)
-                Add(HintLevel.Info, $"calcada de {N(s.Calcada)} m; em arterial recomenda-se 2,40 m", "IPR-740 p.102");
-            else if (s.Calcada < 1.80 - 1e-6)
-                Add(HintLevel.Info, $"calcada de {N(s.Calcada)} m; em area residencial recomenda-se 1,80 m", "IPR-740 p.102");
+            if (calcada < 1.20 - 1e-6)
+                Add(HintLevel.Atencao, $"calcada de {N(calcada)} m; faixa livre minima de 1,20 m", "IPR-740 p.100");
+            else if (s.Tipo == "Arterial" && calcada < 2.40 - 1e-6)
+                Add(HintLevel.Info, $"calcada de {N(calcada)} m; em arterial recomenda-se 2,40 m", "IPR-740 p.102");
+            else if (calcada < 1.80 - 1e-6)
+                Add(HintLevel.Info, $"calcada de {N(calcada)} m; em area residencial recomenda-se 1,80 m", "IPR-740 p.102");
         }
+
+        if (s.Excesso > 0)
+            Add(HintLevel.Atencao, $"largura total de {N(s.TotalWidth)} m passa {N(s.Excesso)} m da largura disponivel ({N(s.LarguraDisponivel)} m)", "");
 
         if (s.Canteiro > 1e-3)
         {
@@ -125,6 +134,51 @@ internal static class ViarioNorms
         };
         if (s.Velocidade < vmin - 1e-6 || s.Velocidade > vmax + 1e-6)
             Add(HintLevel.Info, $"velocidade de {N(s.Velocidade)} km/h fora da faixa usual de {N(vmin)} a {N(vmax)} km/h para via {s.Tipo.ToLowerInvariant()}", "IPR-740 Tab.77-83");
+    }
+
+    /// <summary>Largura das faixas da secao montada faixa a faixa (um aviso por tipo, pela mais estreita).</summary>
+    private static void CheckFaixas(RoadSection s, double min, double desired, Action<HintLevel, string, string> add)
+    {
+        double? Menor(Func<Faixa, bool> quais)
+        {
+            List<double> larguras = s.Composicao.Where(quais).Select(f => f.Largura).ToList();
+            return larguras.Count > 0 ? larguras.Min() : null;
+        }
+
+        if (Menor(f => f.Tipo == TipoFaixa.Rolamento && f.Sentido != 0) is double rol)
+        {
+            if (rol < min - 1e-6)
+                add(HintLevel.Atencao, $"faixa de rolamento de {N(rol)} m abaixo do minimo de {N(min)} m para via {s.Tipo.ToLowerInvariant()}", "IPR-740 Tab.70/77-83");
+            else if (rol < desired - 1e-6)
+                add(HintLevel.Info, $"faixa de rolamento de {N(rol)} m; desejavel {N(desired)} m (3,00 m so em area restrita)", "IPR-740 Tab.70");
+        }
+
+        if (Menor(f => f.Tipo == TipoFaixa.Onibus) is double oni && oni < 3.20 - 1e-6)
+            add(HintLevel.Atencao, $"faixa de onibus de {N(oni)} m; usual de 3,20 a 3,70 m conforme a velocidade", "Prioridade ao Onibus p.16");
+
+        if (Menor(f => f.Tipo == TipoFaixa.Ciclofaixa && f.Sentido != 0) is double cic)
+        {
+            if (cic < 1.00 - 1e-6)
+                add(HintLevel.Atencao, $"ciclofaixa de {N(cic)} m num sentido; largura util minima de 1,00 m, fora as linhas", "MBST VIII Tab.4.1");
+            else if (cic < 1.50 - 1e-6)
+                add(HintLevel.Info, $"ciclofaixa de {N(cic)} m num sentido; largura util desejavel de 1,50 m, fora as linhas", "MBST VIII Tab.4.1");
+        }
+
+        if (Menor(f => f.Tipo == TipoFaixa.Ciclofaixa && f.Sentido == 0) is double dupla)
+        {
+            if (dupla < 2.00 - 1e-6)
+                add(HintLevel.Atencao, $"ciclofaixa de {N(dupla)} m nos dois sentidos; largura util minima de 2,00 m, fora as linhas", "MBST VIII Tab.4.1");
+            else if (dupla < 2.50 - 1e-6)
+                add(HintLevel.Info, $"ciclofaixa de {N(dupla)} m nos dois sentidos; largura util desejavel de 2,50 m, fora as linhas", "MBST VIII Tab.4.1");
+        }
+
+        if (Menor(f => f.Tipo == TipoFaixa.Estacionamento) is double est)
+        {
+            if (est < 2.20 - 1e-6)
+                add(HintLevel.Atencao, $"estacionamento de {N(est)} m; minimo de 2,20 m", "IPR-740 Tab.72");
+            else if (est < 2.50 - 1e-6)
+                add(HintLevel.Info, $"estacionamento de {N(est)} m; recomendado 2,50 m (3,00 m com veiculos comerciais)", "IPR-740 Tab.72");
+        }
     }
 
     // ------------------------------------------------------------------

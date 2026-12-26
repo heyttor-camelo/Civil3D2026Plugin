@@ -187,6 +187,8 @@ public static class CommandNames
         public const string Diag = "C3DVIARIODIAG";
         public const string Painel = "C3DVIARIOPAINEL";
         public const string Sinal = "C3DVIARIOSINAL";
+        public const string Faixas = "C3DVIARIOFAIXAS";
+        public const string Corte = "C3DVIARIOCORTE";
         public const string Cotar = "C3DVIARIOCOTAR";
         public const string Hachura = "C3DVIARIOHACHURA";
         public const string Placas = "C3DVIARIOPLACAS";

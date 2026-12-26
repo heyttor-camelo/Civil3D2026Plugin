@@ -483,12 +483,14 @@ nome, fundos, diametro, declividade, recobrimento e os resultados do calculo.
 - Corrigir pecas cortadas pela exportacao (ligado por padrao): a exportacao da Autodesk omite trechos de pecas do corredor em curvas fechadas de meio-fio e bico de ilha (secoes vizinhas que se cruzam). Depois da exportacao, os solidos do corredor sao gerados num banco temporario (o desenho nao muda), casados com as pecas do .ifc pelas propriedades (corredor, baseline, regiao, subassembly, codigo, lado) e, onde a peca do .ifc cobre menos area em planta que o solido, ela recebe a malha do solido. Classe, nome, GUID e propriedades ficam. O resumo mostra Pecas corrigidas: N.
 - `C3DCODESETIFC`: acerta o Code Set Style dos corredores para o IFC (cria o estilo de shape SARJETA e da estilo aos codes sem item; mostra a lista e pede Aplicar; U desfaz). Depois: Rebuild dos corredores e `C3DIFC`. A sarjeta passa a sair como IfcKerb em vez de peca generica.
 
-## Rede viaria (C3DVIARIO v0.18.0)
+## Rede viaria (C3DVIARIO v0.19.0)
 
 Modulo em `Modules/Viario`. Linhas da secao (bordo da pista, face e costas do meio-fio, alinhamento, canteiro central, ilhas) geradas a partir dos eixos, com intersecoes automaticas, esquinas concordadas, rotatorias e elementos de canalizacao.
 
 ```text
 C3DVIARIOPAINEL      -> explorador (estilo Project Explorer): ferramentas, arvore de objetos, grafico, propriedades e recomendacoes DNIT
+C3DVIARIOFAIXAS      -> secao faixa a faixa: clique na via (Enter = secao corrente) e monte rolamento, onibus, ciclofaixa, estacionamento, canteiro e calcada com largura e sentido, com o corte cotado na hora
+C3DVIARIOCORTE       -> corte ao vivo: o painel mostra o corte da via na estaca do cursor (no desenho ou na planta do painel)
 C3DVIARIOSINAL       -> [Gerar/Remover/Ocultar/Mostrar/Painel] sinalizacao horizontal previa num bloco unico (VIARIO-SINALIZACAO)
 C3DVIARIOHACHURA     -> [Gerar/Remover/PAdrao/Escala/SOlido/Blocos/Ocultar/Mostrar] hachura so do pavimento (furos: quadras, canteiros, ilhas), recortada em blocos de 500 m (Blocos); acompanha a rede refazendo so os blocos que mudam; vai para o fundo da ordem de desenho; avisos de contorno no C3DLOG
 C3DVIARIOPLACAS      -> [Importar/ATualizar/NOmear/Listar/Remover/Painel] placas de sinalizacao vertical no padrao do SinC (bloco T-xxx_SV com os 15 atributos e linha de chamada), amarradas ao eixo mais proximo (eixo, estaca, lado); nomeia os eixos pela rota/trecho das placas
@@ -512,6 +514,8 @@ C3DVIARIO            -> [Eixo/MOdelos/ADicionar/Secao/ATribuir/Raio/ROtatoria/EL
 ```
 
 - secao: pista, canteiro central, sarjeta, meio-fio, calcada e raio de esquina (na face do meio-fio; demais linhas concentricas); sarjeta, meio-fio e calcada podem existir so a esquerda, so a direita ou nos dois lados (no sentido do eixo);
+- secao por faixas (`C3DVIARIOFAIXAS` ou "Faixas..." no painel): a secao vira uma sequencia de faixas da esquerda para a direita, cada uma com tipo, largura e sentido; a soma delas alimenta a pista, o canteiro e as calcadas usadas no calculo da rede. "So neste eixo" cria uma secao so para a via clicada; "Voltar a faixas iguais" desfaz. O eixo fica no centro da pista, na divisao de sentidos ou no centro do canteiro. Largura disponivel (entre os alinhamentos): a janela, o corte e as recomendacoes mostram quanto falta quando a secao nao cabe;
+- corte ao vivo (caixa Corte no painel ou `C3DVIARIOCORTE`): corte medido na rede na estaca do cursor, com alargamento, conversao, abertura de canteiro, ilha e esquina na largura que tem ali; uma linha atravessada marca a estaca no desenho sem entrar no DWG; botao direito no corte abre Faixas e Zoom no desenho;
 - concordancia: eixo lancado com T/A guarda a marca "concordancia mantida"; ao mover um vertice (grip, STRETCH, MOVE) a cadeia e refeita a jusante (reta segue a direcao, arco tangente passa pelo vertice) e o preview da rede aparece durante o arraste; "Liberar" (comando ou painel) volta a edicao livre;
 - pontas: ponta de eixo a ate a distancia de captura (Config) de outro eixo vale como ligada (EXTEND/grip que para um pouco antes ou passa um pouco);
 - layers por elemento: `VIARIO-EIXO`, `VIARIO-PISTA`, `VIARIO-MF-FACE`, `VIARIO-MF-COSTAS`, `VIARIO-ALINHAMENTO`, `VIARIO-CANTEIRO`, `VIARIO-ILHA`;
@@ -529,13 +533,13 @@ Secoes tem nome, tipo de via (Local, Coletora, Arterial, Transito rapido), faixa
 
 Recomendacoes: o modulo confere a rede contra o DNIT IPR-718 (Manual de Projeto de Intersecoes) e IPR-740 (Travessias Urbanas) e mostra avisos discretos (atencao/informacao) com a fonte, no painel e na linha de comando quando um comando cria algo fora da recomendacao. Sao valores de referencia; nao substituem o projeto.
 
-Sinalizacao previa (Manual Brasileiro de Sinalizacao de Transito, Vol. IV): divisoria amarela LFO (seccionada, continua ou dupla, continua antes da retencao), divisao de faixas LMS, linha de bordo LBO opcional, faixa de pedestres zebrada FTP-1 em cada aproximacao com esquina e linha de retencao LRE a 1,60 m. Cadencia pela velocidade da secao (< 60 km/h: 2/4 m; 60-80: 3/6 m; >= 80: 4/12 m e 0,15 m). Tudo num bloco na origem, layers VIARIO-SH-BRANCA e VIARIO-SH-AMARELA; o bloco acompanha a rede.
+Sinalizacao previa (Manual Brasileiro de Sinalizacao de Transito, Vol. IV): divisoria amarela LFO (seccionada, continua ou dupla, continua antes da retencao), divisao de faixas LMS, linha de bordo LBO opcional, faixa de pedestres zebrada FTP-1 em cada aproximacao com esquina e linha de retencao LRE a 1,60 m. Cadencia pela velocidade da secao (< 60 km/h: 2/4 m; 60-80: 3/6 m; >= 80: 4/12 m e 0,15 m). Na secao por faixas, cada divisa recebe a linha do par de faixas: tambem MFE (onibus), MCI (ciclofaixa, com a vermelha de contraste) e MER (estacionamento). Tudo num bloco na origem, layers VIARIO-SH-BRANCA, VIARIO-SH-AMARELA e VIARIO-SH-VERMELHA; o bloco acompanha a rede.
 
 Placas verticais (`C3DVIARIOPLACAS`, ver `docs/VIARIO-PLACAS.md`): le um catalogo JSON/CSV das placas de um projeto (coordenadas UTM, mensagens, arquivo do SinC, dimensoes), insere cada placa como o SinC faz (bloco `T-xxx_SV` do `C:\sinC\...\Placas 2D` com os atributos Codigo, Situacao, Nort, Est, Area, Dimensao, Eixo, Estaca/KM, Lado, Pelicula_Fundo, Pelicula_Orla, SI, Substrato, Suporte, Handle_Suporte, mais o bloco `sinC_LDC` da linha de chamada, nas layers `sinC_*`) e amarra cada uma ao eixo mais proximo da rede: eixo, estaca (20 m) e lado (LD/LE) vao para os atributos e para o explorador (categoria Placas). "Nomear" da aos eixos ainda sem nome a rota e o trecho do projeto das placas amarradas. Suportes pela area da placa (coluna simples ate 2 m2, dupla ate 6 m2, semi-portico/portico acima), gerados no molde do SinC e ligados pela placa (`Handle_Suporte`). `PAsta` importa direto dos `.pla` do SinC. No explorador, a placa selecionada aparece desenhada (hachuras do bloco) ao lado da planta com os nomes dos eixos.
 
 Atrativos turisticos (`C3DVIARIOATRATIVOS`): pontos de um KML/KMZ viram blocos `VIARIO-ATRATIVO` (circulo com hachura transparente, raio = escala do bloco, nome/categoria/lat/lon em atributos), listados no explorador com o eixo mais proximo e as placas que os indicam.
 
-O motor geometrico (`ViarioGeometry`, `ViarioEngine`, `ViarioElements`, `ViarioTemplates`, `ViarioSignage`) e C# puro, testavel fora do Civil 3D.
+O motor geometrico (`ViarioGeometry`, `ViarioEngine`, `ViarioElements`, `ViarioTemplates`, `ViarioSignage`, `ViarioFaixas`, `ViarioCorte`, `ViarioPerfilDesenho`) e C# puro, testavel fora do Civil 3D (`dotnet test tests/Viario.Engine.Tests`).
 
 ## Visualizador de secao (C3DSECAO v0.4.0)
 

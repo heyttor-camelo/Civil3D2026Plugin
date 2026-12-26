@@ -206,6 +206,24 @@ internal static class ViarioIcons
             new Part("M4,14 L12,6 M4,22 L20,6 M4,26 L24,6 M12,26 L28,10 M20,26 L28,18", White, 1.0),
             new Part("M13,13 H21 V19 H13 Z", Plate, 1.0)
         },
+        ["FAIXAS"] = new[]
+        {
+            new Part("M2,22 H7 M25,22 H30", Curb, 1.8),
+            new Part("M7,24 H25 V28 H7 Z", Asphalt, 1.0, Asphalt),
+            new Part("M7,22 V24 M25,22 V24", Edge, 1.4),
+            new Part("M13,24 V28 M19,24 V28", White, 1.2),
+            new Part("M10,8 V18 M7.8,15.5 L10,18 L12.2,15.5", White, 1.5),
+            new Part("M16,18 V8 M13.8,10.5 L16,8 L18.2,10.5", Yellow, 1.5),
+            new Part("M22,18 V8 M19.8,10.5 L22,8 L24.2,10.5", Yellow, 1.5)
+        },
+        ["CORTE"] = new[]
+        {
+            new Part("M4,3 L14,14 M12,3 L22,14", Edge, 1.4),
+            new Part("M5,13 L20,5", Yellow, 2.0),
+            new Part("M2,22 H7 V24 L16,23 L25,24 V22 H30", Edge, 1.6),
+            new Part("M2,28 H30", Curb, 1.0),
+            new Part("M16,17 V29", Axis, 1.0, null, true)
+        },
         ["COTAR"] = new[]
         {
             new Part("M4,8 V26 M16,8 V26 M28,8 V26", Edge, 1.0),

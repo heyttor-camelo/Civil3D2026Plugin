@@ -66,7 +66,8 @@ internal static class ViarioDump
                     ["id"] = s.Id, ["name"] = s.Name, ["pista"] = s.Pista, ["canteiro"] = s.Canteiro, ["sarjeta"] = s.Sarjeta,
                     ["meioFio"] = s.MeioFio, ["calcada"] = s.Calcada, ["raio"] = s.Raio, ["tipo"] = s.Tipo, ["faixas"] = s.Faixas,
                     ["velocidade"] = s.Velocidade, ["ladosSarjeta"] = (int)s.LadosSarjeta, ["ladosMeioFio"] = (int)s.LadosMeioFio,
-                    ["ladosCalcada"] = (int)s.LadosCalcada
+                    ["ladosCalcada"] = (int)s.LadosCalcada, ["composicao"] = ViarioFaixas.Texto(s.Composicao),
+                    ["eixoNaDivisao"] = s.EixoNaDivisao, ["disponivel"] = s.LarguraDisponivel
                 },
                 ["segs"] = segs
             });
@@ -141,6 +142,9 @@ internal static class ViarioDump
                     s.LadosSarjeta = (Lados)(so["ladosSarjeta"]?.GetValue<int>() ?? (int)s.LadosSarjeta);
                     s.LadosMeioFio = (Lados)(so["ladosMeioFio"]?.GetValue<int>() ?? (int)s.LadosMeioFio);
                     s.LadosCalcada = (Lados)(so["ladosCalcada"]?.GetValue<int>() ?? (int)s.LadosCalcada);
+                    s.LarguraDisponivel = so["disponivel"]?.GetValue<double>() ?? 0.0;
+                    if (ViarioFaixas.Ler(so["composicao"]?.GetValue<string>()) is List<Faixa> faixas)
+                        s.Compor(faixas, so["eixoNaDivisao"]?.GetValue<bool>() ?? false);
                 }
 
                 List<AxisEvent> events = new();

@@ -26,8 +26,11 @@ namespace Civil3D2026Plugin.Modules.Viario;
 //    com nariz semicircular.
 // =============================================================================
 
-/// <summary>Secao transversal da via (simetrica).</summary>
-internal sealed class RoadSection
+/// <summary>
+/// Secao transversal da via: pista em faixas iguais dos dois lados ou montada faixa a faixa
+/// (ViarioFaixas.cs, com meias pistas e calcadas de larguras diferentes).
+/// </summary>
+internal sealed partial class RoadSection
 {
     public string Id { get; set; } = "S1";
     public string Name { get; set; } = "Local";
@@ -68,15 +71,13 @@ internal sealed class RoadSection
 
     public double SarjetaEm(int side) => Tem(LadosSarjeta, side) ? Sarjeta : 0.0;
     public double MeioFioEm(int side) => Tem(LadosMeioFio, side) ? MeioFio : 0.0;
-    public double CalcadaEm(int side) => Tem(LadosCalcada, side) ? Calcada : 0.0;
-
-    /// <summary>Lados iguais (sarjeta, meio-fio e calcada dos dois lados).</summary>
-    public bool Simetrica => LadosSarjeta == Lados.Ambos && LadosMeioFio == Lados.Ambos && LadosCalcada == Lados.Ambos;
+    public double CalcadaEm(int side) =>
+        PorFaixas ? (side >= 0 ? _calcadaEsq : _calcadaDir) : Tem(LadosCalcada, side) ? Calcada : 0.0;
 
     /// <summary>Afastamento do eixo ate a linha, no lado dado (+1 esquerda, -1 direita).</summary>
     public double EdgeOffset(EdgeLevel level, int side)
     {
-        double pista = (Canteiro / 2.0) + (Pista / 2.0);
+        double pista = PistaEm(side);
         double face = pista + SarjetaEm(side);
         double costas = face + MeioFioEm(side);
         return level switch
@@ -123,12 +124,17 @@ internal sealed class RoadSection
         ? Math.Max(1, Faixas / 2)
         : Math.Max(1, (int)Math.Round((Pista / 2.0) / 3.5));
 
-    public RoadSection Clone() => new()
+    public RoadSection Clone()
     {
-        Id = Id, Name = Name, Pista = Pista, Canteiro = Canteiro, Sarjeta = Sarjeta,
-        MeioFio = MeioFio, Calcada = Calcada, Raio = Raio, Tipo = Tipo, Faixas = Faixas, Velocidade = Velocidade,
-        LadosSarjeta = LadosSarjeta, LadosMeioFio = LadosMeioFio, LadosCalcada = LadosCalcada
-    };
+        RoadSection c = new()
+        {
+            Id = Id, Name = Name, Pista = Pista, Canteiro = Canteiro, Sarjeta = Sarjeta,
+            MeioFio = MeioFio, Calcada = Calcada, Raio = Raio, Tipo = Tipo, Faixas = Faixas, Velocidade = Velocidade,
+            LadosSarjeta = LadosSarjeta, LadosMeioFio = LadosMeioFio, LadosCalcada = LadosCalcada
+        };
+        c.CopiarFaixasDe(this);
+        return c;
+    }
 }
 
 /// <summary>Lados do eixo em que um componente da secao existe.</summary>

@@ -393,6 +393,7 @@ internal static class ViarioCivil
         })) + "."));
         lines.Add("Secoes: " + string.Join(" | ", ViarioStore.LoadSections(db).Select(s =>
                       $"{s.Id} {s.Name} pista {s.Pista:0.##} cant {s.Canteiro:0.##} raio {s.Raio:0.##}" +
+                      (s.PorFaixas ? $" faixas {s.FaixasTexto()}" : "") +
                       (s.Simetrica ? "" : $" lados sarj/mf/calc {ViarioStore.LadosNome(s.LadosSarjeta)}/{ViarioStore.LadosNome(s.LadosMeioFio)}/{ViarioStore.LadosNome(s.LadosCalcada)}") +
                       $" ({axes.Count(a => a.Section.Id == s.Id)} eixo(s))")) +
                   $"; corrente {ViarioStore.LoadSettings(db).CurrentSectionId}.");
