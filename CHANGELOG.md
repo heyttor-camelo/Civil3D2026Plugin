@@ -8,6 +8,7 @@
 - Uma Surface que tenha a da rede colada (Paste) nao entra na lista de terrenos: a rede tiraria a elevacao dela mesma.
 - Vista 3D: a chegada da secundaria e as esquinas agora sao curvas verticais, as mesmas dos Profiles do Civil.
 - `Remover` apaga tambem a Surface da rede. `C3DVIARIOTESTE` confere os Profiles das intersecoes e a Surface contra a malha da vista 3D.
+- Conferida sem tela dentro do Civil 3D (CAMELO), OK 97, FALHA 0: a Surface tem os mesmos triangulos da vista 3D (diferenca 0,000 m) ao criar e depois de mudar raio, PVI, terreno e opcoes; Undo, edicao do usuario, Lock, Corridor, Paste, salvar e reabrir, copiar a rede. Rede de 11 x 11 vias (121 intersecoes): 2,0 s para criar a Surface e 2,5 s para acompanhar um raio.
 
 ## 2.226.1 - VIARIO v0.20.1 / PEDs v1.4.1: as opcoes de elevacao ficam gravadas; C3DVIARIOCOPIAR nao perde dados
 
