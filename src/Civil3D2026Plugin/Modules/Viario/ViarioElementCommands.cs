@@ -5,6 +5,7 @@ using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
+using Civil3D2026Plugin.Infrastructure;
 
 namespace Civil3D2026Plugin.Modules.Viario;
 
@@ -266,7 +267,7 @@ internal static class ViarioElementCommands
         Editor ed = doc.Editor;
         AcadDb.Database db = doc.Database;
 
-        PromptPointResult pick = ed.GetPoint(new PromptPointOptions("\nClique perto da esquina que recebe a faixa livre: "));
+        PromptPointResult pick = SemOsnap.GetPoint(ed, "\nClique perto da esquina que recebe a faixa livre: ");
         if (pick.Status != PromptStatus.OK)
             return;
 
@@ -338,7 +339,7 @@ internal static class ViarioElementCommands
         Editor ed = doc.Editor;
         AcadDb.Database db = doc.Database;
 
-        PromptPointResult pick = ed.GetPoint(new PromptPointOptions("\nClique perto do elemento a remover (alargamento, gota, conversao, abertura, faixa livre ou superelevacao): "));
+        PromptPointResult pick = SemOsnap.GetPoint(ed, "\nClique perto do elemento a remover (alargamento, gota, conversao, abertura, faixa livre ou superelevacao): ");
         if (pick.Status != PromptStatus.OK)
             return;
 
@@ -417,7 +418,7 @@ internal static class ViarioElementCommands
         axes = new List<AxisInput>();
         keys = new HashSet<string>();
 
-        PromptPointResult pick = ed.GetPoint(new PromptPointOptions(message));
+        PromptPointResult pick = SemOsnap.GetPoint(ed, message);
         if (pick.Status != PromptStatus.OK)
             return null;
 

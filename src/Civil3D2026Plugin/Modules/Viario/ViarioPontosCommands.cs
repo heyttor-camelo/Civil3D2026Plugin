@@ -44,7 +44,7 @@ internal static class ViarioPontosCommands
             contar = null;
 
             EscolherPontoJig escolher = new(rede, feitas.Count > 0);
-            PromptResult r = ed.Drag(escolher);
+            PromptResult r = SemOsnap.Drag(ed, escolher);
             if (escolher.Desfazer)
             {
                 Mudanca ultima = feitas.Pop();

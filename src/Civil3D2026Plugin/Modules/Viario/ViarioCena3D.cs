@@ -102,11 +102,12 @@ internal static class ViarioCena3D
             }
         }
 
-        foreach ((int a, int b) in malha.Degraus())
+        // A face em pe tem dono (o triangulo de cima): com o cursor nela a vista tambem diz onde ele esta.
+        foreach ((int a, int b, int deCima) in malha.Degraus())
         {
             int a0 = Baixo(a), b0 = Baixo(b), a1 = Alto(a), b1 = Alto(b);
-            cena.Triangulo(a0, b0, b1, Cena3D.Tom(Cor(MaterialMalha.MeioFio), 0.92f));
-            cena.Triangulo(a0, b1, a1, Cena3D.Tom(Cor(MaterialMalha.MeioFio), 0.92f));
+            cena.Triangulo(a0, b0, b1, Cena3D.Tom(Cor(MaterialMalha.MeioFio), 0.92f), deCima);
+            cena.Triangulo(a0, b1, a1, Cena3D.Tom(Cor(MaterialMalha.MeioFio), 0.92f), deCima);
             cena.Linhas.Add((a1, b1, CorBorda, 0.8f, 1));
             cena.Linhas.Add((a0, b0, CorBorda, 0.8f, 1));
         }
@@ -230,17 +231,18 @@ internal static class ViarioCena3D
                 {
                     double u = (double)i / n;
                     V2 lado = seg.TangentAt(u).Left * meia, p = seg.PointAt(u);
-                    if (malha.Elevacao(p + lado) is not double z1 || malha.Elevacao(p - lado) is not double z2)
+                    if (malha.Piso(p + lado) is not (double z1, int dono) || malha.Elevacao(p - lado) is not double z2)
                     {
                         anterior = null;
                         continue;
                     }
 
+                    // O dono da pintura e a pista debaixo dela: o cursor em cima da faixa pintada continua na via.
                     (int A, int B) aqui = (cena.Vertice(p + lado, z1 + (0.012 / cena.Exagero)), cena.Vertice(p - lado, z2 + (0.012 / cena.Exagero)));
                     if (anterior is (int a, int b))
                     {
-                        cena.Triangulo(a, b, aqui.B, cor);
-                        cena.Triangulo(a, aqui.B, aqui.A, cor);
+                        cena.Triangulo(a, b, aqui.B, cor, dono);
+                        cena.Triangulo(a, aqui.B, aqui.A, cor, dono);
                     }
 
                     anterior = aqui;

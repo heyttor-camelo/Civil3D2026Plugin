@@ -5,6 +5,7 @@ using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
+using Civil3D2026Plugin.Infrastructure;
 
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 using WF = System.Windows.Forms;
@@ -32,7 +33,7 @@ internal static class ViarioFaixasCommands
                 AppendKeywordsToMessage = false
             };
             options.Keywords.Add("Corrente");
-            PromptPointResult r = ed.GetPoint(options);
+            PromptPointResult r = SemOsnap.GetPoint(ed, options);
             if (r.Status is PromptStatus.None or PromptStatus.Keyword)
                 break;
             if (r.Status != PromptStatus.OK)

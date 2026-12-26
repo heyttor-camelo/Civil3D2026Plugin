@@ -1287,7 +1287,10 @@ internal sealed class ViarioMalha
     // ------------------------------------------------------------------
 
     /// <summary>Elevacao do que se pisa no ponto (nulo fora da via).</summary>
-    public double? Elevacao(V2 p)
+    public double? Elevacao(V2 p) => Piso(p)?.Z;
+
+    /// <summary>Elevacao do que se pisa no ponto e o triangulo da via em que ele cai (nulo fora da via).</summary>
+    public (double Z, int Triangulo)? Piso(V2 p)
     {
         int t = _t.Localizar(p);
         if (_t.NaCaixa(t) || !DaVia(Materiais[t]))
@@ -1295,11 +1298,14 @@ internal sealed class ViarioMalha
         (int a, int b, int c) = _t.Triangulo(t);
         (double wa, double wb, double wc) = _t.Baricentro(t, p);
         List<double> z = NoAlto(Materiais[t]) ? _alto : _baixo;
-        return (z[a] * wa) + (z[b] * wb) + (z[c] * wc);
+        return ((z[a] * wa) + (z[b] * wb) + (z[c] * wc), t);
     }
 
-    /// <summary>Faces verticais: arestas em que de um lado e pista e do outro e meio-fio, canteiro ou ilha.</summary>
-    public IEnumerable<(int A, int B)> Degraus()
+    /// <summary>
+    /// Faces verticais: arestas em que de um lado e pista e do outro e meio-fio, canteiro ou ilha. Alto e o triangulo de
+    /// cima, o dono da face.
+    /// </summary>
+    public IEnumerable<(int A, int B, int Alto)> Degraus()
     {
         for (int t = 0; t < _t.Triangulos; t++)
         {
@@ -1313,7 +1319,7 @@ internal sealed class ViarioMalha
                     continue;
                 (int u, int w) = k == 0 ? (a, b) : k == 1 ? (b, c) : (c, a);
                 if (_alto[u] - _baixo[u] > 1e-4 || _alto[w] - _baixo[w] > 1e-4)
-                    yield return (u, w);
+                    yield return (u, w, o);
             }
         }
     }

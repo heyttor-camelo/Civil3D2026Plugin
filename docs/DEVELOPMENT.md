@@ -182,6 +182,14 @@ AcadDb.Transaction tr = leitura.Tr;
 
 O defeito so aparece com a gravacao de Undo ligada, como num desenho aberto: teste feito num `Database` a parte passa por engano, a nao ser com `DisableUndoRecording(false)`. Teste de como cada jeito de ler se comporta: `tests/viario/civil/Transacoes.cs` (`ZZTRANSACOES`).
 
+## 7.2 Clique que so escolhe o que esta debaixo do cursor
+
+`GetPoint` e `AcquirePoint` devolvem o ponto do Object Snap, nao o do cursor. Com o Center ligado, o cursor em cima de
+um arco vira o centro dele, a dezenas de metros da via clicada: o comando nao acha a via ou pega outra. Quando o clique
+so escolhe (uma via, uma curva, um meio-fio, uma ilha), use `SemOsnap.GetPoint` e `SemOsnap.Drag`
+(`Infrastructure/SemOsnap.cs`), que desligam o Object Snap enquanto a resposta nao vem. Quando o ponto e a resposta (onde
+comeca um eixo, onde fica um ponto), use os do Editor. Sem tela isto nao aparece: ponto digitado nao passa pelo Object Snap.
+
 ## 8. Padrao de interface: o painel do Viario
 
 Decisao do David (out/2026): **o painel da rede viaria (`C3DVIARIO`, `Modules/Viario/ViarioPanel.cs` + `ViarioIcons.cs`) e o padrao para todos os plugins/modulos novos** - icones, estruturacao do modulo, monitor (vista grafica), painel e menus. Antes de criar uma tela nova, abrir esses dois arquivos e seguir o mesmo molde; nao inventar outro layout. (Explorador de layouts, MFREBAIXO e Visualizador de secao ja seguem a mesma estrutura de janela.)

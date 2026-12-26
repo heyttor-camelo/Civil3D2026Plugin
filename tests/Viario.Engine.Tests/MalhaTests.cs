@@ -449,4 +449,39 @@ public class MalhaTests
             Assert.Null(quadro.Sob(5, 5));
         }
     }
+
+    [Fact]
+    public void Cursor_na_face_do_meio_fio_e_na_pintura_continua_na_via()
+    {
+        // Ate a 2.229.0 a face em pe do meio-fio e a faixa pintada nao tinham dono: com o cursor nelas a vista nao achava a via.
+        (_, ViarioMalha malha) = Montar(new List<AxisInput> { Reta("A", 0, 0, 100, 0, Coletora) }, plano: true);
+        foreach ((int a, int b, int alto) in malha.Degraus())
+        {
+            Assert.Equal(MaterialMalha.MeioFio, malha.Materiais[alto]);
+            (int u, int v, int w) = malha.Triangulos.Triangulo(alto);
+            Assert.Contains(a, new[] { u, v, w });
+            Assert.Contains(b, new[] { u, v, w });
+        }
+
+        List<MarkLine> pintura = new() { new MarkLine(new List<Seg> { Seg.Line(new V2(10, 0), new V2(90, 0)) }, 0.12, true, "eixo") };
+        Cena3D cena = ViarioCena3D.Montar(malha, new OpcoesCena(), pintura);
+        Quadro3D quadro = new();
+
+        // Do sul, com a vista bem deitada, a face do meio-fio do lado norte (y = 5,45, de -0,195 a -0,045) fica de frente.
+        Camera3D deitada = new() { Altura = 3, Perspectiva = false, Giro = 0, Inclinacao = 10 * Math.PI / 180, X = 50 - cena.Origem.X, Y = 5.45 - cena.Origem.Y, Z = -0.12 - cena.Base };
+        quadro.Desenhar(cena, deitada, 400, 300, 2);
+        (int dono, double x, double y, double z) = Assert.NotNull(quadro.Sob(200, 150));
+        Assert.Equal(MaterialMalha.MeioFio, malha.Materiais[dono]);
+        Assert.Equal(50.0, x + cena.Origem.X, 1);
+        Assert.Equal(5.45, y + cena.Origem.Y, 2);
+        Assert.InRange(z + cena.Base, -0.195, -0.045);
+
+        // De cima, no meio da faixa pintada do eixo: o dono e o asfalto debaixo dela.
+        Camera3D deCima = new() { Altura = 3, Perspectiva = false, Giro = 0, Inclinacao = Math.PI / 2, X = 50 - cena.Origem.X, Y = -cena.Origem.Y, Z = -cena.Base };
+        quadro.Desenhar(cena, deCima, 400, 300, 2);
+        (dono, x, y, z) = Assert.NotNull(quadro.Sob(200, 150));
+        Assert.Equal(MaterialMalha.Asfalto, malha.Materiais[dono]);
+        Assert.InRange(V2.Dist(new V2(x, y) + cena.Origem, new V2(50, 0)), 0, 0.02);
+        Assert.NotEqual(quadro.Pixels[(150 * 400) + 200], quadro.Pixels[(100 * 400) + 200]);
+    }
 }

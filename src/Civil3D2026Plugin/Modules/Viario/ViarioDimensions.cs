@@ -6,6 +6,7 @@ using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.GraphicsInterface;
+using Civil3D2026Plugin.Infrastructure;
 
 namespace Civil3D2026Plugin.Modules.Viario;
 
@@ -49,7 +50,7 @@ internal static class ViarioDimensions
         {
             ViarioStore.Settings settings = ViarioStore.LoadSettings(db);
             DimensionJig jig = new(db, axes, result, settings, _detail);
-            PromptResult drag = ed.Drag(jig);
+            PromptResult drag = SemOsnap.Drag(ed, jig);
 
             if (drag.Status == PromptStatus.Keyword)
             {
@@ -292,7 +293,7 @@ internal static class ViarioDimensions
             PromptPointOptions opt = new("\nClique perto da cota a remover ou [Todas] <voltar>: ") { AllowNone = true };
             opt.Keywords.Add("Todas");
             opt.AppendKeywordsToMessage = false;
-            PromptPointResult r = ed.GetPoint(opt);
+            PromptPointResult r = SemOsnap.GetPoint(ed, opt);
             if (r.Status == PromptStatus.Keyword)
             {
                 ed.WriteMessage($"\n  {RemoveAll(db)} cota(s) do viario removida(s).");

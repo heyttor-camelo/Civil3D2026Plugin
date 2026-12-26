@@ -1,3 +1,9 @@
+## 2.229.1 - VIARIO v0.23.1: clique em curva com o Object Snap Center ligado; cursor no meio-fio da vista 3D
+
+- Defeito achado na revisao do codigo, ao preparar o teste com o mouse: nos comandos em que o clique so escolhe a via, o ponto usado era o do Object Snap. Com o Center ligado, o cursor em cima de uma curva ia parar no centro do arco, e o comando nao achava a via ou pegava outra. Atingia `C3DVIARIOSUPER`, o primeiro clique do `C3DVIARIOPONTO`, `C3DVIARIOFAIXAS`, `C3DVIARIOCOTAR`, a escolha de ramo, esquina ou elemento a remover, `C3DVIARIORAIO` e `C3DVIARIOILHA`.
+- Agora o Object Snap fica desligado so enquanto esse clique nao vem, e volta como estava. Onde o ponto importa (desenhar eixo, levar o ponto de alargamento, centro da rotatoria) ele continua valendo.
+- Vista 3D: com o cursor na face em pe do meio-fio (ou do canteiro e da ilha) ou em cima de uma faixa pintada, a vista nao sabia onde ele estava. As coordenadas do rodape apagavam, o corte ao vivo parava e o botao direito valia para o ultimo ponto por onde o cursor tinha passado, que podia estar longe: o `Alargar o meio-fio aqui` nao aparecia. Achado no ensaio do arraste com o mouse, com a vista bem deitada. Agora a face e a pintura respondem como o resto da via.
+
 ## 2.229.0 - VIARIO v0.23.0: superelevacao das curvas, puxada na vista 3D e gravada no Alignment do Civil
 
 - Fecha o que faltava do video do InfraGrid 3D (meta do Heyvid para o Viario): a superelevacao arrastada no 3D, com a rede toda acompanhando.

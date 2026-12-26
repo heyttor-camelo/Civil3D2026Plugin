@@ -5,6 +5,7 @@ using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.GraphicsInterface;
+using Civil3D2026Plugin.Infrastructure;
 
 namespace Civil3D2026Plugin.Modules.Viario;
 
@@ -38,7 +39,7 @@ internal static class ViarioSuperCommands
 
             double normal = ViarioStore.LoadRelevo(doc.Database).Pista;
             EscolherCurvaJig jig = new(rede, normal, feitas.Count > 0);
-            PromptResult r = ed.Drag(jig);
+            PromptResult r = SemOsnap.Drag(ed, jig);
             if (jig.Palavra == "Desfazer")
             {
                 Mudanca ultima = feitas.Pop();
@@ -162,7 +163,7 @@ internal static class ViarioSuperCommands
     /// <summary>A taxa da norma nas curvas de uma via, depois de mostrar quais mudam. Nulo quando nada muda.</summary>
     private static Mudanca? Todas(Editor ed, ViarioResult rede, double normal)
     {
-        PromptPointResult clique = ed.GetPoint("\nClique na via: ");
+        PromptPointResult clique = SemOsnap.GetPoint(ed, "\nClique na via: ");
         if (clique.Status != PromptStatus.OK)
             return null;
         V2 p = ViarioElementCommands.ToWcs(ed, clique.Value);

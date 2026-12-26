@@ -4,6 +4,7 @@ using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
+using Civil3D2026Plugin.Infrastructure;
 
 namespace Civil3D2026Plugin.Modules.Viario;
 
@@ -310,7 +311,7 @@ internal static class ViarioVertexCommands
         options.Keywords.Add("Restaurar");
         options.Keywords.Add("Todas");
         options.AppendKeywordsToMessage = false;
-        PromptPointResult pick = ed.GetPoint(options);
+        PromptPointResult pick = SemOsnap.GetPoint(ed, options);
 
         List<V2> seeds = ViarioStore.LoadRemovedIslands(db);
 
@@ -330,7 +331,7 @@ internal static class ViarioVertexCommands
 
         if (pick.Status == PromptStatus.Keyword)
         {
-            PromptPointResult where = ed.GetPoint(new PromptPointOptions("\nClique dentro da ilha eliminada: "));
+            PromptPointResult where = SemOsnap.GetPoint(ed, "\nClique dentro da ilha eliminada: ");
             if (where.Status != PromptStatus.OK)
                 return;
 

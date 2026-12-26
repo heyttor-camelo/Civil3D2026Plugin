@@ -7,6 +7,7 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.GraphicsInterface;
 using Autodesk.AutoCAD.Runtime;
+using Civil3D2026Plugin.Infrastructure;
 
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
@@ -1326,7 +1327,7 @@ public sealed class ViarioCommands
         options.Keywords.Add("Limpar");
         options.AppendKeywordsToMessage = false;
 
-        PromptPointResult pick = ed.GetPoint(options);
+        PromptPointResult pick = SemOsnap.GetPoint(ed, options);
         if (pick.Status == PromptStatus.Keyword)
         {
             switch (pick.StringResult)
@@ -1400,7 +1401,7 @@ public sealed class ViarioCommands
         Editor ed = doc.Editor;
         AcadDb.Database db = doc.Database;
 
-        PromptPointResult pick = ed.GetPoint(new PromptPointOptions("\nClique dentro da ilha (quadra, gota ou ilha da faixa livre): "));
+        PromptPointResult pick = SemOsnap.GetPoint(ed, "\nClique dentro da ilha (quadra, gota ou ilha da faixa livre): ");
         if (pick.Status != PromptStatus.OK)
             return;
 

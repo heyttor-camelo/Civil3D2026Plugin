@@ -127,6 +127,7 @@ internal static class Mao
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr janela);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr janela, out Borda b);
+    [DllImport("user32.dll")] private static extern bool IsChild(IntPtr pai, IntPtr janela);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr janela, IntPtr depoisDe, int x, int y, int largura, int altura, uint como);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr janela, StringBuilder nome, int tamanho);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern short VkKeyScan(char c);
@@ -250,7 +251,10 @@ internal static class Mao
 
     internal static IntPtr Debaixo(SW.Point p) => WindowFromPoint(new Ponto { X = (int)Math.Round(p.X), Y = (int)Math.Round(p.Y) });
 
-    private static bool Nossa(IntPtr janela) => janela != IntPtr.Zero && GetWindowThreadProcessId(janela, out uint processo) != 0 && processo == Eu;
+    internal static bool Dentro(IntPtr pai, IntPtr janela) => janela == pai || IsChild(pai, janela);
+
+    /// <summary>A janela e deste programa.</summary>
+    internal static bool Nossa(IntPtr janela) => janela != IntPtr.Zero && GetWindowThreadProcessId(janela, out uint processo) != 0 && processo == Eu;
 
     internal static string Classe(IntPtr janela)
     {

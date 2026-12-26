@@ -17,7 +17,9 @@ using static Civil3D2026Plugin.Modules.Viario.Teste3D;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 using SW = System.Windows;
 using WC = System.Windows.Controls;
+using WF = System.Windows.Forms;
 using WM = System.Windows.Media;
+using WT = System.Windows.Threading;
 
 namespace Civil3D2026Plugin.Modules.Viario;
 
@@ -42,9 +44,9 @@ internal interface IDesenhoDoRoteiro
 
 /// <summary>
 /// Arraste com o mouse e o teclado de verdade: na vista 3D do painel, a seta da superelevacao, as pontas da transicao, o
-/// alargamento no meio-fio e os valores digitados; em planta, C3DVIARIOSUPER, C3DVIARIOPONTO, um grip e C3DVIARIOEIXO, com o
-/// 3D acompanhando. Depois de cada um, o que ficou gravado e os objetos do Civil. NAO faz parte do plugin (ver README da
-/// pasta de cima).
+/// alargamento no meio-fio e os valores digitados; em planta, com o Object Snap e o Dynamic Input ligados, C3DVIARIOSUPER,
+/// C3DVIARIOPONTO (clicado e digitado), C3DVIARIOCOTAR, um grip e C3DVIARIOEIXO, com o 3D acompanhando. Depois de cada um,
+/// o que ficou gravado e os objetos do Civil. NAO faz parte do plugin (ver README da pasta de cima).
 /// Num Civil so para isto, na rede do ZZV3UMONTAR com o ZZV3UPREPARAR: ZZARRASTE. Quem mexer no mouse interrompe o roteiro.
 /// Relatorio e fotos em %TEMP%\viario-3d-tela; acaba na linha "=== FIM".
 /// </summary>
@@ -111,7 +113,21 @@ public sealed class Arraste
         return $"ha [{string.Join(" | ", a.Except(b))}], esperado [{string.Join(" | ", b.Except(a))}]";
     }
 
-    private static void Tirar(string nome) => PainelAberto.Foto(Pasta, nome);
+    /// <summary>Foto nenhuma interrompe o roteiro.</summary>
+    private static void Tirar(string nome)
+    {
+        try
+        {
+            PainelAberto.Foto(Pasta, nome);
+        }
+        catch (System.Exception ex)
+        {
+            Diz($"      foto {nome}: {ex.Message}");
+        }
+    }
+
+    /// <summary>Um ponto da curva, a esta fracao do comprimento dela: longe do meio e das pontas, que o Object Snap tambem pega.</summary>
+    private static V2 NaCurva(CurvaPega c, double f) => c.Eixo.Path.PointAt(c.Curva.S0 + ((c.Curva.S1 - c.Curva.S0) * f));
 
     private static void Contar() => _quadros = new Quadros(Vista.Rede);
 
@@ -283,6 +299,23 @@ public sealed class Arraste
     }
 
     /// <summary>Botao direito no meio-fio, "Alargar o meio-fio aqui", clique; depois o ponto arrastado mais para fora.</summary>
+    /// <summary>O que a vista 3D guardou no pixel da tela: o dono (-1 = nada da via), a profundidade e a cor.</summary>
+    private static string NoPixel(SW.Point naTela)
+    {
+        try
+        {
+            SW.Point q = Vista.PointFromScreen(naTela);
+            object quadro = De<object>(Vista, "_quadro")!;
+            int ss = De<int>(quadro, "_ss"), w = De<int>(quadro, "_w");
+            int i = ((int)(q.Y * De<double>(Vista, "_ky") * ss) * w) + (int)(q.X * De<double>(Vista, "_kx") * ss);
+            return $"no pixel: dono {De<int[]>(quadro, "_dono")![i]}, profundidade {De<float[]>(quadro, "_prof")![i].ToString("0.####", Inv)}, cor {De<int[]>(quadro, "_cor")![i]:X6}";
+        }
+        catch (System.Exception ex)
+        {
+            return "no pixel: " + ex.GetType().Name;
+        }
+    }
+
     private static IEnumerable<Espera> Alargamento()
     {
         const string item = "Alargar o meio-fio aqui";
@@ -303,11 +336,24 @@ public sealed class Arraste
         foreach (Espera e in Levar(meioFio, 15))
             yield return e;
         yield return Ms(120);
+
+        // O alvo e a quina de cima do meio-fio: conforme a vista, o pixel cai no topo ou na face em pe, e os dois respondem.
+        V2 quina = rua.Path.PointAt(s) + (rua.Path.TangentAt(s).Left * recuo);
+        double longe = De<V2?>(P!, "_sob3D") is V2 sob ? V2.Dist(sob, quina) : double.NaN;
+        Passo("Com o cursor no meio-fio a vista diz onde ele esta", longe < Math.Max(0.3, 4.0 / Vista.Escala),
+            $"a {longe.ToString("0.00", Inv)} m da quina, \"{De<WC.TextBlock>(P!, "_coords")!.Text}\", {NoPixel(meioFio)}");
         Mao.ClicaDireito();
-        yield return Ate(() => Itens().Any(m => m.Header as string == item && m.ActualHeight > 0), 3000, $"O botao direito no meio-fio oferece \"{item}\"");
+        yield return Ate(() => Itens().Any(m => m.ActualHeight > 0), 3000);
         yield return Ms(150);
-        WC.MenuItem alargar = Itens().First(m => m.Header as string == item);
         Diz("      menu: " + string.Join(" / ", Itens().Select(m => m.Header)));
+        if (Itens().FirstOrDefault(m => m.Header as string == item) is not WC.MenuItem alargar)
+        {
+            Passo($"O botao direito no meio-fio oferece \"{item}\"", false,
+                $"sob o cursor {De<V2?>(P!, "_sob3D")}, meio-fio em {quina}, previa {AoVivo is not null}, alca {Vista.AlcaSobre?.Texto}, escala {Vista.Escala:0.0} px/m, {NoPixel(meioFio)} | {Estado}");
+            Tirar("alargamento-0-menu");
+            yield break;
+        }
+
         foreach (Espera e in Levar(alargar.PointToScreen(new SW.Point(alargar.ActualWidth / 2, alargar.ActualHeight / 2)), 8))
             yield return e;
         yield return Ms(80);
@@ -421,7 +467,11 @@ public sealed class Arraste
         yield return Ate(() => Caixa?.Text == texto, 2500);
         Passo(nome + ": a caixa recebe o teclado", Caixa?.Text == texto, $"era \"{era}\", ficou \"{Caixa?.Text}\", com foco: {foco}");
         if (Caixa?.Text != texto)
+        {
+            // O que foi digitado pode ter ido para a linha de comando: sai de la antes do proximo comando.
+            Enviar("\x03\x03");
             throw new InvalidOperationException("sem o texto na caixa, o Enter iria para a linha de comando");
+        }
         yield return Ate(() => NaPrevia, 5000, nome + ": a previa do que foi digitado");
     }
 
@@ -448,8 +498,11 @@ public sealed class Arraste
 
     private static readonly (string Nome, Func<IEnumerable<Espera>> Passos)[] EmPlanta =
     {
+        ("PLANTA: OSNAP", ObjectSnap),
         ("PLANTA: SUPER", SuperEmPlanta),
         ("PLANTA: PONTO", PontoEmPlanta),
+        ("PLANTA: PONTO DIGITADO", PontoDigitado),
+        ("PLANTA: COTA", CotaEmPlanta),
         ("PLANTA: GRIP", GripEmPlanta),
         ("PLANTA: EIXO", EixoEmPlanta),
         ("NO FIM", NoFim)
@@ -477,7 +530,50 @@ public sealed class Arraste
         yield return Ms(200);
     }
 
-    /// <summary>C3DVIARIOSUPER: clique na primeira curva da AV M, 4 e Enter; Enter termina.</summary>
+    private static V2? _clicado;
+
+    private static V2? Lido(PromptPointResult r) => r.Status == PromptStatus.OK ? new V2(r.Value.X, r.Value.Y) : null;
+
+    /// <summary>O ponto que o GetPoint comum devolve, para o roteiro medir o que o Object Snap faz com o clique.</summary>
+    [CommandMethod("ZZARRASTEPONTO", CommandFlags.NoUndoMarker)]
+    public void PontoComum() => _clicado = Lido(Doc.Editor.GetPoint("\nPonto: "));
+
+    /// <summary>O mesmo, pelo clique que so escolhe.</summary>
+    [CommandMethod("ZZARRASTEESCOLHA", CommandFlags.NoUndoMarker)]
+    public void PontoEscolhido() => _clicado = Lido(SemOsnap.GetPoint(Doc.Editor, "\nPonto: "));
+
+    /// <summary>Clique em cima de uma curva com o Object Snap ligado: o GetPoint comum e o clique que so escolhe.</summary>
+    private static IEnumerable<Espera> ObjectSnap()
+    {
+        CurvaPega c = Curva("RUA S", 1);
+        double s = c.Curva.S0 + ((c.Curva.S1 - c.Curva.S0) * 0.3);
+        V2 alvo = c.Eixo.Path.PointAt(s), ao_lado = alvo + (c.Eixo.Path.TangentAt(s).Left * 6.0);
+        foreach (Espera e in Planta.Enquadrar(c.Eixo.Path.PointAt(c.Curva.Meio), 60))
+            yield return e;
+        List<double> longe = new();
+        foreach (string comando in new[] { "ZZARRASTEPONTO", "ZZARRASTEESCOLHA" })
+        {
+            _clicado = null;
+            Enviar(comando + " ");
+            yield return Ate(() => Rodando(comando), 15000, comando + " comeca");
+            yield return Ms(400);
+            foreach (Espera e in Planta.Ir(ao_lado, 12).Concat(Planta.Ir(alvo, 12)))
+                yield return e;
+            yield return Ms(800);
+            if (longe.Count == 0)
+                FotoDaTela("planta-osnap");
+            Planta.Clicar();
+            yield return Ate(() => !Ocupado, 10000, comando + " termina");
+            yield return Ms(200);
+            longe.Add(_clicado is V2 p ? V2.Dist(p, alvo) : double.NaN);
+        }
+
+        Diz($"      PREMISSA da 2.229.1: com o Object Snap ligado, o GetPoint comum devolveu um ponto a {longe[0].ToString("0.00", Inv)} m do cursor " +
+            $"(o centro do arco fica a {c.Curva.Raio.ToString("0.00", Inv)} m)");
+        Passo("Com o Object Snap ligado, o clique que so escolhe devolve o ponto do cursor", longe[1] < 3 * Planta.Pixel, $"a {longe[1].ToString("0.000", Inv)} m, pixel de {Planta.Pixel.ToString("0.000", Inv)} m");
+    }
+
+    /// <summary>C3DVIARIOSUPER: clique na primeira curva da AV M, fora do meio dela, 4 e Enter; Enter termina.</summary>
     private static IEnumerable<Espera> SuperEmPlanta()
     {
         CurvaPega c = Curva("AV M", 0);
@@ -488,9 +584,9 @@ public sealed class Arraste
         Enviar("C3DVIARIOSUPER ");
         yield return Ate(() => Rodando("C3DVIARIOSUPER"), 15000, "C3DVIARIOSUPER comeca");
         yield return Ms(500);
-        foreach (Espera e in Planta.Ir(meio, 25))
+        foreach (Espera e in Planta.Ir(NaCurva(c, 0.3), 25))
             yield return e;
-        yield return Ms(250);
+        yield return Ms(600);
         FotoDaTela("planta-super-1");
         Planta.Clicar();
         yield return Ate(() => AoVivo is not null, 5000, "O clique na curva abre a previa no 3D");
@@ -531,7 +627,7 @@ public sealed class Arraste
         _quadros!.Parar();
         AxisEvent previa = AoVivo!.Contornos.First(x => x.AxisKey == av.Key).Evento;
         double largura = previa.Pontos.Max(p => p.Largura);
-        Passo("O alargamento em planta segue o cursor, com o 3D junto", Math.Abs(largura - 2.4) < 0.4, $"{largura.ToString("0.00", Inv)} m, {_quadros}");
+        Passo("O alargamento em planta segue o cursor, com o 3D junto", Math.Abs(largura - 2.4) < 0.2 + Planta.Alcance, $"{largura.ToString("0.00", Inv)} m, {_quadros}");
         FotoDaTela("planta-ponto");
         string esperado = Com(av.Key, null, previa);
         Planta.Clicar();
@@ -545,6 +641,75 @@ public sealed class Arraste
             yield return e;
     }
 
+    /// <summary>C3DVIARIOPONTO do outro lado da AV M: clique no meio-fio, 3 e Enter, com o Dynamic Input ligado.</summary>
+    private static IEnumerable<Espera> PontoDigitado()
+    {
+        AxisInput av = Rua("AV M");
+        const double s = 28;
+        V2 Bordo(double alem) => av.Path.PointAt(s) + (av.Path.TangentAt(s).Left * (Rede.Offsets[(av.Key, -1, EdgeLevel.FaceMF)](s) - alem));
+        V2 meioFio = Bordo(0), fora = Bordo(1.2);
+        foreach (Espera e in Planta.Enquadrar(meioFio, 45))
+            yield return e;
+        Enviar("C3DVIARIOPONTO ");
+        yield return Ate(() => Rodando("C3DVIARIOPONTO"), 15000, "C3DVIARIOPONTO comeca");
+        yield return Ms(500);
+        foreach (Espera e in Planta.Ir(meioFio, 20))
+            yield return e;
+        yield return Ms(200);
+        Planta.Clicar();
+        yield return Ms(400);
+        foreach (Espera e in Planta.Ir(fora, 12))
+            yield return e;
+        yield return Ms(400);
+        Mao.Escreve("3");
+        yield return Ms(300);
+        FotoDaTela("planta-ponto-digitado");
+        Mao.Tecla(Mao.Enter);
+        yield return Ms(3000);
+        EnterNoComando();
+        foreach (Espera e in Acabou("C3DVIARIOPONTO"))
+            yield return e;
+        AxisEvent? novo = Rua("AV M").Events.FirstOrDefault(x => x.Kind == AxisEventKind.Pontos && x.Side == -1);
+        double largura = novo?.Pontos.Max(p => p.Largura) ?? 0;
+        Passo("C3DVIARIOPONTO com a largura digitada: 3 m", Math.Abs(largura - 3) < 0.001, $"{largura.ToString("0.000", Inv)} m, \"{Status}\"");
+        foreach (Espera e in Desenho.Comando("ZZV3UVIU"))
+            yield return e;
+    }
+
+    /// <summary>C3DVIARIOCOTAR no meio de uma curva: com o Center ligado, o clique nao pode ir parar no centro do arco.</summary>
+    private static IEnumerable<Espera> CotaEmPlanta()
+    {
+        CurvaPega c = Curva("RUA S", 1);
+        double alvo = c.Curva.S0 + ((c.Curva.S1 - c.Curva.S0) * 0.3);
+        foreach (Espera e in Planta.Enquadrar(c.Eixo.Path.PointAt(c.Curva.Meio), 60))
+            yield return e;
+        Enviar("C3DVIARIOCOTAR ");
+        yield return Ate(() => Rodando("C3DVIARIOCOTAR"), 15000, "C3DVIARIOCOTAR comeca");
+        yield return Ms(500);
+        foreach (Espera e in Planta.Ir(c.Eixo.Path.PointAt(alvo), 20))
+            yield return e;
+        yield return Ms(600);
+        FotoDaTela("planta-cota");
+        Planta.Clicar();
+        yield return Ms(1000);
+        EnterNoComando();
+        foreach (Espera e in Acabou("C3DVIARIOCOTAR"))
+            yield return e;
+        List<double> estacas = Cotas(c.Eixo.Key);
+        Passo("C3DVIARIOCOTAR numa curva: as cotas ficam onde foi o clique", estacas.Count >= 5 && estacas.All(s => Math.Abs(s - alvo) < 0.5),
+            $"{estacas.Count} cotas, estaca {(estacas.Count == 0 ? "nenhuma" : estacas[0].ToString("0.00", Inv))}, clique na {alvo.ToString("0.00", Inv)}");
+    }
+
+    /// <summary>A estaca de cada cota da via.</summary>
+    private static List<double> Cotas(string eixo)
+    {
+        using AcadDb.Transaction tr = Doc.Database.TransactionManager.StartOpenCloseTransaction();
+        AcadDb.BlockTable blocos = (AcadDb.BlockTable)tr.GetObject(Doc.Database.BlockTableId, AcadDb.OpenMode.ForRead);
+        AcadDb.BlockTableRecord ms = (AcadDb.BlockTableRecord)tr.GetObject(blocos[AcadDb.BlockTableRecord.ModelSpace], AcadDb.OpenMode.ForRead);
+        return ms.Cast<AcadDb.ObjectId>().Select(id => tr.GetObject(id, AcadDb.OpenMode.ForRead)).OfType<AcadDb.Dimension>().Select(ViarioStore.ReadValues)
+            .Where(v => v is { Count: > 2 } && v[0] == ViarioDimensions.TagDim && v[1] == eixo).Select(v => double.Parse(v![2], Inv)).ToList();
+    }
+
     /// <summary>A ponta livre da RUA R puxada 12 m pelo grip.</summary>
     private static IEnumerable<Espera> GripEmPlanta()
     {
@@ -554,21 +719,26 @@ public sealed class Arraste
         foreach (Espera e in Planta.Enquadrar(ponta + (rumo * 12), 75))
             yield return e;
         AcadDb.ObjectId id = Doc.Database.GetObjectId(false, new AcadDb.Handle(Convert.ToInt64(r.Key, 16)), 0);
-        Doc.Editor.SetImpliedSelection(new[] { id });
-        Doc.Editor.UpdateScreen();
+        using (Doc.LockDocument())
+        {
+            Doc.Editor.SetImpliedSelection(new[] { id });
+            Doc.Editor.UpdateScreen();
+        }
+
         yield return Ms(700);
         foreach (Espera e in Planta.Ir(ponta, 20))
             yield return e;
         yield return Ms(120);
         Planta.Clicar();
-        yield return Ate(() => Rodando("GRIP"), 4000, "O clique no grip comeca o arraste");
+        yield return Ate(() => Ocupado, 4000, "O clique no grip comeca o arraste");
+        Diz("      comando do grip: " + Doc.CommandInProgress);
         Contar();
         foreach (Espera e in Planta.Ir(destino, 35))
             yield return e;
         yield return Ate(() => NaPrevia, 6000, "O 3D mostra a via esticada antes de soltar");
         _quadros!.Parar();
         double naPrevia = AoVivo!.Axes.FirstOrDefault(a => a.Key == r.Key)?.Path.Length ?? 0;
-        Passo("O 3D acompanha o grip", Math.Abs(naPrevia - antes - 12) < 0.6, $"de {antes.ToString("0.00", Inv)} para {naPrevia.ToString("0.00", Inv)} m, {_quadros}");
+        Passo("O 3D acompanha o grip", Math.Abs(naPrevia - antes - 12) < 0.3 + Planta.Alcance, $"de {antes.ToString("0.00", Inv)} para {naPrevia.ToString("0.00", Inv)} m, {_quadros}");
         FotoDaTela("planta-grip");
         Planta.Clicar();
         yield return Ms(300);
@@ -576,7 +746,8 @@ public sealed class Arraste
             yield return e;
         double agora = Rua("RUA R").Path.Length;
         Passo("Grip solto: a via ficou como na previa", Math.Abs(agora - naPrevia) < 0.01, $"{agora.ToString("0.000", Inv)} m, previa {naPrevia.ToString("0.000", Inv)} m");
-        Doc.Editor.SetImpliedSelection(Array.Empty<AcadDb.ObjectId>());
+        using (Doc.LockDocument())
+            Doc.Editor.SetImpliedSelection(Array.Empty<AcadDb.ObjectId>());
         foreach (Espera e in Desenho.Comando("ZZV3UVIU"))
             yield return e;
     }
@@ -612,7 +783,7 @@ public sealed class Arraste
         EnterNoComando();
         foreach (Espera e in Acabou("C3DVIARIOEIXO"))
             yield return e;
-        AxisInput? nova = Rede.Axes.FirstOrDefault(a => V2.Dist(a.Path.Segs[0].A, sai) < 0.5);
+        AxisInput? nova = Rede.Axes.FirstOrDefault(a => V2.Dist(a.Path.Segs[0].A, sai) < 0.3 + Planta.Alcance);
         double folga = nova is null ? double.NaN : Rua("RUA S").Path.Project(nova.Path.End).Dist;
         Passo("C3DVIARIOEIXO com o mouse: a via e a intersecao ficaram", Desenhados.Count == eixos + 1 && Rede.Nodes.Count == nos + 1 && folga < 0.02,
             $"{Desenhados.Count} eixos, {Rede.Nodes.Count} nos, ponta a {T(folga)} m da RUA S, \"{Status}\"");
@@ -628,22 +799,38 @@ public sealed class Arraste
         {
             Diz("      " + ViarioCivil.Sync(Doc, create: true, religar: true));
             TesteSuper.Conferir();
+            foreach ((string nome, int valor) in Ambiente)
+                Passo(nome + " como estava", Convert.ToInt32(AcApp.GetSystemVariable(nome), Inv) == valor, $"{AcApp.GetSystemVariable(nome)}");
         });
         Teste3D.Gravar("ARRASTE FIM");
     }
 
-    /// <summary>A area de desenho livre, a esquerda do painel.</summary>
+    /// <summary>A parte da area de desenho sem o painel, paleta nem linha de comando por cima.</summary>
     private static class Planta
     {
+        /// <summary>Lado do quadriculado em que se ve qual janela esta por cima (pixels).</summary>
+        private const int Malha = 20;
+
         private static V2? _lido;
-        private static double _x0, _kx, _y0, _ky;
+        private static double _x0, _kx = 1, _y0, _ky;
         private static IntPtr _janela;
+        private static SW.Rect _livre;
+
+        /// <summary>Um pixel da tela, no desenho (m).</summary>
+        internal static double Pixel => 1 / Math.Abs(_kx);
+
+        /// <summary>Ate onde o Object Snap puxa o cursor, no desenho (m).</summary>
+        internal static double Alcance => 14 * Pixel;
+
+        internal static SW.Rect Livre => _livre;
 
         private static void Ouvir(object sender, PointMonitorEventArgs e) => _lido = new V2(e.Context.RawPoint.X, e.Context.RawPoint.Y);
 
         private static SW.Point Em(V2 p) => new(_x0 + (_kx * p.X), _y0 + (_ky * p.Y));
 
-        internal static IEnumerable<Espera> Ir(V2 p, int passos) => Levar(Em(p), passos);
+        internal static IEnumerable<Espera> Ir(V2 p, int passos) => _livre.Contains(Em(p))
+            ? Levar(Em(p), passos)
+            : throw new InvalidOperationException($"o ponto {p} cairia em {Em(p)}, fora da area livre {_livre}");
 
         /// <summary>Clica, se quem esta debaixo do cursor e mesmo a area de desenho.</summary>
         internal static void Clicar()
@@ -654,17 +841,67 @@ public sealed class Arraste
             Mao.Clica();
         }
 
-        /// <summary>Zoom com o ponto no meio da parte livre, e a escala medida com o proprio cursor.</summary>
+        /// <summary>O maior espaco livre, olhando qual janela esta debaixo de cada ponto da tela.</summary>
+        internal static void Procurar()
+        {
+            SW.Rect d = Mao.Janela(Doc.Window.Handle);
+            IntPtr painel = P is null ? IntPtr.Zero : JanelaDoPainel;
+            int nx = (int)(d.Width / Malha), ny = (int)(d.Height / Malha);
+            IntPtr[,] quem = new IntPtr[nx, ny];
+            Dictionary<IntPtr, int> vezes = new();
+            for (int i = 0; i < nx; i++)
+            {
+                for (int j = 0; j < ny; j++)
+                {
+                    IntPtr h = Mao.Debaixo(new SW.Point(d.X + ((i + 0.5) * Malha), d.Y + ((j + 0.5) * Malha)));
+                    if (h == painel || !Mao.Nossa(h))
+                        continue;
+                    quem[i, j] = h;
+                    vezes[h] = vezes.GetValueOrDefault(h) + 1;
+                }
+            }
+
+            // A area de desenho e a janela que mais aparece dentro da janela do desenho; sem nenhuma, a que mais aparece.
+            List<KeyValuePair<IntPtr, int>> dentro = vezes.Where(v => Mao.Dentro(Doc.Window.Handle, v.Key)).ToList();
+            if (vezes.Count == 0)
+                throw new InvalidOperationException($"a area de desenho {d} esta toda coberta: no meio dela ha {Mao.Classe(Mao.Debaixo(Meio(d)))}");
+            _janela = (dentro.Count > 0 ? dentro : vezes.ToList()).MaxBy(v => v.Value).Key;
+            _livre = SW.Rect.Empty;
+            double melhor = 0;
+            int[] acima = new int[nx];
+            for (int j = 0; j < ny; j++)
+            {
+                for (int i = 0; i < nx; i++)
+                    acima[i] = quem[i, j] == _janela ? acima[i] + 1 : 0;
+                for (int i = 0; i < nx; i++)
+                {
+                    for (int k = i, menor = int.MaxValue; k < nx && acima[k] > 0; k++)
+                    {
+                        menor = Math.Min(menor, acima[k]);
+                        int largura = k - i + 1;
+                        double nota = (Math.Min(largura, menor) * 10000.0) + (largura * menor);
+                        if (nota <= melhor)
+                            continue;
+                        melhor = nota;
+                        _livre = new SW.Rect(d.X + (i * Malha), d.Y + ((j - menor + 1) * Malha), largura * Malha, menor * Malha);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Zoom com o ponto no meio da parte livre, estes metros no lado menor dela, e a escala medida com o proprio cursor.</summary>
         internal static IEnumerable<Espera> Enquadrar(V2 centro, double metros)
         {
-            SW.Rect d = Mao.Janela(Doc.Window.Handle), painel = Mao.Janela(JanelaDoPainel);
-            double livre = Math.Max(painel.X - d.X, 50), altura = metros * d.Height / livre, largura = altura * d.Width / d.Height;
+            Procurar();
+            SW.Rect d = Mao.Janela(_janela);
+            SW.Point meio = Meio(_livre), doMeio = Meio(d);
+            double px = Math.Min(_livre.Width, _livre.Height) / metros;
             using (Doc.LockDocument())
             using (AcadDb.ViewTableRecord v = Doc.Editor.GetCurrentView())
             {
-                v.Height = altura;
-                v.Width = largura;
-                v.CenterPoint = new Point2d(centro.X + (largura * (0.5 - (livre / 2 / d.Width))), centro.Y);
+                v.Height = d.Height / px;
+                v.Width = d.Width / px;
+                v.CenterPoint = new Point2d(centro.X - v.Target.X - ((meio.X - doMeio.X) / px), centro.Y - v.Target.Y + ((meio.Y - doMeio.Y) / px));
                 Doc.Editor.SetCurrentView(v);
             }
 
@@ -674,9 +911,9 @@ public sealed class Arraste
             try
             {
                 List<(SW.Point Tela, V2 Desenho)> lidos = new();
-                foreach (double f in new[] { 0.35, 0.65 })
+                foreach (double f in new[] { 0.3, 0.7 })
                 {
-                    SW.Point p = new(Math.Round(d.X + (livre * f)), Math.Round(d.Y + (d.Height * (0.2 + (0.5 * f)))));
+                    SW.Point p = new(Math.Round(_livre.X + (_livre.Width * f)), Math.Round(_livre.Y + (_livre.Height * f)));
                     foreach (Espera e in Levar(new SW.Point(p.X - 6, p.Y - 6), 10))
                         yield return e;
                     _lido = null;
@@ -686,7 +923,7 @@ public sealed class Arraste
                     yield return Ms(150);
                     if (_lido is not V2 q)
                     {
-                        throw new InvalidOperationException($"o AutoCAD nao viu o cursor em {p}: debaixo dele ha {Mao.Classe(Mao.Debaixo(p))}, desenho {d}, painel {painel}");
+                        throw new InvalidOperationException($"o AutoCAD nao viu o cursor em {p}: debaixo dele ha {Mao.Classe(Mao.Debaixo(p))}, desenho {d}, livre {_livre}");
                     }
 
                     lidos.Add((p, q));
@@ -694,7 +931,6 @@ public sealed class Arraste
 
                 (_kx, _ky) = ((lidos[1].Tela.X - lidos[0].Tela.X) / (lidos[1].Desenho.X - lidos[0].Desenho.X), (lidos[1].Tela.Y - lidos[0].Tela.Y) / (lidos[1].Desenho.Y - lidos[0].Desenho.Y));
                 (_x0, _y0) = (lidos[0].Tela.X - (_kx * lidos[0].Desenho.X), lidos[0].Tela.Y - (_ky * lidos[0].Desenho.Y));
-                _janela = Mao.Debaixo(lidos[1].Tela);
             }
             finally
             {
@@ -703,7 +939,7 @@ public sealed class Arraste
 
             if (Math.Abs(_kx + _ky) > 0.03 * Math.Abs(_kx))
                 throw new InvalidOperationException($"escala da planta estranha: {_kx:0.000} x {_ky:0.000} px/m");
-            Diz($"      planta: {_kx.ToString("0.0", Inv)} px/m, {Mao.Classe(_janela)}");
+            Diz($"      planta: {_kx.ToString("0.0", Inv)} px/m, livre {_livre} em {Mao.Classe(_janela)}, o centro caiu em {Em(centro)}");
         }
     }
 
@@ -716,19 +952,72 @@ public sealed class Arraste
     /// <summary>A janela do desenho como esta na tela, com o painel por cima; so essa area.</summary>
     private static void FotoDaTela(string nome)
     {
-        SW.Rect r = Mao.Janela(Doc.Window.Handle);
-        using System.Drawing.Bitmap b = new((int)r.Width, (int)r.Height);
-        using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(b))
-            g.CopyFromScreen((int)r.X, (int)r.Y, 0, 0, b.Size);
-        b.Save(Path.Combine(Pasta, nome + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+        try
+        {
+            SW.Rect r = Mao.Janela(Doc.Window.Handle);
+            using System.Drawing.Bitmap b = new((int)r.Width, (int)r.Height);
+            using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(b))
+                g.CopyFromScreen((int)r.X, (int)r.Y, 0, 0, b.Size);
+            b.Save(Path.Combine(Pasta, nome + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+        }
+        catch (System.Exception ex)
+        {
+            Diz($"      foto {nome}: {ex.Message}");
+        }
+    }
+
+    /// <summary>O Object Snap do Heyvid (com Center, Midpoint, Perpendicular...) e o Dynamic Input de fabrica; voltam no fim.</summary>
+    private static readonly (string Nome, int Valor)[] Ambiente = { ("OSMODE", 7407), ("DYNMODE", 3) };
+    private static readonly Dictionary<string, object> DeAntes = new();
+
+    private static void Preparar()
+    {
+        foreach ((string nome, int valor) in Ambiente)
+        {
+            object antes = AcApp.GetSystemVariable(nome);
+            DeAntes[nome] = antes;
+            AcApp.SetSystemVariable(nome, Convert.ChangeType(valor, antes.GetType(), Inv));
+        }
+    }
+
+    private static void Devolver()
+    {
+        foreach ((string nome, object antes) in DeAntes)
+        {
+            try
+            {
+                AcApp.SetSystemVariable(nome, antes);
+            }
+            catch (System.Exception ex)
+            {
+                Diz($"FALHA: {nome} nao voltou para {antes}: {ex.Message}");
+            }
+        }
+
+        DeAntes.Clear();
+    }
+
+    /// <summary>A janela do Civil maximizada no monitor principal.</summary>
+    private static void Maximizar()
+    {
+        Autodesk.AutoCAD.Windows.Window j = AcApp.MainWindow;
+        if (j.WindowState != Autodesk.AutoCAD.Windows.Window.State.Maximized || !WF.Screen.FromHandle(j.Handle).Primary)
+        {
+            j.WindowState = Autodesk.AutoCAD.Windows.Window.State.Normal;
+            Mao.Por(j.Handle, new SW.Rect(60, 40, 1200, 700));
+            j.WindowState = Autodesk.AutoCAD.Windows.Window.State.Maximized;
+        }
+
+        Mao.Trazer(j.Handle);
     }
 
     private sealed class NoCivil : IDesenhoDoRoteiro
     {
-        private int _acabados;
+        private int _comecados, _acabados;
 
         internal void Seguir(Document doc)
         {
+            doc.CommandWillStart += (_, _) => _comecados++;
             doc.CommandEnded += (_, _) => _acabados++;
             doc.CommandCancelled += (_, _) => _acabados++;
             doc.CommandFailed += (_, _) => _acabados++;
@@ -738,10 +1027,8 @@ public sealed class Arraste
         {
             yield return Ate(() => !Ocupado, 60000, "O desenho fica livre");
 
-            // Estas duas ficam no desenho, que e descartado; as que ficam no registro (OSMODE e outras) nao se tocam.
-            AcApp.SetSystemVariable("ORTHOMODE", (short)0);
-            AcApp.SetSystemVariable("SNAPMODE", (short)0);
-            Mao.Trazer(AcApp.MainWindow.Handle);
+            Maximizar();
+            yield return Ms(2000);
             System.Diagnostics.Stopwatch r = System.Diagnostics.Stopwatch.StartNew();
             ViarioPanel.Vista3DCommand(Doc);
             yield return Ate(() => Pronta, 90000, "O painel abre com a vista 3D");
@@ -754,15 +1041,25 @@ public sealed class Arraste
             SW.Rect d = Mao.Janela(Doc.Window.Handle);
             double de = Math.Round(d.Width * 0.44);
             Mao.Por(JanelaDoPainel, new SW.Rect(d.X + de, d.Y + 4, d.Width - de - 4, d.Height - 8));
+
+            // Com o tamanho minimo dele, pode passar da borda: encosta na direita.
+            SW.Rect ficou = Mao.Janela(JanelaDoPainel);
+            Mao.Por(JanelaDoPainel, new SW.Rect(Math.Max(d.X, d.Right - ficou.Width - 4), d.Y + 4, ficou.Width, ficou.Height));
+            Mao.Trazer(JanelaDoPainel);
             HashSet<string> itens = De<HashSet<string>>(P!, "_3dItens")!;
             itens.Add("raio");
             Vista.Tipos = (HashSet<TipoRotulo>)typeof(ViarioPanel).GetMethod("TiposNa3D", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null)!;
             Chama("Agendar3D", true);
             yield return Ms(500);
             yield return Ate(() => Assentada, 30000, "A vista 3D fica pronta no tamanho novo");
+            List<string> porCima = new[] { 0.1, 0.5, 0.9 }.SelectMany(x => new[] { 0.1, 0.5, 0.9 }, (x, y) => NaTela(new SW.Point(Vista.ActualWidth * x, Vista.ActualHeight * y)))
+                .Select(Mao.Debaixo).Where(h => h != JanelaDoPainel).Select(Mao.Classe).Distinct().ToList();
+            Passo("Nenhuma janela por cima da vista 3D", porCima.Count == 0, string.Join(", ", porCima));
+            Planta.Procurar();
+            Passo("Ha area de desenho livre ao lado do painel", Planta.Livre.Width >= 400 && Planta.Livre.Height >= 400, $"{Planta.Livre}");
             string V(string nome) => $"{nome} {Convert.ToString(AcApp.GetSystemVariable(nome), Inv)}";
             Diz($"      plugin {PluginVersions.Plugin}, escala da tela {WM.VisualTreeHelper.GetDpi(P!).DpiScaleX.ToString("0.##", Inv)}, desenho {d}, painel {Mao.Janela(JanelaDoPainel)}, " +
-                $"vista 3D {Vista.ActualWidth:0}x{Vista.ActualHeight:0}, {string.Join(", ", new[] { "OSMODE", "ORTHOMODE", "SNAPMODE", "DYNMODE", "GRIPS", "PICKFIRST", "_VERNUM" }.Select(V))}");
+                $"vista 3D {Vista.ActualWidth:0}x{Vista.ActualHeight:0}, {string.Join(", ", new[] { "OSMODE", "AUTOSNAP", "ORTHOMODE", "SNAPMODE", "DYNMODE", "GRIPS", "PICKFIRST", "_VERNUM" }.Select(V))}");
             Tirar("aberto");
             FotoDaTela("tela");
         }
@@ -777,17 +1074,14 @@ public sealed class Arraste
 
         public IEnumerable<Espera> Comando(string texto)
         {
-            int antes = _acabados;
+            int antes = _comecados;
             Enviar(texto + " ");
-            yield return Ate(() => _acabados > antes && !Ocupado, 90000, texto + " termina");
+            yield return Ate(() => _comecados > antes && _acabados >= _comecados && !Ocupado, 90000, texto + " termina");
             yield return Ms(150);
         }
 
-        public void Cancelar()
-        {
-            if (Ocupado)
-                Enviar("\x03\x03");
-        }
+        /// <summary>Esc Esc, tambem sem comando: tira uma janela de selecao comecada e o que ficou digitado.</summary>
+        public void Cancelar() => Enviar("\x03\x03");
     }
 
     // ------------------------------------------------------------------
@@ -836,9 +1130,20 @@ public sealed class Arraste
         File.Delete(relatorio);
         Environment.SetEnvironmentVariable("ZZOUT", relatorio);
         _preferencias = File.Exists(ArquivoDePreferencias) ? File.ReadAllText(ArquivoDePreferencias) : null;
+
+        // Se este Civil for encerrado no meio, e daqui que as preferencias do painel voltam.
+        if (_preferencias is not null)
+            File.WriteAllText(Path.Combine(Pasta, "viario_painel.antes.txt"), _preferencias);
         PluginLog.Novo += Ouviu;
         if (Desenho is NoCivil civil)
+        {
             civil.Seguir(Doc);
+
+            // Estas duas ficam no desenho, que e descartado; as do Ambiente ficam no registro e voltam no fim.
+            AcApp.SetSystemVariable("ORTHOMODE", (short)0);
+            AcApp.SetSystemVariable("SNAPMODE", (short)0);
+            Preparar();
+        }
 
         string[] so = (Environment.GetEnvironmentVariable("ZZPARTES") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Calado = true;
@@ -856,6 +1161,7 @@ public sealed class Arraste
         Compasso.ACada = null;
         Calado = false;
 
+        Devolver();
         P?.Close();
         if (_preferencias is not null)
             File.WriteAllText(ArquivoDePreferencias, _preferencias);
@@ -873,8 +1179,19 @@ public sealed class Arraste
     {
         if (Environment.GetEnvironmentVariable("ZZSAIR") != "1")
             return;
-        foreach (Document d in AcApp.DocumentManager.Cast<Document>().ToList())
-            d.CloseAndDiscard();
-        AcApp.Quit();
+
+        // Um comando cancelado agora mesmo ainda pode estar acabando.
+        int vezes = 0;
+        WT.DispatcherTimer sair = new() { Interval = TimeSpan.FromSeconds(1) };
+        sair.Tick += (_, _) =>
+        {
+            if (Ocupado && ++vezes < 30)
+                return;
+            sair.Stop();
+            foreach (Document d in AcApp.DocumentManager.Cast<Document>().ToList())
+                d.CloseAndDiscard();
+            AcApp.Quit();
+        };
+        sair.Start();
     }
 }
