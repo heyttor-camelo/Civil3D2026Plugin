@@ -1,13 +1,25 @@
 # Testes do Viário dentro do Civil, sem tela
 
-Comandos `ZZV3D*` em C# que criam Surface, alinhamentos e Profiles por código e conferem as elevações da vista 3D.
+Comandos `ZZV3D*` e `ZZV3S*` em C# que criam terreno, alinhamentos e Profiles por código e conferem as elevações da
+vista 3D e o que o plugin grava no Civil (Surface da rede, greide amarrado, curb returns, bordo do pavimento).
 Não entram na DLL do plugin: são compilados junto com os fontes dele numa cópia (a "bancada", no CAMELO em
 `C:\Temp\hydro-build\teste-viario`; o `montar.sh` de lá copia esta pasta) e rodados pelo `accoreconsole`.
 
-1. Desenho novo.
-2. `ZZV3DMONTAR`, `ZZV3DCONFERIR`, `ZZV3DSUBIR`, `U`, `ZZV3DVOLTOU`, `ZZV3DTEMPO`, `ZZV3DGRAVAR` (registros gravados e
-   lidos na mesma transação), `ZZV3DCOPIAR` (o que o `C3DVIARIOCOPIAR` leva, para um desenho vazio e para um com rede).
-3. Relatório com OK / FALHA no arquivo da variável `ZZOUT` ou em `%TEMP%\viario-3d.txt`.
+Um desenho novo, em processo próprio, para cada linha:
+
+- **Elevações** (`Teste3D.cs`): `ZZV3DMONTAR`, `ZZV3DCONFERIR`, `ZZV3DSUBIR`, `U`, `ZZV3DVOLTOU`, `ZZV3DTEMPO`,
+  `ZZV3DGRAVAR` (registros gravados e lidos na mesma transação), `ZZV3DCOPIAR` (o que o `C3DVIARIOCOPIAR` leva, para um
+  desenho vazio e para um com rede).
+- **Surface e perfis** (`TesteSurface.cs`): `ZZV3DMONTAR`, `ZZV3SGRAVAR`, `ZZV3STERRENO`, `ZZV3SSEGUIU`, `ZZV3SPERFIS`,
+  `ZZV3SPVI`, `ZZV3SSEGUIU`, `U`, `ZZV3SVOLTOU`, `ZZV3SRAIO`, `ZZV3SOPCOES`, `ZZV3SMEXER`, `ZZV3SESCOPO`,
+  `ZZV3SCORREDOR`, `ZZV3SCOLAR`, `ZZV3SSALVAR`, `ZZV3SAPAGAR`, `U`, `ZZV3SVOLTOU`.
+- **Tempo numa rede grande**: `ZZV3STEMPO`, com `ZZGRADE` = ruas de cada lado da grade (11) e `ZZPERFIS=1` para criar
+  também alinhamentos e perfis.
+
+Relatório com OK / FALHA no arquivo da variável `ZZOUT` ou em `%TEMP%\viario-3d.txt`.
+
+`Sonda.cs` não testa o plugin: mede como a API do Civil responde (criar, trocar e recortar a Surface, PVIs com curva
+vertical). Foi a base das escolhas de `ViarioCivilSurface.cs` e `ViarioCivilProfiles.cs`.
 
 `ZZTRANSACOES` (`Transacoes.cs`) não usa o plugin: mostra o que cada jeito de ler faz com o que uma transação aberta já
 gravou (ver `docs/DEVELOPMENT.md` 7.1).

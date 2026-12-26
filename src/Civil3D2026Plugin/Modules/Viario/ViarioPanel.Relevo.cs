@@ -57,6 +57,9 @@ internal sealed partial class ViarioPanel
     private Func<AxisInput, Greide?>? _greideDe;
     private string _greideMarca = "", _greideOrigem = "";
     private ViarioRelevoFonte? _fonte;
+
+    /// <summary>Estado do desenho na ultima leitura das elevacoes.</summary>
+    private (int, int, int) _fonteVista;
     private RelevoOpcoes _relevoOpcoes = new();
 
     /// <summary>Alem da regiao montada, ate onde os greides sao lidos numa rede grande (m).</summary>
@@ -350,9 +353,9 @@ internal sealed partial class ViarioPanel
             return;
         try
         {
-            if (_fonte is null || _fonte.Database != doc.Database)
-                _fonte = new ViarioRelevoFonte(doc.Database);
+            _fonte = ViarioRelevoFonte.Para(doc.Database);
             _fonte.Conferir(_relevoOpcoes.Superficie, rede.Axes);
+            _fonteVista = _fonte.Estado;
             (_greideDe, _greideMarca, _greideOrigem) = (_fonte.De, _fonte.Marca, _fonte.Surface);
         }
         catch (Exception ex)
@@ -366,8 +369,11 @@ internal sealed partial class ViarioPanel
     public static void ConferirRelevo()
     {
         ViarioPanel? painel = _instance;
-        if (painel is null || !_3dLigado || painel._aoVivo is not null || !painel.IsVisible || painel._fonte?.Mudou() != true)
+        if (painel?._fonte is not ViarioRelevoFonte fonte || !_3dLigado || painel._aoVivo is not null || !painel.IsVisible || fonte.Estado == painel._fonteVista)
             return;
+
+        // Cada mudanca pede uma vez so: se a vista nao puder ser refeita agora, o desenho parado nao insiste.
+        painel._fonteVista = fonte.Estado;
         painel.Agendar3D();
     }
 
@@ -923,6 +929,8 @@ internal sealed partial class ViarioPanel
             }, true, Math.Abs(_3dExagero - k) < 0.01));
         menu.Items.Add(exagero);
         menu.Items.Add(Lista("Surface do terreno", Superficies().Select(x => (x.Texto, x.Valor == _relevoOpcoes.Superficie, (Action)(() => GravarSurface(x.Valor, x.Texto))))));
+        bool gravada = AcApp.DocumentManager.MdiActiveDocument is Document doc && ViarioCivilRelevo.TemSurface(doc.Database);
+        menu.Items.Add(Item(gravada ? "Surface da rede no Civil..." : "Gravar Surface da rede no Civil", () => SendSurface(gravada)));
         menu.IsOpen = true;
     }
 
@@ -988,7 +996,7 @@ internal sealed partial class ViarioPanel
 
     private void GravarSurface(string nome, string texto) => GravarRelevo("Surface do terreno: " + texto, op => op.Superficie = nome);
 
-    /// <summary>Grava as opcoes no desenho. A planta nao muda; a vista 3D e refeita.</summary>
+    /// <summary>Grava as opcoes no desenho. A planta nao muda; a vista 3D, os perfis amarrados e a Surface da rede sao refeitos.</summary>
     private void GravarRelevo(string oque, Action<RelevoOpcoes> muda) => Edit(oque, db =>
     {
         RelevoOpcoes op = ViarioStore.LoadRelevo(db);
@@ -1000,7 +1008,7 @@ internal sealed partial class ViarioPanel
         using AcadDb.Transaction tr = db.TransactionManager.StartTransaction();
         ViarioStore.SaveRelevo(tr, db, op);
         tr.Commit();
-    }, regenerate: false);
+    }, regenerate: false, relevo: true);
 
     /// <summary>Ficha da intersecao: via principal, ligacao e como cada via chega.</summary>
     private void FichaDoNo(NodeInfo nd)

@@ -53,6 +53,18 @@ internal static class ViarioCivil
         /// <summary>Eixos com objetos do Civil quando gerados por selecao (-1 = rede inteira).</summary>
         public int Scoped { get; set; } = -1;
 
+        /// <summary>O plano e os alinhamentos que ficaram no desenho, para os perfis que dependem das elevacoes da rede.</summary>
+        public CivilPlan? Plan { get; set; }
+        public Dictionary<string, AcadDb.ObjectId> AxisIds { get; init; } = new();
+        public Dictionary<CivilEdgePlan, AcadDb.ObjectId> EdgeIds { get; init; } = new();
+        public Dictionary<CivilCurbPlan, AcadDb.ObjectId> CurbIds { get; init; } = new();
+
+        /// <summary>Se algum alinhamento ou greide nasceu ou mudou.</summary>
+        public bool Changed => AxesCreated + AxesUpdated + EdgesCreated + CurbsCreated > 0 || Profiles is { GradeCreated: > 0 };
+
+        /// <summary>Os mesmos alinhamentos com o relatorio em branco, para gravar de novo so os perfis.</summary>
+        public Report SameObjects() => new() { Plan = Plan, AxisIds = AxisIds, EdgeIds = EdgeIds, CurbIds = CurbIds, Profiles = new() };
+
         public override string ToString() =>
             $"Civil: eixos +{AxesCreated}/~{AxesUpdated} | bordos +{EdgesCreated} (mantidos {EdgesKept}, divergentes {EdgesFixed}) | " +
             $"curb returns +{CurbsCreated} (mantidos {CurbsKept}; conectados {CurbsConnected}, simples {CurbsSimple}, falhas {CurbsFailed}) | removidos {Erased}" +
@@ -121,14 +133,19 @@ internal static class ViarioCivil
     // Sincronizacao
     // ------------------------------------------------------------------
 
-    public static Report Sync(Document doc, bool create)
+    /// <summary>Os objetos do Civil e, depois deles, o que depende das elevacoes da rede (perfis amarrados e Surface).</summary>
+    public static Report Sync(Document doc, bool create, bool religar = false)
     {
-        (List<AxisInput> axes, ViarioResult result, _) = ViarioSync.ComputeCurrent(doc.Database);
-        return Sync(doc, axes, result, create);
+        (List<AxisInput> axes, ViarioResult result) = ViarioSync.Current(doc.Database);
+        Report report = Sync(doc, axes, result, create);
+        ViarioCivilRelevo.Pedido pedido = (create ? ViarioCivilRelevo.Pedido.Perfis : 0) | (religar ? ViarioCivilRelevo.Pedido.Religar : 0);
+        if (ViarioCivilRelevo.Gravar(doc, axes, result, report, pedido) is ViarioCivilRelevo.Report relevo)
+            report.Messages.AddRange(relevo.Mensagens);
+        return report;
     }
 
     /// <summary>
-    /// Atualiza os objetos do Civil. O documento precisa estar travado. create = pedido do
+    /// Atualiza os alinhamentos e os greides. O documento precisa estar travado. create = pedido do
     /// usuario (Gerar): cria do zero se preciso e confere tambem os curb returns mantidos;
     /// sem create (acompanhar a rede) so mexe no que mudou.
     /// </summary>
@@ -140,6 +157,7 @@ internal static class ViarioCivil
         CivilPlan plan = ViarioCivilPlanner.Build(axes, result, pavement: profiles.Enabled);
         HashSet<string>? scope = ViarioStore.LoadCivilScope(db);
         ApplyScope(plan, scope);
+        report.Plan = plan;
         report.Scoped = scope is null ? -1 : plan.Axes.Count;
         if (scope is null)
             report.Messages.AddRange(plan.Warnings);
@@ -233,7 +251,7 @@ internal static class ViarioCivil
         report.Styles = $"estilo '{StyleName(tr, styleId)}', rotulos '{StyleName(tr, labelId)}'";
 
         // ---------- Eixos ----------
-        Dictionary<string, AcadDb.ObjectId> axisIds = new();
+        Dictionary<string, AcadDb.ObjectId> axisIds = report.AxisIds;
         int axisNumber = 1;
         foreach (AxisInput axis in plan.Axes)
         {
@@ -273,7 +291,7 @@ internal static class ViarioCivil
         }
 
         // ---------- Bordos ----------
-        Dictionary<CivilEdgePlan, AcadDb.ObjectId> edgeIds = new();
+        Dictionary<CivilEdgePlan, AcadDb.ObjectId> edgeIds = report.EdgeIds;
         foreach (CivilEdgePlan e in plan.Edges)
         {
             if (keepEdge.TryGetValue(e, out Tagged? kept))
@@ -317,17 +335,18 @@ internal static class ViarioCivil
         Dictionary<string, int> crCount = new();
         foreach (CivilCurbPlan c in plan.Curbs)
         {
-            if (keepCurb.ContainsKey(c))
+            if (keepCurb.TryGetValue(c, out Tagged? kept))
             {
                 // Conta tambem os mantidos para os novos nao repetirem o numero.
                 CountPair(tr, c, axisIds, crCount);
+                report.CurbIds[c] = kept.Id;
                 report.CurbsKept++;
                 continue;
             }
 
             try
             {
-                CreateCurb(tr, cdoc, c, axisIds, edgeIds, siteId, layers[LayerCurb], styleId, labelId, names, crCount, report);
+                report.CurbIds[c] = CreateCurb(tr, cdoc, c, axisIds, edgeIds, siteId, layers[LayerCurb], styleId, labelId, names, crCount, report);
             }
             catch (System.Exception ex)
             {
@@ -341,7 +360,7 @@ internal static class ViarioCivil
         {
             try
             {
-                report.Profiles = ViarioCivilProfiles.Sync(tr, db, cdoc, plan, axisIds, edgeIds, profiles);
+                report.Profiles = ViarioCivilProfiles.Sync(tr, db, cdoc, plan, axisIds, profiles);
                 report.Messages.AddRange(report.Profiles.Messages);
             }
             catch (System.Exception ex)
@@ -410,7 +429,7 @@ internal static class ViarioCivil
         CheckDrawnLines(tr, db, result, lines, ref ok, ref fail);
         CheckSignage(tr, db, axes, result, lines, ref ok, ref fail);
         CheckHatch(tr, db, axes, result, lines, ref ok, ref fail);
-        ViarioRelevoTeste.Conferir(tr, db, axes, result, lines, ref ok, ref fail);
+        (ViarioRelevo Relevo, ViarioRelevoFonte Fonte)? relevo = ViarioRelevoTeste.Conferir(tr, db, axes, result, lines, ref ok, ref fail);
         List<Tagged> existing = Scan(tr, db);
         if (existing.Count == 0)
         {
@@ -494,6 +513,20 @@ internal static class ViarioCivil
                       (profiles.Surface.Length > 0 ? $"/{plan.Axes.Count} (superficie \"{profiles.Surface}\")" : " (sem superficie)") +
                       $", bordos do pavimento {pav}/{wantPav} ({calc} calculados pelo plugin), i = {profiles.CrossSlope * 100:0.##}%.");
             if (good) ok++; else fail++;
+
+            if (!profiles.Tied)
+            {
+                lines.Add("Perfis das intersecoes: desligados (C3DVIARIOCIVIL > Perfis > Refazer liga o greide amarrado e os curb returns).");
+            }
+            else if (relevo is var (elevations, source))
+            {
+                string text = ViarioCivilProfiles.Check(tr,
+                    from a in plan.Axes let t = existing.FirstOrDefault(x => x.Kind == KindAxis && x.Key == a.Key) where t is not null select (a, t.Id),
+                    from c in plan.Curbs let t = existing.FirstOrDefault(x => x.Kind == KindCurb && x.Key == c.Key) where t is not null select (c, t.Id),
+                    existing.Where(x => x.Kind is KindPav or KindEdge).Select(x => x.Id), elevations, source, out good);
+                lines.Add($"{(good ? "OK   " : "FALHA")} {text}");
+                if (good) ok++; else fail++;
+            }
         }
         else
         {
@@ -911,13 +944,13 @@ internal static class ViarioCivil
     // Curb return
     // ------------------------------------------------------------------
 
-    private static void CreateCurb(AcadDb.Transaction tr, CivilDocument cdoc, CivilCurbPlan c,
+    private static AcadDb.ObjectId CreateCurb(AcadDb.Transaction tr, CivilDocument cdoc, CivilCurbPlan c,
         Dictionary<string, AcadDb.ObjectId> axisIds, Dictionary<CivilEdgePlan, AcadDb.ObjectId> edgeIds,
         AcadDb.ObjectId siteId, AcadDb.ObjectId layerId, AcadDb.ObjectId styleId, AcadDb.ObjectId labelId,
         HashSet<string> names, Dictionary<string, int> crCount, Report report)
     {
         if (!axisIds.TryGetValue(c.AxisIn, out AcadDb.ObjectId axisIn) || !axisIds.TryGetValue(c.AxisOut, out AcadDb.ObjectId axisOut))
-            return;
+            return AcadDb.ObjectId.Null;
 
         string nameIn = ((CivilDb.Alignment)tr.GetObject(axisIn, AcadDb.OpenMode.ForRead)).Name;
         string nameOut = ((CivilDb.Alignment)tr.GetObject(axisOut, AcadDb.OpenMode.ForRead)).Name;
@@ -973,7 +1006,7 @@ internal static class ViarioCivil
                     SetTag(al, KindCurb, c.Key, "0", "0", "0", "0", ArcKey(c.Arc), method);
                     report.CurbsCreated++;
                     report.CurbsConnected++;
-                    return;
+                    return id;
                 }
 
                 errors.Add(method + ": geometria nao confere");
@@ -1005,6 +1038,7 @@ internal static class ViarioCivil
         report.CurbsSimple++;
         if (errors.Count > 0)
             report.Messages.Add($"Curb return {name}: conectado nao deu ({string.Join(" | ", errors.Take(3))}); criado simples.");
+        return simpleId;
     }
 
     private static void CountPair(AcadDb.Transaction tr, CivilCurbPlan c, Dictionary<string, AcadDb.ObjectId> axisIds, Dictionary<string, int> crCount)

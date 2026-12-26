@@ -800,15 +800,21 @@ internal static class ViarioStore
     // ------------------------------------------------------------------
 
     private const string CivilScopeKey = "CIVILESCOPO";
+    private const string SurfaceScopeKey = "CIVILSURFACE";
     private const string CivilScopeSignature = "VCIVESC1";
 
     /// <summary>
     /// Eixos (chaves) que tem objetos do Civil quando foram gerados so para uma selecao;
     /// null = a rede inteira.
     /// </summary>
-    public static HashSet<string>? LoadCivilScope(AcadDb.Database db)
+    public static HashSet<string>? LoadCivilScope(AcadDb.Database db) => LoadScope(db, CivilScopeKey);
+
+    /// <summary>Eixos que entram na Surface da rede; null = a rede inteira.</summary>
+    public static HashSet<string>? LoadSurfaceScope(AcadDb.Database db) => LoadScope(db, SurfaceScopeKey);
+
+    private static HashSet<string>? LoadScope(AcadDb.Database db, string record)
     {
-        AcadDb.TypedValue[]? v = ReadRecord(db, CivilScopeKey);
+        AcadDb.TypedValue[]? v = ReadRecord(db, record);
         if (v is null || v.Length < 1 || v[0].Value as string != CivilScopeSignature)
             return null;
 
@@ -840,6 +846,12 @@ internal static class ViarioStore
 
         /// <summary>Declividade transversal do pavimento, do eixo para o bordo (fracao; 0.03 = 3% caindo).</summary>
         public double CrossSlope { get; set; } = 0.03;
+
+        /// <summary>
+        /// Tambem o greide amarrado nas intersecoes e os curb returns. Desenhos gerados antes deles so passam a ter
+        /// quando o usuario refaz os perfis (senao apareceriam sozinhos nas Profile Views dele).
+        /// </summary>
+        public bool Tied { get; set; }
     }
 
     public static CivilProfiles LoadCivilProfiles(AcadDb.Database db)
@@ -853,6 +865,7 @@ internal static class ViarioStore
         p.Surface = v[2].Value as string ?? "";
         if (v[3].Value is double slope && slope >= 0 && slope < 0.5)
             p.CrossSlope = slope;
+        p.Tied = v.Length > 4 && v[4].Value is int or short && Convert.ToInt32(v[4].Value, CultureInfo.InvariantCulture) != 0;
         return p;
     }
 
@@ -861,7 +874,8 @@ internal static class ViarioStore
             new AcadDb.TypedValue((int)AcadDb.DxfCode.Text, CivilProfilesSignature),
             new AcadDb.TypedValue((int)AcadDb.DxfCode.Int32, p.Enabled ? 1 : 0),
             new AcadDb.TypedValue((int)AcadDb.DxfCode.Text, p.Surface ?? ""),
-            new AcadDb.TypedValue((int)AcadDb.DxfCode.Real, p.CrossSlope)));
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.Real, p.CrossSlope),
+            new AcadDb.TypedValue((int)AcadDb.DxfCode.Int32, p.Tied ? 1 : 0)));
 
     // ------------------------------------------------------------------
     // Elevacoes da rede (fora da assinatura: nao mudam a planta)
@@ -918,7 +932,12 @@ internal static class ViarioStore
     }
 
     /// <summary>Grava os eixos escolhidos; null volta para a rede inteira.</summary>
-    public static void SaveCivilScope(AcadDb.Transaction tr, AcadDb.Database db, IEnumerable<string>? keys)
+    public static void SaveCivilScope(AcadDb.Transaction tr, AcadDb.Database db, IEnumerable<string>? keys) => SaveScope(tr, db, CivilScopeKey, keys);
+
+    /// <summary>Grava os eixos da Surface da rede; null = a rede inteira.</summary>
+    public static void SaveSurfaceScope(AcadDb.Transaction tr, AcadDb.Database db, IEnumerable<string>? keys) => SaveScope(tr, db, SurfaceScopeKey, keys);
+
+    private static void SaveScope(AcadDb.Transaction tr, AcadDb.Database db, string record, IEnumerable<string>? keys)
     {
         List<AcadDb.TypedValue> list = new() { new((int)AcadDb.DxfCode.Text, keys is null ? "" : CivilScopeSignature) };
         if (keys is not null)
@@ -927,7 +946,7 @@ internal static class ViarioStore
                 list.Add(new AcadDb.TypedValue((int)AcadDb.DxfCode.Text, key));
         }
 
-        WriteRecord(tr, db, CivilScopeKey, new AcadDb.ResultBuffer(list.ToArray()));
+        WriteRecord(tr, db, record, new AcadDb.ResultBuffer(list.ToArray()));
     }
 
     // ------------------------------------------------------------------

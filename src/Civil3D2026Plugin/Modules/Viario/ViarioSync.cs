@@ -191,6 +191,7 @@ internal static class ViarioSync
             doc.CommandFailed -= OnCommandStopped;
             States.Remove(db);
             ViarioCivil.Forget(db);
+            ViarioCivilRelevo.Esquecer(db);
             ViarioRelevoFonte.Esquecer(db);
         }
         catch
@@ -451,6 +452,7 @@ internal static class ViarioSync
                 state.Auto = null;
                 ViarioCivil.Forget(doc.Database);
                 ViarioRelevoFonte.TudoMudou(doc.Database);
+                ViarioCivilRelevo.Desfeito(doc.Database);
                 bool auto = IsAuto(doc.Database);
                 state.Dirty.Clear();
                 ViarioGripPreview.Invalidate();
@@ -483,7 +485,10 @@ internal static class ViarioSync
             }
 
             if (!state.Pending)
+            {
+                ViarioCivilRelevo.Conferir(doc);
                 return;
+            }
 
             using (doc.LockDocument())
                 Regenerate(doc, quiet: true);
@@ -508,11 +513,11 @@ internal static class ViarioSync
             // Profile ou Surface mexido sem comando (Panorama, Toolspace).
             ViarioPanel.ConferirRelevo();
             DbState state = State(doc.Database);
-            if (!state.Pending)
+            if (!state.Pending && !ViarioCivilRelevo.Mudou(doc.Database))
                 return;
 
             bool auto = IsAuto(doc.Database);
-            if (!auto && state.Dirty.Count == 0 && state.NotifiedVersion == state.Version)
+            if (!auto && (!state.Pending || (state.Dirty.Count == 0 && state.NotifiedVersion == state.Version)))
                 return;
 
             if (!doc.Editor.IsQuiescent ||
@@ -527,6 +532,12 @@ internal static class ViarioSync
             {
                 // Edicao pela paleta de propriedades com a atualizacao manual.
                 ManualIdle(doc, state);
+                return;
+            }
+
+            if (!state.Pending)
+            {
+                ViarioCivilRelevo.Conferir(doc, parado: true);
                 return;
             }
 
@@ -646,17 +657,25 @@ internal static class ViarioSync
     /// Calcula a rede atual sem alterar o desenho (reaproveita a ultima rede calculada
     /// se nada mudou desde entao).
     /// </summary>
-    public static (List<AxisInput> Axes, ViarioResult Result, HashSet<string> ExistingKeys) ComputeCurrent(AcadDb.Database db)
+    public static (List<AxisInput> Axes, ViarioResult Result) Current(AcadDb.Database db)
     {
         DbState state = State(db);
-        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
         if (Valid(db, state) is Snapshot last)
-            return (new List<AxisInput>(last.Axes), last.Result, ExistingKeys(db, tr));
+            return (new List<AxisInput>(last.Axes), last.Result);
 
+        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
         List<AxisInput> axes = CollectAxes(db, tr, SectionMap(db));
         ViarioResult result = ViarioEngine.Compute(axes, EngineSettingsFor(db));
         Remember(db, state, axes, result);
-        return (new List<AxisInput>(axes), result, ExistingKeys(db, tr));
+        return (new List<AxisInput>(axes), result);
+    }
+
+    /// <summary>A rede atual e as chaves das linhas que existem no desenho.</summary>
+    public static (List<AxisInput> Axes, ViarioResult Result, HashSet<string> ExistingKeys) ComputeCurrent(AcadDb.Database db)
+    {
+        (List<AxisInput> axes, ViarioResult result) = Current(db);
+        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+        return (axes, result, ExistingKeys(db, tr));
     }
 
     /// <summary>So os eixos atuais (do cache de leitura), sem calcular a rede nem ler as linhas geradas.</summary>
@@ -1000,6 +1019,20 @@ internal static class ViarioSync
                 }
             }
 
+            // E o que depende das elevacoes: perfis amarrados e Surface da rede. A demora desta tem aviso proprio.
+            ViarioCivilRelevo.Report? relevo = null;
+            clock.Stop();
+            try
+            {
+                relevo = ViarioCivilRelevo.Gravar(doc, axes, result, civil, sozinho: !force);
+            }
+            catch (System.Exception ex)
+            {
+                doc.Editor.WriteMessage("\n  [AVISO] Elevacoes no Civil nao atualizadas: " + ex.Message);
+            }
+
+            clock.Start();
+
             // Sinalizacao previa acompanha a rede quando o bloco existe.
             try
             {
@@ -1040,6 +1073,8 @@ internal static class ViarioSync
                 foreach (string m in civil.Messages.Distinct().Take(6))
                     doc.Editor.WriteMessage("\n  [CIVIL] " + m);
             }
+
+            ViarioCivilRelevo.Falar(doc, relevo);
 
             // Sempre no log (diagnostico de "nao desenhou nada" em outro desenho).
             Civil3D2026Plugin.Infrastructure.PluginLog.Diag("Viario",

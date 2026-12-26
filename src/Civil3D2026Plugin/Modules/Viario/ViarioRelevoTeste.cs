@@ -8,7 +8,7 @@ namespace Civil3D2026Plugin.Modules.Viario;
 
 /// <summary>
 /// Parte do C3DVIARIOTESTE que confere as elevacoes da rede contra os objetos do Civil: de onde saiu o greide de cada
-/// eixo, o encontro das vias e a malha da vista 3D. So leitura.
+/// eixo, o encontro das vias, a malha da vista 3D, a Surface da rede e os perfis amarrados. So leitura.
 /// </summary>
 internal static class ViarioRelevoTeste
 {
@@ -16,10 +16,11 @@ internal static class ViarioRelevoTeste
 
     private static string T(double v, string formato = "0.000") => v.ToString(formato, CultureInfo.InvariantCulture);
 
-    public static void Conferir(AcadDb.Transaction tr, AcadDb.Database db, IReadOnlyList<AxisInput> axes, ViarioResult rede, List<string> linhas, ref int ok, ref int falha)
+    /// <summary>Devolve as elevacoes calculadas, para conferir tambem os perfis (nulo sem rede).</summary>
+    public static (ViarioRelevo Relevo, ViarioRelevoFonte Fonte)? Conferir(AcadDb.Transaction tr, AcadDb.Database db, IReadOnlyList<AxisInput> axes, ViarioResult rede, List<string> linhas, ref int ok, ref int falha)
     {
         if (axes.Count == 0)
-            return;
+            return null;
 
         RelevoOpcoes op = ViarioStore.LoadRelevo(db);
         ViarioRelevoFonte fonte = new(db);
@@ -103,7 +104,7 @@ internal static class ViarioRelevoTeste
         if (montada is null)
         {
             linhas.Add("AVISO nenhuma via para a vista 3D.");
-            return;
+            return (relevo, fonte);
         }
 
         ViarioMalha malha = montada.Malha;
@@ -125,6 +126,68 @@ internal static class ViarioRelevoTeste
         linhas.Add($"{(boa ? "OK   " : "FALHA")} Malha 3D{(janela is null ? "" : " (parte da rede)")}: {montada.Cena.Cores.Count} triangulos, {montada.Rotulos.Count} rotulos, " +
                    $"{malha.Abertas.Count} contorno(s) aberto(s), {malha.Falhas} breakline(s) perdida(s), {malha.Desencontros} desencontro(s); eixo x malha em {pontos} ponto(s): {T(maisLonge)} m; {relogio.ElapsedMilliseconds} ms.");
         if (boa) ok++; else falha++;
+        ConferirSurface(tr, db, axes, relevo, linhas, ref ok, ref falha);
+        return (relevo, fonte);
+    }
+
+    /// <summary>A Surface gravada no Civil contra a que a rede daria agora.</summary>
+    private static void ConferirSurface(AcadDb.Transaction tr, AcadDb.Database db, IReadOnlyList<AxisInput> axes, ViarioRelevo relevo, List<string> linhas, ref int ok, ref int falha)
+    {
+        AcadDb.ObjectId id = ViarioCivilSurface.Achar(db);
+        if (id.IsNull)
+        {
+            linhas.Add("Surface da rede: nao gerada (C3DVIARIOCIVIL > Surface).");
+            return;
+        }
+
+        CivilDb.TinSurface s = (CivilDb.TinSurface)tr.GetObject(id, AcadDb.OpenMode.ForRead);
+        if (ViarioCivilRelevo.Montar(relevo, axes, ViarioStore.LoadSurfaceScope(db), out int semElevacao) is not SuperficieDaRede certa)
+        {
+            linhas.Add($"AVISO Surface \"{s.Name}\": a rede nao tem elevacao agora; ficou a ultima gravada.");
+            return;
+        }
+
+        // Dentro de cada triangulo da malha (ate 400) e no meio de cada quadra, contra o Civil.
+        double maior = 0;
+        int fora = 0, dentro = 0, pontos = 0;
+        int salto = Math.Max(1, certa.Triangulos.Count / 400);
+        for (int i = 0; i < certa.Triangulos.Count; i += salto)
+        {
+            (int a, int b, int c) = certa.Triangulos[i];
+            V2 centro = (certa.Pontos[a].P + certa.Pontos[b].P + certa.Pontos[c].P) * (1.0 / 3.0);
+            pontos++;
+            if (NaSurface(s, centro) is double z)
+                maior = Math.Max(maior, Math.Abs(z - ((certa.Pontos[a].Z + certa.Pontos[b].Z + certa.Pontos[c].Z) / 3.0)));
+            else
+                fora++;
+        }
+
+        List<ContornoDaRede> quadras = certa.Contornos.Where(c => c.Furo).ToList();
+        foreach (ContornoDaRede quadra in quadras)
+        {
+            // Um ponto logo para dentro da quadra, no maior lado dela (a via fica a esquerda).
+            int n = quadra.Pontos.Count, maiorLado = Enumerable.Range(0, n).MaxBy(k => V2.Dist(quadra.Pontos[k], quadra.Pontos[(k + 1) % n]));
+            V2 p = quadra.Pontos[maiorLado], lado = quadra.Pontos[(maiorLado + 1) % n] - p;
+            if (NaSurface(s, p + (lado * 0.5) - (lado.Unit().Left * Math.Min(0.05, quadra.Area / lado.Length / 4.0))) is not null)
+                dentro++;
+        }
+
+        int triangulos = (int)s.GetTinProperties().NumberOfTriangles;
+        List<string>? marca = ViarioStore.ReadValues(s);
+        bool emDia = marca is { Count: >= 4 } && marca[3] == certa.Marca();
+        bool minha = Enumerable.Range(0, s.Operations.Count).All(i => ViarioCivilSurface.Nossa(s.Operations[i]));
+        bool confere = fora == 0 && dentro == 0 && maior < 0.005 && Math.Abs(triangulos - certa.Triangulos.Count) <= certa.Triangulos.Count / 200;
+        string texto = $"Surface \"{s.Name}\": {triangulos} triangulos ({certa.Triangulos.Count} na malha), {pontos} ponto(s) comparado(s), maior diferenca {T(maior)} m, " +
+                       $"{fora} fora dela, {dentro} de {quadras.Count} quadra(s) coberta(s)" + (semElevacao > 0 ? $"; {semElevacao} via(s) sem elevacao de fora" : "");
+        if (!emDia)
+            linhas.Add($"AVISO {texto}. Atrasada em relacao a rede (Atualizar rede).");
+        else if (!minha)
+            linhas.Add($"AVISO {texto}. Tem edicoes do usuario na Definition, que ficam por cima da rede.");
+        else
+            linhas.Add($"{(confere ? "OK   " : "FALHA")} {texto}.");
+        if (!emDia || !minha)
+            return;
+        if (confere) ok++; else falha++;
     }
 
     private static double? NoProfile(AcadDb.Transaction tr, CivilDb.Profile p, V2 onde)

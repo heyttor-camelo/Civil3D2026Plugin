@@ -10,7 +10,8 @@ namespace Civil3D2026Plugin.Modules.Viario;
 /// <summary>
 /// Greides da rede lidos do desenho: o layout profile do alinhamento do eixo (o gerado pelo modulo ou um do projeto
 /// que passe por cima dele) ou, sem profile, a Surface do terreno ao longo do eixo. So leitura; o que ja foi lido
-/// fica guardado enquanto o eixo, o profile e a Surface nao mudam.
+/// fica guardado enquanto o eixo, o profile e a Surface nao mudam. Ha uma por desenho: a vista 3D e os objetos do
+/// Civil leem a mesma coisa.
 /// </summary>
 internal sealed class ViarioRelevoFonte
 {
@@ -35,6 +36,7 @@ internal sealed class ViarioRelevoFonte
     private sealed record Lido(Greide? Greide, AcadDb.ObjectId Profile, string Nome);
 
     private static readonly Dictionary<AcadDb.Database, Mudancas> Contagens = new();
+    private static readonly Dictionary<AcadDb.Database, ViarioRelevoFonte> Abertas = new();
 
     private readonly AcadDb.Database _db;
     private ConditionalWeakTable<GPath, Lido> _doProfile = new();
@@ -48,10 +50,17 @@ internal sealed class ViarioRelevoFonte
     private List<DeProjeto>? _deProjeto;
     private readonly Dictionary<AcadDb.ObjectId, (int Versao, Box2 Caixa)> _caixas = new();
     private int _vProfiles = -1, _vLista = -1, _vSurface;
-    private (int, int, int) _contada = (-1, -1, -1);
     private bool _avisou;
 
     public ViarioRelevoFonte(AcadDb.Database db) => _db = db;
+
+    /// <summary>A leitura deste desenho, uma so para todos.</summary>
+    public static ViarioRelevoFonte Para(AcadDb.Database db)
+    {
+        if (!Abertas.TryGetValue(db, out ViarioRelevoFonte? f))
+            Abertas[db] = f = new ViarioRelevoFonte(db);
+        return f;
+    }
 
     public AcadDb.Database Database => _db;
 
@@ -67,6 +76,16 @@ internal sealed class ViarioRelevoFonte
     // Mudancas no desenho
     // ------------------------------------------------------------------
 
+    /// <summary>O plugin esta gravando no Civil o que ele mesmo calculou: nada disso muda as elevacoes.</summary>
+    public static bool Silencio { get; set; }
+
+    /// <summary>
+    /// Contagem das mudancas de que as elevacoes dependem. Quem acompanha guarda a da ultima leitura e compara: cada
+    /// mudanca e tratada uma vez so.
+    /// </summary>
+    public (int Profiles, int Lista, int Surface) Estado =>
+        Contagens.TryGetValue(_db, out Mudancas? m) ? (m.Profiles, m.Lista, m.Surfaces.GetValueOrDefault(_surface)) : (0, 0, 0);
+
     private static Mudancas Contagem(AcadDb.Database db)
     {
         if (!Contagens.TryGetValue(db, out Mudancas? m))
@@ -77,6 +96,8 @@ internal sealed class ViarioRelevoFonte
     /// <summary>Objeto que nao e da rede criado, apagado (lista) ou mudado.</summary>
     public static void Tocado(AcadDb.DBObject obj, bool lista)
     {
+        if (Silencio || obj is not (CivilDb.Alignment or CivilDb.Profile or CivilDb.Surface) || Calculado(obj))
+            return;
         switch (obj)
         {
             case CivilDb.Alignment:
@@ -104,6 +125,13 @@ internal sealed class ViarioRelevoFonte
         }
     }
 
+    /// <summary>Objeto que o modulo calcula a partir das elevacoes (so o eixo e o greide dele sao entrada).</summary>
+    private static bool Calculado(AcadDb.DBObject obj) =>
+        obj is CivilDb.Surface
+            ? ViarioCivilSurface.EhDaRede(obj)
+            : ViarioStore.ReadValues(obj) is { Count: >= 4 } v && v[0] == ViarioCivil.Tag &&
+              (v[1] == ViarioCivilProfiles.KindProfile ? v[3] != ViarioCivilProfiles.RoleGrade : v[1] != ViarioCivil.KindAxis);
+
     private static void Mexido(AcadDb.Database db, AcadDb.ObjectId alinhamento)
     {
         Mudancas m = Contagem(db);
@@ -121,20 +149,10 @@ internal sealed class ViarioRelevoFonte
             m.Surfaces[id]++;
     }
 
-    public static void Esquecer(AcadDb.Database db) => Contagens.Remove(db);
-
-    /// <summary>
-    /// Se mudou algum objeto de que as elevacoes dependem. Cada mudanca e contada uma vez so: se a vista nao puder ser
-    /// refeita agora (monitor fechado, rede vazia), o desenho parado nao fica pedindo de novo.
-    /// </summary>
-    public bool Mudou()
+    public static void Esquecer(AcadDb.Database db)
     {
-        if (!Contagens.TryGetValue(_db, out Mudancas? m))
-            return false;
-        (int, int, int) agora = (m.Profiles, m.Lista, m.Surfaces.GetValueOrDefault(_surface));
-        bool mudou = agora != _contada && agora != (_vProfiles, _vLista, _vSurface);
-        _contada = agora;
-        return mudou;
+        Contagens.Remove(db);
+        Abertas.Remove(db);
     }
 
     // ------------------------------------------------------------------
@@ -153,8 +171,9 @@ internal sealed class ViarioRelevoFonte
         }
 
         // Sem Surface nenhuma, tenta de novo: a rede pode ter crescido para dentro de uma.
+        // E com a escolhida mexida: alguem pode ter colado a Surface da rede nela.
         AcadDb.ObjectId antes = _surface;
-        if (m.Lista != _vLista || pedida != _pedida || _surface.IsNull)
+        if (m.Lista != _vLista || pedida != _pedida || _surface.IsNull || m.Surfaces.GetValueOrDefault(_surface) != _vSurface)
         {
             _vLista = m.Lista;
             _pedida = pedida;
@@ -241,14 +260,43 @@ internal sealed class ViarioRelevoFonte
         List<(CivilDb.Surface S, string Nome)> todas = new();
         foreach (AcadDb.ObjectId id in CivilDocument.GetCivilDocument(db).GetSurfaceIds())
         {
-            if (!id.IsNull && !id.IsErased && tr.GetObject(id, AcadDb.OpenMode.ForRead, false) is CivilDb.Surface s && !s.IsVolumeSurface)
+            if (!id.IsNull && !id.IsErased && tr.GetObject(id, AcadDb.OpenMode.ForRead, false) is CivilDb.Surface s && !s.IsVolumeSurface && !TemARede(tr, s))
                 todas.Add((s, s.Name));
         }
 
         return todas;
     }
 
-    /// <summary>Nomes das surfaces que podem servir de terreno (as de volume ficam de fora).</summary>
+    /// <summary>
+    /// Se e a Surface da rede ou tem ela colada (Paste), direto ou dentro de outra: servindo de terreno, a rede tiraria a
+    /// elevacao dela mesma.
+    /// </summary>
+    private static bool TemARede(AcadDb.Transaction tr, CivilDb.Surface s, int nivel = 0)
+    {
+        if (ViarioCivilSurface.EhDaRede(s))
+            return true;
+        if (nivel > 5 || s is not CivilDb.TinSurface)
+            return false;
+        try
+        {
+            for (int i = 0; i < s.Operations.Count; i++)
+            {
+                if (s.Operations[i] is CivilDb.SurfaceOperationPasteSurface { SurfaceId: { IsNull: false, IsErased: false } id } &&
+                    tr.GetObject(id, AcadDb.OpenMode.ForRead, false) is CivilDb.Surface colada && TemARede(tr, colada, nivel + 1))
+                {
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+            // Referencia (data shortcut) nao mostra as operacoes.
+        }
+
+        return false;
+    }
+
+    /// <summary>Nomes das surfaces que podem servir de terreno (as de volume e as que tem a propria rede ficam de fora).</summary>
     public static List<string> Nomes(AcadDb.Database db)
     {
         try

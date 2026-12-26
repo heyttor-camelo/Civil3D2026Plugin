@@ -26,27 +26,36 @@ public sealed class Teste3D
     // Ficam entre um comando e outro (teste do Undo).
     private static ViarioRelevoFonte? _fonte;
     private static double _antes;
+    private static (int, int, int) _visto;
 
-    private static Document Doc => Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;
+    internal static Document Doc => Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;
 
     private static double Terreno(double x, double y) => 180.0 + (0.02 * x) + (0.01 * y) + (1.2 * Math.Sin(x / 60.0) * Math.Cos(y / 45.0));
 
-    private static string T(double v) => v.ToString("0.0000", CultureInfo.InvariantCulture);
+    internal static string T(double v) => v.ToString("0.0000", CultureInfo.InvariantCulture);
 
-    private static void Passo(string nome, bool certo, string detalhe = "")
+    /// <summary>Se profile, alinhamento ou surface mudou desde a ultima pergunta.</summary>
+    private static bool Mudou(ViarioRelevoFonte f)
+    {
+        bool mudou = f.Estado != _visto;
+        _visto = f.Estado;
+        return mudou;
+    }
+
+    internal static void Passo(string nome, bool certo, string detalhe = "")
     {
         if (certo) _ok++; else _falha++;
         Diz($"{(certo ? "OK   " : "FALHA")} {nome}{(detalhe.Length > 0 ? " | " + detalhe : "")}");
     }
 
-    private static void Diz(string linha)
+    internal static void Diz(string linha)
     {
         Linhas.Add(linha);
         Doc.Editor.WriteMessage("\n" + linha);
     }
 
     /// <summary>Roda uma parte; excecao vira FALHA e as outras partes continuam.</summary>
-    private static void Parte(string nome, Action acao)
+    internal static void Parte(string nome, Action acao)
     {
         try
         {
@@ -58,7 +67,7 @@ public sealed class Teste3D
         }
     }
 
-    private static void Gravar(string titulo)
+    internal static void Gravar(string titulo)
     {
         string arquivo = Environment.GetEnvironmentVariable("ZZOUT") is { Length: > 0 } saida ? saida : Path.Combine(Path.GetTempPath(), "viario-3d.txt");
         File.AppendAllLines(arquivo, new[] { $"=== {titulo} | {DateTime.Now:HH:mm:ss} | OK {_ok} | FALHA {_falha} ===" }.Concat(Linhas).Append(""));
@@ -193,6 +202,7 @@ public sealed class Teste3D
 
         Parte("Surface automatica", () =>
         {
+            _visto = f.Estado;
             f.Conferir("", eixos);
             Passo("Surface automatica pelo nome", f.Surface == Tn, f.Surface);
             Greide? g = f.De(a);
@@ -204,14 +214,14 @@ public sealed class Teste3D
             f.Conferir("", eixos);
             Passo("De volta a automatica", f.Surface == Tn && f.De(a)!.Em(50) > 100, f.Surface);
             Passo("Nomes para a lista", ViarioRelevoFonte.Nomes(db).SequenceEqual(new[] { Topo, Tn }), string.Join(", ", ViarioRelevoFonte.Nomes(db)));
-            Passo("Nada mudou, nada a refazer", !f.Mudou());
+            Passo("Ler nao conta como mudanca", !Mudou(f));
         });
 
         Parte("Profile de projeto", () =>
         {
             // Ao contrario do eixo e 5 cm para o lado: a estaca 0 do projeto fica em x = 320.
             (_, perfilA) = CriarProjeto(db, "PROJ_A", new Point3d(320, 0.05, 0), new Point3d(-20, 0.05, 0), (0, 190, 0), (160, 184, 60), (340, 188, 0));
-            Passo("Aviso de Profile novo", f.Mudou());
+            Passo("Aviso de Profile novo", Mudou(f));
             f.Conferir("", eixos);
             Passo("Greide pelo alinhamento por cima do eixo", f.De(a)?.Fonte == FonteGreide.Civil, f.De(a)?.Fonte + " " + f.ProfileDe(a)?.Nome);
             Passo("Elevacoes iguais as do Profile", ContraProfile(a, perfilA, s => 320 - s) < 0.005, "maior diferenca " + T(ContraProfile(a, perfilA, s => 320 - s)));
@@ -223,7 +233,7 @@ public sealed class Teste3D
                 tr.Commit();
             }
 
-            Passo("Aviso de PVI editada", f.Mudou());
+            Passo("Aviso de PVI editada", Mudou(f));
             f.Conferir("", eixos);
             Passo("Elevacoes depois da PVI", ContraProfile(a, perfilA, s => 320 - s) < 0.005 && f.De(a)!.Em(160) > 184.5, "no meio " + T(f.De(a)!.Em(160)));
         });
@@ -255,7 +265,7 @@ public sealed class Teste3D
                 tr.Commit();
             }
 
-            Passo("Aviso de Surface editada", f.Mudou());
+            Passo("Aviso de Surface editada", Mudou(f));
             f.Conferir("", eixos);
             Passo("Elevacoes depois de subir a Surface 0,50", NoTerreno(c, 0.5) < 0.06, "maior diferenca " + T(NoTerreno(c, 0.5)));
         });
@@ -337,9 +347,9 @@ public sealed class Teste3D
                 tr.Commit();
             }
 
-            Passo("Aviso ao subir a PVI", _fonte!.Mudou());
+            Passo("Aviso ao subir a PVI", Mudou(_fonte!));
             (List<AxisInput> eixos, _, _) = ViarioSync.ComputeCurrent(db);
-            _fonte.Conferir("", eixos);
+            _fonte!.Conferir("", eixos);
             double agora = NaRuaA(eixos);
             Passo("Greide subiu", agora > _antes + 0.5, $"{T(_antes)} -> {T(agora)}");
         });
@@ -351,9 +361,9 @@ public sealed class Teste3D
     {
         Parte("Voltou", () =>
         {
-            Passo("Aviso depois do U", _fonte!.Mudou());
+            Passo("Aviso depois do U", Mudou(_fonte!));
             (List<AxisInput> eixos, _, _) = ViarioSync.ComputeCurrent(Doc.Database);
-            _fonte.Conferir("", eixos);
+            _fonte!.Conferir("", eixos);
             double agora = NaRuaA(eixos);
             Passo("Greide voltou com o U", Math.Abs(agora - _antes) < 1e-6, $"{T(_antes)} / {T(agora)}");
         });
@@ -370,7 +380,15 @@ public sealed class Teste3D
     // Gravacao dos registros e copia para outro desenho
     // ------------------------------------------------------------------
 
-    private static void Em(AcadDb.Database db, Action<AcadDb.Transaction> acao)
+    /// <summary>Banco a parte com a gravacao de Undo ligada, como num desenho aberto: sem ela, os defeitos de transacao nao aparecem.</summary>
+    private static AcadDb.Database Novo()
+    {
+        AcadDb.Database novo = new(true, true);
+        novo.DisableUndoRecording(false);
+        return novo;
+    }
+
+    internal static void Em(AcadDb.Database db, Action<AcadDb.Transaction> acao)
     {
         using AcadDb.Transaction tr = db.TransactionManager.StartTransaction();
         acao(tr);
@@ -385,7 +403,7 @@ public sealed class Teste3D
         {
             Parte("Gravacao", () =>
             {
-                using AcadDb.Database novo = new(true, true);
+                using AcadDb.Database novo = Novo();
                 string antes = ViarioStore.RecordsSignature(novo);
                 RelevoOpcoes op = new() { Pista = caimento, MeioFio = 0.17, Ligacao = LigacaoNo.Eixo, Superficie = "TERRENO" };
                 op.Nos["1A|2B"] = new NoRelevo("2B", LigacaoNo.Bordo);
@@ -399,7 +417,7 @@ public sealed class Teste3D
             });
             Parte("Salvar da Configuracao", () =>
             {
-                using AcadDb.Database novo = new(true, true);
+                using AcadDb.Database novo = Novo();
                 RelevoOpcoes op = new() { Pista = caimento, Transicao = 33 };
                 ViarioStore.Settings cfg = ViarioStore.LoadSettings(novo);
                 cfg.Capture = 7.5;
@@ -415,7 +433,7 @@ public sealed class Teste3D
 
         Parte("Leitura no meio da gravacao", () =>
         {
-            using AcadDb.Database novo = new(true, true);
+            using AcadDb.Database novo = Novo();
             RoadSection s = ViarioStore.DefaultSection();
             s.Id = "P9";
             s.Pista = 8.4;
@@ -472,7 +490,7 @@ public sealed class Teste3D
 
             Parte("Destino vazio", () =>
             {
-                using AcadDb.Database vazio = new(true, true);
+                using AcadDb.Database vazio = Novo();
                 List<string> relatorio = new();
                 List<AcadDb.ObjectId> novos = ViarioTransfer.CopyNetwork(db, vazio, ids, secaoDe, "vazio.dwg", relatorio);
                 string De(string chave) => novos[eixos.FindIndex(e => e.Key == chave)].Handle.ToString();
@@ -493,7 +511,7 @@ public sealed class Teste3D
 
             Parte("Destino com rede", () =>
             {
-                using AcadDb.Database cheio = new(true, true);
+                using AcadDb.Database cheio = Novo();
                 List<string> relatorio = new();
                 string la1 = "", la2 = "";
                 Em(cheio, tr =>

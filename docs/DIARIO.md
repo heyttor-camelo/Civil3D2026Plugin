@@ -8,6 +8,16 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 26/12/2026 - nuvem - 2.227.0 (Viario 0.21.0): Surface da rede e Profiles das intersecoes no Civil
+
+- `C3DVIARIOCIVIL > Surface` grava a rede em 3D numa TIN Surface, e `Perfis` ganhou o greide amarrado nas principais e os curb returns. Tudo sai da mesma conta da vista 3D (`ViarioRelevo`) e acompanha a rede, o Greide e o terreno.
+- C# puro, com testes: `ViarioPerfis.cs` (PVIs com curva vertical) e `ViarioSuperficie.cs` (pontos, breaklines e contornos). No Civil: `ViarioCivilRelevo.cs` (quando gravar e o que), `ViarioCivilSurface.cs` e `ViarioCivilProfiles.cs` (`Sync` = terreno e Greide, junto com os alinhamentos; `Amarrar` = o que depende das elevacoes).
+- Achados da API do Civil 2026, medidos com `tests/viario/civil/Sonda.cs`: contorno Hide encostado na borda nao abre o furo (entra 1 mm na pista); contorno lancado com a Surface cheia recorta a malha a cada um, entao os contornos entram antes, sobre um retangulo provisorio, e os pontos por ultimo com `MoveToTop` (2,5 vezes mais rapido); `AddPVISymParabola` precisa da PVI seguinte ja criada; o perfil offset dinamico so acompanha o pai no comando seguinte.
+- `ViarioRelevoFonte` e uma so por desenho; o que o modulo calcula (perfis, bordos, a Surface dele) nao conta como mudanca do terreno nem do greide, senao a conta andaria em circulo.
+- Pendencias: teste do Heyvid na tela; depois, ponto de alargamento arrastado no bordo e superelevacao.
+
+---
+
 ## 26/12/2026 - nuvem - 2.226.1 (Viario 0.20.1, PEDs 1.4.1): gravacao das opcoes de elevacao
 
 - O teste sem tela da 2.226.0 no CAMELO (`tests/viario/civil/Teste3D.cs`) conferiu as elevacoes por Profile e Surface, o Undo e o encontro das vias, e achou um defeito: `StartOpenCloseTransaction` aberta para ler no meio de uma gravacao, e encerrada sem `Commit`, desfaz o registro novo da transacao de fora. Perdia o `RELEVO` (sempre que ele ainda nao existia), o `CONFIG` gravado junto e, no `C3DVIARIOCOPIAR`, a secao nova.

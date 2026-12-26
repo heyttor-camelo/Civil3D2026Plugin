@@ -377,7 +377,7 @@ public static class CommandCatalog
                     new CommandDefinition(C3DCommands.Viario.Rede, "Rede viaria",
                         "Secoes (pista, canteiro, sarjeta, meio-fio, calcada, raio), rotatoria, adicionar/atribuir/remover eixos, desvincular/revincular linhas, atualizar e ligar/desligar a atualizacao automatica (redes grandes)."),
                     new CommandDefinition(C3DCommands.Viario.Civil, "Objetos do Civil",
-                        "Gera e mantem alinhamentos do Civil: eixos, bordos LD/LE por trecho e curb returns (sem site)."),
+                        "Gera e mantem os objetos do Civil da rede: Alignments (eixos, bordos LD/LE e curb returns), Profiles (greide, chegada nas principais, bordos e esquinas) e uma Surface da rede inteira."),
                     new CommandDefinition(C3DCommands.Viario.Ilha, "Eliminar ilha",
                         "Clique dentro de uma ilha (anel de meio-fio, canteiro ou gota) para elimina-la; Restaurar/Todas desfaz."),
                     new CommandDefinition(C3DCommands.Viario.Sinal, "Sinalizacao horizontal",
@@ -393,7 +393,7 @@ public static class CommandCatalog
                     new CommandDefinition(C3DCommands.Viario.Cotar, "Cotar faixas",
                         "Um clique sobre o eixo cria a cadeia de cotas da secao naquela estaca (faixas, canteiro, passeio) e a largura total."),
                     new CommandDefinition(C3DCommands.Viario.Teste, "Autoteste",
-                        "Confere eixos, bordos e curb returns do Civil contra a rede e grava relatorio em %TEMP%."),
+                        "Confere os Alignments, os Profiles e a Surface do Civil contra a rede e grava relatorio em %TEMP%."),
                     new CommandDefinition(C3DCommands.Viario.Diag, "Diagnostico API Civil",
                         "Lista por reflexao o que a API do Civil expoe para alinhamentos, perfis offset, intersecoes e curb returns (somente leitura).")
                 }),

@@ -1,3 +1,14 @@
+## 2.227.0 - VIARIO v0.21.0: Surface da rede e Profiles das intersecoes gravados no Civil, acompanhando a rede
+
+- `C3DVIARIOCIVIL > Surface` (tambem em Objetos do Civil no painel e no botao direito do 3D): TIN Surface `VIARIO - Projeto`, layer `VIARIO-C3D-SURFACE`, com pista, sarjeta, meio-fio, calcada e canteiro da rede inteira ou dos eixos escolhidos, intersecoes amarradas e quadras abertas. Sao as elevacoes da vista 3D, ponto por ponto, com breaklines e contornos.
+- Ela acompanha sozinha: mudou um eixo, um raio, a via principal, uma PVI do Greide ou o terreno, a Surface e refeita no fim do comando. Se levar mais de 4 s, passa a ser refeita so no "Atualizar rede" e o painel mostra "atrasada".
+- O que for editado nela (Raise, Paste, Swap Edge...) continua por cima quando a rede muda. Com Lock ela nao e tocada. Uma copia comum da Surface fica fora do controle do plugin.
+- `C3DVIARIOCIVIL > Perfis` cria tambem os Profiles das intersecoes: `<eixo> - Greide amarrado` nas vias secundarias (o Greide com a chegada na principal, com curvas verticais de verdade) e um em cada curb return, no pe do meio-fio, com a rampa de uma via numa ponta e a da outra na outra. O bordo do pavimento (PAV LD/LE) segue o greide amarrado onde ele existe. O Greide e do usuario: o plugin le e nunca muda.
+- Profiles criados em versoes anteriores continuam como estao ate `Perfis > Refazer`. Com Corridor no desenho, o comando pergunta antes de recriar os bordos do pavimento, porque um target ligado neles teria de ser escolhido de novo; sem resposta, ficam.
+- Uma Surface que tenha a da rede colada (Paste) nao entra na lista de terrenos: a rede tiraria a elevacao dela mesma.
+- Vista 3D: a chegada da secundaria e as esquinas agora sao curvas verticais, as mesmas dos Profiles do Civil.
+- `Remover` apaga tambem a Surface da rede. `C3DVIARIOTESTE` confere os Profiles das intersecoes e a Surface contra a malha da vista 3D.
+
 ## 2.226.1 - VIARIO v0.20.1 / PEDs v1.4.1: as opcoes de elevacao ficam gravadas; C3DVIARIOCOPIAR nao perde dados
 
 - Defeito da 2.226.0, achado no teste sem tela dentro do Civil: a via principal, a ligacao, os caimentos e a Surface escolhidos nao ficavam no desenho, sem aviso; o Salvar da Configuracao tambem perdia a configuracao quando ela ainda nao existia no desenho. Causa: uma leitura no meio da gravacao desfazia o registro novo. Agora essa leitura usa a mesma transacao.

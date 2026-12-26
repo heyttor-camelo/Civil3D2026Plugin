@@ -180,7 +180,7 @@ using LeituraCurta leitura = new(db);
 AcadDb.Transaction tr = leitura.Tr;
 ```
 
-Teste de como cada jeito de ler se comporta: `tests/viario/civil/Transacoes.cs` (`ZZTRANSACOES`).
+O defeito so aparece com a gravacao de Undo ligada, como num desenho aberto: teste feito num `Database` a parte passa por engano, a nao ser com `DisableUndoRecording(false)`. Teste de como cada jeito de ler se comporta: `tests/viario/civil/Transacoes.cs` (`ZZTRANSACOES`).
 
 ## 8. Padrao de interface: o painel do Viario
 

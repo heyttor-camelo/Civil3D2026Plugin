@@ -111,6 +111,32 @@ public class PerfisTests
     }
 
     [Fact]
+    public void Principal_so_ganha_profile_quando_pedido_e_ele_e_o_greide_dela()
+    {
+        List<AxisInput> eixos = new() { Reta("A", 0, 0, 160, 0, Coletora), Reta("B", 80, 0, 80, -70, Local) };
+        Dictionary<string, List<Pvi>> greides = new()
+        {
+            ["A"] = new() { new(0, 100), new(60, 101.5, 20, 20), new(160, 100) },
+            ["B"] = new() { new(0, 101), new(70, 101) }
+        };
+        ViarioRelevo relevo = Relevo(eixos, greides);
+        Assert.Null(Amarrado(relevo, eixos, greides, "A"));
+        Iguais(greides["A"], ViarioPerfis.Amarrado(relevo, eixos[0], s => ViarioPerfis.Elevacao(greides["A"], s), Quebras(greides["A"]), sempre: true));
+    }
+
+    [Fact]
+    public void Sem_curvas_verticais_o_profile_e_o_mesmo_em_pontos()
+    {
+        List<Pvi> pvis = new() { new(0, 99), new(50, 99.5, 15, 15), new(80, 99.5, 5, 5), new(90, 99.85, 5, 5), new(95, 99.85), new(100, 100), new(200, 98) };
+        List<Pvi> retas = ViarioPerfis.SemCurvas(pvis);
+        Assert.Equal((0.0, 200.0), (retas[0].S, retas[^1].S));
+        Assert.All(retas, p => Assert.Equal(0.0, p.Curva));
+        Assert.All(retas.Zip(retas.Skip(1)), p => Assert.True(p.Second.S - p.First.S > 0.02));
+        for (int i = 0; i <= 2000; i++)
+            Assert.InRange(ViarioPerfis.Elevacao(retas, i / 10.0) - ViarioPerfis.Elevacao(pvis, i / 10.0), -0.002, 0.002);
+    }
+
+    [Fact]
     public void Curb_return_tem_as_rampas_das_vias_nas_pontas()
     {
         List<AxisInput> eixos = new() { Reta("A", 0, 0, 160, 0, Coletora), Reta("B", 80, -100, 80, 100, Local) };

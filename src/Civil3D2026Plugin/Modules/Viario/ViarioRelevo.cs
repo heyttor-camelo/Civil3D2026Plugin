@@ -856,6 +856,9 @@ internal sealed class ViarioRelevo
         return Eixo(eixo, s) - (Caimento(_eixos[eixo], lado) * V2.Dist(p, _eixos[eixo].Axis.Path.PointAt(s)));
     }
 
+    /// <summary>Caimento da pista de um eixo para o lado dado (+1 = esquerda; positivo = desce do eixo para o bordo).</summary>
+    public double Caimento(string eixo, int lado) => Caimento(_eixos[eixo], lado);
+
     /// <summary>Caimento da pista para o lado dado (positivo = desce do eixo para o bordo). Rotatoria: cai para fora.</summary>
     private double Caimento(EixoV e, int lado) => e.Giro != 0 && lado == e.Giro ? -_op.Pista : _op.Pista;
 

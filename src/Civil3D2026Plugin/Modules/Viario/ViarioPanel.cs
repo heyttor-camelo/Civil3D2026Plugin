@@ -258,7 +258,7 @@ internal sealed partial class ViarioPanel : SW.Window
             new[] { "Selecione as linhas.", "Desvincular > Revincular devolve ao plugin." }),
         new("ATUALIZAR", "C3DVIARIO ATU ", "Atualizar rede", "Linhas", "Recalcula a rede inteira.", new[] { "Sem perguntas." }),
         new("CIVIL", "C3DVIARIOCIVIL G ", "Objetos do Civil", "Saidas",
-            "Alinhamentos do Civil: eixos, bordos LD/LE e curb returns conectados.", new[] { "Gera ou atualiza; depois acompanham a rede." }),
+            "Alinhamentos do Civil: eixos, bordos LD/LE e curb returns conectados.", new[] { "Gera ou atualiza; depois acompanham a rede.", "Perfis e Surface: nas opcoes do comando ou na categoria Objetos do Civil." }),
         new("SINAL", "C3DVIARIOSINAL G ", "Sinalizacao horizontal", "Saidas",
             "Sinalizacao previa num bloco unico que acompanha a rede.", new[] { "O botao abre o menu: gerar/atualizar, ocultar, mostrar, remover.", "Opcoes na categoria Sinalizacao." }),
         new("PLACAS", "C3DVIARIOPLACAS ", "Placas verticais SinC", "Saidas",
@@ -4391,17 +4391,30 @@ internal sealed partial class ViarioPanel : SW.Window
         Category("Perfis");
         Prop("Situacao", perfis.Enabled ? "ligados (acompanham a rede)" : "desligados");
         Prop("Eixo", perfis.Enabled ? (perfis.Surface.Length > 0 ? $"terreno da superficie \"{perfis.Surface}\" + greide" : "greide (sem superficie)") : "-");
+        Prop("Intersecoes", !perfis.Enabled ? "-" : perfis.Tied ? "greide amarrado na via principal e curb returns" : "sem amarracao (Perfis > Refazer liga)");
         Prop("Bordo do pavimento", perfis.Enabled ? $"segue o greide a {perfis.CrossSlope * 100:0.##}% (encontro com a sarjeta)" : "-");
-        Category("Proxima etapa");
-        Prop("Altimetria", "perfis dos curb returns e amarracao dos greides nos cruzamentos");
+        ViarioCivilRelevo.Situacao? surface = AcApp.DocumentManager.MdiActiveDocument is Document surfaceDoc ? ViarioCivilRelevo.Ver(surfaceDoc.Database) : null;
+        Category("Surface da rede");
+        Prop("Situacao", surface is null ? "nao gerada" : surface.Atrasada ? "atrasada (use Atualizar rede)" : "em dia (acompanha a rede, o greide e o terreno)");
+        if (surface is not null)
+        {
+            Prop("Nome", surface.Nome);
+            Prop("Abrangencia", surface.Eixos < 0 ? "rede inteira" : $"{surface.Eixos} eixo(s) escolhido(s)");
+            Prop("Tamanho", $"{surface.Pontos} pontos, {surface.Triangulos} triangulos");
+        }
+
         Act(_civilActive ? "Refazer tudo" : "Gerar tudo", () => Send("C3DVIARIOCIVIL G T ", "Objetos do Civil para a rede inteira: siga a linha de comando."), true);
         Act("Gerar por selecao", () => Send("C3DVIARIOCIVIL G S ", "Selecione os eixos no desenho: siga a linha de comando."));
         Act(perfis.Enabled ? "Perfis..." : "Criar perfis", () => Send("C3DVIARIOCIVIL P ", "Perfis: superficie e declividade na linha de comando."));
+        Act(surface is null ? "Criar Surface" : "Surface...", () => SendSurface(surface is not null));
         Act("Remover", () => Send("C3DVIARIOCIVIL R ", "Remover objetos do Civil: confirme na linha de comando."));
         Act("Autoteste", () => Send("C3DVIARIOTESTE  ", "Autoteste: relatorio em %TEMP%."));
         Act("Zoom", ZoomCurrent);
         _render = () => RenderMap(a.Path.Bounds().Inflate(a.Section.TotalWidth + 10), sh => sh.Highlight(a.Path.Segs));
     }
+
+    private void SendSurface(bool exists) =>
+        Send(exists ? "C3DVIARIOCIVIL S " : "C3DVIARIOCIVIL S T ", exists ? "Surface da rede: refazer, trocar os eixos ou apagar na linha de comando." : "Surface da rede: siga a linha de comando.");
 
     private void ShowHint(Hint h)
     {
@@ -4494,7 +4507,8 @@ internal sealed partial class ViarioPanel : SW.Window
     // Execucao no desenho
     // ------------------------------------------------------------------
 
-    private void Edit(string what, Action<AcadDb.Database> action, bool regenerate = true)
+    /// <param name="relevo">Mudou so uma opcao das elevacoes: a planta fica, e o que no Civil depende delas acompanha.</param>
+    private void Edit(string what, Action<AcadDb.Database> action, bool regenerate = true, bool relevo = false)
     {
         Document? doc = AcApp.DocumentManager.MdiActiveDocument;
         if (doc is null)
@@ -4517,6 +4531,8 @@ internal sealed partial class ViarioPanel : SW.Window
 
                 if (regenerate)
                     ViarioSync.Regenerate(doc, quiet: true);
+                else if (relevo)
+                    ViarioCivilRelevo.Conferir(doc, opcoes: true);
                 doc.Editor.UpdateScreen();
                 AcApp.UpdateScreen();
             }

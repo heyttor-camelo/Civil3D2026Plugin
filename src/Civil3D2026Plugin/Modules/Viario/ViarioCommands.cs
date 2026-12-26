@@ -219,7 +219,7 @@ public sealed class ViarioCommands
     [CommandMethod(C3DCommands.Viario.Copiar, CommandFlags.Modal)]
     public void Copiar() => Run(C3DCommands.Viario.Copiar, ViarioTransfer.Command);
 
-    /// <summary>Gera/refaz ou remove os alinhamentos do Civil (eixos, LD/LE, curb returns).</summary>
+    /// <summary>Gera/refaz ou remove os objetos do Civil (eixos, LD/LE, curb returns, perfis e Surface).</summary>
     private static void CivilMenu(Document doc)
     {
         Editor ed = doc.Editor;
@@ -238,7 +238,11 @@ public sealed class ViarioCommands
             ed.WriteMessage($"\n  Perfis ligados: greide no eixo{(profiles.Surface.Length > 0 ? $", terreno da superficie \"{profiles.Surface}\"" : ", sem superficie")}, bordo do pavimento a {profiles.CrossSlope * 100:0.##}%.");
         }
 
-        PromptKeywordOptions options = new("\nObjetos do Civil [Gerar/Perfis/Remover] <Gerar>: ", "Gerar Perfis Remover")
+        ViarioCivilRelevo.Situacao? surface = ViarioCivilRelevo.Ver(db);
+        if (surface is not null)
+            ed.WriteMessage($"\n  Surface da rede: \"{surface.Nome}\", {surface.Pontos} pontos{(surface.Atrasada ? ", atrasada em relacao a rede" : "")}.");
+
+        PromptKeywordOptions options = new("\nObjetos do Civil [Gerar/Perfis/Surface/Remover] <Gerar>: ", "Gerar Perfis Surface Remover")
         {
             AllowNone = true
         };
@@ -252,9 +256,15 @@ public sealed class ViarioCommands
             return;
         }
 
+        if (r.Status == PromptStatus.OK && r.StringResult == "Surface")
+        {
+            CivilSurfaceMenu(doc, surface);
+            return;
+        }
+
         if (r.Status == PromptStatus.OK && r.StringResult == "Remover")
         {
-            PromptKeywordOptions confirm = new("\nApagar eixos, bordos e curb returns gerados no Civil (perfis juntos)? [Sim/Nao] <Nao>: ", "Sim Nao")
+            PromptKeywordOptions confirm = new($"\nApagar eixos, bordos e curb returns gerados no Civil (perfis{(surface is null ? "" : " e Surface da rede")} juntos)? [Sim/Nao] <Nao>: ", "Sim Nao")
             {
                 AllowNone = true
             };
@@ -262,16 +272,18 @@ public sealed class ViarioCommands
             if (c.Status != PromptStatus.OK || c.StringResult != "Sim")
                 return;
 
+            bool semSurface = ViarioCivilRelevo.Apagar(doc);
             int n = ViarioCivil.RemoveAll(doc);
             using (AcadDb.Transaction tr = db.TransactionManager.StartTransaction())
             {
                 ViarioStore.SaveCivilScope(tr, db, null);
-                profiles.Enabled = false;
+                profiles.Enabled = profiles.Tied = false;
                 ViarioStore.SaveCivilProfiles(tr, db, profiles);
                 tr.Commit();
             }
 
-            ed.WriteMessage($"\n  {n} alinhamento(s) removido(s). A rede em polilinhas continua. (Desfazer: U)");
+            ed.WriteMessage($"\n  {n} alinhamento(s){(semSurface ? " e a Surface da rede" : "")} removido(s). A rede em polilinhas continua. (Desfazer: U)");
+            ViarioPanel.NotifyChanged(doc);
             return;
         }
 
@@ -289,33 +301,11 @@ public sealed class ViarioCommands
         HashSet<string>? newScope;
         if (pick == "Selecionar")
         {
-            AcadDb.ObjectId[]? ids = SelectCurves(ed, scope is null
+            newScope = PickAxes(ed, db, scope, scope is null
                 ? "\nSelecione os eixos que vao ganhar alinhamentos do Civil: "
                 : "\nSelecione mais eixos para os objetos do Civil (Enter: so refazer os " + scope.Count + " ja escolhidos): ");
-            HashSet<string> keys = scope is null ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>(scope, StringComparer.Ordinal);
-            int added = 0;
-            if (ids is not null)
-            {
-                using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
-                foreach (AcadDb.ObjectId id in ids)
-                {
-                    if (tr.GetObject(id, AcadDb.OpenMode.ForRead, false) is AcadDb.Entity ent &&
-                        ViarioStore.ReadTag(ent, out _) == ViarioStore.TagAxis && keys.Add(ent.Handle.ToString()))
-                    {
-                        added++;
-                    }
-                }
-            }
-
-            if (keys.Count == 0)
-            {
-                ed.WriteMessage("\n  Nenhum eixo do viario selecionado.");
+            if (newScope is null)
                 return;
-            }
-
-            if (ids is not null)
-                ed.WriteMessage($"\n  {added} eixo(s) novo(s) na selecao; {keys.Count} eixo(s) com objetos do Civil.");
-            newScope = keys;
         }
         else
         {
@@ -334,22 +324,8 @@ public sealed class ViarioCommands
             tr.Commit();
         }
 
-        // Atualizacao manual com a rede pendente: as linhas do desenho estao atrasadas em
-        // relacao aos eixos. Refaz a rede antes, para os objetos do Civil baterem com a planta.
-        if (!ViarioSync.IsAuto(db) && ViarioSync.IsPending(db))
-        {
-            PromptKeywordOptions upd = new("\nA rede esta pendente (atualizacao manual). Atualizar a rede antes, para o Civil bater com a planta? [Sim/Nao] <Sim>: ", "Sim Nao")
-            {
-                AllowNone = true
-            };
-            PromptResult u = ed.GetKeywords(upd);
-            if (u.Status == PromptStatus.Cancel || u.Status == PromptStatus.Error)
-                return;
-            if (u.Status != PromptStatus.OK || u.StringResult != "Nao")
-                ViarioSync.Regenerate(doc, quiet: false, force: true);
-            else
-                ed.WriteMessage("\n  [AVISO] Os objetos do Civil seguem os eixos atuais; as linhas da planta continuam as de antes ate \"Atualizar rede\".");
-        }
+        if (!UpdatePending(doc))
+            return;
 
         ViarioCivil.Report report = ViarioCivil.Sync(doc, create: true);
         ed.WriteMessage("\n  " + report);
@@ -368,15 +344,146 @@ public sealed class ViarioCommands
     }
 
     /// <summary>
-    /// Perfis (etapa 2): terreno + greide no eixo e perfil do bordo do pavimento (encontro com a
-    /// sarjeta) seguindo o greide pela declividade transversal. Liga, ajusta ou desliga.
+    /// Atualizacao manual com a rede pendente: as linhas do desenho estao atrasadas em relacao aos eixos. Refaz a rede
+    /// antes, para os objetos do Civil baterem com a planta. Falso = cancelado.
+    /// </summary>
+    private static bool UpdatePending(Document doc)
+    {
+        Editor ed = doc.Editor;
+        if (ViarioSync.IsAuto(doc.Database) || !ViarioSync.IsPending(doc.Database))
+            return true;
+
+        PromptKeywordOptions upd = new("\nA rede esta pendente (atualizacao manual). Atualizar a rede antes, para o Civil bater com a planta? [Sim/Nao] <Sim>: ", "Sim Nao")
+        {
+            AllowNone = true
+        };
+        PromptResult u = ed.GetKeywords(upd);
+        if (u.Status == PromptStatus.Cancel || u.Status == PromptStatus.Error)
+            return false;
+        if (u.Status != PromptStatus.OK || u.StringResult != "Nao")
+            ViarioSync.Regenerate(doc, quiet: false, force: true);
+        else
+            ed.WriteMessage("\n  [AVISO] Os objetos do Civil seguem os eixos atuais; as linhas da planta continuam as de antes ate \"Atualizar rede\".");
+        return true;
+    }
+
+    /// <summary>Eixos selecionados no desenho, somados aos ja escolhidos. Nulo = nenhum.</summary>
+    private static HashSet<string>? PickAxes(Editor ed, AcadDb.Database db, HashSet<string>? scope, string message)
+    {
+        AcadDb.ObjectId[]? ids = SelectCurves(ed, message);
+        HashSet<string> keys = scope is null ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>(scope, StringComparer.Ordinal);
+        int added = 0;
+        if (ids is not null)
+        {
+            using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
+            foreach (AcadDb.ObjectId id in ids)
+            {
+                if (tr.GetObject(id, AcadDb.OpenMode.ForRead, false) is AcadDb.Entity ent &&
+                    ViarioStore.ReadTag(ent, out _) == ViarioStore.TagAxis && keys.Add(ent.Handle.ToString()))
+                {
+                    added++;
+                }
+            }
+        }
+
+        if (keys.Count == 0)
+        {
+            ed.WriteMessage("\n  Nenhum eixo do viario selecionado.");
+            return null;
+        }
+
+        if (ids is not null)
+            ed.WriteMessage($"\n  {added} eixo(s) novo(s) na selecao; {keys.Count} eixo(s) no total.");
+        return keys;
+    }
+
+    /// <summary>Intersecoes a partir das quais a Surface pesa no desenho, e quanto cada uma soma ao DWG (MB).</summary>
+    private const int ManyNodes = 300;
+    private const double MbPerNode = 0.056;
+
+    /// <summary>
+    /// Surface da rede: pista, sarjeta, meio-fio, calcada e canteiro, com as intersecoes amarradas, nas elevacoes da
+    /// vista 3D. Cria, refaz, troca os eixos que entram ou apaga.
+    /// </summary>
+    private static void CivilSurfaceMenu(Document doc, ViarioCivilRelevo.Situacao? surface)
+    {
+        Editor ed = doc.Editor;
+        AcadDb.Database db = doc.Database;
+        HashSet<string>? scope = ViarioStore.LoadSurfaceScope(db);
+        PromptKeywordOptions options = surface is null
+            ? new PromptKeywordOptions("\nSurface da rede com quais eixos [Tudo/Selecionar] <Tudo>: ", "Tudo Selecionar")
+            : new PromptKeywordOptions("\nSurface da rede [Refazer/Tudo/Selecionar/Apagar] <Refazer>: ", "Refazer Tudo Selecionar Apagar");
+        options.AllowNone = true;
+        PromptResult r = ed.GetKeywords(options);
+        if (r.Status is PromptStatus.Cancel or PromptStatus.Error)
+            return;
+
+        string pick = r.Status == PromptStatus.OK && r.StringResult.Length > 0 ? r.StringResult : surface is null ? "Tudo" : "Refazer";
+        if (pick == "Apagar")
+        {
+            PromptKeywordOptions confirm = new($"\nApagar a Surface \"{surface!.Nome}\" (e o que foi editado nela)? [Sim/Nao] <Nao>: ", "Sim Nao") { AllowNone = true };
+            PromptResult c = ed.GetKeywords(confirm);
+            if (c.Status == PromptStatus.OK && c.StringResult == "Sim" && ViarioCivilRelevo.Apagar(doc))
+                ed.WriteMessage("\n  Surface da rede apagada. (Desfazer: U)");
+            ViarioPanel.NotifyChanged(doc);
+            return;
+        }
+
+        if (pick == "Selecionar")
+        {
+            scope = PickAxes(ed, db, scope, scope is null
+                ? "\nSelecione os eixos que entram na Surface: "
+                : $"\nSelecione mais eixos para a Surface (Enter: so os {scope.Count} ja escolhidos): ");
+            if (scope is null)
+                return;
+        }
+        else if (pick == "Tudo")
+        {
+            scope = null;
+        }
+
+        if (!UpdatePending(doc))
+            return;
+
+        (List<AxisInput> axes, ViarioResult network) = ViarioSync.Current(db);
+        int nodes = network.Nodes.Count(n => scope is null || n.AxisKeys.Any(scope.Contains));
+        if (nodes > ManyNodes && pick != "Refazer")
+        {
+            PromptKeywordOptions heavy = new($"\nSao {nodes} intersecoes: a Surface soma perto de {nodes * MbPerNode:0} MB ao desenho. Continuar? [Sim/Nao] <Sim>: ", "Sim Nao") { AllowNone = true };
+            PromptResult h = ed.GetKeywords(heavy);
+            if (h.Status is PromptStatus.Cancel or PromptStatus.Error || (h.Status == PromptStatus.OK && h.StringResult == "Nao"))
+                return;
+        }
+
+        using (AcadDb.Transaction tr = db.TransactionManager.StartTransaction())
+        {
+            ViarioStore.SaveSurfaceScope(tr, db, scope);
+            tr.Commit();
+        }
+
+        ViarioCivilRelevo.Report? report = ViarioCivilRelevo.Gravar(doc, axes, network, null, ViarioCivilRelevo.Pedido.Surface);
+        if (report is null)
+            return;
+        ed.WriteMessage("\n  " + report);
+        foreach (string m in report.Mensagens.Distinct().Take(12))
+            ed.WriteMessage("\n  [CIVIL] " + m);
+        if (!report.Parada)
+            ed.WriteMessage($"\n  Layer {ViarioCivilSurface.LayerSurface}. Acompanha a rede, o greide e o terreno; o que voce editar nela (Raise, Paste, Swap Edge...) fica. (Desfazer: U)");
+        ViarioPanel.NotifyChanged(doc);
+    }
+
+    /// <summary>
+    /// Perfis (etapa 2): terreno + greide no eixo, greide amarrado nas intersecoes, curb returns e
+    /// perfil do bordo do pavimento (encontro com a sarjeta) seguindo o greide pela declividade
+    /// transversal. Liga, ajusta ou desliga.
     /// </summary>
     private static void CivilProfilesMenu(Document doc, bool active, ViarioStore.CivilProfiles profiles)
     {
         Editor ed = doc.Editor;
         AcadDb.Database db = doc.Database;
+        bool on = profiles.Enabled;
 
-        if (profiles.Enabled)
+        if (on)
         {
             PromptKeywordOptions what = new("\nPerfis [Refazer/Ajustar/Desligar] <Refazer>: ", "Refazer Ajustar Desligar")
             {
@@ -397,7 +504,7 @@ public sealed class ViarioCommands
 
                 using (AcadDb.Transaction tr = db.TransactionManager.StartTransaction())
                 {
-                    profiles.Enabled = false;
+                    profiles.Enabled = profiles.Tied = false;
                     ViarioStore.SaveCivilProfiles(tr, db, profiles);
                     tr.Commit();
                 }
@@ -412,7 +519,7 @@ public sealed class ViarioCommands
 
             if (w.Status != PromptStatus.OK || w.StringResult != "Ajustar")
             {
-                RunProfiles(doc, profiles, ed);
+                RunProfiles(doc, profiles, ed, on);
                 return;
             }
         }
@@ -475,17 +582,10 @@ public sealed class ViarioCommands
             profiles.CrossSlope = dr.Value / 100.0;
         }
 
-        using (AcadDb.Transaction tr = db.TransactionManager.StartTransaction())
-        {
-            profiles.Enabled = true;
-            ViarioStore.SaveCivilProfiles(tr, db, profiles);
-            tr.Commit();
-        }
-
         if (!active)
             ed.WriteMessage("\n  Ainda nao havia objetos do Civil: gerando eixos, bordos e curb returns junto (rede inteira).");
 
-        RunProfiles(doc, profiles, ed);
+        RunProfiles(doc, profiles, ed, on);
     }
 
     /// <summary>A mesma surface que a vista 3D usa como terreno; sem nenhuma, a primeira da lista.</summary>
@@ -496,15 +596,37 @@ public sealed class ViarioCommands
         return surfaces.Contains(terrain, StringComparer.OrdinalIgnoreCase) ? terrain : surfaces[0];
     }
 
-    private static void RunProfiles(Document doc, ViarioStore.CivilProfiles profiles, Editor ed)
+    /// <param name="on">Os perfis ja estavam ligados antes do comando.</param>
+    private static void RunProfiles(Document doc, ViarioStore.CivilProfiles profiles, Editor ed, bool on)
     {
-        ViarioCivil.Report report = ViarioCivil.Sync(doc, create: true);
+        AcadDb.Database db = doc.Database;
+
+        // Ligar um bordo do pavimento no greide amarrado e recria-lo: o Corridor perde o target.
+        bool religar = true;
+        if (on && Autodesk.Civil.ApplicationServices.CivilDocument.GetCivilDocument(db).CorridorCollection.Count > 0)
+        {
+            PromptKeywordOptions corridor = new("\nHa Corridor no desenho. Os bordos do pavimento que seguem o greide sem a amarracao podem ser recriados no greide amarrado; " +
+                                                "se um deles for target do Corridor, escolha o Profile de novo la. [Manter/Recriar] <Manter>: ", "Manter Recriar") { AllowNone = true };
+            PromptResult c = ed.GetKeywords(corridor);
+            if (c.Status is PromptStatus.Cancel or PromptStatus.Error)
+                return;
+            religar = c.Status == PromptStatus.OK && c.StringResult == "Recriar";
+        }
+
+        using (AcadDb.Transaction tr = db.TransactionManager.StartTransaction())
+        {
+            profiles.Enabled = profiles.Tied = true;
+            ViarioStore.SaveCivilProfiles(tr, db, profiles);
+            tr.Commit();
+        }
+
+        ViarioCivil.Report report = ViarioCivil.Sync(doc, create: true, religar);
         ed.WriteMessage("\n  " + report);
         foreach (string m in report.Messages.Distinct().Take(12))
             ed.WriteMessage("\n  [CIVIL] " + m);
         foreach (string m in report.Messages.Distinct())
             Civil3D2026Plugin.Infrastructure.PluginLog.Info("Viario", "Civil/perfis: " + m);
-        ed.WriteMessage($"\n  Greide: perfil por layout \"<eixo> - Greide\" (edite as PVIs no Civil; o bordo do pavimento acompanha). Layer {ViarioCivilProfiles.LayerProfile}.");
+        ed.WriteMessage($"\n  Edite as PVIs de \"<eixo> - Greide\": o greide amarrado nas intersecoes, os curb returns e os bordos do pavimento acompanham. Layer {ViarioCivilProfiles.LayerProfile}.");
         if (report.Profiles is { PavementCalc: > 0 })
             ed.WriteMessage("\n  Alguns perfis do bordo foram calculados pelo plugin (esta build do Civil nao criou o offset dinamico): sao refeitos a cada atualizacao da rede.");
         ViarioPanel.NotifyChanged(doc);

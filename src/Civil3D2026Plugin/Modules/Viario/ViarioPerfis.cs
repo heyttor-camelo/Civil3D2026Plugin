@@ -40,7 +40,8 @@ internal static class ViarioPerfis
     /// </summary>
     /// <param name="greide">Elevacao do greide na estaca, onde ele existe (nulo = o que o relevo leu).</param>
     /// <param name="quebras">Estacas em que o greide muda de reta para curva.</param>
-    public static List<Pvi>? Amarrado(ViarioRelevo relevo, AxisInput axis, Func<double, double?>? greide = null, IEnumerable<double>? quebras = null)
+    /// <param name="sempre">Devolve as PVIs tambem quando nada muda.</param>
+    public static List<Pvi>? Amarrado(ViarioRelevo relevo, AxisInput axis, Func<double, double?>? greide = null, IEnumerable<double>? quebras = null, bool sempre = false)
     {
         GPath path = axis.Path;
         Greide lido = relevo.GreideDe(axis.Key);
@@ -68,7 +69,7 @@ internal static class ViarioPerfis
 
         // Mudou alguma coisa? Olha nas quebras e no meio delas.
         List<double> onde = estacas.Append(0.0).Append(path.Length).Where(s => s >= 0 && s <= path.Length).Distinct().OrderBy(s => s).ToList();
-        if (!onde.Concat(onde.Zip(onde.Skip(1), (a, b) => (a + b) / 2.0)).Any(s => Math.Abs(Amarrada(s) - Proprio(s)) > 0.001))
+        if (!sempre && !onde.Concat(onde.Zip(onde.Skip(1), (a, b) => (a + b) / 2.0)).Any(s => Math.Abs(Amarrada(s) - Proprio(s)) > 0.001))
             return null;
 
         // Sem o greide do Civil, o que ha e uma linha de pontos: sai mais simples.
@@ -95,6 +96,26 @@ internal static class ViarioPerfis
     {
         double fim = pvis[^1].S;
         return pvis.Reverse().Select(p => new Pvi(fim - p.S, p.Z, p.Depois, p.Antes)).ToList();
+    }
+
+    /// <summary>O mesmo profile so com retas, para quando o Civil recusa uma curva vertical: as curvas viram pontos de metro em metro.</summary>
+    public static List<Pvi> SemCurvas(IReadOnlyList<Pvi> pvis)
+    {
+        List<Pvi> retas = new();
+        void Junta(double s)
+        {
+            if (retas.Count == 0 || s - retas[^1].S > Minimo)
+                retas.Add(new Pvi(s, Elevacao(pvis, s)));
+        }
+
+        foreach (Pvi p in pvis)
+        {
+            int n = p.Curva > 0 ? Math.Clamp((int)Math.Ceiling(p.Curva), 2, 200) : 0;
+            for (int i = 0; i <= n; i++)
+                Junta(n == 0 ? p.S : p.S - p.Antes + (p.Curva * i / n));
+        }
+
+        return retas;
     }
 
     /// <summary>Impressao digital das PVIs (decimos de milimetro).</summary>
