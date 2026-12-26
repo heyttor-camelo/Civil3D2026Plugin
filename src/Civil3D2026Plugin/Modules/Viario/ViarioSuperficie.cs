@@ -64,7 +64,7 @@ internal sealed class SuperficieDaRede
 
     public List<(int A, int B, int C)> Triangulos { get; } = new();
 
-    /// <summary>Arestas que a Surface tem de respeitar (linhas da rede, topo e pe do meio-fio, bordas).</summary>
+    /// <summary>Arestas que a Surface tem de respeitar (linhas da rede, topo e pe do meio-fio, bordas e diagonais).</summary>
     public List<(int A, int B)> Breaklines { get; } = new();
 
     /// <summary>Do maior para o menor: o de dentro vem sempre depois do que o cerca.</summary>
@@ -88,7 +88,9 @@ internal sealed class SuperficieDaRede
         s.Cantos();
         s.Encolher();
         s.Lancar();
-        s.Contornar();
+        Dictionary<(int, int), int> lados = s.Lados();
+        s.Diagonais(lados);
+        s.Contornar(lados);
         return s;
     }
 
@@ -374,11 +376,8 @@ internal sealed class SuperficieDaRede
         Pontos.AddRange(usados);
     }
 
-    // ------------------------------------------------------------------
-    // Contornos
-    // ------------------------------------------------------------------
-
-    private void Contornar()
+    /// <summary>Cada lado de triangulo, no sentido dele, com o canto oposto.</summary>
+    private Dictionary<(int, int), int> Lados()
     {
         Dictionary<(int, int), int> lados = new(3 * Triangulos.Count);
         for (int t = 0; t < Triangulos.Count; t++)
@@ -388,6 +387,45 @@ internal sealed class SuperficieDaRede
                 Falhas++;
         }
 
+        return lados;
+    }
+
+    /// <summary>
+    /// Quatro pontos num circulo so (dois cortes seguidos da via) aceitam as duas diagonais, e o Civil pode escolher a
+    /// outra. Onde isso muda a elevacao, a diagonal da malha vira breakline.
+    /// </summary>
+    private void Diagonais(Dictionary<(int, int), int> lados)
+    {
+        HashSet<(int, int)> linhas = new(Breaklines);
+        foreach ((int A, int B, int C) t in Triangulos)
+        {
+            foreach ((int a, int b, int c) in new[] { t, (t.B, t.C, t.A), (t.C, t.A, t.B) })
+            {
+                if (a > b || !lados.TryGetValue((b, a), out int d) || linhas.Contains((a, b)) || linhas.Contains((b, a)))
+                    continue;
+
+                // So a diagonal obrigatoria (angulos opostos somando menos de 180 graus, com folga) sai igual em qualquer TIN.
+                V2 pa = Pontos[a].P, pb = Pontos[b].P, pc = Pontos[c].P, pd = Pontos[d].P;
+                if (Angulo(pc, pa, pb) + Angulo(pd, pa, pb) < Math.PI - 0.01)
+                    continue;
+
+                // Onde as duas diagonais se cruzam, a diferenca de elevacao entre elas.
+                V2 ab = pb - pa, cd = pd - pc;
+                double cruz = V2.Cross(ab, cd), u = V2.Cross(pc - pa, cd) / cruz, v = V2.Cross(pc - pa, ab) / cruz;
+                if (u > 0 && u < 1 && Math.Abs(Pontos[a].Z + ((Pontos[b].Z - Pontos[a].Z) * u) - Pontos[c].Z - ((Pontos[d].Z - Pontos[c].Z) * v)) > 0.0005)
+                    Breaklines.Add((a, b));
+            }
+        }
+    }
+
+    private static double Angulo(V2 em, V2 a, V2 b) => Math.Abs(Math.Atan2(V2.Cross(a - em, b - em), V2.Dot(a - em, b - em)));
+
+    // ------------------------------------------------------------------
+    // Contornos
+    // ------------------------------------------------------------------
+
+    private void Contornar(Dictionary<(int, int), int> lados)
+    {
         HashSet<(int, int)> feitas = new();
         foreach ((int a, int b) in lados.Keys)
         {

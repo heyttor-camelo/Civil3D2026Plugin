@@ -356,14 +356,15 @@ internal static class ViarioCivilProfiles
             c[i].Elevation = i == 0 ? pvis[0].Z : pvis[^1].Z;
         }
 
-        // Uma curva um fio mais curta: encostada na vizinha, o arredondamento viraria sobreposicao.
-        foreach (Pvi v in pvis.Skip(1).Take(pvis.Count - 2))
-        {
-            if (v.Curva > 0.01)
-                c.AddPVISymParabola(s0 + v.S, v.Z, v.Curva - 0.001);
-            else
-                c.AddPVI(s0 + v.S, v.Z);
-        }
+        // Primeiro todas as PVIs e depois as curvas: com a vizinha faltando, a PVI pode estar em linha com as outras, e o
+        // Civil nao aceita curva sem mudanca de rampa.
+        List<Pvi> meio = pvis.Skip(1).Take(pvis.Count - 2).ToList();
+        foreach (Pvi v in meio)
+            c.AddPVI(s0 + v.S, v.Z);
+
+        // Um fio mais curta: encostada na vizinha, o arredondamento viraria sobreposicao.
+        foreach (Pvi v in meio.Where(v => v.Curva > 0.01))
+            p.Entities.AddFreeSymmetricParabolaByPVIAndCurveLength(c.GetPVIAt(s0 + v.S, v.Z), v.Curva - 0.001);
     }
 
     /// <summary>Maior diferenca entre o perfil no Civil e as PVIs, nelas e entre elas.</summary>

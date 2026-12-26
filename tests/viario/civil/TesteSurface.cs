@@ -191,6 +191,8 @@ public sealed class TesteSurface
                     Diz($"      {papel,-8} {p.Name}: {p.PVIs.Count} PVIs, {T(p.ElevationAt(p.StartingStation + 1e-6))} a {T(p.ElevationAt(p.EndingStation - 1e-6))}");
                 Passo("Curb returns com profile", Perfis(tr).Count(p => p.Papel == ViarioCivilProfiles.RoleCurb) == 6);
                 Passo("Ruas secundarias com greide amarrado", Perfis(tr).Count(p => p.Papel == ViarioCivilProfiles.RoleTied) == 2);
+                int curvas = Perfis(tr).Where(p => p.Papel == ViarioCivilProfiles.RoleTied).Sum(p => p.P.Entities.Count(e => e.EntityType == CivilDb.ProfileEntityType.ParabolaSymmetric));
+                Passo("Chegadas em curva vertical, e nao em pontos", curvas == 6, $"{curvas} curvas");
             }
 
             Conferencia("Perfis e Surface iguais a rede");

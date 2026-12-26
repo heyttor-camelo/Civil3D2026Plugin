@@ -23,6 +23,9 @@ internal sealed class ViarioRelevoFonte
         /// <summary>Surface criada ou apagada.</summary>
         public int Lista;
 
+        /// <summary>Surface mudada, qualquer uma; e quantas vezes cada uma.</summary>
+        public int DeSurfaces;
+
         public readonly Dictionary<AcadDb.ObjectId, int> Surfaces = new();
 
         /// <summary>Contagem de Profiles na ultima mudanca de cada alinhamento (o nulo vale por todos).</summary>
@@ -80,11 +83,11 @@ internal sealed class ViarioRelevoFonte
     public static bool Silencio { get; set; }
 
     /// <summary>
-    /// Contagem das mudancas de que as elevacoes dependem. Quem acompanha guarda a da ultima leitura e compara: cada
-    /// mudanca e tratada uma vez so.
+    /// Contagem das mudancas de que as elevacoes podem depender. Quem acompanha guarda a da ultima leitura e compara:
+    /// cada mudanca e tratada uma vez so, e so ler nao muda nada.
     /// </summary>
-    public (int Profiles, int Lista, int Surface) Estado =>
-        Contagens.TryGetValue(_db, out Mudancas? m) ? (m.Profiles, m.Lista, m.Surfaces.GetValueOrDefault(_surface)) : (0, 0, 0);
+    public (int Profiles, int Lista, int Surfaces) Estado =>
+        Contagens.TryGetValue(_db, out Mudancas? m) ? (m.Profiles, m.Lista, m.DeSurfaces) : (0, 0, 0);
 
     private static Mudancas Contagem(AcadDb.Database db)
     {
@@ -120,6 +123,7 @@ internal sealed class ViarioRelevoFonte
                 Mudancas m = Contagem(obj.Database);
                 if (lista)
                     m.Lista++;
+                m.DeSurfaces++;
                 m.Surfaces[obj.ObjectId] = m.Surfaces.GetValueOrDefault(obj.ObjectId) + 1;
                 break;
         }
@@ -145,6 +149,7 @@ internal sealed class ViarioRelevoFonte
             return;
         Mexido(db, AcadDb.ObjectId.Null);
         m.Lista++;
+        m.DeSurfaces++;
         foreach (AcadDb.ObjectId id in m.Surfaces.Keys.ToList())
             m.Surfaces[id]++;
     }

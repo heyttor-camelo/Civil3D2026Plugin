@@ -319,6 +319,55 @@ public class SuperficieTests
         Assert.True(piorArea < 0.001 && piorTin < 0.05);
     }
 
+    /// <summary>
+    /// Dois cortes seguidos da via formam quatro pontos num circulo so, e qualquer uma das duas diagonais serve para uma
+    /// TIN: aqui, a outra. A elevacao nao pode depender da escolha.
+    /// </summary>
+    [Fact]
+    public void A_outra_diagonal_nao_muda_a_elevacao()
+    {
+        // A mesma rede do teste dentro do Civil (tests/viario/civil), com uma curva vertical de 40 m perto do cruzamento.
+        List<AxisInput> eixos = new() { Reta("A", 0, 0, 300, 0, Local), Reta("B", 120, -90, 120, 90, Local), Reta("C", 220, 0, 220, -90, Local) };
+        double i1 = (184.1246 - 180.5) / 90.0, i2 = (185.3493 - 184.1246) / 210.0;
+        IEnumerable<(double, double)> curva = Enumerable.Range(0, 21).Select(k => (70.0 + (2.0 * k), 180.5 + (i1 * (70.0 + (2.0 * k))) + ((i2 - i1) / 80.0 * 4.0 * k * k)));
+        Dictionary<string, Greide> greides = new()
+        {
+            ["A"] = Greide.DoProfile(curva.Append((0.0, 180.5)).Append((300.0, 185.3493)), 300)!,
+            ["B"] = Greide.DoProfile(new[] { (0.0, 181.5459), (180.0, 184.0459) }, 180)!,
+            ["C"] = Greide.DoProfile(new[] { (0.0, 184.2985), (90.0, 184.2503) }, 90)!
+        };
+        ViarioMalha malha = ViarioMalha.Montar(ViarioRelevo.Calcular(ViarioEngine.Compute(eixos, new EngineSettings()), greides, new RelevoOpcoes()))!;
+        SuperficieDaRede s = SuperficieDaRede.De(malha);
+        HashSet<(int, int)> linhas = s.Breaklines.Select(b => b.A < b.B ? b : (b.B, b.A)).ToHashSet();
+        Dictionary<(int, int), int> lados = new();
+        foreach ((int a, int b, int c) in s.Triangulos)
+            (lados[(a, b)], lados[(b, c)], lados[(c, a)]) = (c, a, b);
+        int ambiguas = 0;
+        double pior = 0;
+        foreach (((int a, int b), int c) in lados)
+        {
+            if (a > b || linhas.Contains((a, b)) || !lados.TryGetValue((b, a), out int d))
+                continue;
+            Seg ab = Seg.Line(s.Pontos[a].P, s.Pontos[b].P), cd = Seg.Line(s.Pontos[c].P, s.Pontos[d].P);
+            if (Seg.Intersect(ab, cd).Count == 0)
+                continue;
+
+            // Centro e raio do circulo por a, b e c: d em cima dele (1 decimo de milimetro) = as duas servem.
+            V2 p = s.Pontos[a].P, q = s.Pontos[b].P - p, r = s.Pontos[c].P - p;
+            double k = 2 * V2.Cross(q, r);
+            V2 centro = p + new V2(((r.Y * V2.Dot(q, q)) - (q.Y * V2.Dot(r, r))) / k, ((q.X * V2.Dot(r, r)) - (r.X * V2.Dot(q, q))) / k);
+            if (V2.Dist(centro, s.Pontos[d].P) - V2.Dist(centro, p) > 0.0001)
+                continue;
+            ambiguas++;
+            (double u, double v, _) = Seg.Intersect(ab, cd)[0];
+            pior = Math.Max(pior, Math.Abs(s.Pontos[a].Z + ((s.Pontos[b].Z - s.Pontos[a].Z) * u) - s.Pontos[c].Z - ((s.Pontos[d].Z - s.Pontos[c].Z) * v)));
+        }
+
+        _out.WriteLine($"{s.Triangulos.Count} triangulos, {s.Breaklines.Count} breaklines, {ambiguas} quadrilateros com as duas diagonais; diferenca {pior:0.00000}");
+        Assert.True(ambiguas > 20);
+        Assert.True(pior < 0.001);
+    }
+
     [Fact]
     public void Faixa_que_afina_ate_sumir_nao_vira_triangulo_do_avesso()
     {
