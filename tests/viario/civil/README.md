@@ -27,6 +27,9 @@ Relatório com OK / FALHA no arquivo da variável `ZZOUT` ou em `%TEMP%\viario-3
 `Sonda.cs` não testa o plugin: mede como a API do Civil responde (criar, trocar e recortar a Surface, PVIs com curva
 vertical). Foi a base das escolhas de `ViarioCivilSurface.cs` e `ViarioCivilProfiles.cs`.
 
+`SondaSuper.cs` faz o mesmo com a superelevação nativa do Alignment (curvas, estacas críticas e caimentos por código):
+`ZZSONDASUPER`, `ZZSONDASUPERMEXER`, `ZZSONDASUPERLER`, `U`, `ZZSONDASUPERLER`, num desenho novo.
+
 `ZZTRANSACOES` (`Transacoes.cs`) não usa o plugin: mostra o que cada jeito de ler faz com o que uma transação aberta já
 gravou (ver `docs/DEVELOPMENT.md` 7.1).
 
