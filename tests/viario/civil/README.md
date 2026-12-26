@@ -29,6 +29,9 @@ vertical). Foi a base das escolhas de `ViarioCivilSurface.cs` e `ViarioCivilProf
 
 `SondaSuper.cs` faz o mesmo com a superelevação nativa do Alignment (curvas, estacas críticas e caimentos por código):
 `ZZSONDASUPER`, `ZZSONDASUPERMEXER`, `ZZSONDASUPERLER`, `U`, `ZZSONDASUPERLER`, num desenho novo.
+`SondaCorredor.cs` mede o que o resto do Civil faz com ela (Profile de offset com um caimento por estaca, Corridor com
+pista de catálogo, gravar e reabrir): `ZZSONDABORDO`, `ZZSONDABORDOMEXER`, `U`, `ZZSONDABORDOLER`, `ZZSONDACORREDOR`,
+`ZZSONDASUPERSALVAR`, noutro desenho novo.
 
 `ZZTRANSACOES` (`Transacoes.cs`) não usa o plugin: mostra o que cada jeito de ler faz com o que uma transação aberta já
 gravou (ver `docs/DEVELOPMENT.md` 7.1).

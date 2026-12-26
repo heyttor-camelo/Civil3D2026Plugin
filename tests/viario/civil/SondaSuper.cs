@@ -23,10 +23,10 @@ public sealed class SondaSuper
 
     private static readonly SuperelevationCrossSegmentType[] Faixas = Enum.GetValues<SuperelevationCrossSegmentType>();
 
-    private static string N(double v, string f = "0.####") => v.ToString(f, CultureInfo.InvariantCulture);
+    internal static string N(double v, string f = "0.####") => v.ToString(f, CultureInfo.InvariantCulture);
 
     /// <summary>Reta de 100 m, curva para a esquerda, reta de 60 m, curva para a direita, reta de 80 m.</summary>
-    private static GPath Caminho(double raio1, double raio2)
+    internal static GPath Caminho(double raio1, double raio2)
     {
         List<Seg> segs = new();
         V2 p = new(0, 0);
@@ -57,7 +57,7 @@ public sealed class SondaSuper
     }
 
     /// <summary>Tenta e conta o que deu.</summary>
-    private static void Tenta(string nome, Action acao)
+    internal static void Tenta(string nome, Action acao)
     {
         Stopwatch t = Stopwatch.StartNew();
         try
@@ -71,7 +71,7 @@ public sealed class SondaSuper
         }
     }
 
-    private static void Em(string nome, Action<AcadDb.Transaction> acao) => Parte(nome, () =>
+    internal static void Em(string nome, Action<AcadDb.Transaction> acao) => Parte(nome, () =>
     {
         Diz("-- " + nome);
         using AcadDb.Transaction tr = Db.TransactionManager.StartTransaction();
@@ -79,7 +79,7 @@ public sealed class SondaSuper
         tr.Commit();
     });
 
-    private static CivilDb.Alignment Abrir(AcadDb.Transaction tr, AcadDb.ObjectId id, bool escrever = true) =>
+    internal static CivilDb.Alignment Abrir(AcadDb.Transaction tr, AcadDb.ObjectId id, bool escrever = true) =>
         (CivilDb.Alignment)tr.GetObject(id, escrever ? AcadDb.OpenMode.ForWrite : AcadDb.OpenMode.ForRead);
 
     private static string Estacas(SuperelevationCriticalStationLista lista) => string.Join("\n", lista.Select((c, i) =>
@@ -119,7 +119,7 @@ public sealed class SondaSuper
         }
     }
 
-    private static void Listar(CivilDb.Alignment al, string quando)
+    internal static void Listar(CivilDb.Alignment al, string quando)
     {
         Tenta("listar " + quando, () =>
         {
@@ -155,7 +155,7 @@ public sealed class SondaSuper
         });
     }
 
-    private static AcadDb.ObjectId Criar(AcadDb.Transaction tr, string nome, GPath caminho)
+    internal static AcadDb.ObjectId Criar(AcadDb.Transaction tr, string nome, GPath caminho)
     {
         CivilDocument cdoc = CivilDocument.GetCivilDocument(Db);
         AcadDb.ObjectId id = CivilDb.Alignment.Create(cdoc, nome, AcadDb.ObjectId.Null, Db.Clayer, cdoc.Styles.AlignmentStyles[0], cdoc.Styles.LabelSetStyles.AlignmentLabelSetStyles[0]);
@@ -175,14 +175,14 @@ public sealed class SondaSuper
         return lista;
     }
 
-    private static void Caimentos(CivilDb.SuperelevationCriticalStation c, double esquerda, double direita)
+    internal static void Caimentos(CivilDb.SuperelevationCriticalStation c, double esquerda, double direita)
     {
         c.SetSlope(SuperelevationCrossSegmentType.LeftOutLaneCrossSlope, esquerda);
         c.SetSlope(SuperelevationCrossSegmentType.RightOutLaneCrossSlope, direita);
     }
 
     /// <summary>Estaca Manual com os caimentos das duas pistas.</summary>
-    private static void Manual(CivilDb.Alignment al, double s, double esquerda, double direita,
+    internal static void Manual(CivilDb.Alignment al, double s, double esquerda, double direita,
         SuperelevationAttainmentRegionType regiao = SuperelevationAttainmentRegionType.AutoAttainmentRegionType) =>
         Tenta($"Manual em {N(s)} ({N(esquerda)}, {N(direita)}, {regiao})", () =>
         {
