@@ -201,6 +201,24 @@ desenho, use `Tela` (`Modules/Viario/ViarioPontosCommands.cs`): ela pinta a area
 (`TextStyle.ExtentsBox`, nao pelo numero de letras) e fixa Linetype continuo e Lineweight fino, que no jig vem do desenho.
 Sem tela isto nao aparece: o roteiro `ZZARRASTE` confere lendo os pixels (`RotuloNaTela`).
 
+## 7.4 Surface: contorno so entra com triangulo dentro dele (Event Viewer)
+
+O Civil avalia a definicao inteira de uma Surface a cada operacao acrescentada (`AddVertices`, `AddBoundaries`,
+`AddFrom3DFaces`): depois de cada uma `IsOutOfDate` e falso. `Operations.Remove`, `MoveToTop` e `MoveToBottom` so a deixam
+atrasada, ate o `Rebuild()`. Um contorno avaliado sem triangulo nenhum dentro dele faz o Civil registrar
+`No triangles are enclosed by boundary N` no Event Viewer e abrir o Panorama por cima do desenho, tambem na volta do `U`.
+A API nao le os eventos e sem tela nada aparece: da 2.227.0 a 2.229.2 a Surface da rede fazia isso a cada mudanca e os
+testes sem tela passavam.
+
+Por isso `ViarioCivilSurface.Lancar` troca as operacoes numa ordem em que todo contorno, em qualquer passo, tem antes dele
+um dado com triangulo dentro: o apoio provisorio (um triangulo pequeno por contorno, `SuperficieDaRede.Sementes`), os
+contornos, os pontos, os pontos para a frente e so entao o apoio sai. Custa o mesmo que lancar os contornos sobre a
+Surface vazia e bem menos que lanca-los sobre a malha cheia (ai o Civil recorta a malha a cada contorno).
+
+Ao mexer nessa ordem: `ZZSONDAPASSOS` (sem tela) da o tempo, o `IsOutOfDate` e os triangulos depois de cada passo;
+`ZZSONDAEVENTOS` (com tela) marca cada passo no Event Viewer e fotografa o Panorama; e o `ZZARRASTE` reprova se o
+Panorama abrir durante o roteiro. Medido num Civil 3D 2026 com janela em 26/12/2026.
+
 ## 8. Padrao de interface: o painel do Viario
 
 Decisao do David (out/2026): **o painel da rede viaria (`C3DVIARIO`, `Modules/Viario/ViarioPanel.cs` + `ViarioIcons.cs`) e o padrao para todos os plugins/modulos novos** - icones, estruturacao do modulo, monitor (vista grafica), painel e menus. Antes de criar uma tela nova, abrir esses dois arquivos e seguir o mesmo molde; nao inventar outro layout. (Explorador de layouts, MFREBAIXO e Visualizador de secao ja seguem a mesma estrutura de janela.)

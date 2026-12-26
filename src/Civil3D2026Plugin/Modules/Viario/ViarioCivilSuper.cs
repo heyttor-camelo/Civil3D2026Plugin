@@ -67,10 +67,9 @@ internal static class ViarioCivilSuper
             Caimentos(estacas.GetCriticalStationAt(s, 0.005) ?? throw new InvalidOperationException($"estaca {s:0.00} nao gravada"), e.Esquerda, e.Direita);
         }
 
-        // Olha as curvas de novo, com as estacas ja no lugar. Depois da primeira superelevacao de um alinhamento, a
-        // primeira leitura delas fora daqui faz a API do Civil travar o desenho por conta propria (no construtor de
-        // SuperelevationCurveCollection) e deixa um passo a mais no Undo: quem so conferisse o alinhamento logo depois
-        // fazia a mudanca pedir dois U. Visto no teste com tela de 26/12/2026.
+        // Olha as curvas de novo, com as estacas ja no lugar: o Civil so monta a colecao delas quando alguem olha, e
+        // quando a primeira leitura de um alinhamento acontece fora de uma gravacao a API trava o desenho por conta
+        // propria e deixa um passo a mais no Undo (teste com tela de 26/12/2026). Aqui ela fica dentro desta mudanca.
         _ = al.SuperelevationCurves.Count;
     }
 

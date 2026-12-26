@@ -1306,7 +1306,8 @@ public sealed class Arraste
             AcApp.DocumentManager.DocumentLockModeChanged += (_, e) =>
             {
                 if (e.Document == doc)
-                    _travas.Add($"{_relogio.ElapsedMilliseconds} ms \"{e.GlobalCommandName}\" {e.MyPreviousMode}>{e.MyCurrentMode}" + (e.GlobalCommandName.Length == 0 ? " por " + Quem() : ""));
+                    _travas.Add($"{_relogio.ElapsedMilliseconds} ms \"{e.GlobalCommandName}\" {e.MyPreviousMode}>{e.MyCurrentMode}" +
+                                (e.GlobalCommandName.Length == 0 ? " por " + Quem() + (TesteSuper.Lendo is string rua ? $" (lendo as curvas de {rua})" : "") : ""));
             };
             _fundo = Fundo();
         }
@@ -1429,6 +1430,24 @@ public sealed class Arraste
             }
 
             Diz("      " + string.Join(", ", new[] { "CLAYER", "CETRANSPARENCY", "TRANSPARENCYDISPLAY", "LINESMOOTHING", "LWDISPLAY", "CURSORSIZE", "PICKBOX", "GRIPSIZE", "SELECTIONEFFECT", "VIEWSIZE", "SCREENSIZE" }.Select(Seguro)));
+
+            // A primeira leitura das curvas de superelevacao de um Alignment pela API faz o Civil travar o desenho por conta
+            // propria (no construtor de SuperelevationCurveCollection) e deixa um passo no Undo. A conferencia do roteiro le
+            // essas curvas depois de cada mudanca, tambem em alinhamentos em que o plugin nao mexeu: lidas todas aqui, antes
+            // da primeira mudanca, as leituras do proprio roteiro ficam fora da conta dos U. A linha diz qual delas travou.
+            Travas();
+            List<string> lidas = new();
+            using (AcadDb.Transaction tr = Doc.Database.TransactionManager.StartOpenCloseTransaction())
+            {
+                foreach (AcadDb.ObjectId id in Autodesk.Civil.ApplicationServices.CivilDocument.GetCivilDocument(Doc.Database).GetAlignmentIds())
+                {
+                    CivilDb.Alignment al = (CivilDb.Alignment)tr.GetObject(id, AcadDb.OpenMode.ForRead);
+                    int curvas = al.SuperelevationCurves.Count;
+                    lidas.Add($"{al.Name}: {curvas} curva(s), {Travas()}");
+                }
+            }
+
+            Diz("      curvas de superelevacao lidas antes da primeira mudanca: " + (lidas.Count == 0 ? "nenhum alinhamento" : string.Join(" // ", lidas)));
             Tirar("aberto");
             FotoDaTela("tela");
         }

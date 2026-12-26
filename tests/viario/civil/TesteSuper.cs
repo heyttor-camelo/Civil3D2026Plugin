@@ -168,12 +168,27 @@ public sealed class TesteSuper
         return (Lado(1), Lado(-1));
     }
 
+    /// <summary>
+    /// O alinhamento cujas curvas de superelevacao a conferencia esta lendo agora. O roteiro com tela usa para dizer em
+    /// qual leitura a API do Civil travou o desenho por conta propria.
+    /// </summary>
+    internal static string? Lendo { get; private set; }
+
     /// <summary>O caimento de cada lado que o Civil responde no Alignment, na estaca do eixo.</summary>
     private static (double Esquerda, double Direita) NoAlignment(string rua, double s)
     {
         using AcadDb.Transaction tr = Db.TransactionManager.StartOpenCloseTransaction();
         CivilDb.Alignment al = Alinhamento(tr, rua);
-        _ = al.SuperelevationCurves.Count;
+        Lendo = rua;
+        try
+        {
+            _ = al.SuperelevationCurves.Count;
+        }
+        finally
+        {
+            Lendo = null;
+        }
+
         return (al.GetCrossSlopeAtStation(al.StartingStation + s, Autodesk.Civil.SuperelevationCrossSegmentType.LeftOutLaneCrossSlope, false),
             al.GetCrossSlopeAtStation(al.StartingStation + s, Autodesk.Civil.SuperelevationCrossSegmentType.RightOutLaneCrossSlope, false));
     }
