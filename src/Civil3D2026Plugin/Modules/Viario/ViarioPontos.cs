@@ -417,6 +417,26 @@ internal static class ViarioPontos
     /// <summary>Sem largura nenhuma nao ha alargamento: o que estava gravado sai, e o que ia nascer nao nasce.</summary>
     public static AxisEvent? OuNada(AxisEvent? novo) => novo is { Width: >= 0.005 } ? novo : null;
 
+    /// <summary>
+    /// Numero digitado num pedido de ponto: o AutoCAD o devolve como um ponto a essa distancia da base, na direcao em que o
+    /// cursor estava. Nulo quando foi um clique ou uma coordenada. Sem cursor antes (resposta de script, ou digitada antes de
+    /// o cursor entrar no desenho) a direcao nao diz nada: e coordenada o ponto de X e Y redondos (em mm, no UCS).
+    /// </summary>
+    public static double? Digitada(V2 origem, V2 p, V2? antes, V2 noUcs)
+    {
+        static bool Redondo(double x) => Math.Abs((x * 1000.0) - Math.Round(x * 1000.0)) <= 1e-4;
+        V2 v = p - origem;
+        double d = v.Length;
+        if (!Redondo(d))
+            return null;
+        if (antes is not V2 a)
+            return d > 1e-6 && Redondo(noUcs.X) && Redondo(noUcs.Y) ? null : Math.Round(d, 3);
+        if (d < 1e-6)
+            return null;
+        V2 direcao = a - origem;
+        return direcao.Length > 1e-6 && V2.Dist(direcao.Unit(), v / d) > 1e-4 ? null : Math.Round(d, 3);
+    }
+
     /// <summary>Os eixos com o elemento mudado (nulo = sem ele), para a previa.</summary>
     public static List<AxisInput> Trocar(IEnumerable<AxisInput> eixos, PontoPego pego, AxisEvent? novo) => eixos.Select(a =>
     {

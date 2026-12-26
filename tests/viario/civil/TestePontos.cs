@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Runtime;
 using Autodesk.Civil.ApplicationServices;
 using static Civil3D2026Plugin.Modules.Viario.Teste3D;
@@ -161,6 +162,21 @@ public sealed class TestePontos
             Mudancas();
         });
         Teste3D.Gravar("PONTOS VIU");
+    }
+
+    /// <summary>Os pontos com largura que o roteiro espera, como "60 3.50 R1.5" (varios separados por " + "), ou "nada".</summary>
+    [CommandMethod("ZZV3PDEVE", CommandFlags.NoUndoMarker)]
+    public void Deve()
+    {
+        string esperado = Doc.Editor.GetString(new PromptStringOptions("\nPontos esperados: ") { AllowSpaces = true }).StringResult.Trim();
+        Parte("Deve", () =>
+        {
+            string ha = string.Join(" + ", ViarioSync.Current(Db).Result.Contornos.SelectMany(c => c.Evento.Pontos.Where(p => p.Largura > 0)
+                .Select(p => string.Create(CultureInfo.InvariantCulture, $"{c.Ancora + p.U:0.##} {p.Largura:0.00} R{p.Raio:0.##}"))));
+            ha = ha.Length == 0 ? "nada" : ha;
+            Passo("Ficou o que foi digitado", ha == esperado, $"{ha} (esperado: {esperado})");
+        });
+        Teste3D.Gravar("PONTOS DEVE");
     }
 
     /// <summary>Um ponto e depois outro no mesmo alargamento, na RUA A, longe das intersecoes.</summary>

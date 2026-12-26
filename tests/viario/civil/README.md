@@ -14,7 +14,8 @@ Um desenho novo, em processo próprio, para cada linha:
   `ZZV3SPVI`, `ZZV3SSEGUIU`, `U`, `ZZV3SVOLTOU`, `ZZV3SRAIO`, `ZZV3SOPCOES`, `ZZV3SMEXER`, `ZZV3SESCOPO`,
   `ZZV3SCORREDOR`, `ZZV3SCOLAR`, `ZZV3SSALVAR`, `ZZV3SAPAGAR`, `U`, `ZZV3SVOLTOU`.
 - **Pontos no meio-fio, comando digitado** (`TestePontos.cs`): `ZZV3DMONTAR`, `ZZV3PPREPARAR` e o `C3DVIARIOPONTO` com as
-  respostas de `pontos-comando.scr`, com `ZZV3PVIU` depois de cada um.
+  respostas de `pontos-comando.scr`, com `ZZV3PVIU` (tudo acompanhou) e `ZZV3PDEVE` (ficou o que foi digitado) depois
+  de cada um.
 - **Pontos no meio-fio, objetos do Civil**: `ZZV3DMONTAR`, `ZZV3PPREPARAR`, `ZZV3PCRIAR`, `ZZV3PMOVER`, `U`,
   `ZZV3SVOLTOU`, `ZZV3PTIRAR`, `U`, `ZZV3PVIU`, `ZZV3PGREIDE`, `ZZV3SSEGUIU`, `ZZV3PESQUINA`, `ZZV3PCOPIAR`,
   `ZZV3PESTACA`.

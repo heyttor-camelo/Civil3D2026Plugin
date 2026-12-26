@@ -350,6 +350,33 @@ public class PontosTests
     }
 
     [Fact]
+    public void Numero_digitado_nao_se_confunde_com_clique_nem_com_coordenada()
+    {
+        V2 origem = new(60, 3.8);
+        V2 Na(double d, V2 cursor) => origem + ((cursor - origem).Unit() * d);
+
+        // Com o cursor ja mostrado: o numero vem na direcao dele; o clique, no lugar de um cursor que veio de outro lado.
+        V2 cursor = new(62.31, 7.77);
+        V2 p = Na(3.5, cursor);
+        Assert.Equal(3.5, ViarioPontos.Digitada(origem, p, cursor, p));
+        Assert.Null(ViarioPontos.Digitada(origem, p, new V2(61.0, 9.0), p));
+        Assert.Null(ViarioPontos.Digitada(origem, new V2(60.4567, 6.1234), new V2(60.46, 6.12), new V2(60.4567, 6.1234)));
+
+        // Sem cursor antes (script, ou digitado depressa): numero, ate para dentro da via; coordenada redonda e um lugar.
+        p = Na(3.5, new V2(0, -10.3));
+        Assert.Equal(3.5, ViarioPontos.Digitada(origem, p, null, p));
+        Assert.Equal(0.0, ViarioPontos.Digitada(origem, origem, null, origem));
+        Assert.Null(ViarioPontos.Digitada(origem, new V2(63, 7.8), null, new V2(63, 7.8)));
+        Assert.Null(ViarioPontos.Digitada(origem, new V2(60, 6.3), null, new V2(60, 6.3)));
+
+        // Em coordenada de levantamento, com o UCS do desenho girado.
+        V2 longe = new(601234.567, 8267890.123), girado = new(12.3, 45.6);
+        p = longe + (new V2(0.6123, -0.7906).Unit() * 2.25);
+        Assert.Equal(2.25, ViarioPontos.Digitada(longe, p, null, p));
+        Assert.Null(ViarioPontos.Digitada(longe, p, null, girado));
+    }
+
+    [Fact]
     public void Textos_dizem_a_medida_e_o_raio_que_coube()
     {
         AxisEvent ev = Pontos(100, 1, (-20, 0), (-10, 3), (10, 3), (20, 0));

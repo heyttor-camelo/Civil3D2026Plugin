@@ -131,9 +131,16 @@ internal static class ViarioPontosCommands
                 return null;
             if (jig.Distancia() is double digitada)
                 return Fechar(pego, jig.Com(digitada));
-            if (jig.VirgulaDigitada(ed, Longe))
+            if (jig.VirgulaDigitada(Longe))
             {
                 ed.WriteMessage("\n  Use ponto no lugar da virgula (3.5): com virgula o AutoCAD entende uma coordenada.");
+                continue;
+            }
+
+            // Levar o ponto de volta ao meio-fio apaga o alargamento, mas so com o cursor mostrando que era isso.
+            if (jig.SemCursor && pego.Gravado is not null && ViarioPontos.OuNada(jig.Evento()) is null)
+            {
+                ed.WriteMessage("\n  Esse lugar nao alarga a via: clique para fora do meio-fio, digite a largura ou escolha Todos para apagar.");
                 continue;
             }
 
@@ -241,6 +248,7 @@ internal sealed class ArrastarPontoJig : DrawJig
 
     private V2? _cursor, _antes;
     private (double U, double Largura) _onde, _ondeAntes;
+    private Matrix3d _doWcs = Matrix3d.Identity;
 
     public ArrastarPontoJig(PontoPego pego, List<AxisInput> eixos, EngineSettings opcoes, HashSet<string> linhas, ViarioResult rede)
     {
@@ -264,9 +272,10 @@ internal sealed class ArrastarPontoJig : DrawJig
     /// <summary>A medida digitada sem o Dynamic Input conta do LASTPOINT.</summary>
     public void Preparar(Editor ed)
     {
+        _doWcs = ed.CurrentUserCoordinateSystem.Inverse();
         try
         {
-            CoreApp.SetSystemVariable("LASTPOINT", new Point3d(_base.X, _base.Y, 0).TransformBy(ed.CurrentUserCoordinateSystem.Inverse()));
+            CoreApp.SetSystemVariable("LASTPOINT", new Point3d(_base.X, _base.Y, 0).TransformBy(_doWcs));
         }
         catch (System.Exception ex)
         {
@@ -280,31 +289,30 @@ internal sealed class ArrastarPontoJig : DrawJig
     /// <summary>O alargamento com a medida digitada: a largura, ou a distancia ate o vizinho numa ponta.</summary>
     public AxisEvent Com(double medida) => _pego.Ponta ? ViarioPontos.MoverPonta(_pego, medida) : ViarioPontos.Mover(_pego, (Distancia() is null ? _onde : _ondeAntes).U, medida);
 
-    /// <summary>
-    /// Numero digitado: o AutoCAD o devolve como um ponto a essa distancia da base, na direcao em que o cursor estava. Nulo
-    /// quando foi um clique, que repete o ultimo lugar do cursor.
-    /// </summary>
-    public double? Distancia()
-    {
-        if (_cursor is not V2 p || _antes is not V2 a)
-            return null;
-        V2 v = p - _base;
-        double d = v.Length;
-        if (d < 1e-6 || Math.Abs((d * 1000.0) - Math.Round(d * 1000.0)) > 1e-4)
-            return null;
-        V2 direcao = a - _base;
-        return direcao.Length > 1e-6 && V2.Dist(direcao.Unit(), v / d) > 1e-4 ? null : Math.Round(d, 3);
-    }
+    /// <summary>Se o AutoCAD so deu a resposta, sem ter mostrado antes onde o cursor estava.</summary>
+    public bool SemCursor => _antes is null;
+
+    /// <summary>A medida digitada, ou nulo quando foi um clique (que repete o ultimo lugar do cursor) ou uma coordenada.</summary>
+    public double? Distancia() => _cursor is V2 p ? ViarioPontos.Digitada(_base, p, _antes, NoUcs(p)) : null;
 
     /// <summary>"3,5" digitado: vira a coordenada (3, 5), a partir da base com o Dynamic Input ou da origem do desenho.</summary>
-    public bool VirgulaDigitada(Editor ed, double longe)
+    public bool VirgulaDigitada(double longe)
     {
-        if (_cursor is not V2 p || _antes is not V2 a || V2.Dist(p, a) < 1e-6)
+        if (_cursor is not V2 p)
             return false;
-        Matrix3d ucs = ed.CurrentUserCoordinateSystem.Inverse();
-        Vector3d v = new Point3d(p.X, p.Y, 0).TransformBy(ucs) - new Point3d(_base.X, _base.Y, 0).TransformBy(ucs);
+        if (V2.Dist(p, _base) > longe)
+            return true;
+        if (_antes is not V2 a || V2.Dist(p, a) < 1e-6)
+            return false;
         static bool Inteiro(double x) => Math.Abs(x - Math.Round(x)) < 1e-6;
-        return V2.Dist(p, _base) > longe || (Inteiro(v.X) && Inteiro(v.Y));
+        V2 v = NoUcs(p) - NoUcs(_base);
+        return Inteiro(v.X) && Inteiro(v.Y);
+    }
+
+    private V2 NoUcs(V2 p)
+    {
+        Point3d q = new Point3d(p.X, p.Y, 0).TransformBy(_doWcs);
+        return new V2(q.X, q.Y);
     }
 
     protected override SamplerStatus Sampler(JigPrompts prompts)
