@@ -109,13 +109,14 @@ internal sealed class ViarioMalha
     public static bool DaVia(MaterialMalha m) => m is not (MaterialMalha.Fora or MaterialMalha.Quadra);
 
     /// <summary>
-    /// Malha da rede toda ou so do que passa pela janela (as vias sao cortadas nela, sem cortar intersecao).
+    /// Malha da rede toda, so do que passa pela janela (as vias sao cortadas nela, sem cortar intersecao) ou so dos eixos
+    /// dados, com as intersecoes deles inteiras.
     /// </summary>
-    public static ViarioMalha? Montar(ViarioRelevo relevo, Box2? janela = null)
+    public static ViarioMalha? Montar(ViarioRelevo relevo, Box2? janela = null, IReadOnlyCollection<string>? eixos = null)
     {
         if (relevo.Rede.Axes.Count == 0)
             return null;
-        ViarioMalha m = new(relevo, janela);
+        ViarioMalha m = new(relevo, janela, eixos);
         if (m._janela is { Count: 0 })
             return null;
         m.Lancar();
@@ -127,13 +128,13 @@ internal sealed class ViarioMalha
         return m;
     }
 
-    private ViarioMalha(ViarioRelevo relevo, Box2? janela)
+    private ViarioMalha(ViarioRelevo relevo, Box2? janela, IReadOnlyCollection<string>? eixos)
     {
         _relevo = relevo;
         _rede = relevo.Rede;
         _op = relevo.Opcoes;
-        if (janela is Box2 caixa)
-            (_janela, _nosDaJanela) = Recortar(caixa);
+        if (janela is not null || eixos is not null)
+            (_janela, _nosDaJanela) = Recortar(janela, eixos);
 
         Box2 limites = Box2.Empty;
         foreach (AxisInput axis in _rede.Axes)
@@ -164,13 +165,14 @@ internal sealed class ViarioMalha
     // ------------------------------------------------------------------
 
     /// <summary>
-    /// Trechos de eixo que passam pela janela. Uma intersecao entra inteira ou nao entra: a zona das esquinas dela
-    /// puxa os outros eixos do no.
+    /// Trechos de eixo que passam pela janela, ou os eixos escolhidos inteiros. Uma intersecao entra inteira ou nao
+    /// entra: a zona das esquinas dela puxa os outros eixos do no.
     /// </summary>
-    private (Dictionary<string, List<(double A, double B)>>, HashSet<int>) Recortar(Box2 janela)
+    private (Dictionary<string, List<(double A, double B)>>, HashSet<int>) Recortar(Box2? janela, IReadOnlyCollection<string>? escolhidos)
     {
         // So os nos por perto contam: a zona de um no nao passa de umas centenas de metros.
-        Box2 perto = janela.Inflate(500.0);
+        HashSet<string>? so = escolhidos?.ToHashSet();
+        Box2 perto = (janela ?? _rede.Axes.Where(a => so!.Contains(a.Key)).Aggregate(Box2.Empty, (b, a) => b.Union(a.Path.Bounds()))).Inflate(500.0);
         bool Longe(int no)
         {
             V2 p = _rede.Nodes[no].Point;
@@ -243,9 +245,15 @@ internal sealed class ViarioMalha
             return true;
         }
 
-        foreach (AxisInput axis in _rede.Axes)
+        foreach (AxisInput axis in _rede.Axes.Where(a => so is null || so.Contains(a.Key)))
         {
-            Box2 larga = janela.Inflate(axis.Section.EdgeOffset(EdgeLevel.Alinhamento));
+            if (janela is not Box2 caixa)
+            {
+                Juntar(axis.Key, 0, axis.Path.Length);
+                continue;
+            }
+
+            Box2 larga = caixa.Inflate(axis.Section.EdgeOffset(EdgeLevel.Alinhamento));
             if (!axis.Path.Bounds().Intersects(larga))
                 continue;
             double passo = Math.Min(5.0, axis.Path.Length / 4.0);

@@ -15,6 +15,9 @@ namespace Civil3D2026Plugin.Modules.Viario;
 //    a diferenca de greide diluida ao longo da transicao.
 // 3. A partir do eixo, a secao da as linhas: pista, sarjeta, meio-fio, calcada.
 // 4. Nas esquinas, o curb return sai com a rampa de uma via e chega com a da outra.
+//
+// Transicoes e esquinas sao feitas de parabolas, como as curvas verticais do Civil:
+// o que se ve no 3D cabe exato num Profile (ViarioPerfis).
 // =============================================================================
 
 /// <summary>De onde veio o greide de um eixo.</summary>
@@ -267,6 +270,11 @@ internal sealed class Amarracao
     public int Sentido { get; init; }
 
     public double Estaca { get; init; }
+
+    /// <summary>Estaca da intersecao na via e distancia dela ate o encontro.</summary>
+    public double EstacaNo { get; init; }
+    public double Distancia { get; init; }
+
     public V2 Ponto { get; init; }
 
     /// <summary>Encontro no bordo da pista da principal (falso = no eixo).</summary>
@@ -303,6 +311,11 @@ internal sealed class NoVertical
     public bool EhPrincipal(string eixo) => eixo == Principal || (Continua && eixo == Par);
 }
 
+/// <summary>
+/// Pedaco de uma via dentro da pista da principal: inicio, eixo da principal e fim (na via fechada, sem dar a volta).
+/// </summary>
+internal readonly record struct Travessia(NoVertical No, double De, double Meio, double Ate);
+
 /// <summary>Volta de uma linha na esquina com as elevacoes (u de 0 a 1 ao longo dela).</summary>
 internal sealed class VoltaVertical
 {
@@ -322,38 +335,27 @@ internal sealed class VoltaVertical
     public double H0 { get; init; }
     public double H1 { get; init; }
 
-    public double Em(double u)
-    {
-        double u2 = u * u, u3 = u2 * u;
-        return (Z0 * ((2 * u3) - (3 * u2) + 1)) + (M0 * (u3 - (2 * u2) + u)) + (Z1 * ((3 * u2) - (2 * u3))) + (M1 * (u3 - u2));
-    }
+    /// <summary>Metade da curvatura na primeira e na segunda metade da volta.</summary>
+    private double Curva0 => (2 * (Z1 - Z0)) - (((3 * M0) + M1) / 2.0);
+    private double Curva1 => ((M0 + (3 * M1)) / 2.0) - (2 * (Z1 - Z0));
+
+    /// <summary>Duas curvas verticais seguidas, cada uma com meia volta: sem quebra nas pontas nem no meio.</summary>
+    public double Em(double u) =>
+        u < 0.5 ? Z0 + (u * (M0 + (u * Curva0))) : Z1 - ((1 - u) * (M1 - ((1 - u) * Curva1)));
 
     public double Altura(double u) => H0 + ((H1 - H0) * u);
 
     /// <summary>Ponto baixo no meio da volta (onde a agua para), se houver.</summary>
     public double? PontoBaixo()
     {
-        // Derivada: a u^2 + b u + c.
-        double a = (6 * (Z0 - Z1)) + (3 * (M0 + M1)), b = (6 * (Z1 - Z0)) - (4 * M0) - (2 * M1), c = M0;
-        List<double> raizes = new();
-        if (Math.Abs(a) < 1e-12)
+        List<double> pontos = new();
+        if (Curva0 > 0 && -M0 / (2 * Curva0) is double u0 && u0 <= 0.5)
+            pontos.Add(u0);
+        if (Curva1 > 0 && M1 / (2 * Curva1) is double u1 && u1 <= 0.5)
+            pontos.Add(1 - u1);
+        foreach (double u in pontos.Where(u => u > 0.02 && u < 0.98))
         {
-            if (Math.Abs(b) > 1e-12)
-                raizes.Add(-c / b);
-        }
-        else
-        {
-            double delta = (b * b) - (4 * a * c);
-            if (delta >= 0)
-            {
-                raizes.Add((-b + Math.Sqrt(delta)) / (2 * a));
-                raizes.Add((-b - Math.Sqrt(delta)) / (2 * a));
-            }
-        }
-
-        foreach (double u in raizes.Where(u => u > 0.02 && u < 0.98))
-        {
-            if ((2 * a * u) + b > 0 && Math.Min(Z0, Z1) - Em(u) > 0.003)
+            if (Math.Min(Z0, Z1) - Em(u) > 0.003)
                 return u;
         }
 
@@ -684,7 +686,7 @@ internal sealed class ViarioRelevo
         double s = _eixos[v.Principal].Axis.Path.Project(v.Ponto).S;
         return new Amarracao
         {
-            Eixo = ramo.AxisKey, Sentido = ramo.Dir, Estaca = ramo.S, Ponto = v.Ponto, NoBordo = false,
+            Eixo = ramo.AxisKey, Sentido = ramo.Dir, Estaca = ramo.S, EstacaNo = ramo.S, Ponto = v.Ponto, NoBordo = false,
             Principal = v.Principal, EstacaPrincipal = s
         };
     }
@@ -729,7 +731,7 @@ internal sealed class ViarioRelevo
         (_, string principal, double s, int lado) = Faixa(v, p);
         return new Amarracao
         {
-            Eixo = ramo.AxisKey, Sentido = ramo.Dir, Estaca = path.Wrap(ramo.S + (ramo.Dir * b)), Ponto = p, NoBordo = true,
+            Eixo = ramo.AxisKey, Sentido = ramo.Dir, Estaca = path.Wrap(ramo.S + (ramo.Dir * b)), EstacaNo = ramo.S, Distancia = b, Ponto = p, NoBordo = true,
             Principal = principal, EstacaPrincipal = s, LadoPrincipal = lado
         };
     }
@@ -738,8 +740,11 @@ internal sealed class ViarioRelevo
     // Elevacoes
     // ------------------------------------------------------------------
 
-    /// <summary>Peso da diferenca de greide: 1 no encontro, 0 no fim da transicao, sem quebra nas duas pontas.</summary>
-    private static double Peso(double u) => u <= 0 ? 1.0 : u >= 1 ? 0.0 : 1.0 - (u * u * (3.0 - (2.0 * u)));
+    /// <summary>
+    /// Peso da diferenca de greide: 1 no encontro, 0 no fim da transicao, sem quebra nas pontas. Sao duas parabolas, como
+    /// duas curvas verticais seguidas com meia transicao cada.
+    /// </summary>
+    private static double Peso(double u) => u <= 0 ? 1.0 : u >= 1 ? 0.0 : u < 0.5 ? 1.0 - (2.0 * u * u) : 2.0 * (1.0 - u) * (1.0 - u);
 
     /// <summary>Elevacao do eixo (greide com os encontros).</summary>
     public double Eixo(string eixo, double s)
@@ -749,41 +754,106 @@ internal sealed class ViarioRelevo
         return e.Greide.Em(s) + Correcao(e, s);
     }
 
-    private double Correcao(EixoV e, double s)
+    /// <summary>Quanto o eixo se afasta do greide dele por causa dos encontros.</summary>
+    public double Ajuste(string eixo, double s) => Correcao(_eixos[eixo], _eixos[eixo].Axis.Path.Wrap(s));
+
+    /// <summary>Trecho do eixo entre dois encontros vizinhos, com as estacas deles sem dar a volta (nulo = dali ate a ponta).</summary>
+    private readonly record struct Vao(Amarracao? P, Amarracao? Q, double Sp, double Sq);
+
+    /// <summary>Vao que termina no encontro dado (o numero de encontros = o que vem depois do ultimo).</summary>
+    private static Vao VaoAntes(EixoV e, int encontro)
     {
         List<Amarracao> lista = e.Encontros;
         int n = lista.Count;
+        double volta = e.Axis.Path.Length;
+        Amarracao? p = encontro > 0 ? lista[encontro - 1] : e.Fechado ? lista[n - 1] : null;
+        Amarracao? q = encontro < n ? lista[encontro] : e.Fechado ? lista[0] : null;
+        return new Vao(p, q, p is null ? 0 : p.Estaca - (encontro > 0 ? 0 : volta), q is null ? 0 : q.Estaca + (encontro < n ? 0 : volta));
+    }
+
+    /// <summary>
+    /// Transicoes do vao, depois do primeiro encontro e antes do segundo. As duas zero: dentro da intersecao, ou sem greide
+    /// proprio, a diferenca vai reta de um encontro ao outro.
+    /// </summary>
+    private (double DepoisDeP, double AntesDeQ) Transicoes(EixoV e, Vao v)
+    {
+        if (!e.Greide.Proprio)
+            return (0, 0);
+        double t = Math.Max(_op.Transicao, 0.5);
+        if (v.P is null)
+            return (0, v.Q!.Sentido < 0 ? t : 0);
+        if (v.Q is null)
+            return (v.P.Sentido > 0 ? t : 0, 0);
+        t = Math.Min(t, v.Sq - v.Sp);
+        return v.P.Sentido > 0 && v.Q.Sentido < 0 && t > 1e-6 ? (t, t) : (0, 0);
+    }
+
+    private double Correcao(EixoV e, double s)
+    {
+        int n = e.Encontros.Count, depois = 0;
         if (n == 0)
             return 0.0;
-
-        // Encontros vizinhos de s: o ultimo antes e o primeiro depois (no fechado, dando a volta).
-        int depois = 0;
-        while (depois < n && lista[depois].Estaca <= s)
+        while (depois < n && e.Encontros[depois].Estaca <= s)
             depois++;
-        double volta = e.Axis.Path.Length;
-        Amarracao? p = depois > 0 ? lista[depois - 1] : e.Fechado ? lista[n - 1] : null;
-        Amarracao? q = depois < n ? lista[depois] : e.Fechado ? lista[0] : null;
-        double sp = p is null ? 0 : p.Estaca - (depois > 0 ? 0 : volta);
-        double sq = q is null ? 0 : q.Estaca + (depois < n ? 0 : volta);
-        double transicao = Math.Max(_op.Transicao, 0.5);
-        bool semDado = !e.Greide.Proprio;
 
-        if (p is null)
-            return q!.Sentido > 0 || semDado ? q.Ajuste : q.Ajuste * Peso((sq - s) / transicao);
-        if (q is null)
-            return p.Sentido < 0 || semDado ? p.Ajuste : p.Ajuste * Peso((s - sp) / transicao);
-
-        double vao = sq - sp;
-        if (vao < 1e-6)
-            return p.Ajuste;
-        if (p.Sentido > 0 && q.Sentido < 0 && !semDado)
+        Vao v = VaoAntes(e, depois);
+        (double aposP, double antesQ) = Transicoes(e, v);
+        if (aposP > 0 || antesQ > 0)
         {
-            double t = Math.Min(transicao, vao);
-            return (p.Ajuste * Peso((s - sp) / t)) + (q.Ajuste * Peso((sq - s) / t));
+            return (aposP > 0 ? v.P!.Ajuste * Peso((s - v.Sp) / aposP) : 0.0) +
+                   (antesQ > 0 ? v.Q!.Ajuste * Peso((v.Sq - s) / antesQ) : 0.0);
         }
 
-        // Dentro da intersecao, ou entre dois encontros sem greide proprio: reta de um ao outro.
-        return p.Ajuste + ((q.Ajuste - p.Ajuste) * (s - sp) / vao);
+        if (v.P is null)
+            return v.Q!.Ajuste;
+        double vao = v.Sq - v.Sp;
+        return v.Q is null || vao < 1e-6 ? v.P.Ajuste : v.P.Ajuste + ((v.Q.Ajuste - v.P.Ajuste) * (s - v.Sp) / vao);
+    }
+
+    /// <summary>Estacas em que <see cref="Ajuste"/> muda de formula: entre duas seguidas ele e uma reta ou uma parabola.</summary>
+    public List<double> Quebras(string eixo)
+    {
+        EixoV e = _eixos[eixo];
+        List<double> estacas = new();
+        for (int i = 0; e.Encontros.Count > 0 && i <= e.Encontros.Count; i++)
+        {
+            Vao v = VaoAntes(e, i);
+            (double aposP, double antesQ) = Transicoes(e, v);
+            if (v.P is not null)
+                estacas.AddRange(new[] { v.Sp, v.Sp + (aposP / 2.0), v.Sp + aposP });
+            if (v.Q is not null)
+                estacas.AddRange(new[] { v.Sq, v.Sq - (antesQ / 2.0), v.Sq - antesQ });
+        }
+
+        double fim = e.Axis.Path.Length;
+        return estacas.Select(s => e.Fechado ? e.Axis.Path.Wrap(s) : s).Where(s => s > 0 && s < fim).Distinct().OrderBy(s => s).ToList();
+    }
+
+    /// <summary>Pedacos do eixo dentro da pista das principais (ligacao no bordo): ali vale a secao delas.</summary>
+    public List<Travessia> Travessias(string eixo)
+    {
+        EixoV e = _eixos[eixo];
+        List<Travessia> lista = new();
+        foreach (NoVertical no in Nos)
+        {
+            foreach (IGrouping<double, Amarracao> aqui in no.Amarracoes.Where(a => a.Eixo == eixo).GroupBy(a => a.EstacaNo).Where(g => g.Any(a => a.NoBordo)))
+            {
+                Amarracao? antes = aqui.FirstOrDefault(a => a.Sentido < 0), depois = aqui.FirstOrDefault(a => a.Sentido > 0);
+
+                // Sem ramo de um lado, a via acaba ali: a sobra dela tambem esta na pista da principal.
+                lista.Add(new Travessia(no, antes is not null ? aqui.Key - antes.Distancia : e.Fechado ? aqui.Key : 0.0, aqui.Key,
+                    depois is not null ? aqui.Key + depois.Distancia : e.Fechado ? aqui.Key : e.Axis.Path.Length));
+            }
+        }
+
+        return lista;
+    }
+
+    /// <summary>Elevacao da pista da principal num ponto dela dentro da intersecao.</summary>
+    public double NaPrincipal(NoVertical no, V2 p)
+    {
+        (_, string eixo, double s, int lado) = Faixa(no, p);
+        return Eixo(eixo, s) - (Caimento(_eixos[eixo], lado) * V2.Dist(p, _eixos[eixo].Axis.Path.PointAt(s)));
     }
 
     /// <summary>Caimento da pista para o lado dado (positivo = desce do eixo para o bordo). Rotatoria: cai para fora.</summary>

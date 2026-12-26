@@ -19,6 +19,24 @@ namespace Civil3D2026Plugin.Modules.Viario;
 /// <summary>Borda da via: por fora (furo = falso) ou em volta de uma quadra.</summary>
 internal sealed record ContornoDaRede(bool Furo, IReadOnlyList<V2> Pontos, double Area);
 
+/// <summary>Resumo curto de uma lista de numeros (FNV-1a de 64 bits), que nao muda de uma sessao para outra.</summary>
+internal sealed class Impressao
+{
+    private ulong _soma = 14695981039346656037UL;
+
+    public Impressao Junta(long valor)
+    {
+        for (int i = 0; i < 8; i++)
+            _soma = (_soma ^ ((ulong)(valor >> (8 * i)) & 0xFF)) * 1099511628211UL;
+        return this;
+    }
+
+    /// <summary>Medida em metros, em decimos de milimetro.</summary>
+    public Impressao Junta(double metros) => Junta((long)Math.Round(metros * 1e4));
+
+    public override string ToString() => _soma.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
+}
+
 internal sealed class SuperficieDaRede
 {
     /// <summary>Quanto o topo do meio-fio recua da face (m).</summary>
@@ -80,6 +98,27 @@ internal sealed class SuperficieDaRede
         _t = malha.Triangulos;
         _canto = new int[3 * _t.Triangulos];
         Array.Fill(_canto, -1);
+    }
+
+    /// <summary>
+    /// Impressao digital do que vai para a Surface (pontos, breaklines e contornos, em decimos de milimetro): igual
+    /// quando nada mudou, tambem em outra sessao.
+    /// </summary>
+    public string Marca()
+    {
+        Impressao m = new();
+        foreach ((V2 p, double z) in Pontos)
+            m.Junta(p.X).Junta(p.Y).Junta(z);
+        foreach ((int a, int b) in Breaklines)
+            m.Junta(a).Junta(b);
+        foreach (ContornoDaRede c in Contornos)
+        {
+            m.Junta(c.Furo ? 1L : 0L).Junta((long)c.Pontos.Count);
+            foreach (V2 p in c.Pontos)
+                m.Junta(p.X).Junta(p.Y);
+        }
+
+        return m.ToString();
     }
 
     private bool DaVia(int t) => t >= 0 && ViarioMalha.DaVia(_malha.Materiais[t]);
