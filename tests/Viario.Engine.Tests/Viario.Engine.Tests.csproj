@@ -30,6 +30,12 @@
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioSignage.cs" Link="Viario\ViarioSignage.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioNorms.cs" Link="Viario\ViarioNorms.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioReference.cs" Link="Viario\ViarioReference.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioTriangulacao.cs" Link="Viario\ViarioTriangulacao.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioRelevo.cs" Link="Viario\ViarioRelevo.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioMalha.cs" Link="Viario\ViarioMalha.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioQuadro3D.cs" Link="Viario\ViarioQuadro3D.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioCena3D.cs" Link="Viario\ViarioCena3D.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioRede3D.cs" Link="Viario\ViarioRede3D.cs" />
   </ItemGroup>
 
   <ItemGroup>

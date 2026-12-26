@@ -860,6 +860,61 @@ internal static class ViarioStore
             new AcadDb.TypedValue((int)AcadDb.DxfCode.Text, p.Surface ?? ""),
             new AcadDb.TypedValue((int)AcadDb.DxfCode.Real, p.CrossSlope)));
 
+    // ------------------------------------------------------------------
+    // Elevacoes da rede (fora da assinatura: nao mudam a planta)
+    // ------------------------------------------------------------------
+
+    private const string ReliefKey = "RELEVO";
+    private const string ReliefSignature = "VRELEVO1";
+
+    /// <summary>Caimentos, meio-fio, Surface e opcoes por intersecao. O caimento da pista e o mesmo dos perfis do Civil.</summary>
+    public static RelevoOpcoes LoadRelevo(AcadDb.Database db)
+    {
+        RelevoOpcoes op = new() { Pista = LoadCivilProfiles(db).CrossSlope };
+        AcadDb.TypedValue[]? v = ReadRecord(db, ReliefKey);
+        if (v is null || v.Length < 8 || v[0].Value as string != ReliefSignature)
+            return op;
+
+        double R(int i, double padrao, double min, double max) => v[i].Value is double d && d >= min && d <= max ? d : padrao;
+        LigacaoNo L(object? valor) => valor is int n && Enum.IsDefined((LigacaoNo)n) ? (LigacaoNo)n : LigacaoNo.Padrao;
+        op.Superficie = v[1].Value as string ?? "";
+        op.Sarjeta = R(2, op.Sarjeta, 0, 0.5);
+        op.MeioFio = R(3, op.MeioFio, 0, 1);
+        op.Calcada = R(4, op.Calcada, -0.2, 0.2);
+        op.Canteiro = R(5, op.Canteiro, 0, 2);
+        op.Transicao = R(6, op.Transicao, 1, 500);
+        op.Ligacao = L(v[7].Value) is LigacaoNo.Eixo ? LigacaoNo.Eixo : LigacaoNo.Bordo;
+        for (int i = 8; i + 2 < v.Length; i += 3)
+        {
+            NoRelevo no = new(v[i + 1].Value as string ?? "", L(v[i + 2].Value));
+            if (v[i].Value is string key && key.Length > 0 && !no.Vazio)
+                op.Nos[key] = no;
+        }
+
+        return op;
+    }
+
+    public static void SaveRelevo(AcadDb.Transaction tr, AcadDb.Database db, RelevoOpcoes op)
+    {
+        AcadDb.TypedValue Texto(string t) => new((int)AcadDb.DxfCode.Text, t);
+        AcadDb.TypedValue Real(double d) => new((int)AcadDb.DxfCode.Real, d);
+        AcadDb.TypedValue Inteiro(int n) => new((int)AcadDb.DxfCode.Int32, n);
+        List<AcadDb.TypedValue> list = new()
+        {
+            Texto(ReliefSignature), Texto(op.Superficie), Real(op.Sarjeta), Real(op.MeioFio), Real(op.Calcada), Real(op.Canteiro), Real(op.Transicao), Inteiro((int)op.Ligacao)
+        };
+        foreach ((string key, NoRelevo no) in op.Nos.Where(n => !n.Value.Vazio))
+            list.AddRange(new[] { Texto(key), Texto(no.Principal), Inteiro((int)no.Ligacao) });
+        WriteRecord(tr, db, ReliefKey, new AcadDb.ResultBuffer(list.ToArray()));
+
+        CivilProfiles perfis = LoadCivilProfiles(db);
+        if (Math.Abs(perfis.CrossSlope - op.Pista) > 1e-9)
+        {
+            perfis.CrossSlope = op.Pista;
+            SaveCivilProfiles(tr, db, perfis);
+        }
+    }
+
     /// <summary>Grava os eixos escolhidos; null volta para a rede inteira.</summary>
     public static void SaveCivilScope(AcadDb.Transaction tr, AcadDb.Database db, IEnumerable<string>? keys)
     {

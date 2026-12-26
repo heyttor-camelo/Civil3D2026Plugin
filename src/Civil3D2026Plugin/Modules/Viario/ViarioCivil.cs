@@ -410,6 +410,7 @@ internal static class ViarioCivil
         CheckDrawnLines(tr, db, result, lines, ref ok, ref fail);
         CheckSignage(tr, db, axes, result, lines, ref ok, ref fail);
         CheckHatch(tr, db, axes, result, lines, ref ok, ref fail);
+        ViarioRelevoTeste.Conferir(tr, db, axes, result, lines, ref ok, ref fail);
         List<Tagged> existing = Scan(tr, db);
         if (existing.Count == 0)
         {
@@ -1210,32 +1211,33 @@ internal static class ViarioCivil
     {
         Dictionary<string, string> names = new(StringComparer.Ordinal);
         using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
-
-        // Ids guardados: le so os nomes (renomear no Civil aparece na hora). Alinhamento
-        // apagado ou desfeito: varre o desenho de novo.
-        if (AxisIdCache.TryGetValue(db, out Dictionary<string, AcadDb.ObjectId>? ids) && ids.Values.All(id => !id.IsNull && !id.IsErased))
+        foreach ((string key, AcadDb.ObjectId id) in AxisIds(db))
         {
-            foreach ((string key, AcadDb.ObjectId id) in ids)
-            {
-                if (tr.GetObject(id, AcadDb.OpenMode.ForRead, false) is CivilDb.Alignment al)
-                    names[key] = al.Name;
-            }
-
-            return names;
+            if (tr.GetObject(id, AcadDb.OpenMode.ForRead, false) is CivilDb.Alignment al)
+                names[key] = al.Name;
         }
+
+        return names;
+    }
+
+    /// <summary>
+    /// Alinhamento do Civil de cada eixo (chave = handle do eixo). Fica guardado (renomear no Civil aparece na hora);
+    /// alinhamento apagado ou desfeito: varre o desenho de novo.
+    /// </summary>
+    public static IReadOnlyDictionary<string, AcadDb.ObjectId> AxisIds(AcadDb.Database db)
+    {
+        if (AxisIdCache.TryGetValue(db, out Dictionary<string, AcadDb.ObjectId>? ids) && ids.Values.All(id => !id.IsNull && !id.IsErased))
+            return ids;
 
         ids = new Dictionary<string, AcadDb.ObjectId>(StringComparer.Ordinal);
+        using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
         foreach (Tagged t in Scan(tr, db).Where(t => t.Kind == KindAxis))
         {
-            if (tr.GetObject(t.Id, AcadDb.OpenMode.ForRead, false) is CivilDb.Alignment al)
-            {
-                names[t.Key] = al.Name;
+            if (tr.GetObject(t.Id, AcadDb.OpenMode.ForRead, false) is CivilDb.Alignment)
                 ids[t.Key] = t.Id;
-            }
         }
 
-        AxisIdCache[db] = ids;
-        return names;
+        return AxisIdCache[db] = ids;
     }
 
     /// <summary>Bloco de sinalizacao (se existir) x marcas que a rede pede agora.</summary>

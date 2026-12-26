@@ -215,7 +215,33 @@ internal sealed class NodeInfo
     public V2 Point { get; }
     public int LegCount { get; }
     public IReadOnlyList<string> AxisKeys { get; }
+
+    /// <summary>
+    /// Chave do no para guardar opcoes dele: os eixos em ordem ("A|B"), com "#n" do segundo encontro dos
+    /// mesmos eixos em diante (como nas esquinas).
+    /// </summary>
+    public string Key { get; init; } = "";
+
+    /// <summary>Trechos de eixo que saem do no, em ordem anti-horaria.</summary>
+    public IReadOnlyList<LegInfo> Legs { get; init; } = Array.Empty<LegInfo>();
 }
+
+/// <summary>Ramo de um no: eixo, estaca do no nele e sentido em que o ramo sai (+1 = estacas crescentes).</summary>
+internal readonly record struct LegInfo(string AxisKey, double S, int Dir, bool Through);
+
+/// <summary>
+/// Pedaco de uma linha da rede antes de encadear, com a origem: paralela de um eixo, no sentido dele.
+/// Lado +1 = esquerda, -1 = direita.
+/// </summary>
+internal sealed record LinePiece(EdgeLevel Level, string AxisKey, int Side, IReadOnlyList<Seg> Segs);
+
+/// <summary>
+/// Volta de uma linha numa esquina, da linha do ramo A para a do ramo B (o pavimento fica a esquerda).
+/// Sem trecho (canto vivo), as duas linhas se encontram em Point.
+/// </summary>
+internal sealed record TurnPiece(
+    EdgeLevel Level, int Node, string Key, string AxisA, int SideA, int DirA, string AxisB, int SideB, int DirB,
+    Seg? Seg, V2 Point, bool Visible, bool Concave);
 
 /// <summary>Esquina concava (na face do meio-fio).</summary>
 internal sealed class CornerInfo
@@ -324,6 +350,18 @@ internal sealed class ViarioResult
     public List<NodeInfo> Nodes { get; } = new();
     public List<CornerInfo> Corners { get; } = new();
     public List<string> Warnings { get; } = new();
+
+    /// <summary>Eixos como o calculo os usou (pontas quase encostadas ja levadas ate o eixo vizinho).</summary>
+    public List<AxisInput> Axes { get; } = new();
+
+    /// <summary>As linhas paralelas aos eixos, pedaco por pedaco, com a origem (para as elevacoes).</summary>
+    public List<LinePiece> Pieces { get; } = new();
+
+    /// <summary>As voltas das esquinas, linha por linha.</summary>
+    public List<TurnPiece> Turns { get; } = new();
+
+    /// <summary>Afastamento de cada linha ao eixo por estaca, com alargamentos (com sinal: esquerda positiva).</summary>
+    public Dictionary<(string Axis, int Side, EdgeLevel Level), Func<double, double>> Offsets { get; } = new();
 }
 
 internal static class ViarioEngine
@@ -477,6 +515,7 @@ internal static class ViarioEngine
             return result;
 
         valid = SnapEnds(valid, settings);
+        result.Axes.AddRange(valid);
         Ctx ctx = new() { Axes = valid, Settings = settings, Result = result };
 
         List<Node> nodes = FindNodes(ctx);
@@ -503,7 +542,11 @@ internal static class ViarioEngine
             result.Nodes.Add(new NodeInfo(
                 node.Point,
                 node.Legs.Count,
-                node.Items.Select(i => valid[i.Axis].Key).Distinct().ToList()));
+                node.Items.Select(i => valid[i.Axis].Key).Distinct().ToList())
+            {
+                Key = NodeKey(ctx, node),
+                Legs = node.Legs.Select(l => new LegInfo(valid[l.Axis].Key, l.S, l.Dir, l.Through)).ToList()
+            });
 
             ProcessNode(ctx, node);
         }
@@ -512,7 +555,13 @@ internal static class ViarioEngine
         {
             List<List<Seg>> pieces = new();
             foreach (Curve curve in ctx.Curves.Values.Where(c => c.Level == level && c.Visible))
-                pieces.AddRange(KeptPieces(curve));
+            {
+                foreach (List<Seg> piece in KeptPieces(curve))
+                {
+                    pieces.Add(piece);
+                    result.Pieces.Add(new LinePiece(level, valid[curve.Axis].Key, curve.Side, piece));
+                }
+            }
 
             foreach (Seg seg in ctx.Pieces[(int)level])
                 pieces.Add(new List<Seg> { seg });
@@ -530,7 +579,8 @@ internal static class ViarioEngine
 
     /// <summary>
     /// Ilha eliminada: em cada nivel, o menor anel fechado que contem o ponto sai
-    /// (face, costas, alinhamento, canteiro, gota...). O resto da rede nao muda.
+    /// (face, costas, alinhamento, canteiro, gota...), com os pedacos de linha que o
+    /// formavam. O resto da rede nao muda.
     /// </summary>
     private static void RemoveIslands(ViarioResult result, List<V2> seeds)
     {
@@ -542,8 +592,17 @@ internal static class ViarioEngine
                     .Where(l => RingContains(l.Segs, seed))
                     .OrderBy(l => RingArea(l.Segs))
                     .FirstOrDefault();
-                if (ring is not null)
-                    result.Lines.Remove(ring);
+                if (ring is null)
+                    continue;
+                result.Lines.Remove(ring);
+                bool InRing(Seg seg)
+                {
+                    V2 p = seg.PointAt(0.5);
+                    return ring.Segs.Any(s => s.Closest(p).Dist < 1e-3);
+                }
+
+                result.Pieces.RemoveAll(p => p.Level == ring.Level && InRing(p.Segs[0]));
+                result.Turns.RemoveAll(t => t.Level == ring.Level && t.Seg is not null && InRing(t.Seg));
             }
         }
     }
@@ -742,6 +801,15 @@ internal static class ViarioEngine
             if (c > 1)
                 ctx.RepeatedKeys.Add(key);
         }
+    }
+
+    /// <summary>Eixos do no em ordem; "#n" quando os mesmos eixos ja se encontraram antes (ao longo do primeiro).</summary>
+    private static string NodeKey(Ctx ctx, Node node)
+    {
+        List<string> keys = node.Legs.Select(l => ctx.Axes[l.Axis].Key).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToList();
+        string key = string.Join("|", keys);
+        int ordinal = keys.Count > 1 && node.PairOrdinal.TryGetValue(PairOf(keys[0], keys[1]), out int n) ? n : 1;
+        return ordinal > 1 ? key + "#" + ordinal.ToString(CultureInfo.InvariantCulture) : key;
     }
 
     public static string CornerKey(string axisA, int dirA, string axisB, int dirB) =>
@@ -1175,6 +1243,7 @@ internal static class ViarioEngine
                     curve.OrigStart = e0 > 0 ? SOnCurve(ctx, curve, 0.0) : 0.0;
                     curve.OrigEnd = e1 > 0 ? SOnCurve(ctx, curve, axis.Length) : p.Length;
                     ctx.Curves[(i, side, level)] = curve;
+                    ctx.Result.Offsets[(ctx.Axes[i].Key, side, level)] = offsetAt;
                 }
             }
         }
@@ -1368,12 +1437,18 @@ internal static class ViarioEngine
             {
                 V2 a = c1.P.PointAt(li.Dir > 0 ? c1.OrigStart : c1.OrigEnd);
                 V2 b = c2.P.PointAt(lj.Dir > 0 ? c2.OrigStart : c2.OrigEnd);
-                if (V2.Dist(a, b) > 1e-6)
+                bool apart = V2.Dist(a, b) > 1e-6;
+                if (apart)
                     ctx.Pieces[(int)level].Add(Seg.Line(a, b));
+                AddTurn(apart ? Seg.Line(a, b) : null, a);
             }
 
             return;
         }
+
+        void AddTurn(Seg? seg, V2 point) => ctx.Result.Turns.Add(new TurnPiece(
+            level, ctx.Result.Nodes.Count - 1, key, ctx.Axes[li.Axis].Key, sideI, li.Dir, ctx.Axes[lj.Axis].Key, sideJ, lj.Dir,
+            seg, point, c1.Visible || c2.Visible, concave));
 
         RoadSection si = ctx.Axes[li.Axis].Section;
         RoadSection sj = ctx.Axes[lj.Axis].Section;
@@ -1466,6 +1541,7 @@ internal static class ViarioEngine
             });
         }
 
+        AddTurn(arc, x.Value.P);
         QueueRemoval(ctx, c1, li, t1);
         QueueRemoval(ctx, c2, lj, t2);
     }

@@ -8,6 +8,18 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 26/12/2026 - nuvem - 2.226.0 (Viario 0.20.0): cruzamento em 3D ao vivo
+
+- Continuacao da meta do Heyvid para o Viario (video do InfraGrid 3D). Painel com a vista 3D da rede (caixa 3D, `C3DVIARIO3D`), refeita durante o desenho e o arraste dos eixos, com raio, elevacao, rampa, caimento e ponto baixo; raio editavel no proprio 3D; via principal e ligacao (bordo ou eixo) por intersecao.
+- C# puro (sem Civil, com testes): `ViarioRelevo.cs` (greides, encontro das vias, elevacao de cada linha), `ViarioTriangulacao.cs` (Delaunay com breaklines), `ViarioMalha.cs` (malha fechada com degraus do meio-fio), `ViarioCena3D.cs`, `ViarioRede3D.cs` (pacote pronto, rotulos, camera) e `ViarioQuadro3D.cs` (desenho por software com profundidade). WPF: `ViarioVista3D.cs`, `ViarioPanel.Relevo.cs`.
+- Leitura do Civil em `ViarioRelevoFonte.cs`: layout profile do alinhamento do modulo ou de um alinhamento do projeto por cima do eixo; sem profile, Surface do terreno. Eventos em `ViarioSync` marcam o que mudou (alinhamento, profile, surface).
+- Opcoes gravadas no Xrecord `RELEVO` do dicionario do modulo (fora da assinatura da rede: mudar nao refaz a planta).
+- `ViarioEngine` passou a guardar a origem de cada linha (`LinePiece`, `TurnPiece`) sem mudar o resultado: 60 redes de teste identicas.
+- Conferido na nuvem: 100 testes, painel aberto e usado fora do Civil (Wine), 80 redes ao acaso sem contorno aberto.
+- Pendencias: teste sem tela dentro do Civil (Profile, Surface, gravacao); teste do Heyvid na tela; proxima versao = TinSurface e Profile dos curb returns acompanhando a rede; depois ponto de alargamento arrastado no bordo e superelevacao.
+
+---
+
 ## 26/12/2026 - nuvem - 2.225.0 (Viario 0.19.0): secao por faixas e corte ao vivo
 
 - Pesquisa do Autodesk Forma (Street Design) feita a pedido do Heyvid; ele escolheu comecar por "Secao por faixas + corte ao vivo". Meta dele para o Viario: video do InfraGrid 3D (cruzamento 3D que nasce ao desenhar a via); depois desta entrega vem o cruzamento em 3D ao vivo (elevacoes da rede pelo greide de cada eixo, amarracao no bordo ou no eixo da principal, Profile dos curb returns, Surface).

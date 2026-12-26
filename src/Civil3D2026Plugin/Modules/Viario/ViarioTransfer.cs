@@ -306,6 +306,19 @@ internal static class ViarioTransfer
                     ViarioStore.SaveReleased(tr, dst, merged);
                 }
 
+                // Via principal e ligacao de cada intersecao (vista 3D); os caimentos so vao para um destino sem rede.
+                RelevoOpcoes relief = ViarioStore.LoadRelevo(src), destRelief = destHadNetwork ? ViarioStore.LoadRelevo(dst) : relief.Clone();
+                if (!destHadNetwork)
+                    destRelief.Nos.Clear();
+                foreach ((string key, NoRelevo no) in relief.Nos)
+                {
+                    if (RemapNodeKey(key, handleMap) is string nk)
+                        destRelief.Nos[nk] = no with { Principal = handleMap.TryGetValue(no.Principal, out string? main) ? main : "" };
+                }
+
+                if (destRelief.Marca() != ViarioStore.LoadRelevo(dst).Marca())
+                    ViarioStore.SaveRelevo(tr, dst, destRelief);
+
                 // Configuracao e atualizacao automatica: so num destino sem rede (nao mexe no que ja esta la).
                 if (!destHadNetwork)
                 {
@@ -410,6 +423,21 @@ internal static class ViarioTransfer
         }
 
         return mapped[0] + "|" + mapped[1];
+    }
+
+    /// <summary>Chave de intersecao "A|B#2" com os handles novos (null quando algum eixo ficou de fora).</summary>
+    private static string? RemapNodeKey(string key, IReadOnlyDictionary<string, string> handleMap)
+    {
+        int cut = key.IndexOf('#');
+        List<string> mapped = new();
+        foreach (string p in (cut < 0 ? key : key[..cut]).Split('|'))
+        {
+            if (!handleMap.TryGetValue(p, out string? nh))
+                return null;
+            mapped.Add(nh);
+        }
+
+        return string.Join("|", mapped.OrderBy(k => k, StringComparer.Ordinal)) + (cut < 0 ? "" : key[cut..]);
     }
 
     /// <summary>Mesma secao (medidas, lados, tipo, faixas e velocidade), independentemente do codigo e do nome.</summary>

@@ -191,6 +191,7 @@ internal static class ViarioSync
             doc.CommandFailed -= OnCommandStopped;
             States.Remove(db);
             ViarioCivil.Forget(db);
+            ViarioRelevoFonte.Esquecer(db);
         }
         catch
         {
@@ -222,7 +223,10 @@ internal static class ViarioSync
         {
             AcadDb.DBObject obj = e.DBObject;
             if (!IsCandidate(obj))
+            {
+                ViarioRelevoFonte.Tocado(obj, lista: true);
                 return;
+            }
 
             DbState state = State(obj.Database);
             state.AxisCache.Remove(obj.ObjectId);
@@ -277,7 +281,10 @@ internal static class ViarioSync
         {
             AcadDb.DBObject obj = e.DBObject;
             if (!IsCandidate(obj))
+            {
+                ViarioRelevoFonte.Tocado(obj, lista: false);
                 return;
+            }
 
             DbState state = State(obj.Database);
             state.AxisCache.Remove(obj.ObjectId);
@@ -313,7 +320,10 @@ internal static class ViarioSync
         {
             AcadDb.DBObject obj = e.DBObject;
             if (!IsCandidate(obj))
+            {
+                ViarioRelevoFonte.Tocado(obj, lista: true);
                 return;
+            }
 
             DbState state = State(obj.Database);
             state.AxisCache.Remove(obj.ObjectId);
@@ -415,11 +425,16 @@ internal static class ViarioSync
 
     private static void OnCommandWillStart(object? sender, CommandEventArgs e) => ViarioGripPreview.Arm(e.GlobalCommandName);
 
-    private static void OnCommandStopped(object? sender, CommandEventArgs e) => ViarioGripPreview.Disarm();
+    private static void OnCommandStopped(object? sender, CommandEventArgs e)
+    {
+        ViarioGripPreview.Disarm();
+        ViarioPanel.FimAoVivo(cancelado: true);
+    }
 
     private static void OnCommandEnded(object? sender, CommandEventArgs e)
     {
         ViarioGripPreview.Disarm();
+        ViarioPanel.FimAoVivo(cancelado: false);
         if (sender is not Document doc || Suspended)
             return;
 
@@ -429,11 +444,13 @@ internal static class ViarioSync
             bool linesTouched = state.LinesTouched;
             state.LinesTouched = false;
 
+            ViarioPanel.ConferirRelevo();
             if (UndoCommands.Contains(e.GlobalCommandName))
             {
                 // A opcao salva pode ter sido desfeita junto; os objetos do Civil tambem (Gerar desfeito).
                 state.Auto = null;
                 ViarioCivil.Forget(doc.Database);
+                ViarioRelevoFonte.TudoMudou(doc.Database);
                 bool auto = IsAuto(doc.Database);
                 state.Dirty.Clear();
                 ViarioGripPreview.Invalidate();
@@ -488,6 +505,8 @@ internal static class ViarioSync
 
         try
         {
+            // Profile ou Surface mexido sem comando (Panorama, Toolspace).
+            ViarioPanel.ConferirRelevo();
             DbState state = State(doc.Database);
             if (!state.Pending)
                 return;

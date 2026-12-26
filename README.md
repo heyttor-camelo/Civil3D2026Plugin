@@ -483,7 +483,7 @@ nome, fundos, diametro, declividade, recobrimento e os resultados do calculo.
 - Corrigir pecas cortadas pela exportacao (ligado por padrao): a exportacao da Autodesk omite trechos de pecas do corredor em curvas fechadas de meio-fio e bico de ilha (secoes vizinhas que se cruzam). Depois da exportacao, os solidos do corredor sao gerados num banco temporario (o desenho nao muda), casados com as pecas do .ifc pelas propriedades (corredor, baseline, regiao, subassembly, codigo, lado) e, onde a peca do .ifc cobre menos area em planta que o solido, ela recebe a malha do solido. Classe, nome, GUID e propriedades ficam. O resumo mostra Pecas corrigidas: N.
 - `C3DCODESETIFC`: acerta o Code Set Style dos corredores para o IFC (cria o estilo de shape SARJETA e da estilo aos codes sem item; mostra a lista e pede Aplicar; U desfaz). Depois: Rebuild dos corredores e `C3DIFC`. A sarjeta passa a sair como IfcKerb em vez de peca generica.
 
-## Rede viaria (C3DVIARIO v0.19.1)
+## Rede viaria (C3DVIARIO v0.20.0)
 
 Modulo em `Modules/Viario`. Linhas da secao (bordo da pista, face e costas do meio-fio, alinhamento, canteiro central, ilhas) geradas a partir dos eixos, com intersecoes automaticas, esquinas concordadas, rotatorias e elementos de canalizacao.
 
@@ -491,6 +491,7 @@ Modulo em `Modules/Viario`. Linhas da secao (bordo da pista, face e costas do me
 C3DVIARIOPAINEL      -> explorador (estilo Project Explorer): ferramentas, arvore de objetos, grafico, propriedades e recomendacoes DNIT
 C3DVIARIOFAIXAS      -> secao faixa a faixa: clique na via (Enter = secao corrente) e monte rolamento, onibus, ciclofaixa, estacionamento, canteiro e calcada com largura e sentido, com o corte cotado na hora
 C3DVIARIOCORTE       -> corte ao vivo: o painel mostra o corte da via na estaca do cursor (no desenho ou na planta do painel)
+C3DVIARIO3D          -> cruzamento em 3D: o painel mostra a rede em 3D com as elevacoes, refeita enquanto um eixo e desenhado ou arrastado
 C3DVIARIOSINAL       -> [Gerar/Remover/Ocultar/Mostrar/Painel] sinalizacao horizontal previa num bloco unico (VIARIO-SINALIZACAO)
 C3DVIARIOHACHURA     -> [Gerar/Remover/PAdrao/Escala/SOlido/Blocos/Ocultar/Mostrar] hachura so do pavimento (furos: quadras, canteiros, ilhas), recortada em blocos de 500 m (Blocos); acompanha a rede refazendo so os blocos que mudam; vai para o fundo da ordem de desenho; avisos de contorno no C3DLOG
 C3DVIARIOPLACAS      -> [Importar/ATualizar/NOmear/Listar/Remover/Painel] placas de sinalizacao vertical no padrao do SinC (bloco T-xxx_SV com os 15 atributos e linha de chamada), amarradas ao eixo mais proximo (eixo, estaca, lado); nomeia os eixos pela rota/trecho das placas
@@ -508,7 +509,7 @@ C3DVIARIOELEMREMOVER -> remove um desses elementos
 C3DVIARIOCIVIL       -> [Gerar/Perfis/Remover] alinhamentos do Civil: eixos, bordos LD/LE e curb returns; Gerar [Tudo/Selecionar]; Perfis (terreno + greide no eixo, bordo do pavimento seguindo o greide)
 C3DVIARIOCOPIAR      -> copia eixos escolhidos (ou todos) para outro desenho aberto, com secoes, raios, faixas livres, ilhas eliminadas e configuracao; a rede e refeita la (hachura, sinalizacao, cotas, placas e Civil nao vao: gere de novo)
 C3DVIARIOILHA        -> elimina a ilha clicada (vira pavimento); [Restaurar/Todas] desfaz
-C3DVIARIOTESTE       -> autoteste: confere eixos, bordos e curb returns do Civil contra a rede (relatorio em %TEMP% e tests/viario/out)
+C3DVIARIOTESTE       -> autoteste: confere eixos, bordos e curb returns do Civil contra a rede, e as elevacoes e a malha da vista 3D (relatorio em %TEMP% e tests/viario/out)
 C3DVIARIODIAG        -> diagnostico (somente leitura) da API do Civil instalada
 C3DVIARIO            -> [Eixo/MOdelos/ADicionar/Secao/ATribuir/Raio/ROtatoria/ELementos/DEsvincular/REmover/ATUalizar/AUtomatico/CIvil/COPiar/SInalizacao/PLacas/ATRativos/COtar/HAchura/PAinel/Config]
 ```
@@ -516,6 +517,9 @@ C3DVIARIO            -> [Eixo/MOdelos/ADicionar/Secao/ATribuir/Raio/ROtatoria/EL
 - secao: pista, canteiro central, sarjeta, meio-fio, calcada e raio de esquina (na face do meio-fio; demais linhas concentricas); sarjeta, meio-fio e calcada podem existir so a esquerda, so a direita ou nos dois lados (no sentido do eixo);
 - secao por faixas (`C3DVIARIOFAIXAS` ou "Faixas..." no painel): a secao vira uma sequencia de faixas da esquerda para a direita, cada uma com tipo, largura e sentido; a soma delas alimenta a pista, o canteiro e as calcadas usadas no calculo da rede. "So neste eixo" cria uma secao so para a via clicada; "Voltar a faixas iguais" desfaz. O eixo fica no centro da pista, na divisao de sentidos ou no centro do canteiro. Largura disponivel (entre os alinhamentos): a janela, o corte e as recomendacoes mostram quanto falta quando a secao nao cabe;
 - corte ao vivo (caixa Corte no painel ou `C3DVIARIOCORTE`): corte medido na rede na estaca do cursor, com alargamento, conversao, abertura de canteiro, ilha e esquina na largura que tem ali; uma linha atravessada marca a estaca no desenho sem entrar no DWG; botao direito no corte abre Faixas e Zoom no desenho;
+- vista 3D (caixa 3D no painel ou `C3DVIARIO3D`): pista com caimento, sarjeta, meio-fio, calcada, canteiro e ilhas, refeitos a cada mudanca e durante o desenho ou o arraste de um eixo. Rotulos de raio (clique para mudar; Enter grava), elevacao, rampa, caimento e ponto baixo do meio-fio. Arrastar gira, botao do meio (ou Shift) move, roda aproxima, duplo clique enquadra, clique na planta leva o 3D para o lugar; botao direito: vistas, Perspective, Contours, Triangles, Vertical exaggeration e rotulos. Em rede grande so a regiao em volta do que se olha e montada. E so a vista: nao cria objeto no desenho;
+- elevacoes do 3D: o layout profile do alinhamento do eixo (o de `C3DVIARIOCIVIL > Perfis` ou o de um alinhamento do projeto que passe a ate 10 cm do eixo); sem profile, a Surface do terreno ao longo do eixo (automatica pelo nome e pela cobertura, ou fixada na Configuracao / botao direito no 3D); sem nenhum dos dois, rede plana. Via sem greide entre vias com greide segue as vizinhas. Editar a PVI, o alinhamento ou a Surface refaz o 3D no fim do comando;
+- encontro das vias no 3D: a principal (a que passa direto, de maior hierarquia e mais larga, ou a escolhida na ficha da intersecao) mantem greide e caimento; a secundaria ajusta o greide dela na transicao (Configuracao, 20 m) para chegar no bordo da pista da principal (`Primary Road Crown Maintained`) ou no eixo (`All Crowns Maintained`). A ficha da intersecao mostra a elevacao e a rampa de cada chegada, o ajuste do greide e os pontos baixos; a do eixo, de onde veio o greide e a maior rampa;
 - concordancia: eixo lancado com T/A guarda a marca "concordancia mantida"; ao mover um vertice (grip, STRETCH, MOVE) a cadeia e refeita a jusante (reta segue a direcao, arco tangente passa pelo vertice) e o preview da rede aparece durante o arraste; "Liberar" (comando ou painel) volta a edicao livre;
 - pontas: ponta de eixo a ate a distancia de captura (Config) de outro eixo vale como ligada (EXTEND/grip que para um pouco antes ou passa um pouco);
 - layers por elemento: `VIARIO-EIXO`, `VIARIO-PISTA`, `VIARIO-MF-FACE`, `VIARIO-MF-COSTAS`, `VIARIO-ALINHAMENTO`, `VIARIO-CANTEIRO`, `VIARIO-ILHA`;
@@ -539,7 +543,7 @@ Placas verticais (`C3DVIARIOPLACAS`, ver `docs/VIARIO-PLACAS.md`): le um catalog
 
 Atrativos turisticos (`C3DVIARIOATRATIVOS`): pontos de um KML/KMZ viram blocos `VIARIO-ATRATIVO` (circulo com hachura transparente, raio = escala do bloco, nome/categoria/lat/lon em atributos), listados no explorador com o eixo mais proximo e as placas que os indicam.
 
-O motor geometrico (`ViarioGeometry`, `ViarioEngine`, `ViarioElements`, `ViarioTemplates`, `ViarioSignage`, `ViarioFaixas`, `ViarioCorte`, `ViarioPerfilDesenho`) e C# puro, testavel fora do Civil 3D (`dotnet test tests/Viario.Engine.Tests`).
+O motor geometrico (`ViarioGeometry`, `ViarioEngine`, `ViarioElements`, `ViarioTemplates`, `ViarioSignage`, `ViarioFaixas`, `ViarioCorte`, `ViarioPerfilDesenho`, `ViarioRelevo`, `ViarioTriangulacao`, `ViarioMalha`, `ViarioRede3D`, `ViarioCena3D`, `ViarioQuadro3D`) e C# puro, testavel fora do Civil 3D (`dotnet test tests/Viario.Engine.Tests`).
 
 ## Visualizador de secao (C3DSECAO v0.4.0)
 

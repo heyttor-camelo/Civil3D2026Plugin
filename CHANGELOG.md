@@ -1,7 +1,20 @@
+## 2.226.0 - VIARIO v0.20.0: cruzamento em 3D ao vivo, com as elevacoes da rede
+
+- Referencia do Heyvid (26/12/2026): video do InfraGrid 3D, "isso e o que eu esperaria no civil 3d". Desenhar a via e ver o cruzamento nascer pronto em 3D, com raio, elevacao, rampa e caimento.
+- Painel viario: caixa 3D (ligada de fabrica) e comando `C3DVIARIO3D`. Pista com caimento, sarjeta, meio-fio, calcada, canteiro e ilhas em 3D, refeitos a cada mudanca e tambem durante o comando, enquanto o eixo e desenhado ou arrastado.
+- Rotulos no 3D: raio de cada esquina (clique para mudar; a previa acompanha a digitacao e Enter grava), elevacao, rampa de cada aproximacao, caimento da pista e ponto baixo do meio-fio (onde a agua para). Rampa acima da recomendada sai em vermelho.
+- Elevacoes: greide do layout profile do eixo (o do `C3DVIARIOCIVIL > Perfis` ou o de um alinhamento do projeto por cima do eixo, ate 10 cm); sem profile, a Surface do terreno ao longo do eixo, escolhida pelo nome e pela cobertura da rede ou fixada na Configuracao. Sem nenhum dos dois a rede aparece plana. Mudou a PVI, o alinhamento ou a Surface, o 3D se refaz no fim do comando.
+- Encontro das vias: a principal passa direto e a secundaria ajusta o greide nos ultimos metros. Em cada intersecao da para escolher a via principal e a ligacao: `Primary Road Crown Maintained` (a secundaria chega no bordo da pista da principal) ou `All Crowns Maintained` (chega no eixo). Pela ficha da intersecao ou pelo botao direito no 3D; a ficha mostra a elevacao e a rampa de cada chegada, quanto o greide foi ajustado e os pontos baixos. A ficha do eixo mostra de qual Profile ou Surface veio o greide, as elevacoes das pontas e a maior rampa com a estaca.
+- Navegacao: arrastar gira, botao do meio (ou Shift) move, roda aproxima, duplo clique enquadra; clique na planta leva o 3D para o lugar. Botao direito: Top e Isometric, Perspective, Contours, Triangles, Vertical exaggeration, rotulos e Surface do terreno.
+- Configuracao > Elevacoes: caimento da pista, da sarjeta e da calcada, alturas do meio-fio e do canteiro, transicao do greide da secundaria e ligacao padrao. Gravado no desenho e levado pelo `C3DVIARIOCOPIAR`.
+- Rede grande: a vista monta so a regiao em volta do que se olha.
+- `C3DVIARIOTESTE` confere tambem as elevacoes: greide de cada eixo contra o Profile do Civil, degrau no encontro das vias e contorno da malha 3D.
+- So a vista: nada disto cria objeto no desenho ainda. A planta nao muda (60 redes de teste com resultado identico ao da 2.225.1). Surface e Profile dos curb returns gravados no Civil ficam para a proxima versao.
+
 ## 2.225.1 - VIARIO v0.19.1 / UTILITARIOS v1.14.2: hachura com padrao (ANSI31) sem erro; janela de faixas em tela com escala
 
 - `C3DVIARIOHACHURA` > Gerar com padrao de linhas (ANSI31, o de fabrica) parava com `eInvalidInput`: o angulo era definido antes de o padrao existir na hachura nova. Agora o padrao vem primeiro, depois escala e angulo. SOLID ja funcionava. Defeito antigo (de 22/10/2026), achado no teste sem tela da 2.225.0.
-- `C3DUNIRHACHURAS`: mesma ordem corrigida ao criar a hachura unida.
+- `C3DUNIRHACHURAS`: mesmo erro ao criar a hachura unida, ate com SOLID (o comando nao terminava); corrigido do mesmo jeito.
 - Janela da secao por faixas: colunas, campos e desenho acompanham a escala da tela (em 125% e 150% o sentido saia cortado). No corte, o nome da faixa nao encosta mais na moldura do destaque.
 - 2.225.0 conferida sem tela dentro do Civil 3D (CAMELO): secao por faixas gravada e relida do DWG, rede refeita com lados de larguras diferentes (6,00 / 8,50 m conferidos nas polilinhas), sinalizacao com a layer vermelha, objetos do Civil (`C3DVIARIOTESTE` OK 17, FALHA 0), cotas por faixa, rede refeita ao mover o vertice e Undo.
 

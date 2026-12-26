@@ -108,6 +108,9 @@ public sealed class ViarioCommands
     [CommandMethod(C3DCommands.Viario.Corte, CommandFlags.Modal)]
     public void Corte() => Run(C3DCommands.Viario.Corte, ViarioPanel.CorteCommand);
 
+    [CommandMethod(C3DCommands.Viario.Vista3D, CommandFlags.Modal)]
+    public void Vista3D() => Run(C3DCommands.Viario.Vista3D, ViarioPanel.Vista3DCommand);
+
     [CommandMethod(C3DCommands.Viario.Cotar, CommandFlags.Modal)]
     public void Cotar() => Run(C3DCommands.Viario.Cotar, ViarioDimensions.Command);
 
@@ -511,7 +514,7 @@ public sealed class ViarioCommands
         // grande) ficam so no painel, para o comando nao calcular a rede inteira.
         bool auto = ViarioSync.IsAuto(doc.Database);
         bool hints = auto && command != C3DCommands.Viario.Teste && command != C3DCommands.Viario.Diag && command != C3DCommands.Viario.Painel &&
-                     command != C3DCommands.Viario.Copiar && command != C3DCommands.Viario.Corte;
+                     command != C3DCommands.Viario.Copiar && command != C3DCommands.Viario.Corte && command != C3DCommands.Viario.Vista3D;
         HashSet<string> before = hints ? HintKeys(doc) : new HashSet<string>();
 
         // Saidas (Civil, sinalizacao, hachura, cotas) seguem os eixos atuais; com a rede
@@ -2049,6 +2052,7 @@ internal static class ViarioPreview
     /// <summary>Linhas que mudam em relacao as existentes (com "within", so as que passam pela janela).</summary>
     public static void DrawChanges(WorldDraw draw, ViarioResult result, HashSet<string> existingKeys, Box2? within = null)
     {
+        ViarioPanel.AoVivo(result);
         foreach (OutputLine line in result.Lines)
         {
             if (within is Box2 box && !new GPath(line.Segs).Bounds().Intersects(box))

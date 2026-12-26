@@ -231,9 +231,19 @@ internal sealed class Seg
         return (t, q, V2.Dist(p, q));
     }
 
-    private Box2? _bounds;
+    // Marca separada da caixa: a vista 3D le a mesma geometria em outra thread.
+    private Box2 _bounds;
+    private volatile bool _hasBounds;
 
-    public Box2 Bounds() => _bounds ??= ComputeBounds();
+    public Box2 Bounds()
+    {
+        if (_hasBounds)
+            return _bounds;
+        Box2 box = ComputeBounds();
+        _bounds = box;
+        _hasBounds = true;
+        return box;
+    }
 
     private Box2 ComputeBounds()
     {
@@ -345,7 +355,8 @@ internal sealed class GPath
     // projecoes em eixos longos (polilinhas de GIS com milhares de vertices) perto de
     // lineares, com o mesmo resultado da varredura completa.
     private const int ChunkSize = 16;
-    private Box2? _box;
+    private Box2 _box;
+    private volatile bool _hasBox;
     private Box2[]? _segBoxes;
     private Box2[]? _chunkBoxes;
 
@@ -555,13 +566,14 @@ internal sealed class GPath
 
     public Box2 Bounds()
     {
-        if (_box is Box2 cached)
-            return cached;
+        if (_hasBox)
+            return _box;
 
         Box2 box = Box2.Empty;
         foreach (Box2 b in SegBoxes)
             box = box.Union(b);
         _box = box;
+        _hasBox = true;
         return box;
     }
 

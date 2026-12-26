@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Autodesk.AutoCAD.ApplicationServices;
 
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
@@ -20,13 +21,21 @@ internal sealed partial class ViarioPanel
     private WC.Grid _monitor = new();
     private WC.Border _bordaPlanta = new();
     private WC.Border _bordaCorte = new();
-    private WC.GridSplitter _divisor = new();
+    private WC.GridSplitter _divisor = new(), _divisor2 = new();
     private WC.CheckBox _caixaCorte = new();
     private VistaPerfil _vistaCorte = new();
 
     /// <summary>Por cima da planta: a linha do corte, movida sem redesenhar a rede.</summary>
     private WC.Canvas _marca = new();
-    private bool? _ladoALado;
+    private Arranjo? _arranjo;
+
+    /// <summary>Como as vistas dividem o monitor: em colunas, em linhas ou o 3D ao lado das outras duas.</summary>
+    private enum Arranjo
+    {
+        Colunas,
+        Linhas,
+        Misto
+    }
 
     // Estaca do corte (fica a ultima quando o cursor sai da via).
     private string? _corteEixo;
@@ -52,7 +61,7 @@ internal sealed partial class ViarioPanel
     }
 
     // ------------------------------------------------------------------
-    // Monitor: planta | corte
+    // Monitor: planta | 3D | corte
     // ------------------------------------------------------------------
 
     private SW.UIElement MontarMonitor()
@@ -91,53 +100,110 @@ internal sealed partial class ViarioPanel
         };
         _bordaCorte = new WC.Border { BorderBrush = T.Line, BorderThickness = new SW.Thickness(1), Background = GraphicBack, Child = _vistaCorte };
         _divisor = new WC.GridSplitter { Background = T.Back, ResizeBehavior = WC.GridResizeBehavior.PreviousAndNext };
+        _divisor2 = new WC.GridSplitter { Background = T.Back, ResizeBehavior = WC.GridResizeBehavior.PreviousAndNext };
 
         _monitor = new WC.Grid { Margin = new SW.Thickness(4, 0, 4, 0) };
-        _monitor.Children.Add(_bordaPlanta);
-        _monitor.Children.Add(_divisor);
-        _monitor.Children.Add(_bordaCorte);
+        foreach (SW.UIElement e in new SW.UIElement[] { _bordaPlanta, _divisor, MontarVista3D(), _divisor2, _bordaCorte })
+            _monitor.Children.Add(e);
         _monitor.SizeChanged += (_, _) => ArrumarMonitor();
-        _ladoALado = null;
+        _arranjo = null;
         ArrumarMonitor();
         return _monitor;
     }
 
-    /// <summary>Corte ao lado da planta; com a vista alta (tela cheia), embaixo dela.</summary>
+    /// <summary>
+    /// Divide o monitor entre as vistas ligadas. Baixo e largo, uma ao lado da outra; com espaco (tela cheia), o 3D
+    /// fica grande ao lado da planta e do corte.
+    /// </summary>
     private void ArrumarMonitor(bool refazer = false)
     {
-        bool lado = _monitor.ActualHeight < 1 || _monitor.ActualWidth > _monitor.ActualHeight * 1.9;
-        if (!refazer && _ladoALado == lado)
+        double w = _monitor.ActualWidth, h = _monitor.ActualHeight;
+        bool largo = h < 1 || w > h * 1.9;
+        Arranjo arranjo = _3dLigado && _corteLigado
+            ? w > h * 1.1 && h > 420 ? Arranjo.Misto : largo ? Arranjo.Colunas : Arranjo.Linhas
+            : largo || (_3dLigado && w > h * 1.1) ? Arranjo.Colunas : Arranjo.Linhas;
+        if (!refazer && _arranjo == arranjo)
             return;
-        _ladoALado = lado;
+        _arranjo = arranjo;
 
         _monitor.ColumnDefinitions.Clear();
         _monitor.RowDefinitions.Clear();
-        _divisor.Visibility = _bordaCorte.Visibility = _corteLigado ? SW.Visibility.Visible : SW.Visibility.Collapsed;
-        int c = 0, r = 0;
-        if (_corteLigado)
+        foreach (SW.UIElement e in _monitor.Children)
         {
-            SW.GridLength[] partes = { new(1, SW.GridUnitType.Star), new(5), new(1, SW.GridUnitType.Star) };
-            foreach (SW.GridLength p in partes)
-            {
-                if (lado)
-                    _monitor.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = p, MinWidth = p.IsStar ? 160 : 0 });
-                else
-                    _monitor.RowDefinitions.Add(new WC.RowDefinition { Height = p, MinHeight = p.IsStar ? 120 : 0 });
-            }
-
-            _divisor.ResizeDirection = lado ? WC.GridResizeDirection.Columns : WC.GridResizeDirection.Rows;
-            _divisor.Width = lado ? 5 : double.NaN;
-            _divisor.Height = lado ? double.NaN : 5;
-            _divisor.HorizontalAlignment = SW.HorizontalAlignment.Stretch;
-            _divisor.VerticalAlignment = SW.VerticalAlignment.Stretch;
-            c = lado ? 1 : 0;
-            r = lado ? 0 : 1;
+            WC.Grid.SetColumn(e, 0);
+            WC.Grid.SetRow(e, 0);
+            WC.Grid.SetRowSpan(e, 1);
         }
 
-        WC.Grid.SetColumn(_divisor, c);
-        WC.Grid.SetRow(_divisor, r);
-        WC.Grid.SetColumn(_bordaCorte, 2 * c);
-        WC.Grid.SetRow(_bordaCorte, 2 * r);
+        _borda3D.Visibility = _3dLigado ? SW.Visibility.Visible : SW.Visibility.Collapsed;
+        _bordaCorte.Visibility = _corteLigado ? SW.Visibility.Visible : SW.Visibility.Collapsed;
+        _divisor.Visibility = _3dLigado || _corteLigado ? SW.Visibility.Visible : SW.Visibility.Collapsed;
+        _divisor2.Visibility = _3dLigado && _corteLigado ? SW.Visibility.Visible : SW.Visibility.Collapsed;
+
+        void Coluna(double parte) => _monitor.ColumnDefinitions.Add(new WC.ColumnDefinition
+        {
+            Width = parte > 0 ? new SW.GridLength(parte, SW.GridUnitType.Star) : new SW.GridLength(5), MinWidth = parte > 0 ? 140 : 0
+        });
+        void Linha(double parte) => _monitor.RowDefinitions.Add(new WC.RowDefinition
+        {
+            Height = parte > 0 ? new SW.GridLength(parte, SW.GridUnitType.Star) : new SW.GridLength(5), MinHeight = parte > 0 ? 90 : 0
+        });
+        void Divisor(WC.GridSplitter d, bool entreColunas)
+        {
+            d.ResizeDirection = entreColunas ? WC.GridResizeDirection.Columns : WC.GridResizeDirection.Rows;
+            d.Width = entreColunas ? 5 : double.NaN;
+            d.Height = entreColunas ? double.NaN : 5;
+            d.HorizontalAlignment = SW.HorizontalAlignment.Stretch;
+            d.VerticalAlignment = SW.VerticalAlignment.Stretch;
+        }
+
+        if (arranjo == Arranjo.Misto)
+        {
+            Coluna(1.0);
+            Coluna(0);
+            Coluna(1.45);
+            Linha(1.0);
+            Linha(0);
+            Linha(0.8);
+            Divisor(_divisor, true);
+            Divisor(_divisor2, false);
+            WC.Grid.SetColumn(_divisor, 1);
+            WC.Grid.SetRowSpan(_divisor, 3);
+            WC.Grid.SetRow(_divisor2, 1);
+            WC.Grid.SetRow(_bordaCorte, 2);
+            WC.Grid.SetColumn(_borda3D, 2);
+            WC.Grid.SetRowSpan(_borda3D, 3);
+            return;
+        }
+
+        // Em fila: planta, 3D e corte, os que estiverem ligados.
+        bool colunas = arranjo == Arranjo.Colunas;
+        List<(SW.UIElement Vista, double Parte)> fila = new() { (_bordaPlanta, 1.0) };
+        if (_3dLigado)
+            fila.Add((_borda3D, 1.35));
+        if (_corteLigado)
+            fila.Add((_bordaCorte, 1.0));
+        WC.GridSplitter[] divisores = { _divisor, _divisor2 };
+        for (int k = 0; k < fila.Count; k++)
+        {
+            if (k > 0)
+            {
+                if (colunas)
+                    Coluna(0);
+                else
+                    Linha(0);
+                Divisor(divisores[k - 1], colunas);
+                (colunas ? (Action<SW.UIElement, int>)WC.Grid.SetColumn : WC.Grid.SetRow)(divisores[k - 1], (2 * k) - 1);
+            }
+
+            if (fila.Count == 1)
+                break;
+            if (colunas)
+                Coluna(fila[k].Parte);
+            else
+                Linha(fila[k].Parte);
+            (colunas ? (Action<SW.UIElement, int>)WC.Grid.SetColumn : WC.Grid.SetRow)(fila[k].Vista, 2 * k);
+        }
     }
 
     private void LigarCorte(bool ligado)
@@ -246,6 +312,7 @@ internal sealed partial class ViarioPanel
     /// <summary>Linha do corte por cima da planta, com a estaca.</summary>
     private void MarcarCorte()
     {
+        Destacar3D();
         _marca.Children.Clear();
         if (!_corteLigado || _sectionView || _vScale <= 0 || LinhaDoCorte() is not (V2 de, V2 ate))
             return;

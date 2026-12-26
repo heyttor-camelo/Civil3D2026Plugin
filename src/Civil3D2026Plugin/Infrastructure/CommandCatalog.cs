@@ -356,6 +356,8 @@ public static class CommandCatalog
                         "Clique na via e monte a secao faixa a faixa (rolamento, onibus, ciclofaixa, estacionamento, canteiro, calcada), com largura, sentido e o corte cotado na hora; avisa quando passa da largura disponivel."),
                     new CommandDefinition(C3DCommands.Viario.Corte, "Corte ao vivo",
                         "Painel viario com o corte transversal da via na estaca do cursor, medido na rede: alargamentos, conversoes, ilhas e esquinas aparecem com a largura que tem ali."),
+                    new CommandDefinition(C3DCommands.Viario.Vista3D, "Cruzamento em 3D",
+                        "Painel viario com a rede em 3D, refeita enquanto voce desenha ou arrasta um eixo: elevacoes pelo Profile ou pela Surface, raios, rampas, caimentos e pontos baixos; o raio muda no proprio 3D."),
                     new CommandDefinition(C3DCommands.Viario.Raio, "Raio de esquina",
                         "Muda o raio de uma esquina, de uma ilha inteira ou de todas as esquinas de um eixo, arrastando o mouse com preview."),
                     new CommandDefinition(C3DCommands.Viario.Modelos, "Modelos de intersecao",

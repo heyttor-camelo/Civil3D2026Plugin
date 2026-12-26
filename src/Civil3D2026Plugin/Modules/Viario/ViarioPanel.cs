@@ -204,6 +204,7 @@ internal sealed partial class ViarioPanel : SW.Window
     private double _zoom = 1;
     private V2 _pan = new(0, 0);
     private SW.Point? _dragFrom;
+    private SW.Point _dragStart;
 
     private Action? _render;
     private Row? _current;
@@ -357,8 +358,9 @@ internal sealed partial class ViarioPanel : SW.Window
             return;
         }
 
-        // Outro desenho: a estaca do corte era do anterior.
+        // Outro desenho: a estaca do corte e a vista 3D eram do anterior.
         _instance._corteEixo = null;
+        _instance.Limpar3D();
         NotifyChanged(e.Document);
     }
 
@@ -465,13 +467,18 @@ internal sealed partial class ViarioPanel : SW.Window
                 return;
             }
 
-            _dragFrom = e.GetPosition(_graphic);
+            _dragFrom = _dragStart = e.GetPosition(_graphic);
             _graphic.CaptureMouse();
         };
-        _graphic.MouseUp += (_, _) =>
+        _graphic.MouseUp += (_, e) =>
         {
+            // Clique sem arrastar: o 3D vai para aquele lugar.
+            SW.Point p = e.GetPosition(_graphic);
+            bool click = _dragFrom is not null && e.ChangedButton == WI.MouseButton.Left && (p - _dragStart).Length < 3.0;
             _dragFrom = null;
             _graphic.ReleaseMouseCapture();
+            if (click && !_sectionView && _vScale > 0)
+                Levar3D(ToWorld(p));
         };
         WC.DockPanel graphicBar = new() { Margin = new SW.Thickness(4, 0, 4, 0), Background = T.Header, Height = 24 };
         WC.StackPanel toggles = new() { Orientation = WC.Orientation.Horizontal };
@@ -479,6 +486,9 @@ internal sealed partial class ViarioPanel : SW.Window
         toggles.Children.Add(Toggle("Eixos", () => _showAxes, v => _showAxes = v));
         _caixaCorte = Toggle("Corte", () => _corteLigado, LigarCorte);
         _caixaCorte.ToolTip = "Corte transversal na estaca do cursor, no desenho ou na planta.";
+        _caixa3D = Toggle("3D", () => _3dLigado, Ligar3D);
+        _caixa3D.ToolTip = "Rede em 3D com as elevacoes; muda enquanto o eixo e desenhado ou arrastado.";
+        toggles.Children.Add(_caixa3D);
         toggles.Children.Add(_caixaCorte);
         toggles.Children.Add(TextMenu());
         WC.DockPanel.SetDock(toggles, WC.Dock.Left);
@@ -1443,6 +1453,7 @@ internal sealed partial class ViarioPanel : SW.Window
             _settings = ViarioStore.LoadSettings(db);
             _engine = ViarioSync.EngineSettingsFor(db);
             _signage = ViarioStore.LoadSignage(db);
+            _relevoOpcoes = ViarioStore.LoadRelevo(db);
             _ownNames = ViarioSync.AxisNames(db, _axes.Select(a => a.Key));
             _civilActive = ViarioCivil.IsActive(db);
             _names = _civilActive ? ViarioCivil.AxisNames(db) : new Dictionary<string, string>();
@@ -1470,10 +1481,12 @@ internal sealed partial class ViarioPanel : SW.Window
         }
 
         Title = $"Rede viaria - Explorador [{System.IO.Path.GetFileName(doc.Name)}]";
+        LargarAoVivo();
         UpdateAutoButton();
         FillCategories();
         FillList();
         RefazerCorte();
+        Agendar3D();
     }
 
     private int CountFor(string category) => category switch
@@ -2249,6 +2262,13 @@ internal sealed partial class ViarioPanel : SW.Window
         _zoom = 1;
         _pan = new V2(0, 0);
         BuildTabs();
+
+        // O 3D acompanha o item escolhido (e fica onde esta quando a lista so foi relida).
+        string line = _category + "|" + _selectedRow;
+        if (_current is null || line == _focoLinha)
+            return;
+        _focoLinha = line;
+        Agendar3D(enquadrar: true);
     }
 
     private bool _f1Ligado;
@@ -2260,6 +2280,8 @@ internal sealed partial class ViarioPanel : SW.Window
         string texto =
             "Barra de comandos: pouse o cursor em cada botao para ver o que faz e os passos.\n\n" +
             "Vista: roda = zoom, arrastar = mover, duplo clique = enquadrar. Menu Textos liga e desliga os textos da vista.\n" +
+            "3D: arrastar = girar, botao do meio (ou Shift) = mover, roda = zoom no cursor, duplo clique = enquadrar. Clique na planta leva o 3D " +
+            "para aquele lugar. Clique num raio (R) para mudar o valor; Enter grava. Botao direito: vistas, rotulos, contours e escala vertical.\n" +
             "Corte: com a caixa Corte marcada, o cursor sobre uma via (no desenho ou na planta) mostra o corte medido naquela estaca. " +
             "Se a secao passa da largura disponivel, a cota fica vermelha com quanto falta. Botao direito no corte: Faixas e Zoom no desenho.\n" +
             "Lista: clique mostra o item na vista; duplo clique da zoom no desenho; caixas de marcar escolhem os itens para acoes em lote " +
@@ -2520,6 +2542,7 @@ internal sealed partial class ViarioPanel : SW.Window
         _actions = new WC.WrapPanel { Margin = new SW.Thickness(4) };
         _fields.Clear();
         _render = null;
+        _fichaRelevo = null;
 
         switch (_current?.Data)
         {
@@ -2617,13 +2640,15 @@ internal sealed partial class ViarioPanel : SW.Window
         return row;
     }
 
-    private void Prop(string label, string value)
+    private void Prop(string label, string value) => _props.Children.Add(TextRow(label, value));
+
+    private WC.Grid TextRow(string label, string value)
     {
         WC.Grid row = PropRow(label);
         WC.TextBlock text = new() { Text = value, Margin = new SW.Thickness(4, 2, 4, 2), TextWrapping = SW.TextWrapping.Wrap, Foreground = T.Text };
         WC.Grid.SetColumn(text, 1);
         row.Children.Add(text);
-        _props.Children.Add(row);
+        return row;
     }
 
     private WC.TextBox EditProp(string key, string label, string value)
@@ -2988,6 +3013,7 @@ internal sealed partial class ViarioPanel : SW.Window
         Prop("Raio de esquina", a.Radius is double r ? N(r) + " m (do eixo)" : N(a.Section.Raio) + " m (da secao)");
         if (_names.TryGetValue(a.Key, out string? civil))
             Prop("Alinhamento do Civil", civil);
+        FichaDoEixo(a);
 
         Act("Zoom", ZoomCurrent, true);
         Act("Selecionar", () => SelectAxis(a));
@@ -3568,6 +3594,7 @@ internal sealed partial class ViarioPanel : SW.Window
         Prop("Eixos", string.Join(", ", nd.AxisKeys.Select(AxisLabel)));
         Prop("Raios", corners.Count == 0 ? "-" : string.Join("; ", corners.Select(c => N(c.Radius))));
         Prop("Coordenadas", $"{N(nd.Point.X)} ; {N(nd.Point.Y)}");
+        FichaDoNo(nd);
         Category("Referencia (IPR-718 8.4.1)");
         Prop("Angulo entre vias", "ideal 75 - 90 graus; abaixo de 60, realinhar");
         Prop("Greide na chegada", "evitar > 3%, max. 6%");
@@ -4399,6 +4426,7 @@ internal sealed partial class ViarioPanel : SW.Window
         EditProp("Capture", "Captura das pontas (m, 0 = nao)", N(_settings.Capture));
         Category("Canteiro");
         EditProp("MedianSetback", "Recuo do nariz do canteiro (m)", N(_settings.MedianSetback));
+        FichaDasElevacoes();
         Category("Cotas das faixas (C3DVIARIOCOTAR)");
         List<(string, string)> styles = new() { ("corrente do desenho", "") };
         try
@@ -4428,7 +4456,8 @@ internal sealed partial class ViarioPanel : SW.Window
         {
             double? snap = Number("SnapTolerance", 1e-6), capture = Number("Capture"), setback = Number("MedianSetback"), cotaEscala = Number("CotaEscala");
             double? hEsc = Number("HachuraEscala", 1e-6), hAng = Number("HachuraAngulo", -360), hTr = Number("HachuraTransparencia"), hBl = Number("HachuraBloco");
-            if (snap is null || capture is null || setback is null || cotaEscala is null || hEsc is null || hAng is null || hTr is null || hBl is null)
+            RelevoOpcoes? relevo = LerElevacoes();
+            if (snap is null || capture is null || setback is null || cotaEscala is null || hEsc is null || hAng is null || hTr is null || hBl is null || relevo is null)
             {
                 Say("Corrija os valores em vermelho.");
                 return;
@@ -4450,6 +4479,7 @@ internal sealed partial class ViarioPanel : SW.Window
                 using (AcadDb.Transaction tr = db.TransactionManager.StartTransaction())
                 {
                     ViarioStore.SaveSettings(tr, db, _settings);
+                    ViarioStore.SaveRelevo(tr, db, relevo);
                     tr.Commit();
                 }
 
@@ -4796,6 +4826,7 @@ internal sealed partial class ViarioPanel : SW.Window
 
     private void RenderMap(Box2? focus, Action<Shapes>? extra)
     {
+        _foco = focus;
         Shapes sh = NetworkShapes();
         extra?.Invoke(sh);
         Draw(sh, focus);
