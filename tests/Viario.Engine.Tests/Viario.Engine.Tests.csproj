@@ -36,6 +36,7 @@
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioQuadro3D.cs" Link="Viario\ViarioQuadro3D.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioCena3D.cs" Link="Viario\ViarioCena3D.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioRede3D.cs" Link="Viario\ViarioRede3D.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioSuperficie.cs" Link="Viario\ViarioSuperficie.cs" />
   </ItemGroup>
 
   <ItemGroup>
