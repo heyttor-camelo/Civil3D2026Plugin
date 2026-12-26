@@ -1,3 +1,10 @@
+## 2.225.1 - VIARIO v0.19.1 / UTILITARIOS v1.14.2: hachura com padrao (ANSI31) sem erro; janela de faixas em tela com escala
+
+- `C3DVIARIOHACHURA` > Gerar com padrao de linhas (ANSI31, o de fabrica) parava com `eInvalidInput`: o angulo era definido antes de o padrao existir na hachura nova. Agora o padrao vem primeiro, depois escala e angulo. SOLID ja funcionava. Defeito antigo (de 22/10/2026), achado no teste sem tela da 2.225.0.
+- `C3DUNIRHACHURAS`: mesma ordem corrigida ao criar a hachura unida.
+- Janela da secao por faixas: colunas, campos e desenho acompanham a escala da tela (em 125% e 150% o sentido saia cortado). No corte, o nome da faixa nao encosta mais na moldura do destaque.
+- 2.225.0 conferida sem tela dentro do Civil 3D (CAMELO): secao por faixas gravada e relida do DWG, rede refeita com lados de larguras diferentes (6,00 / 8,50 m conferidos nas polilinhas), sinalizacao com a layer vermelha, objetos do Civil (`C3DVIARIOTESTE` OK 17, FALHA 0), cotas por faixa, rede refeita ao mover o vertice e Undo.
+
 ## 2.225.0 - VIARIO v0.19.0: secao por faixas e corte ao vivo na estaca do cursor
 
 - Escolha do Heyvid em 26/12/2026, na pesquisa do Autodesk Forma: montar a secao com as faixas em sequencia e ver o corte na estaca do cursor.
@@ -11,7 +18,7 @@
 - Recomendacoes por faixa: rolamento e estacionamento (IPR-740), onibus (SeMob/WRI, Prioridade ao Onibus), ciclofaixa (MBST Vol. VIII), com a tabela em Consulta.
 - Rotatoria e modelos com anel: o raio usa o lado da ilha (esquerda) da secao; so muda em secao com lados diferentes.
 - Vista da secao tipo: uma cota por faixa; saiu a cota vertical "h" (mostrava a largura do meio-fio, nao a altura dele); "Cotas (secao)" no menu Textos liga e desliga as cotas inteiras.
-- Compilado e testado na nuvem (43 testes da geometria; janela aberta e usada fora do Civil). Nao testado dentro do Civil 3D.
+- Compilado e testado na nuvem (43 testes da geometria; janela aberta e usada fora do Civil). Conferencia dentro do Civil 3D: ver 2.225.1.
 
 ## 2.224.3 - PAVIMENTO v0.36.3: estacas das barras legiveis (a barra da faixa desce); teste na tela do Dynamic Input
 

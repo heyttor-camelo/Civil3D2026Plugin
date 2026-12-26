@@ -47,6 +47,8 @@ internal static class ViarioFaixasJanela
             "Aplicar", "Grava a seção e refaz a rede. U desfaz.");
         d.Form.AcceptButton = null; // Enter so confirma o numero digitado
         LogViewAtalho(d.Form);
+        float esc = d.Form.DeviceDpi / 96f;
+        int Px(int v) => (int)Math.Round(v * esc);
 
         // ---------------------------------------------------------------- estado
         List<Faixa> faixas = ViarioFaixas.DaSecao(secao);
@@ -65,7 +67,7 @@ internal static class ViarioFaixasJanela
         }
 
         // ---------------------------------------------------------------- controles
-        var vista = new Vista { MinimumSize = new SD.Size(700, 215), Dock = WF.DockStyle.Fill, Margin = new WF.Padding(0, 0, 0, 8) };
+        var vista = new Vista { MinimumSize = new SD.Size(Px(700), Px(215)), Dock = WF.DockStyle.Fill, Margin = new WF.Padding(0, 0, 0, 8) };
         d.Dica(vista, "Corte da seção, no sentido do eixo. Clique numa faixa para marcar a linha dela.");
 
         var grade = new WF.DataGridView
@@ -75,7 +77,7 @@ internal static class ViarioFaixasJanela
             ColumnHeadersHeightSizeMode = WF.DataGridViewColumnHeadersHeightSizeMode.AutoSize,
             BackgroundColor = SD.SystemColors.Window, BorderStyle = WF.BorderStyle.Fixed3D,
             SelectionMode = WF.DataGridViewSelectionMode.FullRowSelect, EditMode = WF.DataGridViewEditMode.EditOnKeystrokeOrF2,
-            MinimumSize = new SD.Size(340, 218), Margin = new WF.Padding(0), Dock = WF.DockStyle.Fill
+            MinimumSize = new SD.Size(Px(340), Px(218)), Margin = new WF.Padding(0), Dock = WF.DockStyle.Fill
         };
         var colFaixa = new WF.DataGridViewComboBoxColumn
         {
@@ -87,13 +89,13 @@ internal static class ViarioFaixasJanela
             colFaixa.Items.Add(ViarioFaixas.Nome(t));
         var colLargura = new WF.DataGridViewTextBoxColumn
         {
-            Name = "largura", HeaderText = "Largura (m)", Width = 84, SortMode = WF.DataGridViewColumnSortMode.NotSortable,
+            Name = "largura", HeaderText = "Largura (m)", Width = Px(84), SortMode = WF.DataGridViewColumnSortMode.NotSortable,
             ToolTipText = "Largura da faixa."
         };
         colLargura.DefaultCellStyle.Alignment = WF.DataGridViewContentAlignment.MiddleRight;
         var colSentido = new WF.DataGridViewComboBoxColumn
         {
-            Name = "sentido", HeaderText = "Sentido", Width = 104, FlatStyle = WF.FlatStyle.Flat, DisplayStyleForCurrentCellOnly = true,
+            Name = "sentido", HeaderText = "Sentido", Width = Px(104), FlatStyle = WF.FlatStyle.Flat, DisplayStyleForCurrentCellOnly = true,
             SortMode = WF.DataGridViewColumnSortMode.NotSortable, ToolTipText = "Sentido do tráfego em relação às estacas do eixo."
         };
         foreach (int s in new[] { 1, -1, 0 })
@@ -134,9 +136,9 @@ internal static class ViarioFaixasJanela
 
         setas.Anchor = WF.AnchorStyles.Left | WF.AnchorStyles.Right;
 
-        var nome = d.Dica(new WF.TextBox { Text = secao.Name, Width = 190 }, "Nome da seção.");
-        var eixo = d.Dica(new WF.ComboBox { DropDownStyle = WF.ComboBoxStyle.DropDownList, Width = 190 }, "Onde o eixo da via passa na seção.");
-        var largura = d.Dica(new WF.TextBox { Text = disponivel > 1e-3 ? N(disponivel) : "", Width = 80 },
+        var nome = d.Dica(new WF.TextBox { Text = secao.Name, Width = Px(190) }, "Nome da seção.");
+        var eixo = d.Dica(new WF.ComboBox { DropDownStyle = WF.ComboBoxStyle.DropDownList, Width = Px(190) }, "Onde o eixo da via passa na seção.");
+        var largura = d.Dica(new WF.TextBox { Text = disponivel > 1e-3 ? N(disponivel) : "", Width = Px(80) },
             "Distância entre os alinhamentos, para conferir se a seção cabe. Em branco = não conferir.");
         WF.TableLayoutPanel campos = DialogoNativo.Campos(
             (d.Rotulo("Seção", "Nome da seção."), nome),

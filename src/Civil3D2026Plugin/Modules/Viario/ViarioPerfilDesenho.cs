@@ -398,7 +398,7 @@ internal sealed class PerfilDesenho
         if (!o.Nomes || p.Tipo is TipoPeca.Sarjeta or TipoPeca.MeioFio)
             return;
         string nome = Nome(p);
-        if (LarguraDe(nome, 9) > px - 4)
+        if (LarguraDe(nome, 9) > px - 10)
             nome = NomeCurto(p);
         double largura = LarguraDe(nome, 9);
         if (nome.Length == 0 || largura > px - 2)

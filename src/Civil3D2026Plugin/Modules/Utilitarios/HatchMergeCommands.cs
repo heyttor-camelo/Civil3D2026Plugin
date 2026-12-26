@@ -437,14 +437,19 @@ public sealed class HatchMergeCommands
         }
         else
         {
-            h.PatternAngle = m.PatternAngle;
-            h.PatternScale = m.PatternScale;
             if (m.PatternType == HatchPatternType.UserDefined)
             {
                 h.PatternSpace = m.PatternSpace;
                 h.PatternDouble = m.PatternDouble;
             }
+            // Na hachura nova o AutoCAD so aceita o angulo depois que o padrao existe (antes: eInvalidInput).
             h.SetHatchPattern(m.PatternType, m.PatternName);
+            if (!m.IsSolidFill)
+            {
+                h.PatternScale = m.PatternScale;
+                h.PatternAngle = m.PatternAngle;
+                h.SetHatchPattern(m.PatternType, m.PatternName);
+            }
             h.Origin = m.Origin;
         }
         h.HatchStyle = HatchStyle.Normal;

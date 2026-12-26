@@ -62,13 +62,18 @@ internal static class ViarioHatchSync
     private static void ApplyStyle(AcadDb.Hatch hatch, ViarioStore.Settings settings)
     {
         bool solid = settings.HachuraSolida;
+        string name = PatternName(settings);
+
+        // Na hachura nova o AutoCAD so aceita o angulo depois que o padrao existe (antes: eInvalidInput).
+        // Com escala e angulo definidos, o padrao e aplicado de novo para as linhas sairem na medida.
+        hatch.SetHatchPattern(AcadDb.HatchPatternType.PreDefined, name);
         if (!solid)
         {
             hatch.PatternScale = ScaleOf(settings);
             hatch.PatternAngle = settings.HachuraAngulo * Math.PI / 180.0;
+            hatch.SetHatchPattern(AcadDb.HatchPatternType.PreDefined, name);
         }
 
-        hatch.SetHatchPattern(AcadDb.HatchPatternType.PreDefined, PatternName(settings));
         hatch.Transparency = solid
             ? new AcColors.Transparency((byte)Math.Round(255.0 * (100 - Math.Clamp(settings.HachuraTransparencia, 0, 90)) / 100.0))
             : new AcColors.Transparency(AcColors.TransparencyMethod.ByLayer);

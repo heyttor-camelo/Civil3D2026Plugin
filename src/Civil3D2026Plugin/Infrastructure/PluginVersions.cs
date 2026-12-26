@@ -6,7 +6,7 @@ namespace Civil3D2026Plugin.Infrastructure;
 /// </summary>
 public static class PluginVersions
 {
-    public const string Plugin = "2.225.0";
+    public const string Plugin = "2.225.1";
 
     public const string Hydro = "0.19.7";
     public const string DrenExcel = "5.2";
@@ -16,7 +16,7 @@ public static class PluginVersions
     public const string SolidArray = "1.3.0";
     public const string SolidLink = "1.4.0";
     public const string QuadroRuas = "1.0.0";
-    public const string Viario = "0.19.0";
+    public const string Viario = "0.19.1";
     public const string PlanVisibility = "1.5.0";
     /// <summary>Ordem dos Material Area Fill do Corridor em planta (C3DORDEMFILL).</summary>
     public const string FillOrder = "1.0.0";
@@ -26,7 +26,7 @@ public static class PluginVersions
     public const string PassagemRampa = "1.37.0";
     public const string CorridorSplit = "1.8.0";
     public const string LispTools = "1.3.0";
-    public const string Utilitarios = "1.14.1";
+    public const string Utilitarios = "1.14.2";
     public const string Layouts = "1.46.5";
     public const string Secao = "0.4.0";
     public const string Pavimento = "0.36.3";
