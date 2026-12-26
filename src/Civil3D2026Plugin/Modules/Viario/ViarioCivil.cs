@@ -32,6 +32,9 @@ internal static class ViarioCivil
     private const double Tol = 0.005;
     private const double VerifyTol = 0.03;
 
+    /// <summary>Bordo com as retas e os arcos do meio-fio (pontos arrastados), e nao offset do eixo.</summary>
+    private const string MethodLine = "LINHA";
+
     /// <summary>Trecho do curb return conectado sobre cada pai (o Civil exige > 0).</summary>
     private const double CurbOverlap = 0.5;
 
@@ -42,7 +45,7 @@ internal static class ViarioCivil
 
     internal sealed class Report
     {
-        public int AxesCreated, AxesUpdated, EdgesCreated, EdgesKept, CurbsCreated, CurbsKept, Erased;
+        public int AxesCreated, AxesUpdated, EdgesCreated, EdgesUpdated, EdgesKept, CurbsCreated, CurbsKept, Erased;
         public int CurbsConnected, CurbsSimple, CurbsFailed, EdgesFixed;
         public List<string> Messages { get; } = new();
         public string Styles { get; set; } = "";
@@ -60,13 +63,13 @@ internal static class ViarioCivil
         public Dictionary<CivilCurbPlan, AcadDb.ObjectId> CurbIds { get; init; } = new();
 
         /// <summary>Se algum alinhamento ou greide nasceu ou mudou.</summary>
-        public bool Changed => AxesCreated + AxesUpdated + EdgesCreated + CurbsCreated > 0 || Profiles is { GradeCreated: > 0 };
+        public bool Changed => AxesCreated + AxesUpdated + EdgesCreated + EdgesUpdated + CurbsCreated > 0 || Profiles is { GradeCreated: > 0 };
 
         /// <summary>Os mesmos alinhamentos com o relatorio em branco, para gravar de novo so os perfis.</summary>
         public Report SameObjects() => new() { Plan = Plan, AxisIds = AxisIds, EdgeIds = EdgeIds, CurbIds = CurbIds, Profiles = new() };
 
         public override string ToString() =>
-            $"Civil: eixos +{AxesCreated}/~{AxesUpdated} | bordos +{EdgesCreated} (mantidos {EdgesKept}, divergentes {EdgesFixed}) | " +
+            $"Civil: eixos +{AxesCreated}/~{AxesUpdated} | bordos +{EdgesCreated}/~{EdgesUpdated} (mantidos {EdgesKept}, divergentes {EdgesFixed}) | " +
             $"curb returns +{CurbsCreated} (mantidos {CurbsKept}; conectados {CurbsConnected}, simples {CurbsSimple}, falhas {CurbsFailed}) | removidos {Erased}" +
             (Profiles is null ? "" : "\n  " + Profiles);
     }
@@ -211,6 +214,16 @@ internal static class ViarioCivil
             keepEdge[e] = match;
         }
 
+        // Bordo com linha propria que mudou: refeito no mesmo alinhamento (perfil e target de Corridor continuam nele).
+        Dictionary<CivilEdgePlan, Tagged> redoEdge = new();
+        foreach (CivilEdgePlan e in plan.Edges.Where(e => e.Linha is not null && !keepEdge.ContainsKey(e)))
+        {
+            if (edgeTags.FirstOrDefault(t => !t.Used && t.Method == MethodLine && t.Kind == KindFor(e) && t.Key == e.AxisKey && t.Side == e.Side) is not Tagged t)
+                continue;
+            t.Used = true;
+            redoEdge[e] = t;
+        }
+
         // Curb returns: mantem se os dois bordos foram mantidos e a geometria confere.
         Dictionary<CivilCurbPlan, Tagged> keepCurb = new();
         List<Tagged> curbTags = existing.Where(t => t.Kind == KindCurb).ToList();
@@ -245,7 +258,7 @@ internal static class ViarioCivil
 
         // Nomes livres so depois das remocoes (trechos refeitos mantem o nome). Varre os
         // alinhamentos do desenho so se algo vai ser criado.
-        bool creates = plan.Axes.Any(a => !axisTags.ContainsKey(a.Key)) || plan.Edges.Any(e => !keepEdge.ContainsKey(e)) ||
+        bool creates = plan.Axes.Any(a => !axisTags.ContainsKey(a.Key)) || plan.Edges.Any(e => !keepEdge.ContainsKey(e) && !redoEdge.ContainsKey(e)) ||
                        plan.Curbs.Any(c => !keepCurb.ContainsKey(c));
         HashSet<string> names = creates ? AlignmentNames(tr, db) : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         report.Styles = $"estilo '{StyleName(tr, styleId)}', rotulos '{StyleName(tr, labelId)}'";
@@ -306,6 +319,14 @@ internal static class ViarioCivil
 
             try
             {
+                if (redoEdge.TryGetValue(e, out Tagged? redo))
+                {
+                    SetLine((CivilDb.Alignment)tr.GetObject(redo.Id, AcadDb.OpenMode.ForWrite), e, e.Linha!, report);
+                    edgeIds[e] = redo.Id;
+                    report.EdgesUpdated++;
+                    continue;
+                }
+
                 CivilDb.Alignment parent = (CivilDb.Alignment)tr.GetObject(parentId, AcadDb.OpenMode.ForRead);
                 AxisInput axis = planAxes[e.AxisKey];
                 double st0 = StationOf(parent, axis.Path.PointAt(e.S0), parent.StartingStation);
@@ -452,7 +473,7 @@ internal static class ViarioCivil
             if (t is null) { Fail($"eixo {axis.Key}: sem alinhamento"); fail++; continue; }
             seen.Add(t);
             CivilDb.Alignment al = (CivilDb.Alignment)tr.GetObject(t.Id, AcadDb.OpenMode.ForRead);
-            int bad = axis.Path.Segs.Count(sg => sg.Length > 1e-3 && !OnAlignment(al, sg.PointAt(0.5)));
+            int bad = Outside(al, axis.Path);
             double dl = Math.Abs(al.Length - axis.Path.Length);
             if (bad == 0 && dl < 0.01) { Ok($"{al.Name}: {axis.Path.Segs.Count} trecho(s), L={al.Length:0.###}"); ok++; }
             else { Fail($"{al.Name}: {bad} trecho(s) fora, dL={dl:0.###}"); fail++; }
@@ -465,6 +486,15 @@ internal static class ViarioCivil
             if (t is null) { Fail($"bordo {e.Code} do eixo {e.AxisKey}: nao existe"); fail++; continue; }
             seen.Add(t);
             CivilDb.Alignment al = (CivilDb.Alignment)tr.GetObject(t.Id, AcadDb.OpenMode.ForRead);
+            if (e.Linha is not null)
+            {
+                int bad = Outside(al, e.Linha);
+                double dl = Math.Abs(al.Length - e.Linha.Length);
+                if (bad == 0 && dl < 0.01) { Ok($"{al.Name} [{t.Method}] pontos no meio-fio, {e.Linha.Segs.Count} trecho(s), L={al.Length:0.###}"); ok++; }
+                else { Fail($"{al.Name} [{t.Method}]: {bad} trecho(s) fora, dL={dl:0.###}"); fail++; }
+                continue;
+            }
+
             AxisInput axis = byKey[e.AxisKey];
             bool plate = VerifyEdge(al, axis, e, out string why);
             string taper = string.Empty;
@@ -506,7 +536,7 @@ internal static class ViarioCivil
             int grades = all.Count(p => p.Role == ViarioCivilProfiles.RoleGrade);
             int terrain = all.Count(p => p.Role == ViarioCivilProfiles.RoleTerrain);
             int pav = all.Count(p => p.Role == ViarioCivilProfiles.RolePavement);
-            int calc = all.Count(p => p.Role == ViarioCivilProfiles.RolePavement && p.Method == "CALC");
+            int calc = all.Count(p => p.Role == ViarioCivilProfiles.RolePavement && p.Method != "OFFSET");
             int wantPav = plan.Axes.Sum(a => new[] { -1, +1 }.Count(side => plan.Edges.Any(e => e.AxisKey == a.Key && e.Side == side)));
             bool good = grades == plan.Axes.Count && (profiles.Surface.Length == 0 || terrain == plan.Axes.Count) && pav == wantPav;
             lines.Add($"{(good ? "OK   " : "FALHA")} Perfis: greides {grades}/{plan.Axes.Count}, terreno {terrain}" +
@@ -521,9 +551,10 @@ internal static class ViarioCivil
             else if (relevo is var (elevations, source))
             {
                 string text = ViarioCivilProfiles.Check(tr,
-                    from a in plan.Axes let t = existing.FirstOrDefault(x => x.Kind == KindAxis && x.Key == a.Key) where t is not null select (a, t.Id),
+                    (from a in plan.Axes let t = existing.FirstOrDefault(x => x.Kind == KindAxis && x.Key == a.Key) where t is not null select (a, t.Id)).ToList(),
                     from c in plan.Curbs let t = existing.FirstOrDefault(x => x.Kind == KindCurb && x.Key == c.Key) where t is not null select (c, t.Id),
-                    existing.Where(x => x.Kind is KindPav or KindEdge).Select(x => x.Id), elevations, source, out good);
+                    (from e in plan.Edges let t = existing.FirstOrDefault(x => x.Kind == KindFor(e) && x.Key == e.AxisKey && x.Side == e.Side) where t is not null select (e, t.Id)).ToList(),
+                    elevations, source, out good);
                 lines.Add($"{(good ? "OK   " : "FALHA")} {text}");
                 if (good) ok++; else fail++;
             }
@@ -620,6 +651,13 @@ internal static class ViarioCivil
         AcadDb.ObjectId parentId, double st0, double st1, string name, AcadDb.ObjectId siteId, AcadDb.ObjectId layerId,
         AcadDb.ObjectId styleId, AcadDb.ObjectId labelId, Report report)
     {
+        if (e.Linha is GPath linha)
+        {
+            AcadDb.ObjectId lineId = CreateTyped(cdoc, name, siteId, layerId, styleId, labelId, CivilDb.AlignmentType.Offset);
+            SetLine((CivilDb.Alignment)tr.GetObject(lineId, AcadDb.OpenMode.ForWrite), e, linha, report);
+            return lineId;
+        }
+
         string side = e.Side.ToString(CultureInfo.InvariantCulture);
         List<string> errors = new();
 
@@ -676,6 +714,15 @@ internal static class ViarioCivil
         }
 
         return AcadDb.ObjectId.Null;
+    }
+
+    /// <summary>Poe no alinhamento as retas e os arcos do meio-fio com pontos arrastados.</summary>
+    private static void SetLine(CivilDb.Alignment al, CivilEdgePlan e, GPath linha, Report report)
+    {
+        BuildEntities(al, linha);
+        al.Layer = e.IsPavement ? LayerPav : LayerEdge;
+        SetTag(al, KindFor(e), e.AxisKey, e.Side.ToString(CultureInfo.InvariantCulture), F(e.S0), F(e.S1), F(e.Offset), e.WidenKey, MethodLine);
+        CheckPath(al, linha, report);
     }
 
     private static void ApplyWidening(CivilDb.Alignment al, AxisInput axis, CivilEdgePlan e, CivilWidenRegion w, int variant)
@@ -1020,16 +1067,7 @@ internal static class ViarioCivil
         }
 
         // Alternativa: alinhamento do tipo CurbReturn com o arco fixo (o plugin mantem).
-        AcadDb.ObjectId simpleId;
-        try
-        {
-            simpleId = CivilDb.Alignment.Create(cdoc, name, siteId, layerId, styleId, labelId, CivilDb.AlignmentType.CurbReturn);
-        }
-        catch
-        {
-            simpleId = CivilDb.Alignment.Create(cdoc, name, siteId, layerId, styleId, labelId);
-        }
-
+        AcadDb.ObjectId simpleId = CreateTyped(cdoc, name, siteId, layerId, styleId, labelId, CivilDb.AlignmentType.CurbReturn);
         CivilDb.Alignment simple = (CivilDb.Alignment)tr.GetObject(simpleId, AcadDb.OpenMode.ForWrite);
         BuildEntities(simple, new GPath(new[] { c.Arc }));
         simple.Layer = LayerCurb;
@@ -1039,6 +1077,20 @@ internal static class ViarioCivil
         if (errors.Count > 0)
             report.Messages.Add($"Curb return {name}: conectado nao deu ({string.Join(" | ", errors.Take(3))}); criado simples.");
         return simpleId;
+    }
+
+    /// <summary>Alinhamento vazio do tipo dado (sem o tipo, se o Civil recusar).</summary>
+    private static AcadDb.ObjectId CreateTyped(CivilDocument cdoc, string name, AcadDb.ObjectId siteId, AcadDb.ObjectId layerId,
+        AcadDb.ObjectId styleId, AcadDb.ObjectId labelId, CivilDb.AlignmentType type)
+    {
+        try
+        {
+            return CivilDb.Alignment.Create(cdoc, name, siteId, layerId, styleId, labelId, type);
+        }
+        catch
+        {
+            return CivilDb.Alignment.Create(cdoc, name, siteId, layerId, styleId, labelId);
+        }
     }
 
     private static void CountPair(AcadDb.Transaction tr, CivilCurbPlan c, Dictionary<string, AcadDb.ObjectId> axisIds, Dictionary<string, int> crCount)
@@ -1198,12 +1250,15 @@ internal static class ViarioCivil
         return Math.Abs(Math.Abs(arc.Delta) - Math.Abs(s.Sweep)) <= 1e-3;
     }
 
-    /// <summary>Confere o meio de cada trecho do caminho sobre o alinhamento.</summary>
+    /// <summary>Trechos do caminho com o meio fora do alinhamento.</summary>
+    private static int Outside(CivilDb.Alignment al, GPath path) =>
+        path.Segs.Count(sg => sg.Length > 1e-3 && !OnAlignment(al, sg.PointAt(0.5)));
+
     private static void CheckPath(CivilDb.Alignment al, GPath path, Report report)
     {
-        int bad = path.Segs.Count(sg => sg.Length > 1e-3 && !OnAlignment(al, sg.PointAt(0.5)));
+        int bad = Outside(al, path);
         if (bad > 0)
-            report.Messages.Add($"{al.Name}: {bad} trecho(s) nao conferem com o eixo desenhado.");
+            report.Messages.Add($"{al.Name}: {bad} trecho(s) nao conferem com a rede.");
     }
 
     private static Vector3d V3(V2 v) => new(v.X, v.Y, 0.0);

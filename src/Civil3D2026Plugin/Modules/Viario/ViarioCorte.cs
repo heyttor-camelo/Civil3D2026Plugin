@@ -150,7 +150,12 @@ internal static class ViarioCorte
         V2 p0 = axis.Path.PointAt(s);
         V2 frente = axis.Path.TangentAt(s).Unit();
         V2 n = frente.Left;
-        double alcance = sec.EdgeOffset(EdgeLevel.Alinhamento) + Folga;
+
+        // Alargamento por pontos: quanto ele abre nesta estaca, em cada lado.
+        double Abre(int side) => linhas.Resultado.Contornos.Where(c => c.AxisKey == axis.Key && c.Side == side)
+            .Select(c => ViarioPontos.LarguraEm(c, axis.Path, s)).DefaultIfEmpty(0.0).Max();
+        (double abreEsq, double abreDir) = (Abre(RoadSection.Esquerda), Abre(RoadSection.Direita));
+        double alcance = sec.EdgeOffset(EdgeLevel.Alinhamento) + Folga + Math.Max(abreEsq, abreDir);
         GPath reta = new(new[] { Seg.Line(p0 + (n * alcance), p0 - (n * alcance)) });
 
         Dictionary<(int Side, EdgeLevel Level), List<double>> bordos = new();
@@ -223,7 +228,8 @@ internal static class ViarioCorte
                 return melhor;
             }
 
-            if (Perto(EdgeLevel.FaceMF, nominal.Face, Folga, 0.0) is not double face)
+            double abre = side == RoadSection.Esquerda ? abreEsq : abreDir;
+            if (Perto(EdgeLevel.FaceMF, nominal.Face + abre, Folga, 0.0) is not double face)
                 return new Lado { Aberto = true, Pista = nominal.Pista, Face = nominal.Face, Costas = nominal.Face, Alinhamento = nominal.Face };
 
             double sarjeta = sec.SarjetaEm(side), meioFio = sec.MeioFioEm(side), calcada = sec.CalcadaEm(side);
@@ -232,7 +238,7 @@ internal static class ViarioCorte
             double alinhamento = calcada > 1e-3 ? Perto(EdgeLevel.Alinhamento, costas + calcada, 3.0, costas) ?? (costas + calcada) : costas;
 
             // Alargamento lancado no eixo (lado do Civil: +1 direita) ou a curva da esquina.
-            bool alargamento = linhas.Resultado.Widenings.Any(w => w.AxisKey == axis.Key && w.Side == -side && w.ValueAt(s) > 0.02);
+            bool alargamento = abre > 0.02 || linhas.Resultado.Widenings.Any(w => w.AxisKey == axis.Key && w.Side == -side && w.ValueAt(s) > 0.02);
             return new Lado
             {
                 Pista = pista, Face = face, Costas = costas, Alinhamento = alinhamento,

@@ -453,4 +453,21 @@ public class SecaoPorFaixasTests
             Assert.Equal("especiais", ViarioReference.Find(fonte)?.Id);
         Assert.Equal("sinal", ViarioReference.Find("MBST Vol. IV")?.Id);
     }
+
+    [Fact]
+    public void CorteAcompanhaOAlargamentoPorPontos()
+    {
+        AxisEvent pontos = new AxisEvent { Kind = AxisEventKind.Pontos, S = 0, Side = RoadSection.Esquerda }
+            .ComPontos(new[] { new PontoBordo(30, 0, 3), new PontoBordo(40, 5, 3), new PontoBordo(60, 5, 3), new PontoBordo(70, 0, 3) });
+        AxisInput a = Eixo("A", Secao(Avenida), 0, 0, 100, 0, pontos);
+        PerfilVia antes = Corte(a, 10), meio = Corte(a, 50), rampa = Corte(a, 35);
+
+        // Cinco metros a mais de um lado so; o outro e a calcada continuam com a medida da secao.
+        Assert.Equal(antes.Esquerda + 5.0, meio.Esquerda, 2);
+        Assert.Equal(antes.Direita, meio.Direita, 2);
+        Assert.Equal(antes.Pecas[0].Ate - antes.Pecas[0].De, meio.Pecas[0].Ate - meio.Pecas[0].De, 2);
+        Assert.InRange(rampa.Esquerda - antes.Esquerda, 2.0, 3.0);
+        Encostadas(meio);
+        Encostadas(rampa);
+    }
 }

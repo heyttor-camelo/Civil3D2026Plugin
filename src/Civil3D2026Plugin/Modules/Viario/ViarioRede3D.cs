@@ -339,6 +339,20 @@ internal static class Foco3D
         return b.Inflate(5.0);
     }
 
+    /// <summary>Alargamento por pontos que a edicao criou ou mudou: a caixa dele, com folga. Nulo sem nenhum.</summary>
+    public static Box2? Alargado(ViarioResult antes, ViarioResult agora)
+    {
+        if (agora.Contornos.Count == 0)
+            return null;
+        HashSet<string> velhos = new(antes.Contornos.Select(c => c.AxisKey + c.Evento.Serialize()), StringComparer.Ordinal);
+        if (agora.Contornos.FirstOrDefault(c => c.Pontos.Count > 0 && !velhos.Contains(c.AxisKey + c.Evento.Serialize())) is not ContornoInfo novo)
+            return null;
+        Box2 b = Box2.Empty;
+        foreach (PontoContorno p in novo.Pontos)
+            b = b.Add(p.P);
+        return b.Inflate(8.0);
+    }
+
     /// <summary>
     /// Intersecao que a edicao criou entre um quadro e o seguinte, a mais perto do alvo; senao a que ela mexeu.
     /// Nulo quando nenhuma mudou.

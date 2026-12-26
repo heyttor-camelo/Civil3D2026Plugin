@@ -25,8 +25,17 @@ internal enum AxisEventKind
     Baia,
 
     /// <summary>Abertura do canteiro central (retorno), no meio da quadra.</summary>
-    Abertura
+    Abertura,
+
+    /// <summary>Alargamento por pontos arrastados no meio-fio, ligados entre si e concordados.</summary>
+    Pontos
 }
+
+/// <summary>
+/// Ponto arrastado no meio-fio: estaca a partir da ancora do elemento, largura a mais que a da secao e raio da
+/// concordancia, medido na face.
+/// </summary>
+internal readonly record struct PontoBordo(double U, double Largura, double Raio);
 
 internal sealed class AxisEvent
 {
@@ -62,16 +71,67 @@ internal sealed class AxisEvent
     /// <summary>Taper em curva suave (reversa) em vez de reto.</summary>
     public bool Smooth { get; set; } = true;
 
+    /// <summary>
+    /// Alargamento por pontos: em ordem de estaca, o primeiro e o ultimo com largura 0 (onde ele nasce e morre). Side e o
+    /// lado do eixo (+1 esquerda, -1 direita), e nao o de quem chega.
+    /// </summary>
+    public IReadOnlyList<PontoBordo> Pontos { get; set; } = Array.Empty<PontoBordo>();
+
+    /// <summary>Alargamento por pontos: S e a estaca de uma intersecao, e o elemento anda com ela.</summary>
+    public bool Preso { get; set; }
+
+    /// <summary>Concordancia de fabrica dos pontos do meio-fio (m).</summary>
+    public const double RaioDoPonto = 3.0;
+
+    /// <summary>Se o elemento cabe no texto gravado no eixo (255 letras): e o limite de pontos.</summary>
+    public bool Cabe => Serialize().Length <= 255;
+
+    /// <summary>Alargamento por pontos com estes pontos: Width e Length sao a maior largura e o comprimento.</summary>
+    public AxisEvent ComPontos(IEnumerable<PontoBordo> pontos)
+    {
+        AxisEvent e = Clone();
+        e.Pontos = pontos.OrderBy(p => p.U).ToList();
+        e.Width = e.Pontos.Count == 0 ? 0 : e.Pontos.Max(p => p.Largura);
+        e.Length = e.Pontos.Count == 0 ? 0 : e.Pontos[^1].U - e.Pontos[0].U;
+        return e;
+    }
+
+    /// <summary>Estaca do meio do elemento.</summary>
+    public double Meio => Kind switch
+    {
+        AxisEventKind.Abertura => S,
+        AxisEventKind.Pontos => Pontos.Count == 0 ? S : S + ((Pontos[0].U + Pontos[^1].U) / 2.0),
+        _ => S + (Dir * (Gap + (Length / 2.0)))
+    };
+
     public AxisEvent Clone() => (AxisEvent)MemberwiseClone();
+
+    /// <summary>O eixo deste comprimento mudou de sentido: o elemento fica no mesmo lugar.</summary>
+    public void Inverter(double comprimento)
+    {
+        S = Math.Max(0.0, comprimento - S);
+        Dir = -Dir;
+        if (Kind != AxisEventKind.Pontos)
+            return;
+        Side = -Side;
+        Pontos = Pontos.Reverse().Select(p => p with { U = -p.U }).ToList();
+    }
 
     private static string N(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
 
-    public string Serialize() =>
-        string.Join(";", new[]
+    public string Serialize()
+    {
+        string texto = string.Join(";", new[]
         {
             "EV1", Kind.ToString(), N(S), Dir.ToString(CultureInfo.InvariantCulture),
             Side.ToString(CultureInfo.InvariantCulture), N(Width), N(Length), N(Taper), N(Gap), Smooth ? "1" : "0", N(TaperIn)
         });
+        return Kind != AxisEventKind.Pontos
+            ? texto
+            : texto + ";" + (Preso ? "N" : "E") + ";" +
+              string.Join("|", Pontos.Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.U:0.##}:{p.Largura:0.###}") +
+                  (p.Raio == RaioDoPonto ? "" : string.Create(CultureInfo.InvariantCulture, $":{p.Raio:0.##}"))));
+    }
 
     public static AxisEvent? Parse(string text)
     {
@@ -93,7 +153,12 @@ internal sealed class AxisEvent
             Taper = D(p[7]),
             Gap = D(p[8]),
             Smooth = p[9] == "1",
-            TaperIn = p.Length > 10 ? D(p[10]) : 0.0
+            TaperIn = p.Length > 10 ? D(p[10]) : 0.0,
+            Preso = p.Length > 11 && p[11] == "N",
+            Pontos = p.Length <= 12
+                ? Array.Empty<PontoBordo>()
+                : p[12].Split('|', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Split(':')).Where(t => t.Length > 1)
+                    .Select(t => new PontoBordo(D(t[0]), D(t[1]), t.Length > 2 ? D(t[2]) : RaioDoPonto)).OrderBy(t => t.U).ToList()
         };
     }
 
@@ -109,6 +174,7 @@ internal sealed class AxisEvent
             $"alargamento {(Side > 0 ? "a direita" : Side < 0 ? "a esquerda" : "dos dois lados")} {N(Width)} m, {N(Length)} m{Tapers()}",
         AxisEventKind.Gota => $"gota {N(Width)} x {N(Length)} m, recuo {N(Gap)} m, taper {N(Taper)} m",
         AxisEventKind.Baia => $"baia no canteiro {N(Width)} m, {N(Length)} m{Tapers()}",
+        AxisEventKind.Pontos => $"alargamento por pontos a {(Side > 0 ? "esquerda" : "direita")} do eixo, ate {N(Width)} m em {N(Length)} m",
         _ => $"abertura do canteiro {N(Length)} m"
     };
 }

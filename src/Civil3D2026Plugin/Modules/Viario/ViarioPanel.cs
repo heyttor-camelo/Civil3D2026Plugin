@@ -160,6 +160,9 @@ internal sealed partial class ViarioPanel : SW.Window
 
     private string _category = "EIXOS";
     private string? _selectedRow;
+
+    /// <summary>A lista esta sendo refeita: a troca de linhas nao e uma escolha do usuario.</summary>
+    private bool _relendoLista;
     private string _tab = "Propriedades";
 
     // ------------------------------------------------------------------
@@ -234,6 +237,9 @@ internal sealed partial class ViarioPanel : SW.Window
         new("RAIO", "C3DVIARIORAIO ", "Raio", "Intersecoes",
             "Raio de esquina, de vertice do eixo, dos cantos de uma ilha ou de todas as esquinas de um eixo.",
             new[] { "Clique perto da esquina (ou dentro de uma ilha rosa).", "Arraste ou digite; [Padrao] volta ao da secao." }),
+        new("PONTO", "C3DVIARIOPONTO ", "Ponto de alargamento", "Intersecoes",
+            "Alarga a via arrastando o meio-fio: cada ponto tem a largura a mais e a concordancia dele (3 m).",
+            new[] { "Clique no meio-fio (nasce um ponto) ou num ponto ja lancado.", "Arraste e clique, ou digite a largura a mais.", "[Raio] muda a concordancia; [Apagar] tira o ponto; Enter termina." }),
         new("ALARGAR", "C3DVIARIOALARGAR ", "Alargamento e taper", "Intersecoes",
             "Faixa adicional na aproximacao com armazenamento e taper.", new[] { "Clique no ramo, perto da intersecao.", "Lado, largura, taper e formato.", "Arraste o armazenamento." }),
         new("GOTA", "C3DVIARIOGOTA ", "Gota", "Intersecoes",
@@ -520,7 +526,11 @@ internal sealed partial class ViarioPanel : SW.Window
         bottom.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(5) });
         bottom.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(1.15, SW.GridUnitType.Star), MinWidth = 300 });
         _list.SelectionMode = WC.SelectionMode.Extended;
-        _list.SelectionChanged += (_, _) => OnRowSelected();
+        _list.SelectionChanged += (_, _) =>
+        {
+            if (!_relendoLista)
+                OnRowSelected();
+        };
         _list.MouseDoubleClick += (_, _) => ZoomCurrent();
         _list.PreviewKeyDown += (_, e) =>
         {
@@ -1645,8 +1655,18 @@ internal sealed partial class ViarioPanel : SW.Window
                             Cells = new[]
                             {
                                 KindName(ev.Kind), AxisName(a, i), N(ev.Width), N(ev.Length),
-                                ev.Kind == AxisEventKind.Abertura ? "-" : N(ev.Taper) + (ev.Smooth ? " suave" : " reto"),
-                                ev.Kind is AxisEventKind.Alargamento or AxisEventKind.Baia ? (ev.Side == 0 ? "ambos" : ev.Side > 0 ? "direita" : "esquerda") : "-"
+                                ev.Kind switch
+                                {
+                                    AxisEventKind.Abertura => "-",
+                                    AxisEventKind.Pontos => $"{ev.Pontos.Count} pontos",
+                                    _ => N(ev.Taper) + (ev.Smooth ? " suave" : " reto")
+                                },
+                                ev.Kind switch
+                                {
+                                    AxisEventKind.Pontos => LadoDoEixo(ev),
+                                    AxisEventKind.Alargamento or AxisEventKind.Baia => ev.Side == 0 ? "ambos" : ev.Side > 0 ? "direita" : "esquerda",
+                                    _ => "-"
+                                }
                             }
                         });
                     }
@@ -1662,7 +1682,7 @@ internal sealed partial class ViarioPanel : SW.Window
                 }
 
                 return (new[] { "Tipo", "Eixo", "Largura", "Comprimento", "Taper", "Lado" },
-                    new double[] { 150, 140, 60, 85, 80, 80 }, rows);
+                    new double[] { 175, 130, 60, 85, 80, 80 }, rows);
 
             case "NOS":
                 for (int i = 0; i < _result.Nodes.Count; i++)
@@ -1874,10 +1894,20 @@ internal sealed partial class ViarioPanel : SW.Window
         _list.View = checkable
             ? ListViewFor(heads, widths, rows, OnChecksChanged, all => { foreach (Row r in _rows) r.Checked = all; OnChecksChanged(); }, rows.Count > 0 && rows.All(r => r.Checked), HeaderClick, HeaderMenu)
             : ListViewFor(heads, widths, rows, null, null, false, HeaderClick, HeaderMenu);
-        _list.ItemsSource = rows;
 
+        // Trocar as linhas limpa a escolha e avisa: so vale a linha que fica no fim.
         Row? keep = rows.FirstOrDefault(r => r.Id == _selectedRow) ?? rows.FirstOrDefault();
-        _list.SelectedItem = keep;
+        _relendoLista = true;
+        try
+        {
+            _list.ItemsSource = rows;
+            _list.SelectedItem = keep;
+        }
+        finally
+        {
+            _relendoLista = false;
+        }
+
         if (keep is not null)
             _list.ScrollIntoView(keep);
         OnRowSelected();
@@ -2210,6 +2240,7 @@ internal sealed partial class ViarioPanel : SW.Window
         AxisEventKind.Gota => "GOTA",
         AxisEventKind.Baia => "CONVERSAO",
         AxisEventKind.Abertura => "ABERTURA",
+        AxisEventKind.Pontos => "PONTO",
         _ => "ALARGAR"
     };
 
@@ -2219,6 +2250,7 @@ internal sealed partial class ViarioPanel : SW.Window
         AxisEventKind.Gota => "Gota",
         AxisEventKind.Baia => "Conversao no canteiro",
         AxisEventKind.Abertura => "Abertura de canteiro",
+        AxisEventKind.Pontos => "Alargamento por pontos",
         _ => kind.ToString()
     };
 
@@ -2232,8 +2264,10 @@ internal sealed partial class ViarioPanel : SW.Window
                 return HintsOf(a.Key).Concat(a.Section.Id == a.Key ? Enumerable.Empty<Hint>() : HintsOf(a.Section.Id).Where(h => h.Topic == "Secao"))
                     .OrderBy(h => _hintOrder[h]);
             case ValueTuple<AxisInput, AxisEvent> pair:
-                string prefix = KindName(pair.Item2.Kind).Split(' ')[0];
-                return HintsOf(pair.Item1.Key).Where(h => h.Topic == "Elemento" && h.Message.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+                string porPontos = KindName(AxisEventKind.Pontos), prefix = KindName(pair.Item2.Kind).Split(' ')[0];
+                bool pontos = pair.Item2.Kind == AxisEventKind.Pontos;
+                return HintsOf(pair.Item1.Key).Where(h => h.Topic == "Elemento" && h.Message.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                                                          h.Message.StartsWith(porPontos, StringComparison.OrdinalIgnoreCase) == pontos);
             case string slipKey when _category == "ELEMENTOS":
                 return HintsOf(slipKey).Where(h => h.Topic == "Elemento");
             case NodeInfo nd:
@@ -2259,13 +2293,18 @@ internal sealed partial class ViarioPanel : SW.Window
     {
         _current = _list.SelectedItem as Row;
         _selectedRow = _current?.Id;
-        _zoom = 1;
-        _pan = new V2(0, 0);
-        BuildTabs();
 
-        // O 3D acompanha o item escolhido (e fica onde esta quando a lista so foi relida).
+        // A planta e o 3D acompanham o item escolhido (e ficam onde estao quando a lista so foi relida).
         string line = _category + "|" + _selectedRow;
-        if (_current is null || line == _focoLinha)
+        bool outro = _current is null || line != _focoLinha;
+        if (outro)
+        {
+            _zoom = 1;
+            _pan = new V2(0, 0);
+        }
+
+        BuildTabs();
+        if (_current is null || !outro)
             return;
         _focoLinha = line;
         Agendar3D(enquadrar: true);
@@ -2281,7 +2320,9 @@ internal sealed partial class ViarioPanel : SW.Window
             "Barra de comandos: pouse o cursor em cada botao para ver o que faz e os passos.\n\n" +
             "Vista: roda = zoom, arrastar = mover, duplo clique = enquadrar. Menu Textos liga e desliga os textos da vista.\n" +
             "3D: arrastar = girar, botao do meio (ou Shift) = mover, roda = zoom no cursor, duplo clique = enquadrar. Clique na planta leva o 3D " +
-            "para aquele lugar. Clique num raio (R) para mudar o valor; Enter grava. Botao direito: vistas, rotulos, contours e escala vertical.\n" +
+            "para aquele lugar. Clique num raio (R) para mudar o valor; Enter grava. Arraste os quadradinhos laranja do meio-fio para mudar um " +
+            "alargamento, ou clique num deles e digite a medida; botao direito em cima do meio-fio alarga a via ali. Botao direito: vistas, rotulos, " +
+            "contours e escala vertical.\n" +
             "Corte: com a caixa Corte marcada, o cursor sobre uma via (no desenho ou na planta) mostra o corte medido naquela estaca. " +
             "Se a secao passa da largura disponivel, a cota fica vermelha com quanto falta. Botao direito no corte: Faixas e Zoom no desenho.\n" +
             "Lista: clique mostra o item na vista; duplo clique da zoom no desenho; caixas de marcar escolhem os itens para acoes em lote " +
@@ -3506,8 +3547,7 @@ internal sealed partial class ViarioPanel : SW.Window
         AcApp.ShowModalDialog(win);
     }
 
-    private static V2 EventPoint(AxisInput a, AxisEvent ev) =>
-        a.Path.PointAt(Math.Clamp(ev.S + (ev.Dir * (ev.Gap + (ev.Length / 2.0))), 0, a.Path.Length));
+    private static V2 EventPoint(AxisInput a, AxisEvent ev) => a.Path.PointAt(Math.Clamp(a.Path.Wrap(ev.Meio), 0, a.Path.Length));
 
     private static Box2 EventBox(AxisInput a, AxisEvent ev)
     {
@@ -3518,6 +3558,12 @@ internal sealed partial class ViarioPanel : SW.Window
 
     private void ShowEvent(AxisInput a, AxisEvent ev)
     {
+        if (ev.Kind == AxisEventKind.Pontos)
+        {
+            ShowPontos(a, ev);
+            return;
+        }
+
         Category("Elemento");
         Prop("Tipo", KindName(ev.Kind));
         Prop("Eixo", AxisLabel(a.Key));

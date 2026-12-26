@@ -765,7 +765,7 @@ internal sealed class GPath
     }
 
     /// <summary>Junta dois segmentos paralelos consecutivos (apara/prolonga ou liga com reta).</summary>
-    private static (Seg A, Seg? Link, Seg B) Join(Seg prev, Seg next, V2 vertex, double limit)
+    internal static (Seg A, Seg? Link, Seg B) Join(Seg prev, Seg next, V2 vertex, double limit)
     {
         if (V2.Dist(prev.B, next.A) < 1e-7)
             return (prev, null, next);

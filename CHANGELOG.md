@@ -1,3 +1,13 @@
+## 2.228.0 - VIARIO v0.22.0: ponto de alargamento arrastado no meio-fio, na planta e na vista 3D
+
+- Do video do InfraGrid 3D (meta do Heyvid para o Viario): puxar um ponto do meio-fio e a via abre ate ali, concordada com raio de 3 m, com a rede toda refeita na hora.
+- `C3DVIARIOPONTO` (Ribbon; painel > Intersecoes; `C3DVIARIO > ELementos > Pontos`): clique no meio-fio e leve o ponto, ou digite a largura a mais. Clicar no mesmo alargamento poe outro ponto nele; clicar num ponto ja lancado pega ele. `Raio` muda a concordancia (0 = canto vivo), `Apagar` tira o ponto, `apagar Todos` tira o alargamento, `Desfazer` volta a ultima mudanca. A rede acompanha o cursor na planta e no 3D.
+- Vista 3D: os pontos sao quadradinhos laranja no meio-fio. Arraste para mudar, clique para digitar a medida; botao direito num ponto traz largura, raio e apagar; botao direito no meio-fio, "Alargar o meio-fio aqui".
+- Painel, categoria Elementos: a ficha do alargamento tem os pontos numa tabela (estaca, largura a mais e raio) que pode ser editada.
+- Sarjeta, meio-fio e calcada ficam com a largura certa tambem nos trechos inclinados, e a esquina concorda com o meio-fio ja alargado. Hachura, sinalizacao, corte ao vivo, malha 3D e Surface acompanham. A ate 60 m de uma intersecao o alargamento anda com ela. Concordancia que nao cabe e reduzida, com aviso nas recomendacoes.
+- Objetos do Civil: no lado com pontos, os alinhamentos do bordo (LD/LE e PAV LD/LE) recebem as retas e os arcos do proprio meio-fio, e o Profile do pavimento sai do greide menos o caimento ate o bordo, com poucas PVIs e na mesma elevacao da Surface. Mexer nos pontos muda o mesmo alinhamento e o mesmo Profile: um target de Corridor ligado neles continua valendo. Os outros lados seguem como offset dinamico do eixo. So o primeiro ponto de um lado (e a retirada do ultimo) troca o alinhamento por outro, e ai o target daquele lado tem de ser escolhido de novo.
+- Defeito antigo: a lista do painel voltava para a primeira linha a cada mudanca na rede. Agora fica na linha escolhida.
+
 ## 2.227.0 - VIARIO v0.21.0: Surface da rede e Profiles das intersecoes gravados no Civil, acompanhando a rede
 
 - `C3DVIARIOCIVIL > Surface` (tambem em Objetos do Civil no painel e no botao direito do 3D): TIN Surface `VIARIO - Projeto`, layer `VIARIO-C3D-SURFACE`, com pista, sarjeta, meio-fio, calcada e canteiro da rede inteira ou dos eixos escolhidos, intersecoes amarradas e quadras abertas. Sao as elevacoes da vista 3D, ponto por ponto, com breaklines e contornos.

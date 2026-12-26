@@ -49,7 +49,7 @@ internal sealed partial class ViarioPanel
     private WC.Border _borda3D = new();
     private Vista3D _vista3D = new();
 
-    /// <summary>Por cima da vista: a caixa de editar o raio.</summary>
+    /// <summary>Por cima da vista: a caixa de digitar um raio ou uma largura.</summary>
     private WC.Canvas _edicao3D = new();
     private double _3dExagero = 1.0;
 
@@ -127,6 +127,9 @@ internal sealed partial class ViarioPanel
         _vista3D.Parou += () => Agendar3D();
         _vista3D.DoisCliques += () => Agendar3D(enquadrar: true);
         _vista3D.RaioClicado += EditarRaio3D;
+        _vista3D.AlcaMovida += MoveuAlca;
+        _vista3D.AlcaSolta += SoltouAlca;
+        _vista3D.AlcaClicada += ClicouAlca;
         _vista3D.Passou += Passou3D;
         _vista3D.MouseRightButtonUp += (_, e) =>
         {
@@ -220,6 +223,8 @@ internal sealed partial class ViarioPanel
         _aoVivo = null;
         _antes3D = null;
         _seguido3D = null;
+        _muda3D = null;
+        _previas3D.Clear();
     }
 
     // ------------------------------------------------------------------
@@ -470,8 +475,9 @@ internal sealed partial class ViarioPanel
     // ------------------------------------------------------------------
 
     /// <summary>
-    /// Poe a camera onde a rede pede: durante a edicao, atras da intersecao que nasce ou muda; senao, no item
-    /// escolhido, so quando ele troca. Fora disso a vista fica como o usuario deixou.
+    /// Poe a camera onde a rede pede: durante a edicao, atras do alargamento ou da intersecao que nasce ou muda; senao,
+    /// no item escolhido, so quando ele troca. Fora disso, e na edicao feita na propria vista, ela fica como o usuario
+    /// deixou.
     /// </summary>
     private void Posicionar(Navegacao3D camera, ViarioResult rede, bool aoVivo, ViarioRelevo? relevo)
     {
@@ -482,17 +488,27 @@ internal sealed partial class ViarioPanel
             return;
         }
 
-        if (Seguido(camera, rede) is not int no)
+        if (Edita3D)
+            return;
+        Box2 caixa;
+        V2 p;
+        if (Foco3D.Alargado(_result, rede) is Box2 alargamento)
+        {
+            (caixa, p) = (alargamento, Centro(alargamento));
+        }
+        else if (Seguido(camera, rede) is int no)
+        {
+            (caixa, p) = (Foco3D.Caixa(rede, no), rede.Nodes[no].Point);
+        }
+        else
         {
             if (_enquadrar3D)
                 Enquadrar(camera, AlvoDaVista(rede), relevo);
             return;
         }
 
-        Box2 caixa = Foco3D.Caixa(rede, no);
         double tamanho = Math.Max(caixa.MaxX - caixa.MinX, caixa.MaxY - caixa.MinY);
         int w = (int)Math.Max(_vista3D.ActualWidth, 1), h = (int)Math.Max(_vista3D.ActualHeight, 1);
-        V2 p = rede.Nodes[no].Point;
         if (camera.NaTela(p, camera.Elevacao, w, h) is not (double x, double y) || x < -0.3 * w || x > 1.3 * w || y < -0.3 * h || y > 1.3 * h ||
             camera.Altura > 6.0 * tamanho || camera.Altura < 0.25 * tamanho)
         {
@@ -500,7 +516,7 @@ internal sealed partial class ViarioPanel
             return;
         }
 
-        // Ja aparece: a vista so anda quando a intersecao sai do meio dela.
+        // Ja aparece: a vista so anda quando o lugar sai do meio dela.
         double cx = Math.Clamp(x, 0.3 * w, 0.7 * w), cy = Math.Clamp(y, 0.35 * h, 0.7 * h);
         if (Math.Abs(cx - x) > 0.5 || Math.Abs(cy - y) > 0.5)
             camera.Mover(x, y, cx, cy, w, h);
@@ -705,7 +721,7 @@ internal sealed partial class ViarioPanel
             }
         }
 
-        _vista3D.Destacar(lista);
+        _vista3D.Destacar(lista, Alcas3D(rede));
     }
 
     // ------------------------------------------------------------------
@@ -725,85 +741,8 @@ internal sealed partial class ViarioPanel
             return;
         }
 
-        double atual = c.Requested > 0 ? c.Requested : c.Radius;
+        PedirValor3D(area, c.Requested > 0 ? c.Requested : c.Radius, "Raio na face do meio-fio (m).", 0.5, 0.5, v => PreviaDoRaio(c, v), v => SetCornerRadius(c, v));
         _vista3D.Editando = c.Key;
-        _vista3D.InvalidateVisual();
-        WC.TextBox caixa = new()
-        {
-            Text = N(atual), Width = 54, Padding = new SW.Thickness(3, 1, 3, 1), Background = T.Input, Foreground = T.Text, BorderBrush = HighlightBrush,
-            CaretBrush = T.Text, FontFamily = MonoFont, ToolTip = "Raio na face do meio-fio (m). Enter grava, Esc cancela, a roda do mouse muda de 0,5 em 0,5 m."
-        };
-
-        double? Valor() => double.TryParse(caixa.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v is >= 0 and <= 500 ? v : null;
-
-        bool fechada = false;
-        void Fechar()
-        {
-            if (fechada)
-                return;
-            fechada = true;
-            FecharEdicao3D();
-            if (_aoVivo is not null)
-            {
-                LargarAoVivo();
-                Agendar3D();
-            }
-        }
-
-        caixa.TextChanged += (_, _) =>
-        {
-            if (!fechada && Valor() is double v)
-                PreviaDoRaio(c, v);
-        };
-        caixa.PreviewMouseWheel += (_, e) =>
-        {
-            e.Handled = true;
-            caixa.Text = N(Math.Max(0.5, Math.Round(((Valor() ?? atual) + (e.Delta > 0 ? 0.5 : -0.5)) * 2.0) / 2.0));
-            caixa.SelectAll();
-        };
-        caixa.PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == WI.Key.Escape)
-            {
-                e.Handled = true;
-                Fechar();
-            }
-            else if (e.Key == WI.Key.Enter)
-            {
-                e.Handled = true;
-                if (Valor() is not double v)
-                {
-                    Say("Raio invalido.");
-                    return;
-                }
-
-                // A previa fica na tela ate a rede gravada chegar.
-                fechada = true;
-                FecharEdicao3D();
-                if (Math.Abs(v - atual) > 1e-6)
-                    SetCornerRadius(c, v);
-                else
-                {
-                    LargarAoVivo();
-                    Agendar3D();
-                }
-            }
-        };
-        caixa.LostKeyboardFocus += (_, _) => Fechar();
-
-        double x = Math.Clamp(area.X - 4, 2, Math.Max(2, _vista3D.ActualWidth - 60)), y = Math.Clamp(area.Y - 2, 2, Math.Max(2, _vista3D.ActualHeight - 26));
-        _edicao3D.Children.Add(caixa.At(x, y));
-        caixa.Focus();
-        WI.Keyboard.Focus(caixa);
-        caixa.SelectAll();
-    }
-
-    private void FecharEdicao3D()
-    {
-        _edicao3D.Children.Clear();
-        if (_vista3D.Editando is null)
-            return;
-        _vista3D.Editando = null;
         _vista3D.InvalidateVisual();
     }
 
@@ -848,6 +787,8 @@ internal sealed partial class ViarioPanel
 
             return mi;
         }
+
+        MenuDosPontos(menu, (texto, acao) => Item(texto, acao));
 
         // A intersecao sob o cursor: a escolha que muda o cruzamento fica a um clique.
         if (NoSobOCursor() is NodeInfo no)

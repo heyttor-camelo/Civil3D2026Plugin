@@ -11,7 +11,8 @@ namespace Civil3D2026Plugin.Modules.Viario;
 /// <summary>
 /// Elementos de intersecao: alargamento/taper, gota, conversao no canteiro,
 /// abertura de canteiro, faixa livre a direita e remocao. Todos com o
-/// comprimento (ou raio) arrastavel e preview da rede.
+/// comprimento (ou raio) arrastavel e preview da rede. O alargamento por
+/// pontos fica em <see cref="ViarioPontosCommands"/>.
 /// </summary>
 internal static class ViarioElementCommands
 {
@@ -28,8 +29,8 @@ internal static class ViarioElementCommands
     public static void Menu(Document doc)
     {
         PromptKeywordOptions options = new(
-            "\nElemento [Alargamento/Gota/COnversao/ABertura/Livre/Ilha/Remover] <Alargamento>: ",
-            "Alargamento Gota COnversao ABertura Livre Ilha Remover")
+            "\nElemento [Alargamento/Pontos/Gota/COnversao/ABertura/Livre/Ilha/Remover] <Alargamento>: ",
+            "Alargamento Pontos Gota COnversao ABertura Livre Ilha Remover")
         {
             AllowNone = true
         };
@@ -40,6 +41,7 @@ internal static class ViarioElementCommands
 
         switch (result.Status == PromptStatus.OK ? result.StringResult : "Alargamento")
         {
+            case "Pontos": ViarioPontosCommands.Command(doc); break;
             case "Gota": Gota(doc); break;
             case "COnversao": Conversao(doc); break;
             case "ABertura": Abertura(doc); break;
@@ -351,8 +353,8 @@ internal static class ViarioElementCommands
         {
             foreach (AxisEvent ev in axis.Events)
             {
-                double along = ev.Kind == AxisEventKind.Abertura ? 0.0 : ev.Gap + (ev.Length / 2.0) + 5.0;
-                double s = Math.Clamp(ev.S + (ev.Dir * along), 0.0, axis.Path.Length);
+                double s = ev.Kind == AxisEventKind.Pontos ? ev.Meio : ev.Kind == AxisEventKind.Abertura ? ev.S : ev.Meio + (ev.Dir * 5.0);
+                s = axis.Path.Closed ? axis.Path.Wrap(s) : Math.Clamp(s, 0.0, axis.Path.Length);
                 double d = V2.Dist(axis.Path.PointAt(s), p);
                 if (d < best)
                 {

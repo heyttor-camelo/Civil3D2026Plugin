@@ -21,6 +21,8 @@
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioGeometry.cs" Link="Viario\ViarioGeometry.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioEngine.cs" Link="Viario\ViarioEngine.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioElements.cs" Link="Viario\ViarioElements.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioContorno.cs" Link="Viario\ViarioContorno.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioPontos.cs" Link="Viario\ViarioPontos.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioHatch.cs" Link="Viario\ViarioHatch.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioDump.cs" Link="Viario\ViarioDump.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioFaixas.cs" Link="Viario\ViarioFaixas.cs" />
@@ -29,6 +31,7 @@
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioDimensionPlan.cs" Link="Viario\ViarioDimensionPlan.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioSignage.cs" Link="Viario\ViarioSignage.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioNorms.cs" Link="Viario\ViarioNorms.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioPlacas.cs" Link="Viario\ViarioPlacas.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioReference.cs" Link="Viario\ViarioReference.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioTriangulacao.cs" Link="Viario\ViarioTriangulacao.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioRelevo.cs" Link="Viario\ViarioRelevo.cs" />
@@ -38,6 +41,7 @@
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioRede3D.cs" Link="Viario\ViarioRede3D.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioSuperficie.cs" Link="Viario\ViarioSuperficie.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioPerfis.cs" Link="Viario\ViarioPerfis.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioCivilPlan.cs" Link="Viario\ViarioCivilPlan.cs" />
   </ItemGroup>
 
   <ItemGroup>

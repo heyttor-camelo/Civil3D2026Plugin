@@ -362,6 +362,8 @@ public static class CommandCatalog
                         "Muda o raio de uma esquina, de uma ilha inteira ou de todas as esquinas de um eixo, arrastando o mouse com preview."),
                     new CommandDefinition(C3DCommands.Viario.Modelos, "Modelos de intersecao",
                         "Janela com intersecoes parametrizadas (cruz, T, Y, gotas, faixas livres, conversao, rotatorias) e insercao com ponto e rotacao."),
+                    new CommandDefinition(C3DCommands.Viario.Ponto, "Ponto de alargamento",
+                        "Alarga a via puxando o meio-fio: clique nele, arraste o ponto e a pista abre ate ali, concordada com raio de 3 m; os pontos se arrastam, se apagam e aceitam a largura digitada."),
                     new CommandDefinition(C3DCommands.Viario.Alargar, "Alargamento / taper",
                         "Faixa adicional (conversao a direita/esquerda) na aproximacao, com armazenamento arrastavel e taper reto ou suave."),
                     new CommandDefinition(C3DCommands.Viario.Gota, "Gota",

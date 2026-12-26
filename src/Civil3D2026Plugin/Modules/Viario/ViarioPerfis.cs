@@ -91,6 +91,166 @@ internal static class ViarioPerfis
             new[] { antes, antes + (arco / 2.0), antes + arco }, antes + arco + depois, Erro / 20.0);
     }
 
+    /// <summary>
+    /// Profile de um bordo que tem linha propria (pontos arrastados no meio-fio), nas estacas dele: o greide em frente,
+    /// menos o caimento vezes a distancia ate o eixo.
+    /// </summary>
+    /// <param name="bordo">Linha no sentido do eixo, de ponta a ponta.</param>
+    /// <param name="greide">Elevacao do greide na estaca do eixo.</param>
+    /// <param name="quebras">Estacas do eixo em que o greide muda de reta para curva.</param>
+    public static List<Pvi> Bordo(GPath eixo, GPath bordo, double caimento, Func<double, double> greide, IEnumerable<double> quebras)
+    {
+        List<TrechoDoBordo> trechos = EmFrente(eixo, bordo);
+        double fim = bordo.Length;
+        TrechoDoBordo Em(double x) => trechos[Math.Max(trechos.FindLastIndex(t => t.S <= x), 0)];
+        double Z(double x)
+        {
+            TrechoDoBordo t = Em(x);
+            return greide(t.Estaca.Em((x - t.S) / t.Comprimento)) - (caimento * t.Distancia.Em((x - t.S) / t.Comprimento));
+        }
+
+        // Estaca do bordo em frente a uma do eixo.
+        double NoBordo(double q)
+        {
+            double a = 0, b = fim;
+            for (int i = 0; i < 40; i++)
+            {
+                double m = (a + b) / 2.0;
+                TrechoDoBordo t = Em(m);
+                if (t.Estaca.Em((m - t.S) / t.Comprimento) < q)
+                    a = m;
+                else
+                    b = m;
+            }
+
+            return b;
+        }
+
+        // Concordancia pequena do meio-fio: em vez de uma curva vertical de um metro e poucos milimetros, uma quina no meio dela.
+        List<double> estacas = quebras.Where(q => q > 0 && q < eixo.Length).Select(NoBordo).ToList();
+        Dictionary<TrechoDoBordo, double> quinas = new();
+        foreach (TrechoDoBordo t in trechos.Where(t => t.Concorda))
+        {
+            double meio = Z(t.S + (t.Comprimento / 2.0)), corda = (Z(t.S) + Z(t.S + t.Comprimento)) / 2.0;
+            if (Math.Abs(meio - corda) < Erro)
+                quinas[t] = (2.0 * meio) - corda;
+        }
+
+        for (int i = 0; i < trechos.Count; i++)
+        {
+            if (quinas.ContainsKey(trechos[i]))
+                estacas.Add(trechos[i].S + (trechos[i].Comprimento / 2.0));
+            else if (i == 0 || !quinas.ContainsKey(trechos[i - 1]))
+                estacas.Add(trechos[i].S);
+        }
+
+        return Ajustar(x =>
+        {
+            TrechoDoBordo t = Em(x);
+            if (!quinas.TryGetValue(t, out double quina))
+                return Z(x);
+            double u = 2.0 * (x - t.S) / t.Comprimento;
+            return u < 1 ? Z(t.S) + ((quina - Z(t.S)) * u) : quina + ((Z(t.S + t.Comprimento) - quina) * (u - 1));
+        }, estacas, fim, Erro / 20.0);
+    }
+
+    /// <summary>Medida que vai de uma ponta a outra de um trecho (u de 0 a 1), reta ou com uma flecha no meio.</summary>
+    private readonly record struct Rampa(double De, double Ate, double Flecha)
+    {
+        public double Em(double u) => De + ((Ate - De) * u) + (4.0 * Flecha * u * (1.0 - u));
+    }
+
+    /// <summary>Um trecho do bordo: a estaca do eixo em frente e a distancia ate ele. Concorda = arco que muda o rumo do bordo em relacao ao eixo.</summary>
+    private sealed record TrechoDoBordo(double S, double Comprimento, Rampa Estaca, Rampa Distancia, bool Concorda);
+
+    private static List<TrechoDoBordo> EmFrente(GPath eixo, GPath bordo)
+    {
+        List<double> acertos = Acertos(eixo);
+
+        // So o pedaco do eixo logo a frente: ele pode passar de novo ao lado do bordo.
+        List<(Seg Seg, double De, double Ate, GPath Eixo, double Inicio)> frente = new();
+        double em = 0;
+        foreach (Seg seg in bordo.Segs)
+        {
+            double inicio = Math.Max(em - 1.0, 0.0);
+            GPath perto = eixo.Sub(inicio, em + (4.0 * seg.Length) + 20.0);
+
+            // Um fio para dentro das pontas: numa quina do eixo sem curva cada lado tem a sua perpendicular.
+            double fio = Math.Min(1e-4 / seg.Length, 0.25), de = inicio + perto.Project(seg.PointAt(fio)).S, ate = Math.Max(de, inicio + perto.Project(seg.PointAt(1.0 - fio)).S);
+            perto = eixo.Sub(inicio, ate + 1.0);
+            double u = 0;
+            foreach (double q in acertos.Where(q => q > de && q < ate))
+            {
+                double a = u, b = 1;
+                for (int i = 0; i < 30; i++)
+                {
+                    double m = (a + b) / 2.0;
+                    if (inicio + perto.Project(seg.PointAt(m)).S < q)
+                        a = m;
+                    else
+                        b = m;
+                }
+
+                if (Math.Min(b - u, 1.0 - b) * seg.Length < 0.5)
+                    continue;
+                frente.Add((seg.Sub(u, b), de, q, perto, inicio));
+                (u, de) = (b, q);
+            }
+
+            frente.Add((u > 0 ? seg.Sub(u, 1.0) : seg, de, ate, perto, inicio));
+            em = ate;
+        }
+
+        List<TrechoDoBordo> trechos = new();
+        double s = 0;
+        for (int i = 0; i < frente.Count; i++)
+        {
+            // Na quina vale o meio das duas: a estaca anda sempre para a frente, sem salto.
+            (Seg seg, double de, double ate, GPath perto, double inicio) = frente[i];
+            (double s0, _, double d0) = perto.Project(seg.A);
+            (double s1, _, double d1) = perto.Project(seg.B);
+            double e0 = i == 0 ? inicio + s0 : (frente[i - 1].Ate + de) / 2.0, e1 = i == frente.Count - 1 ? inicio + s1 : (ate + frente[i + 1].De) / 2.0;
+            bool concorda = false;
+            if (seg.IsArc)
+            {
+                V2 a = eixo.TangentAt(de), b = eixo.TangentAt(ate);
+                concorda = Math.Abs(seg.Sweep - Math.Atan2(V2.Cross(a, b), V2.Dot(a, b))) > Math.Abs(seg.Sweep) / 2.0;
+            }
+
+            (double sm, _, double dm) = perto.Project(seg.PointAt(0.5));
+            trechos.Add(new TrechoDoBordo(s, seg.Length, new Rampa(e0, e1, concorda ? Math.Clamp(inicio + sm, e0, e1) - ((e0 + e1) / 2.0) : 0),
+                new Rampa(d0, d1, concorda ? dm - ((d0 + d1) / 2.0) : 0), concorda));
+            s += seg.Length;
+        }
+
+        return trechos;
+    }
+
+    /// <summary>
+    /// Estacas do eixo a 5 m de cada quina sem curva, o passo da malha: a elevacao do bordo se acerta dali ate a quina, e o
+    /// Profile da o mesmo que a Surface. Entre quinas proximas nao ha nenhuma.
+    /// </summary>
+    private static List<double> Acertos(GPath eixo)
+    {
+        const double passo = 5.0;
+        List<double> quinas = new(), acertos = new();
+        for (int i = 1; i < eixo.Segs.Count; i++)
+        {
+            if (Math.Abs(V2.Cross(eixo.Segs[i - 1].TangentAt(1.0), eixo.Segs[i].TangentAt(0.0))) > 0.02)
+                quinas.Add(eixo.SAt(i, 0.0));
+        }
+
+        for (int i = 0; i < quinas.Count; i++)
+        {
+            if (i == 0 || quinas[i] - quinas[i - 1] > 2.0 * passo)
+                acertos.Add(quinas[i] - passo);
+            if (i == quinas.Count - 1 || quinas[i + 1] - quinas[i] > 2.0 * passo)
+                acertos.Add(quinas[i] + passo);
+        }
+
+        return acertos;
+    }
+
     /// <summary>O mesmo profile visto do outro sentido.</summary>
     public static List<Pvi> Inverter(IReadOnlyList<Pvi> pvis)
     {

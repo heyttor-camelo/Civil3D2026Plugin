@@ -129,6 +129,9 @@ public sealed class ViarioCommands
     [CommandMethod(C3DCommands.Viario.Alargar, CommandFlags.Modal)]
     public void Alargar() => Run(C3DCommands.Viario.Alargar, ViarioElementCommands.Alargar);
 
+    [CommandMethod(C3DCommands.Viario.Ponto, CommandFlags.Modal)]
+    public void Ponto() => Run(C3DCommands.Viario.Ponto, ViarioPontosCommands.Command);
+
     [CommandMethod(C3DCommands.Viario.Gota, CommandFlags.Modal)]
     public void Gota() => Run(C3DCommands.Viario.Gota, ViarioElementCommands.Gota);
 
@@ -1059,10 +1062,7 @@ public sealed class ViarioCommands
 
             double length = before.Length;
             foreach (AxisEvent ev in events)
-            {
-                ev.S = Math.Max(0.0, length - ev.S);
-                ev.Dir = -ev.Dir;
-            }
+                ev.Inverter(length);
 
             ViarioStore.SetAxis(curve, sectionId, radius, events, chained);
 

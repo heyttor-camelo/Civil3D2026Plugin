@@ -56,6 +56,7 @@ internal static class ViarioNorms
         foreach (AxisInput axis in axes)
             CheckEvents(axis, hints);
 
+        CheckPontos(result, hints);
         CheckCorners(result, byKey, hints);
         CheckNodes(axes, result, hints);
         CheckIslands(result, hints);
@@ -190,7 +191,7 @@ internal static class ViarioNorms
         RoadSection s = axis.Section;
         foreach (AxisEvent ev in axis.Events)
         {
-            V2 at = axis.Path.PointAt(Math.Clamp(ev.S + (ev.Dir * (ev.Gap + (ev.Length / 2.0))), 0.0, axis.Path.Length));
+            V2 at = axis.Path.PointAt(axis.Path.Closed ? axis.Path.Wrap(ev.Meio) : Math.Clamp(ev.Meio, 0.0, axis.Path.Length));
             void Add(HintLevel level, string message, string source) => hints.Add(new Hint
             {
                 Level = level, Topic = "Elemento", Target = axis.Key, Where = at, Message = message, Source = source
@@ -246,6 +247,24 @@ internal static class ViarioNorms
                         Add(HintLevel.Info, $"Retorno em U com canteiro de {N(s.Canteiro)} m: VP pede >= 7 m (tipo C), CO >= 16 m; abaixo disso o giro invade a pista oposta", "IPR-718 Tab.65");
                     break;
             }
+        }
+    }
+
+    /// <summary>Alargamento por pontos em que a concordancia pedida nao coube: um aviso por elemento, no pior ponto.</summary>
+    private static void CheckPontos(ViarioResult result, List<Hint> hints)
+    {
+        foreach (ContornoInfo c in result.Contornos)
+        {
+            List<PontoContorno> justos = c.Pontos.Where(p => p.RaioUsado < p.Raio - 0.01).OrderBy(p => p.RaioUsado).ToList();
+            if (justos.Count == 0)
+                continue;
+            PontoContorno pior = justos[0];
+            hints.Add(new Hint
+            {
+                Level = HintLevel.Info, Topic = "Elemento", Target = c.AxisKey, Where = pior.P,
+                Message = $"Alargamento por pontos: concordancia de {N(pior.RaioUsado)} m na estaca {ViarioPlacas.Estaca(pior.S)}, os {N(pior.Raio)} m pedidos nao couberam" +
+                          (justos.Count > 1 ? $" (mais {justos.Count - 1} ponto(s) assim)" : "")
+            });
         }
     }
 

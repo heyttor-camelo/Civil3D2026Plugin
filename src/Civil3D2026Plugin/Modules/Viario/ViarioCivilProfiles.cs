@@ -248,12 +248,20 @@ internal static class ViarioCivilProfiles
     /// <summary>PVIs do greide amarrado, a partir do profile do usuario (com as curvas verticais dele).</summary>
     public static List<Pvi>? Tied(AcadDb.Transaction tr, AxisInput axis, CivilDb.Alignment al, ViarioRelevo relevo, ViarioRelevoFonte fonte, bool sempre)
     {
-        double inicio = al.StartingStation;
         if (fonte.ProfileDe(axis) is not (AcadDb.ObjectId id, _) || tr.GetObject(id, AcadDb.OpenMode.ForRead, false) is not CivilDb.Profile p || p.AlignmentId != al.ObjectId)
             return ViarioPerfis.Amarrado(relevo, axis, sempre: sempre);
+        (Func<double, double?> greide, List<double> quebras) = Ler(p, al.StartingStation);
+        return ViarioPerfis.Amarrado(relevo, axis, greide, quebras, sempre);
+    }
 
+    /// <summary>
+    /// Elevacao do Profile na estaca contada do comeco do alinhamento (nulo = ele nao chega la) e as estacas em que ele
+    /// muda de reta para curva, a primeira e a ultima incluidas.
+    /// </summary>
+    private static (Func<double, double?> Em, List<double> Quebras) Ler(CivilDb.Profile p, double inicio)
+    {
         double s0 = p.StartingStation, s1 = p.EndingStation;
-        double? Greide(double s)
+        double? Em(double s)
         {
             s += inicio;
             if (s < s0 - 1e-6 || s > s1 + 1e-6)
@@ -271,7 +279,7 @@ internal static class ViarioCivilProfiles
         List<double> quebras = new() { s0, s1 };
         foreach (CivilDb.ProfileEntity e in p.Entities)
             quebras.AddRange(new[] { e.StartStation, e.EndStation });
-        return ViarioPerfis.Amarrado(relevo, axis, Greide, quebras.Select(s => s - inicio), sempre);
+        return (Em, quebras.Select(s => s - inicio).ToList());
     }
 
     private static void SyncCurb(AcadDb.Transaction tr, CivilDb.Alignment al, CivilCurbPlan curb, VoltaVertical volta, ViarioRelevo relevo, Lancamento como, Report report)
@@ -309,10 +317,10 @@ internal static class ViarioCivilProfiles
     /// Corridor) continua. Se o Civil recusar alguma curva vertical, o perfil sai em pontos.
     /// </summary>
     private static AcadDb.ObjectId GravarPvis(AcadDb.Transaction tr, CivilDb.Alignment al, Existing? feito, string nome, string descricao,
-        string key, string role, List<Pvi> pvis, Lancamento como, out bool mudou)
+        string key, string role, List<Pvi> pvis, Lancamento como, out bool mudou, int side = 0, string greide = "")
     {
         double s0 = al.StartingStation, s1 = al.EndingStation;
-        string geom = $"{ViarioPerfis.Marca(pvis)}|{F(s0)}|{F(s1)}";
+        string geom = $"{greide}{ViarioPerfis.Marca(pvis)}|{F(s0)}|{F(s1)}";
         mudou = feito is null || como.Refazer || feito.Geom != geom;
         if (!mudou)
             return feito!.Id;
@@ -346,7 +354,7 @@ internal static class ViarioCivilProfiles
 
         if (erro is not null)
             throw new PerfilRecusado($"\"{p.Name}\" nao pode ser refeito ({erro}). Apague esse Profile e rode C3DVIARIOCIVIL > Perfis > Refazer.");
-        Tag(tr, id, key, role, 0, geom, MethodLayout);
+        Tag(tr, id, key, role, side, geom, MethodLayout);
         return id;
     }
 
@@ -411,6 +419,19 @@ internal static class ViarioCivilProfiles
         string slopeKey = F(slope);
         List<Existing> existing = Read(tr, edgeAl).Where(e => e.Role == RolePavement).ToList();
 
+        // Bordo com pontos arrastados: a distancia ao eixo muda ao longo dele, e o offset dinamico do Civil nao acompanha.
+        if (edge.Linha is not null)
+        {
+            GravarPvis(tr, edgeAl, existing.FirstOrDefault(), $"{edgeAl.Name} - Perfil", "Greide menos o caimento ate o bordo. Calculado pelo Viario.",
+                axis.Key, RolePavement, Bordo(axis, edge.Linha, parentAl, grade, slope), como, out _, side, parentKey + "|");
+            if (existing.Count == 0)
+                report.PavementCreated++;
+            else
+                report.PavementKept++;
+            report.PavementCalc++;
+            return;
+        }
+
         // Perfil que ja existe: offset dinamico com o mesmo greide e declividade fica; o calculado
         // pelo plugin e refeito quando o greide ou a declividade mudam. O dinamico preso ao outro
         // greide do eixo so e trocado com licenca (religar).
@@ -421,7 +442,7 @@ internal static class ViarioCivilProfiles
         {
             string[] parts = e.Geom.Split('|');
             bool same = parts.Length >= 2 && parts[0] == parentKey && parts[1] == slopeKey;
-            bool tolerated = !same && !religar && e.Method == MethodOffset && parts.Length >= 2 && parts[1].TrimStart('-') == slopeKey.TrimStart('-') && Alive(edgeAl.Database, parts[0]);
+            bool tolerated = !same && !religar && e.Method == MethodOffset && parts.Length >= 2 && parts[1].TrimStart('-') == slopeKey.TrimStart('-') && Find(edgeAl.Database, parts[0]) is not null;
             bool ok = e.Method == MethodOffset ? same || tolerated : same && e.Geom == calcGeom;
             if (ok && keep is null)
                 (keep, untied) = (e, tolerated);
@@ -467,6 +488,15 @@ internal static class ViarioCivilProfiles
         Tag(tr, id, axis.Key, RolePavement, side, calcGeom, MethodCalc);
         report.PavementCreated++;
         report.PavementCalc++;
+    }
+
+    /// <summary>PVIs do bordo com linha propria, a partir do greide que ele segue.</summary>
+    private static List<Pvi> Bordo(AxisInput axis, GPath linha, CivilDb.Alignment parentAl, CivilDb.Profile grade, double slope)
+    {
+        (Func<double, double?> greide, List<double> quebras) = Ler(grade, parentAl.StartingStation);
+        double de = quebras.Min(), ate = quebras.Max();
+        return ViarioPerfis.Bordo(axis.Path, linha, slope,
+            s => greide(Math.Clamp(s, de, ate)) ?? throw new InvalidOperationException($"\"{grade.Name}\" sem elevacao na estaca {s:0.##}"), quebras);
     }
 
     // ------------------------------------------------------------------
@@ -644,12 +674,15 @@ internal static class ViarioCivilProfiles
     // Autoteste (C3DVIARIOTESTE)
     // ------------------------------------------------------------------
 
-    /// <summary>Confere os greides amarrados, os curb returns e de quem os bordos do pavimento sao filhos. So leitura.</summary>
-    public static string Check(AcadDb.Transaction tr, IEnumerable<(AxisInput Axis, AcadDb.ObjectId Id)> axes, IEnumerable<(CivilCurbPlan Curb, AcadDb.ObjectId Id)> curbs,
-        IEnumerable<AcadDb.ObjectId> edges, ViarioRelevo relevo, ViarioRelevoFonte fonte, out bool good)
+    /// <summary>
+    /// Confere os greides amarrados, os curb returns, os bordos do pavimento que o plugin calcula e de quem os outros sao
+    /// filhos. So leitura.
+    /// </summary>
+    public static string Check(AcadDb.Transaction tr, IReadOnlyCollection<(AxisInput Axis, AcadDb.ObjectId Id)> axes, IEnumerable<(CivilCurbPlan Curb, AcadDb.ObjectId Id)> curbs,
+        IReadOnlyCollection<(CivilEdgePlan Edge, AcadDb.ObjectId Id)> edges, ViarioRelevo relevo, ViarioRelevoFonte fonte, out bool good)
     {
-        int tied = 0, wantTied = 0, curbCount = 0, wantCurbs = 0;
-        double tiedMax = 0, curbMax = 0;
+        int tied = 0, wantTied = 0, curbCount = 0, wantCurbs = 0, lines = 0;
+        double tiedMax = 0, curbMax = 0, lineMax = 0;
         HashSet<string> tiedHandles = new();
         List<string> bad = new();
         void Compare(CivilDb.Alignment al, string role, List<Pvi>? pvis, ref int done, ref double max)
@@ -686,21 +719,45 @@ internal static class ViarioCivilProfiles
             Compare(al, RoleCurb, Curb(al, volta, relevo), ref curbCount, ref curbMax);
         }
 
-        int onTied = edges.Select(id => (CivilDb.Alignment)tr.GetObject(id, AcadDb.OpenMode.ForRead)).SelectMany(al => Read(tr, al))
-            .Count(e => e.Role == RolePavement && tiedHandles.Contains(e.Geom.Split('|')[0]));
+        int onTied = 0;
+        foreach ((CivilEdgePlan edge, AcadDb.ObjectId id) in edges)
+        {
+            CivilDb.Alignment al = (CivilDb.Alignment)tr.GetObject(id, AcadDb.OpenMode.ForRead);
+            if (Read(tr, al).FirstOrDefault(e => e.Role == RolePavement) is not Existing e)
+                continue;
+            string parent = e.Geom.Split('|')[0];
+            if (tiedHandles.Contains(parent))
+                onTied++;
+            if (edge.Linha is null)
+                continue;
+
+            (AxisInput axis, AcadDb.ObjectId axisId) = axes.FirstOrDefault(a => a.Axis.Key == edge.AxisKey);
+            if (Find(al.Database, parent) is AcadDb.ObjectId gradeId && !axisId.IsNull)
+            {
+                Compare(al, RolePavement, Bordo(axis, edge.Linha, (CivilDb.Alignment)tr.GetObject(axisId, AcadDb.OpenMode.ForRead),
+                    (CivilDb.Profile)tr.GetObject(gradeId, AcadDb.OpenMode.ForRead), relevo.Caimento(edge.AxisKey, -edge.Side)), ref lines, ref lineMax);
+            }
+            else
+            {
+                bad.Add($"{al.Name} (sem o greide dele)");
+            }
+        }
+
         good = tied >= wantTied && curbCount == wantCurbs && bad.Count == 0;
         return $"Perfis das intersecoes: greide amarrado em {tied} via(s) ({wantTied} precisam), maior diferenca {tiedMax:0.0000} m; curb returns {curbCount}/{wantCurbs}, " +
-               $"maior diferenca {curbMax:0.0000} m; {onTied} bordo(s) do pavimento no greide amarrado" + (bad.Count == 0 ? "." : "; fora: " + string.Join(", ", bad.Take(6)) + ".");
+               $"maior diferenca {curbMax:0.0000} m; {onTied} bordo(s) do pavimento no greide amarrado" +
+               (lines > 0 ? $"; {lines} com pontos no meio-fio, maior diferenca {lineMax:0.0000} m" : "") +
+               (bad.Count == 0 ? "." : "; fora: " + string.Join(", ", bad.Take(6)) + ".");
     }
 
     // ------------------------------------------------------------------
     // Leitura, marcacao e remocao
     // ------------------------------------------------------------------
 
-    /// <summary>Se o objeto deste handle ainda existe.</summary>
-    private static bool Alive(AcadDb.Database db, string handle) =>
+    /// <summary>O objeto deste handle, se ainda existe.</summary>
+    private static AcadDb.ObjectId? Find(AcadDb.Database db, string handle) =>
         long.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out long h) &&
-        db.TryGetObjectId(new AcadDb.Handle(h), out AcadDb.ObjectId id) && !id.IsNull && !id.IsErased;
+        db.TryGetObjectId(new AcadDb.Handle(h), out AcadDb.ObjectId id) && !id.IsNull && !id.IsErased ? id : null;
 
     private static List<Existing> Read(AcadDb.Transaction tr, CivilDb.Alignment al)
     {

@@ -4,9 +4,12 @@ using System.Linq;
 
 namespace Civil3D2026Plugin.Modules.Viario;
 
-/// <summary>Trecho de bordo (LD/LE) de um eixo: offset na face do meio-fio entre duas estacas.</summary>
+/// <summary>Trecho de bordo (LD/LE) de um eixo: offset na face do meio-fio entre duas estacas, ou linha propria.</summary>
 internal sealed class CivilEdgePlan
 {
+    private readonly GPath? _linha;
+    private string _marca = "";
+
     public string AxisKey { get; init; } = "";
 
     /// <summary>+1 = direita (LD), -1 = esquerda (LE), no sentido do eixo.</summary>
@@ -30,6 +33,25 @@ internal sealed class CivilEdgePlan
 
     public double Length => S1 - S0;
 
+    /// <summary>
+    /// O bordo de ponta a ponta, no lado com pontos arrastados no meio-fio: tem retas e concordancias proprias, que o
+    /// offset do Civil nao representa. Nulo = offset do eixo, com os alargamentos.
+    /// </summary>
+    public GPath? Linha
+    {
+        get => _linha;
+        init
+        {
+            _linha = value;
+            if (value is null)
+                return;
+            Impressao m = new();
+            foreach (Seg s in value.Segs)
+                m.Junta(s.A.X).Junta(s.A.Y).Junta(s.B.X).Junta(s.B.Y).Junta(s.Bulge);
+            _marca = "LINHA|" + m;
+        }
+    }
+
     /// <summary>Alargamentos (regioes do alinhamento offset) dentro do trecho.</summary>
     public List<CivilWidenRegion> Widenings { get; } = new();
 
@@ -42,7 +64,9 @@ internal sealed class CivilEdgePlan
     /// <summary>Offset com sinal na estaca s, incluindo alargamentos.</summary>
     public double OffsetAt(double s) => Offset + (Side * Extra(s));
 
-    public string WidenKey => ForceFixed ? "FIXO|" + string.Join(";", Widenings.Select(w => w.Key)) : string.Join(";", Widenings.Select(w => w.Key));
+    /// <summary>O que o bordo tem alem da distancia fixa; mudou, o alinhamento e refeito.</summary>
+    public string WidenKey => Linha is not null ? _marca
+        : ForceFixed ? "FIXO|" + string.Join(";", Widenings.Select(w => w.Key)) : string.Join(";", Widenings.Select(w => w.Key));
 }
 
 /// <summary>Regiao alargada de um trecho: patamar [Start, End] com transicoes.</summary>
@@ -98,7 +122,7 @@ internal static class ViarioCivilPlanner
     private readonly record struct Gap(double A, double B);
 
     /// <param name="split">false (padrao): um bordo LD e um LE por eixo, inteiros, como no Civil
-    /// (os curb returns passam por cima). true: bordos cortados nas esquinas.</param>
+    /// (os curb returns passam por cima). true: bordos cortados nas esquinas, sem os pontos arrastados.</param>
     /// <param name="pavement">tambem um bordo do pavimento por lado (encontro com a sarjeta), para
     /// os perfis; so onde ha sarjeta (sem ela, o bordo do pavimento e a propria face do meio-fio).</param>
     public static CivilPlan Build(IReadOnlyList<AxisInput> axes, ViarioResult result, bool split = false, bool pavement = false)
@@ -107,6 +131,8 @@ internal static class ViarioCivilPlanner
         plan.Axes.AddRange(axes);
         Dictionary<string, AxisInput> byKey = axes.GroupBy(a => a.Key).ToDictionary(g => g.Key, g => g.First());
         Dictionary<(string, int), List<Gap>> gaps = new();
+        GPath? Livre(string axis, int side, EdgeLevel level) =>
+            !split && result.Livres.TryGetValue((axis, -side, level), out GPath? linha) ? Enxuta(linha) : null;
 
         foreach (CornerInfo corner in result.Corners)
         {
@@ -117,14 +143,14 @@ internal static class ViarioCivilPlanner
             Foot? fB;
             if (corner.Arc is Seg a0)
             {
-                fA = FootOn(a0.A, axA, axB);
-                fB = FootOn(a0.B, axA, axB);
+                fA = FootOn(result, a0.A, axA, axB);
+                fB = FootOn(result, a0.B, axA, axB);
             }
             else
             {
                 // Canto vivo: o ponto da esquina esta nos dois bordos.
-                fA = FootOn(corner.Corner, axA, axA);
-                fB = FootOn(corner.Corner, axB, axB);
+                fA = FootOn(result, corner.Corner, axA, axA);
+                fB = FootOn(result, corner.Corner, axB, axB);
             }
 
             if (fA is null || fB is null)
@@ -146,11 +172,11 @@ internal static class ViarioCivilPlanner
                     AxisIn = fA.Value.Axis.Key,
                     SideIn = fA.Value.Side,
                     StationIn = fA.Value.S,
-                    OffsetIn = fA.Value.Side * fA.Value.Axis.Section.EdgeOffset(EdgeLevel.FaceMF, -fA.Value.Side),
+                    OffsetIn = fA.Value.Side * Face(result, fA.Value.Axis, fA.Value.Side, fA.Value.S),
                     AxisOut = fB.Value.Axis.Key,
                     SideOut = fB.Value.Side,
                     StationOut = fB.Value.S,
-                    OffsetOut = fB.Value.Side * fB.Value.Axis.Section.EdgeOffset(EdgeLevel.FaceMF, -fB.Value.Side)
+                    OffsetOut = fB.Value.Side * Face(result, fB.Value.Axis, fB.Value.Side, fB.Value.S)
                 });
             }
         }
@@ -180,7 +206,8 @@ internal static class ViarioCivilPlanner
                         Offset = side * axis.Section.EdgeOffset(EdgeLevel.FaceMF, -side), // lado do Civil: + direita
                         S0 = a,
                         S1 = b,
-                        Index = split ? index++ : 0
+                        Index = split ? index++ : 0,
+                        Linha = Livre(axis.Key, side, EdgeLevel.FaceMF)
                     });
                 }
             }
@@ -202,13 +229,14 @@ internal static class ViarioCivilPlanner
                     Offset = side * pista,
                     S0 = 0.0,
                     S1 = axis.Path.Length,
-                    Level = EdgeLevel.Pista
+                    Level = EdgeLevel.Pista,
+                    Linha = Livre(axis.Key, side, EdgeLevel.Pista)
                 });
             }
         }
 
-        // Alargamentos de cada trecho.
-        foreach (CivilEdgePlan e in plan.Edges)
+        // Alargamentos de cada trecho (na linha propria eles ja estao).
+        foreach (CivilEdgePlan e in plan.Edges.Where(e => e.Linha is null))
         {
             List<WidenInfo> ws = result.Widenings.Where(w => w.AxisKey == e.AxisKey && w.Side == e.Side).ToList();
             if (ws.Count == 0)
@@ -224,8 +252,6 @@ internal static class ViarioCivilPlanner
         {
             curb.EdgeIn = EdgeAt(plan, curb.AxisIn, curb.SideIn, curb.StationIn);
             curb.EdgeOut = EdgeAt(plan, curb.AxisOut, curb.SideOut, curb.StationOut);
-            curb.OffsetIn += curb.SideIn * Extra(result, curb.AxisIn, curb.SideIn, curb.StationIn);
-            curb.OffsetOut += curb.SideOut * Extra(result, curb.AxisOut, curb.SideOut, curb.StationOut);
         }
 
         return plan;
@@ -233,8 +259,13 @@ internal static class ViarioCivilPlanner
 
     private readonly record struct Foot(AxisInput Axis, double S, int Side);
 
+    /// <summary>Distancia da face do meio-fio ao eixo na estaca, com alargamentos e pontos arrastados.</summary>
+    private static double Face(ViarioResult result, AxisInput axis, int side, double s) =>
+        result.Offsets.TryGetValue((axis.Key, -side, EdgeLevel.FaceMF), out Func<double, double>? face)
+            ? Math.Abs(face(s)) : axis.Section.EdgeOffset(EdgeLevel.FaceMF, -side);
+
     /// <summary>Em qual eixo (e lado) o ponto da face do meio-fio esta.</summary>
-    private static Foot? FootOn(V2 p, AxisInput a, AxisInput b)
+    private static Foot? FootOn(ViarioResult result, V2 p, AxisInput a, AxisInput b)
     {
         Foot? best = null;
         double bestErr = double.MaxValue;
@@ -243,7 +274,7 @@ internal static class ViarioCivilPlanner
             (double s, V2 q, double dist) = axis.Path.Project(p);
             V2 t = axis.Path.TangentAt(s);
             int side = V2.Cross(t, p - q) > 0 ? -1 : +1; // convencao do Civil: + direita
-            double err = Math.Abs(dist - axis.Section.EdgeOffset(EdgeLevel.FaceMF, -side));
+            double err = Math.Abs(dist - Face(result, axis, side, s));
             if (err >= bestErr)
                 continue;
 
@@ -339,8 +370,24 @@ internal static class ViarioCivilPlanner
         return OpenComplement(length, norm);
     }
 
-    private static double Extra(ViarioResult result, string axis, int side, double s) =>
-        result.Widenings.Where(w => w.AxisKey == axis && w.Side == side).Select(w => w.ValueAt(s)).DefaultIfEmpty(0.0).Max();
+    /// <summary>A linha sem os trechos minusculos e as retas emendadas, que virariam entidades a mais no alinhamento.</summary>
+    private static GPath Enxuta(GPath linha)
+    {
+        List<Seg> r = new();
+        foreach (Seg s in linha.Segs.Where(s => s.Length > 0.005))
+        {
+            // Quem vem depois fecha o vao do que saiu.
+            Seg novo = r.Count == 0 ? new Seg(linha.Start, s.B, s.Bulge) : new Seg(r[^1].B, s.B, s.Bulge);
+            if (r.Count > 0 && !novo.IsArc && !r[^1].IsArc && Math.Abs(V2.Cross(r[^1].TangentAt(0), novo.TangentAt(0))) < 1e-6)
+                r[^1] = Seg.Line(r[^1].A, novo.B);
+            else
+                r.Add(novo);
+        }
+
+        if (r.Count > 0)
+            r[^1] = new Seg(r[^1].A, linha.End, r[^1].Bulge);
+        return r.Count > 0 ? new GPath(r) : linha;
+    }
 
     private static void AddWidenRegion(CivilEdgePlan e, WidenInfo w)
     {

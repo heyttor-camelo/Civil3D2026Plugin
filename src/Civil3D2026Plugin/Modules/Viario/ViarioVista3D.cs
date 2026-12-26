@@ -14,9 +14,14 @@ namespace Civil3D2026Plugin.Modules.Viario;
 /// <summary>Linha desenhada por cima da vista 3D (via selecionada, corte), em coordenadas do desenho.</summary>
 internal sealed record Destaque3D(IReadOnlyList<(V2 P, double Z)> Pontos, double Espessura = 2.0);
 
+/// <summary>Quadradinho que se arrasta na vista, com o texto que aparece ao pousar nele. Anda no plano da elevacao Z.</summary>
+/// <param name="Quente">E o que esta sendo mudado agora.</param>
+internal sealed record Alca3D(V2 P, double Z, string Texto, object Dado, bool Quente = false);
+
 /// <summary>
 /// Vista 3D da rede no painel: a imagem vem pronta de <see cref="Quadro3D"/> e os rotulos sao desenhados por cima.
-/// Arrastar gira, botao do meio (ou Shift) move, a roda aproxima no cursor e dois cliques enquadram.
+/// Arrastar gira, botao do meio (ou Shift) move, a roda aproxima no cursor e dois cliques enquadram. As alcas
+/// (<see cref="Alca3D"/>) se arrastam na propria vista.
 /// </summary>
 internal sealed class Vista3D : SW.FrameworkElement
 {
@@ -30,6 +35,10 @@ internal sealed class Vista3D : SW.FrameworkElement
     private static readonly WM.Brush Verde = Pincel(255, 185, 225, 135);
     private static readonly WM.Brush Vermelho = Pincel(255, 255, 125, 95);
 
+    // As cores das marcas de grip na planta: laranja com borda clara, ambar com o cursor em cima.
+    private static readonly WM.Brush Laranja = Pincel(255, 255, 159, 85);
+    private static readonly WM.Brush Aceso = Pincel(255, 255, 224, 130);
+
     private readonly Quadro3D _quadro = new();
     private readonly WT.DispatcherTimer _parado;
     private readonly Dictionary<(string, WM.Brush), WM.FormattedText> _textos = new();
@@ -42,10 +51,26 @@ internal sealed class Vista3D : SW.FrameworkElement
     private SW.Point _inicio;
     private bool _arrastou, _movendo;
 
+    /// <summary>A cena da imagem que esta na tela: e nela que os pixels valem.</summary>
+    private Cena3D? _cena;
+
+    private readonly List<(SW.Rect Area, Alca3D Alca)> _lugares = new();
+
+    /// <summary>Alca na mao do usuario e quanto o cursor a pegou fora do centro.</summary>
+    private (Alca3D Alca, V2 Desvio)? _pega;
+
+    /// <summary>A alca anda com o cursor sem botao apertado, ate o proximo clique.</summary>
+    private bool _segue;
+
+    private bool _engolirDireito;
+    private long _largou;
+
     public Vista3D()
     {
         ClipToBounds = true;
         UseLayoutRounding = true;
+        Focusable = true;
+        FocusVisualStyle = null;
         WM.RenderOptions.SetBitmapScalingMode(this, WM.BitmapScalingMode.Linear);
         _parado = new WT.DispatcherTimer(WT.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(160) };
         _parado.Tick += (_, _) =>
@@ -71,6 +96,17 @@ internal sealed class Vista3D : SW.FrameworkElement
 
     public IReadOnlyList<Destaque3D> Destaques { get; private set; } = Array.Empty<Destaque3D>();
 
+    public IReadOnlyList<Alca3D> Alcas { get; private set; } = Array.Empty<Alca3D>();
+
+    /// <summary>A alca debaixo do cursor.</summary>
+    public Alca3D? AlcaSobre { get; private set; }
+
+    /// <summary>Uma alca esta sendo arrastada.</summary>
+    public bool Arrastando => _pega is not null;
+
+    /// <summary>Pixels da vista em um metro, no meio dela.</summary>
+    public double Escala => ActualHeight / Math.Max(Camera.Altura, 1e-6);
+
     /// <summary>Largura / altura.</summary>
     public double Aspecto => ActualHeight < 1 ? 1.5 : ActualWidth / ActualHeight;
 
@@ -81,6 +117,15 @@ internal sealed class Vista3D : SW.FrameworkElement
     public event Action<Rotulo3D, SW.Rect>? RaioClicado;
 
     public event Action? DoisCliques;
+
+    /// <summary>Alca arrastada: o ponto do chao debaixo do cursor.</summary>
+    public event Action<Alca3D, V2>? AlcaMovida;
+
+    /// <summary>Alca solta depois de arrastada; falso quando o usuario desistiu (Esc ou botao direito).</summary>
+    public event Action<Alca3D, bool>? AlcaSolta;
+
+    /// <summary>Clique na alca sem arrastar, com o lugar dela na vista.</summary>
+    public event Action<Alca3D, SW.Rect>? AlcaClicada;
 
     /// <summary>A camera parou depois de mudar.</summary>
     public event Action? Parou;
@@ -110,11 +155,26 @@ internal sealed class Vista3D : SW.FrameworkElement
         Agendar();
     }
 
-    public void Destacar(IReadOnlyList<Destaque3D> destaques)
+    public void Destacar(IReadOnlyList<Destaque3D> destaques, IReadOnlyList<Alca3D> alcas)
     {
         Destaques = destaques;
+        Alcas = alcas;
+        AlcaSobre = AlcaSobre is Alca3D sobre ? alcas.FirstOrDefault(a => V2.Dist(a.P, sobre.P) < 1e-3) : null;
         InvalidateVisual();
     }
+
+    /// <summary>A alca passa a andar com o cursor, ate um clique (Esc ou botao direito desistem).</summary>
+    public void Seguir(Alca3D alca)
+    {
+        _pega = (alca, new V2(0, 0));
+        _segue = true;
+        _arrastou = true;
+        Cursor = WI.Cursors.Cross;
+        Focus();
+    }
+
+    /// <summary>Lugar de uma alca na vista.</summary>
+    public SW.Rect LugarDe(Alca3D alca) => _lugares.Where(l => ReferenceEquals(l.Alca, alca)).Select(l => l.Area).FirstOrDefault(new SW.Rect(ActualWidth / 2, ActualHeight / 2, 12, 12));
 
     /// <summary>Refaz a imagem na proxima vez que o Windows desenhar (varios pedidos viram um).</summary>
     public void Agendar()
@@ -168,7 +228,8 @@ internal sealed class Vista3D : SW.FrameworkElement
             lh /= 2;
         }
 
-        _quadro.Desenhar(Rede.Cena, Camera.Camera(Rede.Cena), lw, lh, amostras);
+        _cena = Rede.Cena;
+        _quadro.Desenhar(_cena, Camera.Camera(_cena), lw, lh, amostras);
         if (_imagem is null || _imagem.PixelWidth != lw || _imagem.PixelHeight != lh)
             _imagem = new WMI.WriteableBitmap(lw, lh, 96, 96, WM.PixelFormats.Bgr32, null);
         _imagem.WritePixels(new SW.Int32Rect(0, 0, lw, lh), _quadro.Pixels, lw * 4, 0);
@@ -182,6 +243,7 @@ internal sealed class Vista3D : SW.FrameworkElement
         // Fundo cheio: a vista toda recebe o cursor.
         dc.DrawRectangle(Fundo, null, new SW.Rect(RenderSize));
         _raios.Clear();
+        _lugares.Clear();
         if (!_desenhou || Rede is null || _imagem is null)
         {
             if (_aviso.Length > 0)
@@ -192,7 +254,9 @@ internal sealed class Vista3D : SW.FrameworkElement
         dc.DrawImage(_imagem, new SW.Rect(0, 0, ActualWidth, ActualHeight));
         foreach (Destaque3D d in Destaques)
             Contorno(dc, d);
+        LocalizarAlcas();
         Rotulos(dc);
+        DesenharAlcas(dc);
         Norte(dc);
         if (_estado.Length > 0)
         {
@@ -200,6 +264,7 @@ internal sealed class Vista3D : SW.FrameworkElement
             f.MaxTextWidth = Math.Max(ActualWidth - 14, 20);
             f.MaxLineCount = 1;
             f.Trimming = SW.TextTrimming.CharacterEllipsis;
+            dc.DrawRectangle(Placa, null, new SW.Rect(4, ActualHeight - 19, f.Width + 8, f.Height + 2));
             dc.DrawText(f, new SW.Point(8, ActualHeight - 18));
         }
     }
@@ -207,7 +272,7 @@ internal sealed class Vista3D : SW.FrameworkElement
     /// <summary>Ponto do desenho na vista; nulo atras do observador.</summary>
     private (SW.Point P, bool Visivel)? NaVista(V2 p, double z)
     {
-        Cena3D cena = Rede!.Cena;
+        Cena3D cena = _cena!;
         return _quadro.NaImagem(p.X - cena.Origem.X, p.Y - cena.Origem.Y, (z - cena.Base) * cena.Exagero) is (double x, double y, bool visivel)
             ? (new SW.Point(x / _kx, y / _ky), visivel)
             : null;
@@ -267,8 +332,11 @@ internal sealed class Vista3D : SW.FrameworkElement
 
     private void Rotulos(WM.DrawingContext dc)
     {
-        double w = ActualWidth, h = ActualHeight, escala = h / Camera.Altura;
+        double w = ActualWidth, h = ActualHeight, escala = Escala;
         List<SW.Rect> ocupado = new() { new SW.Rect(w - 44, 0, 44, 56), new SW.Rect(0, h - 20, w, 20) };
+        ocupado.AddRange(_lugares.Select(l => l.Area));
+        if (AlcaComTexto() is (SW.Rect quadrado, Alca3D comTexto))
+            ocupado.Add(PlacaDaAlca(quadrado, comTexto));
         IEnumerable<Rotulo3D> rotulos = Rede!.Rotulos
             .Where(r => Tipos.Contains(r.Tipo) && escala > EscalaMinima(r.Tipo) &&
                         (r.Tipo != TipoRotulo.Raio || Editando is null || r.Chave != Editando))
@@ -334,6 +402,88 @@ internal sealed class Vista3D : SW.FrameworkElement
             dc.DrawText(f, new SW.Point(caixa.X + 3, caixa.Y));
             ocupado.Add(caixa);
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Alcas
+    // ------------------------------------------------------------------
+
+    private void LocalizarAlcas()
+    {
+        if (Escala < 1.2 && _pega is null)
+            return;
+        foreach (Alca3D a in Alcas)
+        {
+            if (NaVista(a.P, a.Z) is not (SW.Point p, _) || p.X < -8 || p.Y < -8 || p.X > ActualWidth + 8 || p.Y > ActualHeight + 8)
+                continue;
+            double lado = a.Quente || ReferenceEquals(a, AlcaSobre) ? 12 : 9;
+            _lugares.Add((new SW.Rect(p.X - (lado / 2), p.Y - (lado / 2), lado, lado), a));
+        }
+    }
+
+    /// <summary>O texto aparece na que esta sendo arrastada ou, sem nenhuma, na que esta debaixo do cursor.</summary>
+    private (SW.Rect Area, Alca3D Alca)? AlcaComTexto()
+    {
+        foreach ((SW.Rect area, Alca3D a) in _lugares)
+        {
+            if (a.Texto.Length > 0 && (a.Quente || (_pega is null && ReferenceEquals(a, AlcaSobre))))
+                return (area, a);
+        }
+
+        return null;
+    }
+
+    private SW.Rect PlacaDaAlca(SW.Rect area, Alca3D alca)
+    {
+        WM.FormattedText f = Texto(alca.Texto, Claro);
+        double largura = f.Width + 8, altura = f.Height + 3;
+        return new SW.Rect(Math.Clamp(area.Right + 6, 2, Math.Max(2, ActualWidth - largura - 2)), Math.Max(2, area.Top - altura - 4), largura, altura);
+    }
+
+    private void DesenharAlcas(WM.DrawingContext dc)
+    {
+        foreach ((SW.Rect area, Alca3D a) in _lugares)
+            dc.DrawRectangle(a.Quente || ReferenceEquals(a, AlcaSobre) ? Aceso : Laranja, Caneta(Claro, 1), area);
+        if (AlcaComTexto() is not (SW.Rect lugar, Alca3D alca))
+            return;
+        SW.Rect placa = PlacaDaAlca(lugar, alca);
+        dc.DrawRectangle(Placa, null, placa);
+        dc.DrawText(Texto(alca.Texto, Claro), new SW.Point(placa.X + 4, placa.Y + 1));
+    }
+
+    private Alca3D? AlcaEm(SW.Point p) =>
+        _lugares.Where(l => SW.Rect.Inflate(l.Area, 3, 3).Contains(p)).OrderBy(l => (p - new SW.Point(l.Area.X + (l.Area.Width / 2), l.Area.Y + (l.Area.Height / 2))).Length)
+            .Select(l => l.Alca).FirstOrDefault();
+
+    /// <summary>Acende a alca debaixo do cursor.</summary>
+    private void Pousar(SW.Point p)
+    {
+        Alca3D? sobre = AlcaEm(p);
+        if (ReferenceEquals(sobre, AlcaSobre))
+            return;
+        AlcaSobre = sobre;
+        InvalidateVisual();
+    }
+
+    /// <summary>Ponto do plano horizontal da elevacao dada debaixo do cursor; nulo no ceu ou longe demais.</summary>
+    private V2? Chao(SW.Point p, double z)
+    {
+        if (_cena is not Cena3D cena || _quadro.NoPlano(p.X * _kx, p.Y * _ky, (z - cena.Base) * cena.Exagero) is not (double x, double y))
+            return null;
+        V2 q = new V2(x, y) + cena.Origem;
+        return V2.Dist(q, Camera.Alvo) < 4.0 * Camera.Altura ? q : null;
+    }
+
+    private void Largar(bool gravar)
+    {
+        if (_pega is not (Alca3D alca, _))
+            return;
+        _pega = null;
+        _segue = false;
+        _largou = Environment.TickCount64;
+        Cursor = null;
+        ReleaseMouseCapture();
+        AlcaSolta?.Invoke(alca, gravar);
     }
 
     /// <summary>Seta deitada na pista, para onde desce. Falso quando ela sai pequena demais ou some atras de algo.</summary>
@@ -405,18 +555,52 @@ internal sealed class Vista3D : SW.FrameworkElement
     /// <summary>Ponto da rede debaixo do cursor.</summary>
     private (V2 P, double Z, int Dono)? Sob(SW.Point p)
     {
-        if (!_desenhou || Rede is null || _quadro.Sob(p.X * _kx, p.Y * _ky) is not (int dono, double x, double y, double z))
+        if (!_desenhou || _cena is not Cena3D cena || _quadro.Sob(p.X * _kx, p.Y * _ky) is not (int dono, double x, double y, double z))
             return null;
-        Cena3D cena = Rede.Cena;
         return (new V2(x + cena.Origem.X, y + cena.Origem.Y), (z / cena.Exagero) + cena.Base, dono);
     }
 
     protected override void OnMouseDown(WI.MouseButtonEventArgs e)
     {
         base.OnMouseDown(e);
+        if (_pega is null && e.ChangedButton == WI.MouseButton.Right)
+            Pousar(e.GetPosition(this));
+        if (_pega is not null && e.ChangedButton == WI.MouseButton.Right)
+        {
+            // Desiste do arraste; o menu nao abre.
+            e.Handled = true;
+            _engolirDireito = true;
+            Largar(false);
+            return;
+        }
+
         if (!_desenhou || e.ChangedButton is not (WI.MouseButton.Left or WI.MouseButton.Middle))
             return;
         e.Handled = true;
+        if (_pega is not null && !_segue)
+            return;
+        if (e.ChangedButton == WI.MouseButton.Left)
+        {
+            if (_segue)
+            {
+                Largar(true);
+                return;
+            }
+
+            // O segundo clique de quem acabou de soltar uma alca nao enquadra.
+            if (e.ClickCount == 2 && Environment.TickCount64 - _largou < 600)
+                return;
+            if (AlcaEm(e.GetPosition(this)) is Alca3D alca)
+            {
+                _inicio = e.GetPosition(this);
+                _arrastou = false;
+                _pega = (alca, Chao(_inicio, alca.Z) is V2 chao ? alca.P - chao : new V2(0, 0));
+                Focus();
+                CaptureMouse();
+                return;
+            }
+        }
+
         if (e.ClickCount == 2)
         {
             _arrasto = null;
@@ -435,6 +619,28 @@ internal sealed class Vista3D : SW.FrameworkElement
     protected override void OnMouseUp(WI.MouseButtonEventArgs e)
     {
         base.OnMouseUp(e);
+        if (_engolirDireito && e.ChangedButton == WI.MouseButton.Right)
+        {
+            _engolirDireito = false;
+            e.Handled = true;
+            return;
+        }
+
+        if (_pega is (Alca3D alca, _) && !_segue && e.ChangedButton == WI.MouseButton.Left)
+        {
+            e.Handled = true;
+            if (_arrastou)
+            {
+                Largar(true);
+                return;
+            }
+
+            _pega = null;
+            ReleaseMouseCapture();
+            AlcaClicada?.Invoke(alca, LugarDe(alca));
+            return;
+        }
+
         if (_arrasto is null || e.ChangedButton is not (WI.MouseButton.Left or WI.MouseButton.Middle))
             return;
         bool clique = !_arrastou && e.ChangedButton == WI.MouseButton.Left;
@@ -449,6 +655,25 @@ internal sealed class Vista3D : SW.FrameworkElement
     {
         base.OnLostMouseCapture(e);
         _arrasto = null;
+        if (!_segue)
+            Largar(false);
+    }
+
+    protected override void OnKeyDown(WI.KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Key != WI.Key.Escape || _pega is null)
+            return;
+        e.Handled = true;
+        Largar(false);
+    }
+
+    /// <summary>Saiu para outra coisa sem clicar: a alca que seguia o cursor volta.</summary>
+    protected override void OnLostKeyboardFocus(WI.KeyboardFocusChangedEventArgs e)
+    {
+        base.OnLostKeyboardFocus(e);
+        if (_segue)
+            Largar(false);
     }
 
     protected override void OnMouseMove(WI.MouseEventArgs e)
@@ -469,7 +694,18 @@ internal sealed class Vista3D : SW.FrameworkElement
             return;
         }
 
-        Cursor = _raios.Any(r => r.Area.Contains(p)) ? WI.Cursors.Hand : null;
+        if (_pega is (Alca3D pega, V2 desvio))
+        {
+            if (!_arrastou && (p - _inicio).Length < 3)
+                return;
+            _arrastou = true;
+            if (Chao(p, pega.Z) is V2 chao)
+                AlcaMovida?.Invoke(pega, chao + desvio);
+            return;
+        }
+
+        Pousar(p);
+        Cursor = AlcaSobre is not null || _raios.Any(r => r.Area.Contains(p)) ? WI.Cursors.Hand : null;
         if (Passou is null)
             return;
         if (Sob(p) is not (V2 q, double z, int dono))
@@ -486,6 +722,12 @@ internal sealed class Vista3D : SW.FrameworkElement
     protected override void OnMouseLeave(WI.MouseEventArgs e)
     {
         base.OnMouseLeave(e);
+        if (AlcaSobre is not null)
+        {
+            AlcaSobre = null;
+            InvalidateVisual();
+        }
+
         Passou?.Invoke(null);
     }
 

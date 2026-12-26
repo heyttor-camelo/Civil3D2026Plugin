@@ -23,10 +23,10 @@ public sealed class TesteSurface
     private const string Tn = "TN_TESTE";
 
     /// <summary>Marca da Surface e soma dos perfis depois de cada passo.</summary>
-    private static readonly Dictionary<string, string> Retratos = new();
+    internal static readonly Dictionary<string, string> Retratos = new();
 
     /// <summary>O retrato para onde o proximo U tem de voltar.</summary>
-    private static string _volta = "";
+    internal static string _volta = "";
 
     private static AcadDb.Database Db => Doc.Database;
 
@@ -35,7 +35,7 @@ public sealed class TesteSurface
     // ------------------------------------------------------------------
 
     /// <summary>Tudo o que o C3DVIARIOTESTE confere; no relatorio entram as falhas e as linhas da Surface e dos perfis.</summary>
-    private static void Conferencia(string nome)
+    internal static void Conferencia(string nome)
     {
         List<string> linhas = ViarioCivil.Check(Doc, out int ok, out int falha);
         Passo(nome, falha == 0 && !linhas.Any(l => l.Contains("Atrasada")), $"{ok} OK, {falha} falha(s)");
@@ -43,20 +43,20 @@ public sealed class TesteSurface
             Diz("      " + l.Trim());
     }
 
-    private static void Falou(ViarioCivilRelevo.Report? r)
+    internal static void Falou(ViarioCivilRelevo.Report? r)
     {
         Diz("      " + (r?.ToString() ?? "nada a gravar"));
         foreach (string m in r?.Mensagens ?? new List<string>())
             Diz("      > " + m);
     }
 
-    private static T NaSurface<T>(Func<AcadDb.Transaction, CivilDb.TinSurface, T> le)
+    internal static T NaSurface<T>(Func<AcadDb.Transaction, CivilDb.TinSurface, T> le)
     {
         using AcadDb.Transaction tr = Db.TransactionManager.StartOpenCloseTransaction();
         return le(tr, (CivilDb.TinSurface)tr.GetObject(ViarioCivilSurface.Achar(Db), AcadDb.OpenMode.ForRead));
     }
 
-    private static double Elevacao(double x, double y) => NaSurface((_, s) => s.FindElevationAtXY(x, y));
+    internal static double Elevacao(double x, double y) => NaSurface((_, s) => s.FindElevationAtXY(x, y));
 
     private static double? TalvezElevacao(double x, double y)
     {
@@ -70,7 +70,7 @@ public sealed class TesteSurface
         }
     }
 
-    private static AxisInput Rua(string nome)
+    internal static AxisInput Rua(string nome)
     {
         (List<AxisInput> eixos, _) = ViarioSync.Current(Db);
         Dictionary<string, string> nomes = ViarioSync.AxisNames(Db, eixos.Select(e => e.Key));
@@ -78,12 +78,12 @@ public sealed class TesteSurface
     }
 
     /// <summary>Os perfis do modulo, com o alinhamento e o papel de cada um.</summary>
-    private static List<(CivilDb.Alignment Al, CivilDb.Profile P, string Papel)> Perfis(AcadDb.Transaction tr) =>
+    internal static List<(CivilDb.Alignment Al, CivilDb.Profile P, string Papel)> Perfis(AcadDb.Transaction tr) =>
         CivilDocument.GetCivilDocument(Db).GetAlignmentIds().Cast<AcadDb.ObjectId>().Select(id => (CivilDb.Alignment)tr.GetObject(id, AcadDb.OpenMode.ForRead))
             .SelectMany(al => al.GetProfileIds().Cast<AcadDb.ObjectId>().Select(id => (al, (CivilDb.Profile)tr.GetObject(id, AcadDb.OpenMode.ForRead))))
             .Select(x => (x.al, x.Item2, ViarioStore.ReadValues(x.Item2) is { Count: >= 4 } v && v[0] == ViarioCivil.Tag ? v[3] : "")).Where(x => x.Item3.Length > 0).ToList();
 
-    private static string Retrato()
+    internal static string Retrato()
     {
         using AcadDb.Transaction tr = Db.TransactionManager.StartOpenCloseTransaction();
         AcadDb.ObjectId id = ViarioCivilSurface.Achar(Db);
@@ -93,25 +93,25 @@ public sealed class TesteSurface
         return $"{surface} | perfis {Perfis(tr).Count}, soma {T(soma)}";
     }
 
-    private static void Guardar(string passo)
+    internal static void Guardar(string passo)
     {
         Retratos[passo] = Retrato();
         Diz($"      retrato \"{passo}\": {Retratos[passo]}");
     }
 
-    private static void EditarGreide(string rua, Action<CivilDb.ProfilePVICollection, double> muda) => Em(Db, tr =>
+    internal static void EditarGreide(string rua, Action<CivilDb.ProfilePVICollection, double> muda) => Em(Db, tr =>
     {
         (CivilDb.Alignment al, CivilDb.Profile p, _) = Perfis(tr).First(x => x.Papel == ViarioCivilProfiles.RoleGrade && x.Al.Name == rua);
         muda(((CivilDb.Profile)tr.GetObject(p.ObjectId, AcadDb.OpenMode.ForWrite)).PVIs, al.Length);
     });
 
-    private static ViarioCivilRelevo.Report? GravarSurface()
+    internal static ViarioCivilRelevo.Report? GravarSurface()
     {
         (List<AxisInput> eixos, ViarioResult rede) = ViarioSync.Current(Db);
         return ViarioCivilRelevo.Gravar(Doc, eixos, rede, null, ViarioCivilRelevo.Pedido.Surface);
     }
 
-    private static void MudarRaio(double raio)
+    internal static void MudarRaio(double raio)
     {
         (_, ViarioResult rede) = ViarioSync.Current(Db);
         Em(Db, tr => ViarioStore.SaveCornerRadii(tr, Db, new Dictionary<string, double> { [rede.Corners[0].Key] = raio }));
@@ -492,6 +492,8 @@ public sealed class TesteSurface
             Medir("Surface criada", () => Falou(GravarSurface()));
             foreach (double raio in new[] { 12.0, 9.0 })
                 Medir($"raio {raio:0}, tudo", () => MudarRaio(raio));
+            Medir("ponto no meio-fio, tudo", () => TestePontos.Arrastar("RUA 1", 1, 50, 50, 2.0));
+            Medir("ponto arrastado, tudo", () => TestePontos.Arrastar("RUA 1", 1, 50, 53, 3.0));
             if (perfis)
             {
                 EditarGreide("RUA 1", (pvis, _) => pvis[0].Elevation += 0.4);

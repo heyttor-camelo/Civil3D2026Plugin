@@ -577,6 +577,7 @@ internal sealed class ViarioMalha
         List<(double S, V2 P)> tangencias = _tangencias.TryGetValue((axis.Key, piece.Side), out List<(EdgeLevel Level, double S, V2 P)>? todas)
             ? todas.Where(t => t.Level != piece.Level && Math.Abs(axis.Section.EdgeOffset(t.Level, piece.Side) - recuo) < 1e-3).Select(t => (t.S, t.P)).ToList()
             : new List<(double, V2)>();
+        bool concordado = _rede.Livres.ContainsKey((axis.Key, piece.Side, piece.Level));
         Dictionary<int, int> regras = new();
         List<(V2 P, double Baixo, double Alto)> pontos = new();
         int anterior = -1;
@@ -621,6 +622,17 @@ internal sealed class ViarioMalha
             pontos.Add((p, baixo, alto));
         }
 
+        // No meio-fio com pontos arrastados a linha nao segue o eixo: o ponto da estaca e o da perpendicular (a nao ser
+        // numa quina do eixo, que tem duas).
+        V2? NaLinha(double estaca, Seg seg)
+        {
+            if (!concordado)
+                return null;
+            double s = axis.Path.Wrap(estaca);
+            V2 p = axis.Path.PointAt(s) + (axis.Path.TangentAt(s).Left * _rede.Offsets[(axis.Key, piece.Side, piece.Level)](s));
+            return seg.Closest(p).Dist < 1e-4 ? p : null;
+        }
+
         double s0 = _relevo.Estaca(axis.Key, piece.Side, piece.Level, piece.Segs[0].A);
         Ponto(piece.Segs[0].A, s0);
         foreach (Seg seg in piece.Segs)
@@ -657,7 +669,7 @@ internal sealed class ViarioMalha
                         for (int j = fixos; livre && j < ate; j++)
                             livre = Math.Abs(cortes[j].S - s) > 0.02;
                         if (livre)
-                            cortes.Add((s, seg.PointAt((s - s0) / (s1 - s0))));
+                            cortes.Add((s, NaLinha(s, seg) ?? seg.PointAt((s - s0) / (s1 - s0))));
                     }
 
                     if (volta <= 0)
@@ -668,12 +680,8 @@ internal sealed class ViarioMalha
                     cortes.Sort((x, y) => x.S.CompareTo(y.S));
             }
 
-            if (seg.IsArc && cortes.Count == 0)
-            {
-                int n = (int)Math.Ceiling(Math.Abs(seg.Sweep) / (Math.PI / 18.0));
-                for (int i = 1; i < n; i++)
-                    cortes.Add((s0 + ((s1 - s0) * i / n), seg.PointAt((double)i / n)));
-            }
+            if (seg.IsArc && (cortes.Count == 0 || concordado))
+                Arredondar(seg, s0, s1, cortes);
 
             foreach ((double s, V2 p) in cortes)
                 Ponto(p, s);
@@ -682,6 +690,25 @@ internal sealed class ViarioMalha
         }
 
         Fechar();
+    }
+
+    /// <summary>Completa os pontos de um arco (em ordem) para que nenhum lado vire mais de 10 graus.</summary>
+    private static void Arredondar(Seg arco, double s0, double s1, List<(double S, V2 P)> pontos)
+    {
+        List<(double S, V2 P)> todos = new();
+        double sa = s0, ta = 0;
+        foreach ((double s, V2 p, double t) in pontos.Select(c => (c.S, c.P, arco.ParamOf(c.P))).Append((s1, arco.B, 1.0)))
+        {
+            int n = (int)Math.Ceiling(Math.Abs(arco.Sweep) * (t - ta) / (Math.PI / 18.0));
+            for (int i = 1; i < n; i++)
+                todos.Add((sa + ((s - sa) * i / n), arco.PointAt(ta + ((t - ta) * i / n))));
+            todos.Add((s, p));
+            (sa, ta) = (s, t);
+        }
+
+        todos.RemoveAt(todos.Count - 1);
+        pontos.Clear();
+        pontos.AddRange(todos);
     }
 
     /// <summary>Lado de dentro de uma rotatoria (e nao de um quarteirao cercado por uma via em anel).</summary>

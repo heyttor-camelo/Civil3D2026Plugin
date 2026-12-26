@@ -346,6 +346,18 @@ internal sealed class WidenInfo
 internal sealed class ViarioResult
 {
     public List<WidenInfo> Widenings { get; } = new();
+
+    /// <summary>Alargamentos por pontos arrastados no meio-fio.</summary>
+    public List<ContornoInfo> Contornos { get; } = new();
+
+    /// <summary>
+    /// Linhas inteiras (sem o corte das esquinas) dos lados que tem alargamento por pontos: as que nao saem de uma
+    /// distancia ao eixo. Da ponta de estaca 0 a outra, no sentido do eixo.
+    /// </summary>
+    public Dictionary<(string Axis, int Side, EdgeLevel Level), GPath> Livres { get; } = new();
+
+    /// <summary>Distancia da face do meio-fio ao eixo em cada estaca, sem os alargamentos por pontos.</summary>
+    public Dictionary<(string Axis, int Side), Func<double, double>> Recuos { get; } = new();
     public List<OutputLine> Lines { get; } = new();
     public List<NodeInfo> Nodes { get; } = new();
     public List<CornerInfo> Corners { get; } = new();
@@ -489,6 +501,7 @@ internal static class ViarioEngine
         public List<Seg>[] Pieces = Enumerable.Range(0, 6).Select(_ => new List<Seg>()).ToArray();
         public ViarioResult Result = null!;
         public Dictionary<(int Axis, int Side), List<Ramp>> Widen = new();
+        public Dictionary<(int Axis, int Side), List<(AxisEvent Ev, double A)>> Pontos = new();
         public Dictionary<(int Axis, int Side), List<Ramp>> Narrow = new();
         public Dictionary<int, List<(double A, double B)>> Openings = new();
         public List<GotaPlace> Gotas = new();
@@ -1195,7 +1208,8 @@ internal static class ViarioEngine
             maxR = Math.Max(maxR, ctx.Settings.CornerRadius.Values.Max());
         if (ctx.Settings.SlipLanes.Count > 0)
             maxR = Math.Max(maxR, ctx.Settings.SlipLanes.Values.Max(sl => sl.Radius + sl.Width));
-        double maxWiden = ctx.Widen.Values.SelectMany(l => l).Select(w => w.Width).DefaultIfEmpty(0.0).Max();
+        double maxWiden = Math.Max(ctx.Widen.Values.SelectMany(l => l).Select(w => w.Width).DefaultIfEmpty(0.0).Max(),
+            ctx.Pontos.Values.SelectMany(l => l).Select(p => p.Ev.Width).DefaultIfEmpty(0.0).Max());
         double ext = (3.0 * (maxEdge + maxWiden)) + (2.0 * maxR) + 20.0;
 
         ctx.Ext = new GPath[n];
@@ -1211,6 +1225,11 @@ internal static class ViarioEngine
             ctx.ExtStartLen[i] = e0;
 
             RoadSection section = ctx.Axes[i].Section;
+            Dictionary<int, ViarioContorno?> contornos = new();
+            GPath Paralela(double d, int side, List<Ramp>? ramps, Func<double, double> widen) => ramps is null || ramps.Count == 0
+                ? OffsetOf(ctx, i, side * d)
+                : VariableOffset(ctx.Ext[i], side * d, sExt => side * widen(sExt - e0), ramps.SelectMany(rp => rp.Breaks()).Select(b => b + e0));
+
             foreach (EdgeLevel level in EdgeLevels)
             {
                 foreach (int side in new[] { 1, -1 })
@@ -1220,10 +1239,18 @@ internal static class ViarioEngine
                     Func<double, double> widen = Profile(ramps);
                     int sd = side;
                     Func<double, double> offsetAt = s => sd * (d + widen(s));
+                    if (!contornos.TryGetValue(side, out ViarioContorno? contorno))
+                    {
+                        double face = section.EdgeOffset(EdgeLevel.FaceMF, side);
+                        ctx.Result.Recuos[(ctx.Axes[i].Key, side)] = s => face + widen(s);
+                        contornos[side] = contorno = Contornar(ctx, i, side, e0, ramps, widen, Paralela);
+                    }
 
-                    GPath p = ramps is null || ramps.Count == 0
-                        ? OffsetOf(ctx, i, side * d)
-                        : VariableOffset(ctx.Ext[i], side * d, sExt => side * widen(sExt - e0), ramps.SelectMany(rp => rp.Breaks()).Select(b => b + e0));
+                    GPath p;
+                    if (contorno is null)
+                        p = Paralela(d, side, ramps, widen);
+                    else
+                        (p, offsetAt) = contorno.Paralela(side * (d - section.EdgeOffset(EdgeLevel.FaceMF, side)), offsetAt);
                     if (p.IsEmpty)
                         continue;
 
@@ -1244,9 +1271,40 @@ internal static class ViarioEngine
                     curve.OrigEnd = e1 > 0 ? SOnCurve(ctx, curve, axis.Length) : p.Length;
                     ctx.Curves[(i, side, level)] = curve;
                     ctx.Result.Offsets[(ctx.Axes[i].Key, side, level)] = offsetAt;
+                    if (contorno is not null)
+                        ctx.Result.Livres[(ctx.Axes[i].Key, side, level)] = e0 > 0 || e1 > 0 ? p.Sub(curve.OrigStart, curve.OrigEnd) : p;
                 }
             }
         }
+    }
+
+    /// <summary>Meio-fio de um lado com os pontos arrastados (nulo = nenhum neste lado).</summary>
+    private static ViarioContorno? Contornar(Ctx ctx, int axis, int side, double e0, List<Ramp>? ramps, Func<double, double> widen,
+        Func<double, int, List<Ramp>?, Func<double, double>, GPath> paralela)
+    {
+        if (!ctx.Pontos.TryGetValue((axis, side), out List<(AxisEvent Ev, double A)>? lista))
+            return null;
+        double face = ctx.Axes[axis].Section.EdgeOffset(EdgeLevel.FaceMF, side);
+        ViarioContorno? c = ViarioContorno.Montar(ctx.Ext[axis], e0, side, paralela(face, side, ramps, widen), s => face + widen(s - e0),
+            ramps is null ? Array.Empty<double>() : ramps.SelectMany(rp => rp.Breaks()).Select(b => b + e0),
+            lista.Select(x => x.Ev.Pontos.Select(p => new ViarioContorno.Vertice(x.A + p.U + e0, p.Largura, p.Raio)).ToList()));
+
+        GPath path = ctx.Axes[axis].Path;
+        foreach ((AxisEvent ev, double a) in lista)
+        {
+            ctx.Result.Contornos.Add(new ContornoInfo
+            {
+                AxisKey = ctx.Axes[axis].Key, Side = side, Evento = ev, Ancora = a,
+                Pontos = ev.Pontos.Select(p =>
+                {
+                    double s = path.Closed ? path.Wrap(a + p.U) : a + p.U, u = Math.Clamp(s + e0, 0.0, ctx.Ext[axis].Length);
+                    return new PontoContorno(s, p.Largura, p.Raio, c?.RaioEm(s) ?? 0.0,
+                        ctx.Ext[axis].PointAt(u) + (ctx.Ext[axis].TangentAt(u).Left * (side * (face + widen(s) + p.Largura))));
+                }).ToList()
+            });
+        }
+
+        return c;
     }
 
     private static GPath OffsetOf(Ctx ctx, int axis, double signedDistance)
@@ -1330,7 +1388,7 @@ internal static class ViarioEngine
     }
 
     /// <summary>Remove pontos colineares.</summary>
-    private static List<V2> Simplify(List<V2> pts)
+    internal static List<V2> Simplify(List<V2> pts)
     {
         if (pts.Count < 3)
             return pts;
@@ -2208,6 +2266,17 @@ internal static class ViarioEngine
                     .FirstOrDefault();
 
                 double a = anchor?.S ?? ev.S;
+                if (ev.Kind == AxisEventKind.Pontos)
+                {
+                    if (ev.Pontos.Count < 2)
+                        continue;
+                    int lado = ev.Side >= 0 ? 1 : -1;
+                    if (!ctx.Pontos.TryGetValue((i, lado), out List<(AxisEvent, double)>? deste))
+                        ctx.Pontos[(i, lado)] = deste = new List<(AxisEvent, double)>();
+                    deste.Add((ev, ev.Preso ? a : ev.S));
+                    continue;
+                }
+
                 bool through = axis.Path.Closed || (a > snap && a < length - snap);
                 double crossHalf = anchor is null
                     ? 0.0
