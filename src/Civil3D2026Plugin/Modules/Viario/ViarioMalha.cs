@@ -389,7 +389,7 @@ internal sealed class ViarioMalha
 
     /// <summary>
     /// Estacas em que todas as linhas do eixo tem ponto: vertices dele, passo de 5 m (2,5 m perto das intersecoes),
-    /// curvas com flecha de ate 2 cm, quebras do greide e do caimento, e encontros.
+    /// curvas com flecha de ate 2 cm, dobras do greide, estacas em que o caimento muda, e encontros.
     /// </summary>
     private double[] EstacasDe(AxisInput axis)
     {
@@ -458,7 +458,57 @@ internal sealed class ViarioMalha
                 estacas.Add(s);
         }
 
-        return _estacas[axis.Key] = estacas.ToArray();
+        return _estacas[axis.Key] = ComAsDobras(axis.Key, estacas).ToArray();
+    }
+
+    /// <summary>
+    /// Mais estacas onde a reta entre duas vizinhas passaria longe do eixo: rampa que muda sem curva vertical, curva
+    /// vertical curta, chegada numa intersecao. O sobe e desce do terreno (via sem Profile) nao conta.
+    /// </summary>
+    private List<double> ComAsDobras(string eixo, List<double> estacas)
+    {
+        const double flecha = 0.005, minimo = 0.25;
+        Greide g = _relevo.GreideDe(eixo);
+        bool deProjeto = g.Fonte == FonteGreide.Civil;
+        double[] dobras = _relevo.Quebras(eixo).Concat(deProjeto ? g.Estacas : Array.Empty<double>()).OrderBy(s => s).ToArray();
+        double Z(double s) => deProjeto ? _relevo.Eixo(eixo, s) : _relevo.Ajuste(eixo, s);
+
+        List<double> todas = new(estacas.Count);
+        void Entre(double a, double za, double b, double zb)
+        {
+            if (b - a < minimo)
+                return;
+            double pior = flecha, onde = 0, zOnde = 0;
+            void Olha(double s)
+            {
+                double z = Z(s), d = Math.Abs(z - za - ((zb - za) * (s - a) / (b - a)));
+                if (d > pior)
+                    (pior, onde, zOnde) = (d, s, z);
+            }
+
+            int i = Array.BinarySearch(dobras, a + 0.02);
+            for (i = i < 0 ? ~i : i; i < dobras.Length && dobras[i] < b - 0.02; i++)
+                Olha(dobras[i]);
+            for (int k = 1; k < 4; k++)
+                Olha(a + ((b - a) * k / 4.0));
+            if (pior <= flecha)
+                return;
+            Entre(a, za, onde, zOnde);
+            todas.Add(onde);
+            Entre(onde, zOnde, b, zb);
+        }
+
+        double antes = 0;
+        for (int i = 0; i < estacas.Count; i++)
+        {
+            double z = Z(estacas[i]);
+            if (i > 0)
+                Entre(estacas[i - 1], antes, estacas[i], z);
+            todas.Add(estacas[i]);
+            antes = z;
+        }
+
+        return todas;
     }
 
     // ------------------------------------------------------------------

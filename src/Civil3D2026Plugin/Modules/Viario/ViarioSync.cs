@@ -1011,7 +1011,7 @@ internal static class ViarioSync
             {
                 try
                 {
-                    civil = ViarioCivil.Sync(doc, axes, result, create: false);
+                    civil = ViarioCivil.Sync(doc, result, create: false);
                 }
                 catch (System.Exception ex)
                 {
@@ -1024,7 +1024,7 @@ internal static class ViarioSync
             clock.Stop();
             try
             {
-                relevo = ViarioCivilRelevo.Gravar(doc, axes, result, civil, sozinho: !force);
+                relevo = ViarioCivilRelevo.Gravar(doc, result, civil, sozinho: !force);
             }
             catch (System.Exception ex)
             {

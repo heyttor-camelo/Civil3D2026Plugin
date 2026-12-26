@@ -244,6 +244,18 @@ public class EixoNovoTests
         }
     }
 
+    [Fact]
+    public void Greide_das_PVIs_segue_o_Profile()
+    {
+        // A vista 3D mostra o eixo que ainda esta sendo puxado por aqui. De 2 em 2 m, a curva mais fechada daqui tem 2,3 mm de flecha.
+        List<Pvi> pvis = Editado(200);
+        Greide g = ViarioPerfis.ParaGreide(pvis, 200)!;
+        Assert.Equal(FonteGreide.Civil, g.Fonte);
+        for (double s = 0; s <= 200; s += 0.5)
+            Assert.InRange(Math.Abs(g.Em(s) - ViarioPerfis.Elevacao(pvis, s)), 0, 0.0025);
+        Assert.Null(ViarioPerfis.ParaGreide(pvis.Take(1).ToList(), 200));
+    }
+
     private static void SemSobreposicao(List<Pvi> pvis)
     {
         for (int i = 1; i < pvis.Count; i++)

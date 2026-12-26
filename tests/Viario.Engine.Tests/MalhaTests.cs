@@ -238,6 +238,41 @@ public class MalhaTests
         Assert.Equal(200.0, malha.Degraus().Sum(d => V2.Dist(malha.Triangulos.Ponto(d.A), malha.Triangulos.Ponto(d.B))), 3);
     }
 
+    [Fact]
+    public void Malha_passa_pelas_dobras_do_greide()
+    {
+        // Na A, uma rampa que muda sem curva vertical, fora do passo da malha, e uma curva vertical curta. A B sai dela com
+        // um greide 1,6 m mais alto.
+        AxisInput a = Reta("A", 0, 0, 200, 0, Coletora), b = Reta("B", 130, 0, 130, -80, Local);
+        ViarioResult rede = ViarioEngine.Compute(new[] { a, b }, new EngineSettings());
+        Dictionary<string, Greide> greides = new()
+        {
+            ["A"] = ViarioPerfis.ParaGreide(new Pvi[] { new(0, 100), new(42.3, 101.6), new(88.7, 99.2, 4, 4), new(200, 101) }, 200)!,
+            ["B"] = ViarioPerfis.ParaGreide(new Pvi[] { new(0, 101.5), new(80, 102.4) }, 80)!
+        };
+        ViarioRelevo relevo = ViarioRelevo.Calcular(rede, greides, new RelevoOpcoes());
+        ViarioMalha malha = ViarioMalha.Montar(relevo)!;
+        Assert.Equal((0, 0), (malha.Falhas, malha.Desencontros));
+        Assert.Equal(101.6, malha.Elevacao(new V2(42.3, 0))!.Value, 4);
+        Assert.True(Math.Abs(relevo.Nos[0].Amarracoes[0].Ajuste) > 1.5);
+
+        foreach (AxisInput eixo in new[] { a, b })
+        {
+            int vistos = 0;
+            foreach (LinePiece bordo in rede.Pieces.Where(p => p.AxisKey == eixo.Key && p.Level == EdgeLevel.Pista))
+            {
+                for (double u = 0.15; u < bordo.Segs.Sum(s => s.Length); u += 0.3, vistos++)
+                {
+                    V2 p = new GPath(bordo.Segs).PointAt(u);
+                    double s = eixo.Path.Project(p).S, quer = relevo.Linha(eixo.Key, bordo.Side, EdgeLevel.Pista, s);
+                    Assert.True(Math.Abs(malha.Elevacao(p)!.Value - quer) < 0.0055, $"{eixo.Key} na {s:0.0}: malha {malha.Elevacao(p):0.0000}, greide {quer:0.0000}");
+                }
+            }
+
+            Assert.True(vistos > 300, $"{eixo.Key}: {vistos} pontos");
+        }
+    }
+
     private static Dictionary<MaterialMalha, double> Areas(ViarioMalha malha)
     {
         Dictionary<MaterialMalha, double> areas = new();

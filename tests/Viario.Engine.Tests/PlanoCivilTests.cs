@@ -31,7 +31,7 @@ public class PlanoCivilTests
         return new[] { new Seg(e, n, b), new Seg(n, w, b), new Seg(w, s, b), new Seg(s, e, b) };
     }
 
-    private static CivilPlan Plano(params AxisInput[] eixos) => ViarioCivilPlanner.Build(eixos, ViarioEngine.Compute(eixos, new EngineSettings()), pavement: true);
+    private static CivilPlan Plano(params AxisInput[] eixos) => ViarioCivilPlanner.Build(ViarioEngine.Compute(eixos, new EngineSettings()), pavement: true);
 
     private static CivilEdgePlan Bordo(CivilPlan plano, string eixo, int lado, EdgeLevel level) =>
         Assert.Single(plano.Edges, e => e.AxisKey == eixo && e.Side == lado && e.Level == level);
@@ -70,6 +70,21 @@ public class PlanoCivilTests
         Assert.Null(Bordo(Plano(Via(0)), "A", -1, EdgeLevel.FaceMF).Linha);
     }
 
+    [Theory]
+    [InlineData(0.6)]
+    [InlineData(-0.6)]
+    public void Ponta_quase_encostada_vai_ate_o_outro_eixo_como_na_rede(double y)
+    {
+        // Desenhada para antes do eixo da A ou um pouco depois dele: as elevacoes e as estacas contam do eixo da A.
+        ViarioResult rede = ViarioEngine.Compute(new[] { Reta("A", 0, 0, 200, 0, Local), Reta("B", 90, y, 90, 80, Local) }, new EngineSettings());
+        CivilPlan plano = ViarioCivilPlanner.Build(rede, pavement: true);
+        Assert.Equal(rede.Axes, plano.Axes);
+        AxisInput b = Assert.Single(plano.Axes, x => x.Key == "B");
+        Assert.True(V2.Dist(b.Path.Start, new V2(90, 0)) < 1e-9);
+        Assert.All(plano.Edges.Where(e => e.AxisKey == "B"), e => Assert.Equal((0.0, 80.0), (e.S0, Math.Round(e.S1, 9))));
+        Assert.All(plano.Curbs, c => Assert.Equal(3.8 + 6.0, c.AxisIn == "B" ? c.StationIn : c.StationOut, 6));
+    }
+
     [Fact]
     public void Outro_alargamento_do_mesmo_lado_entra_na_linha()
     {
@@ -77,7 +92,7 @@ public class PlanoCivilTests
         AxisInput a = Reta("A", 0, 0, 200, 0, Local, Pontos(0, 1, (30, 0), (40, 3), (60, 0)), baia);
         ViarioResult rede = ViarioEngine.Compute(new[] { a }, new EngineSettings());
         Assert.NotEmpty(rede.Widenings);
-        CivilEdgePlan e = Assert.Single(ViarioCivilPlanner.Build(new[] { a }, rede).Edges, x => x.Side == -1);
+        CivilEdgePlan e = Assert.Single(ViarioCivilPlanner.Build(rede).Edges, x => x.Side == -1);
         Assert.Empty(e.Widenings);
         Assert.Equal("", e.ForceFixed ? "fixo" : "");
         double meio = rede.Offsets[("A", 1, EdgeLevel.FaceMF)](130);

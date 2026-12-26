@@ -11,18 +11,25 @@ namespace Civil3D2026Plugin.Modules.Viario;
 
 /// <summary>
 /// Teste sem tela do greide que acompanha o eixo: a elevacao de cada ponto da rua que continua no eixo tem de ficar a mesma
-/// com o eixo puxado, encurtado, com outro raio, invertido ou com outra estaca inicial. Cada comando so mexe no eixo; quem
-/// leva o greide e o plugin, sozinho, no fim dele. NAO faz parte do plugin (ver README desta pasta).
+/// com o eixo puxado, encurtado, com outro raio, invertido ou com outra estaca inicial, e a vista 3D tem de mostrar, com o
+/// eixo ainda sendo puxado, o greide que fica. Cada comando so mexe no eixo; quem leva o greide e o plugin, sozinho, no fim
+/// dele. NAO faz parte do plugin (ver README desta pasta).
 /// </summary>
 public sealed class TesteGreide
 {
     private static AcadDb.Database Db => Doc.Database;
 
-    /// <summary>Elevacao do greide em pontos da rua, antes do ultimo comando.</summary>
-    private static Dictionary<string, List<(V2 P, double Z)>> _fotos = new();
+    /// <summary>Elevacao do greide em pontos da rua (S = distancia do comeco do eixo), antes do ultimo comando.</summary>
+    private static Dictionary<string, List<(V2 P, double S, double Z)>> _fotos = new();
 
-    /// <summary>Onde o ultimo comando mudou o caminho da RUA S: ali a elevacao pode mudar.</summary>
-    private static (V2 Centro, double Raio) _mudou;
+    /// <summary>Pedaco da RUA S, contado como nas fotos, em que o ultimo comando pode mudar a elevacao.</summary>
+    private static (double De, double Ate) _mudou;
+
+    /// <summary>O greide que a vista 3D mostrou com o eixo ainda sendo puxado.</summary>
+    private static readonly Dictionary<string, Greide> _previas = new();
+
+    /// <summary>Estaca inicial que o usuario deu a cada alinhamento (sem nada = zero).</summary>
+    private static readonly Dictionary<string, double> _inicios = new();
 
     /// <summary>Ruas em que o ultimo comando refez o greide de ponta a ponta (o que o plugin lancou e ninguem editou).</summary>
     private static readonly HashSet<string> _relancadas = new();
@@ -34,17 +41,17 @@ public sealed class TesteGreide
     private static List<(string Rua, CivilDb.Alignment Al, CivilDb.Profile P)> Greides(AcadDb.Transaction tr) =>
         Perfis(tr).Where(x => x.Papel == ViarioCivilProfiles.RoleGrade).Select(x => (x.Al.Name, x.Al, x.P)).OrderBy(x => x.Name).ToList();
 
-    private static Dictionary<string, List<(V2 P, double Z)>> Fotografar()
+    private static Dictionary<string, List<(V2 P, double S, double Z)>> Fotografar()
     {
         using AcadDb.Transaction tr = Db.TransactionManager.StartOpenCloseTransaction();
         return Greides(tr).ToDictionary(g => g.Rua, g =>
         {
-            List<(V2, double)> fotos = new();
+            List<(V2, double, double)> fotos = new();
             for (double s = Math.Max(g.Al.StartingStation, g.P.StartingStation) + 0.01; s < Math.Min(g.Al.EndingStation, g.P.EndingStation); s += 1.7)
             {
                 double e = 0, n = 0;
                 g.Al.PointLocation(s, 0, ref e, ref n);
-                fotos.Add((new V2(e, n), g.P.ElevationAt(s)));
+                fotos.Add((new V2(e, n), s - g.Al.StartingStation, g.P.ElevationAt(s)));
             }
 
             return fotos;
@@ -59,12 +66,17 @@ public sealed class TesteGreide
                 ? $" {c.EntityType} {T(v.RawStation - c.StartStation)}+{T(c.EndStation - v.RawStation)}" : "")));
     }
 
-    /// <summary>Troca a geometria de uma rua, e so.</summary>
+    /// <summary>Troca a geometria de uma rua, e so; antes, le o greide como a vista 3D faz com a rua sendo puxada.</summary>
     private static void Eixo(string rua, Func<GPath, GPath> muda)
     {
         AxisInput a = Rua(rua);
         GPath novo = muda(a.Path);
         Diz($"      {rua}: {T(a.Path.Length)} -> {T(novo.Length)} m");
+        ViarioResult puxada = ViarioEngine.Compute(ViarioSync.Current(Db).Axes.Select(x => x.Key == a.Key ? x.With(novo) : x).ToList(), ViarioSync.EngineSettingsFor(Db));
+        ViarioRelevoFonte fonte = new(Db);
+        fonte.Conferir(ViarioStore.LoadRelevo(Db).Superficie, puxada.Axes);
+        if (fonte.De(puxada.Axes.First(x => x.Key == a.Key)) is { Fonte: FonteGreide.Civil } previa)
+            _previas[rua] = previa;
         Em(Db, tr => Vertices((AcadDb.Polyline)tr.GetObject(IdDe(a), AcadDb.OpenMode.ForWrite), novo));
     }
 
@@ -93,6 +105,7 @@ public sealed class TesteGreide
     private static void Comeca(string nome, Action acao, params string[] relancadas)
     {
         _fotos = Fotografar();
+        _previas.Clear();
         _mudou = default;
         _relancadas.Clear();
         _relancadas.UnionWith(relancadas);
@@ -109,6 +122,7 @@ public sealed class TesteGreide
     public void Preparar()
     {
         ViarioSync.Initialize();
+        _inicios.Clear();
         Parte("Preparar", () =>
         {
             Em(Db, tr => ViarioStore.SaveCivilProfiles(tr, Db, new ViarioStore.CivilProfiles { Enabled = true, Tied = true, Surface = "TN_TESTE" }));
@@ -151,7 +165,10 @@ public sealed class TesteGreide
     // Conferir
     // ------------------------------------------------------------------
 
-    /// <summary>Depois de cada comando: o greide cobre o eixo, com a elevacao que cada ponto da rua tinha.</summary>
+    /// <summary>
+    /// Depois de cada comando: a estaca inicial e a que o usuario deu, e o greide cobre o eixo com a elevacao que cada ponto
+    /// da rua tinha, como a vista 3D ja mostrava.
+    /// </summary>
     [CommandMethod("ZZV3GVIU", CommandFlags.NoUndoMarker)]
     public void Viu() => Ver(cobre: true);
 
@@ -171,11 +188,25 @@ public sealed class TesteGreide
                     bool acaba = Math.Abs(p.EndingStation - al.EndingStation) < 0.01;
                     Passo($"{rua}: greide de ponta a ponta", Math.Abs(p.StartingStation - al.StartingStation) < 0.01 && (acaba || (!cobre && p.EndingStation > al.EndingStation)),
                         $"{T(p.StartingStation)} a {T(p.EndingStation)}");
-                    if (_relancadas.Contains(rua) || !_fotos.TryGetValue(rua, out List<(V2 P, double Z)>? fotos))
-                        continue;
+                    double inicio = _inicios.GetValueOrDefault(rua);
+                    Passo($"{rua}: estaca inicial", Math.Abs(al.StartingStation - inicio) < 1e-3, $"{T(al.StartingStation)}, deveria ser {T(inicio)}");
                     int pontos = 0;
                     double pior = 0, onde = 0;
-                    foreach ((V2 lugar, double z) in fotos.Where(f => rua != "RUA S" || V2.Dist(f.P, _mudou.Centro) > _mudou.Raio))
+                    if (_previas.TryGetValue(rua, out Greide? previa))
+                    {
+                        for (double s = 0.05; s < al.Length; s += 1.3, pontos++)
+                        {
+                            if (Math.Abs(p.ElevationAt(al.StartingStation + s) - previa.Em(s)) is double d && d > pior)
+                                (pior, onde) = (d, s);
+                        }
+
+                        Passo($"{rua}: a vista 3D ja mostrava este greide com o eixo sendo puxado", pontos > 10 && pior < 0.003, $"{pontos} pontos, maior diferenca {T(pior)} m a {T(onde)} m do comeco");
+                    }
+
+                    if (_relancadas.Contains(rua) || !_fotos.TryGetValue(rua, out List<(V2 P, double S, double Z)>? fotos))
+                        continue;
+                    (pontos, pior, onde) = (0, 0, 0);
+                    foreach ((V2 lugar, _, double z) in fotos.Where(f => rua != "RUA S" || f.S <= _mudou.De || f.S >= _mudou.Ate))
                     {
                         double s = 0, fora = 0;
                         bool passou = false;
@@ -218,12 +249,22 @@ public sealed class TesteGreide
         Eixo("AV M", p => FimPuxado(p, 25));
     }, "AV M");
 
-    /// <summary>Segunda curva da RUA S com R 15 no lugar de R 60: as duas pontas ficam onde estao.</summary>
+    /// <summary>
+    /// Segunda curva da RUA S com R 15 no lugar de R 60: as duas pontas ficam onde estao. As PVIs dos dois lados da curva
+    /// continuam no lugar delas, e a rampa que as liga, com outro comprimento, muda.
+    /// </summary>
     [CommandMethod("ZZV3GRAIO")]
     public void Raio() => Comeca("Raio", () =>
     {
         GPath p = Rua("RUA S").Path;
-        _mudou = (p.Segs[3].PointAt(0.5), 70);
+        double de = p.SAt(3, 0), ate = p.SAt(3, 1);
+        using (AcadDb.Transaction tr = Db.TransactionManager.StartOpenCloseTransaction())
+        {
+            (_, CivilDb.Alignment al, CivilDb.Profile greide) = Greides(tr).First(g => g.Rua == "RUA S");
+            List<CivilDb.ProfileEntity> curvas = greide.Entities.Cast<CivilDb.ProfileEntity>().Where(e => e.EntityType != CivilDb.ProfileEntityType.Tangent).ToList();
+            _mudou = (curvas.Select(e => e.StartStation - al.StartingStation).Where(s => s < de).Max(), curvas.Select(e => e.EndStation - al.StartingStation).Where(s => s > ate).Min());
+        }
+
         Eixo("RUA S", x => OutroRaio(x, 3, 15));
     });
 
@@ -266,10 +307,11 @@ public sealed class TesteGreide
             CivilDb.Alignment al = Alinhamento(tr, rua);
             al.UpgradeOpen();
             al.ReferencePointStation = estaca;
+            _inicios[rua] = estaca;
         }
     }));
 
-    /// <summary>Eixo que ja comeca noutra estaca, puxado pelo comeco.</summary>
+    /// <summary>Eixo que ja comeca noutra estaca, puxado pelo comeco ate 34 cm do eixo da RUA R (na rede, ele vai ate la).</summary>
     [CommandMethod("ZZV3GCOMECOESTACA")]
     public void ComecoComEstaca() => Comeca("Comeco com estaca", () => Eixo("RUA S", p => ComecoPuxado(p, 12)));
 
@@ -291,7 +333,7 @@ public sealed class TesteGreide
 
             CivilDb.Alignment al = Alinhamento(tr, "RUA T");
             al.UpgradeOpen();
-            al.ReferencePointStation = 700.0;
+            al.ReferencePointStation = _inicios["RUA T"] = 700.0;
         });
         Eixo("RUA S", p => FimPuxado(p, 10));
         Eixo("AV M", p => ComecoPuxado(p, 18));

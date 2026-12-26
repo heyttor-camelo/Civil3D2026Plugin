@@ -27,7 +27,7 @@ Um desenho novo, em processo próprio, para cada linha:
 - **Greide que acompanha o eixo** (`TesteGreide.cs`), com `ZZV3GVIU` depois de cada passo (`ZZV3GVIUPASSOU` depois do
   `ZZV3GENCURTAR`): `ZZV3UMONTAR`, `ZZV3GPREPARAR`, `ZZV3GEDITAR`, `ZZV3GCRESCER`, `ZZV3GCOMECO`, `ZZV3GRAIO`, `ZZV3GINVERTER`,
   `U`, `ZZV3SVOLTOU`, `ZZV3GINVERTER`, `ZZV3GCORTAR`, `ZZV3GENCURTAR`, `ZZV3GDEVOLVER`, `ZZV3GESTACA`, `ZZV3GCOMECOESTACA`,
-  `ZZV3GANTIGO`, `ZZV3GTEXTO`.
+  `ZZV3GANTIGO`, `ZZV3GTEXTO`. O `ZZV3GCOMECOESTACA` deixa a ponta da RUA S a 34 cm do eixo da RUA R, de propósito.
 - **Tempo numa rede grande**: `ZZV3STEMPO`, com `ZZGRADE` = ruas de cada lado da grade (11) e `ZZPERFIS=1` para criar
   também alinhamentos e perfis.
 

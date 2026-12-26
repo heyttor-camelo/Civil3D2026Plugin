@@ -289,7 +289,7 @@ public sealed class TestePontos
                 Diz($"      RUA A: estacas {T(al.StartingStation)} a {T(al.EndingStation)}");
             });
             ViarioSync.Regenerate(Doc, quiet: true, force: true);
-            Tudo("Eixo comecando na estaca 1000");
+            Tudo("Eixo comecando na estaca 1000", comPontos: ViarioSync.Current(Db).Result.Contornos.Count > 0);
             Mudancas();
             Arrastar("RUA A", 1, 80, 84, 1.7);
             Tudo("Outro ponto, com o eixo na estaca 1000");

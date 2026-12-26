@@ -218,8 +218,7 @@ internal static class ViarioCivilProfiles
 
             try
             {
-                CivilDb.Surface? terreno = FindSurface(tr, CivilDocument.GetCivilDocument(db), settings.Surface) is { IsNull: false } id
-                    ? tr.GetObject(id, AcadDb.OpenMode.ForRead, false) as CivilDb.Surface : null;
+                CivilDb.Surface? terreno = Terreno(tr, db, settings);
 
                 // Numa transacao propria: ou o greide vai inteiro, ou fica como estava.
                 using AcadDb.Transaction dele = db.TransactionManager.StartTransaction();
@@ -264,20 +263,42 @@ internal static class ViarioCivilProfiles
         return Math.Abs(de - inicio - visto.Comeco) >= 0.01 && Math.Abs(de - visto.Inicio - visto.Comeco) < 0.01 ? visto.Inicio : inicio;
     }
 
+    /// <summary>Superficie em que os greides sao lancados (nulo = nenhuma).</summary>
+    private static CivilDb.Surface? Terreno(AcadDb.Transaction tr, AcadDb.Database db, ViarioStore.CivilProfiles settings) =>
+        FindSurface(tr, CivilDocument.GetCivilDocument(db), settings.Surface) is { IsNull: false } id ? tr.GetObject(id, AcadDb.OpenMode.ForRead, false) as CivilDb.Surface : null;
+
+    /// <summary>
+    /// As PVIs que o greide vai ter num eixo que ainda esta sendo puxado: o alinhamento e o greide dele so mudam quando ele
+    /// e solto. Nulo = o alinhamento ja e o deste eixo, ou o greide nao e o do modulo.
+    /// </summary>
+    public static List<Pvi>? Previsto(AcadDb.Transaction tr, CivilDb.Alignment al, CivilDb.Profile greide, AxisInput axis)
+    {
+        if (ViarioCivil.MesmaGeometria(al, axis.Path) || Read(tr, al).FirstOrDefault(e => e.Role == RoleGrade) is not Existing grade || grade.Id != greide.ObjectId ||
+            Antes(tr, al) is not Anterior antes)
+        {
+            return null;
+        }
+
+        CivilDb.Surface? terreno = Terreno(tr, al.Database, ViarioStore.LoadCivilProfiles(al.Database));
+        return ViarioPerfis.NoEixoNovo(antes.Greide, antes.Caminho, axis.Path, Lancado(antes, Visto.Ler(grade.Geom), terreno), q => NoTerreno(terreno, q));
+    }
+
+    /// <summary>Se o greide ainda e a reta que o plugin lancou. Sem a marca dela, e a que vai do terreno de uma ponta ao da outra.</summary>
+    private static bool Lancado(Anterior antes, Visto? visto, CivilDb.Surface? terreno)
+    {
+        bool DoTerreno(Pvi v, double s) => Math.Abs(v.S - s) < 0.01 && NoTerreno(terreno, antes.Caminho.PointAt(s)) is double z && Math.Abs(v.Z - z) < 0.002;
+        return visto is null
+            ? antes.Greide.Count == 2 && DoTerreno(antes.Greide[0], 0.0) && DoTerreno(antes.Greide[1], antes.Caminho.Length)
+            : visto.Lancado.Length > 0 && ViarioPerfis.Marca(antes.Greide) == visto.Lancado;
+    }
+
     /// <summary>Poe o greide no lugar dele no eixo de agora. Devolve o que dizer alem do nome do eixo (nulo = ja estava).</summary>
     private static string? Levar(CivilDb.Profile p, AxisInput axis, CivilDb.Alignment al, Visto? visto, Anterior? antes, CivilDb.Surface? terreno, out bool lancado)
     {
         double inicio = al.StartingStation;
-        GPath caminho = antes?.Caminho ?? axis.Path;
-        List<Pvi> tinha = antes?.Greide ?? LerPvis(p, Origem(p, al, visto));
-
-        // Sem a marca, ele ainda e o que o plugin lancou se for a reta entre as pontas do terreno.
-        bool DoTerreno(Pvi v, double s) => Math.Abs(v.S - s) < 0.01 && NoTerreno(terreno, caminho.PointAt(s)) is double z && Math.Abs(v.Z - z) < 0.002;
-        lancado = visto is null
-            ? tinha.Count == 2 && DoTerreno(tinha[0], 0.0) && DoTerreno(tinha[1], caminho.Length)
-            : visto.Lancado.Length > 0 && ViarioPerfis.Marca(tinha) == visto.Lancado;
-
-        List<Pvi> novas = antes is null ? tinha : ViarioPerfis.NoEixoNovo(tinha, caminho, axis.Path, lancado, q => NoTerreno(terreno, q));
+        Anterior de = antes ?? new Anterior(axis.Path, LerPvis(p, Origem(p, al, visto)));
+        lancado = Lancado(de, visto, terreno);
+        List<Pvi> tinha = de.Greide, novas = antes is null ? tinha : ViarioPerfis.NoEixoNovo(tinha, de.Caminho, axis.Path, lancado, q => NoTerreno(terreno, q));
         List<Pvi> tem = LerPvis(p, inicio);
         if (tem.Count == novas.Count && tem.Zip(novas).All(v => Perto(v.First, v.Second) && Math.Abs(v.First.S - v.Second.S) < 1e-4 && Math.Abs(v.First.Z - v.Second.Z) < 1e-4))
             return null;

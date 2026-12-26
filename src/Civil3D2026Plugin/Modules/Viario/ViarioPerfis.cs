@@ -365,6 +365,20 @@ internal static class ViarioPerfis
         return feito;
     }
 
+    /// <summary>Greide destas PVIs num eixo com este comprimento, com as curvas verticais amostradas de 2 em 2 m. Nulo com menos de duas.</summary>
+    public static Greide? ParaGreide(IReadOnlyList<Pvi> pvis, double comprimento)
+    {
+        List<double> estacas = new();
+        foreach (Pvi p in pvis)
+        {
+            int n = p.Curva > 0 ? Math.Clamp((int)Math.Ceiling(p.Curva / 2.0), 2, 2000) : 0;
+            for (int i = 0; i <= n; i++)
+                estacas.Add(n == 0 ? p.S : p.S - p.Antes + (p.Curva * i / n));
+        }
+
+        return pvis.Count < 2 ? null : Greide.DoProfile(estacas.Select(s => (s, Elevacao(pvis, s))), comprimento);
+    }
+
     /// <summary>O mesmo profile so com retas, para quando o Civil recusa uma curva vertical: as curvas viram pontos de metro em metro.</summary>
     public static List<Pvi> SemCurvas(IReadOnlyList<Pvi> pvis)
     {

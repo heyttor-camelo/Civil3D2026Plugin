@@ -411,10 +411,13 @@ internal sealed class ViarioRelevoFonte
     {
         using AcadDb.Transaction tr = _db.TransactionManager.StartOpenCloseTransaction();
 
-        // Alinhamento gerado pelo modulo: a mesma geometria e o mesmo sentido do eixo.
+        // Alinhamento gerado pelo modulo: a mesma geometria e o mesmo sentido do eixo. Com o eixo ainda sendo puxado, vale
+        // o greide que ele vai ter quando for solto.
         if (ViarioCivil.IsActive(_db) && ViarioCivil.AxisIds(_db).TryGetValue(axis.Key, out AcadDb.ObjectId id) &&
             tr.GetObject(id, AcadDb.OpenMode.ForRead, false) is CivilDb.Alignment al && DeProjetoEm(tr, al) is CivilDb.Profile p)
         {
+            if (ViarioCivilProfiles.Previsto(tr, al, p, axis) is List<Pvi> previsto)
+                return new Lido(ViarioPerfis.ParaGreide(previsto, axis.Path.Length), p.ObjectId, p.Name);
             double inicio = al.StartingStation;
             return new Lido(Greide.DoProfile(Estacas(p).Select(s => (s - inicio, p.ElevationAt(s))), axis.Path.Length), p.ObjectId, p.Name);
         }

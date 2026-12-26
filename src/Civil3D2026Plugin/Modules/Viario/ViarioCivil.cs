@@ -146,10 +146,10 @@ internal static class ViarioCivil
     /// <summary>Os objetos do Civil e, depois deles, o que depende das elevacoes da rede (perfis amarrados e Surface).</summary>
     public static Report Sync(Document doc, bool create, bool religar = false)
     {
-        (List<AxisInput> axes, ViarioResult result) = ViarioSync.Current(doc.Database);
-        Report report = Sync(doc, axes, result, create);
+        (_, ViarioResult result) = ViarioSync.Current(doc.Database);
+        Report report = Sync(doc, result, create);
         ViarioCivilRelevo.Pedido pedido = (create ? ViarioCivilRelevo.Pedido.Perfis : 0) | (religar ? ViarioCivilRelevo.Pedido.Religar : 0);
-        if (ViarioCivilRelevo.Gravar(doc, axes, result, report, pedido) is ViarioCivilRelevo.Report relevo)
+        if (ViarioCivilRelevo.Gravar(doc, result, report, pedido) is ViarioCivilRelevo.Report relevo)
             report.Messages.AddRange(relevo.Mensagens);
         return report;
     }
@@ -159,12 +159,12 @@ internal static class ViarioCivil
     /// usuario (Gerar): cria do zero se preciso e confere tambem os curb returns mantidos;
     /// sem create (acompanhar a rede) so mexe no que mudou.
     /// </summary>
-    public static Report Sync(Document doc, IReadOnlyList<AxisInput> axes, ViarioResult result, bool create)
+    public static Report Sync(Document doc, ViarioResult result, bool create)
     {
         AcadDb.Database db = doc.Database;
         Report report = new();
         ViarioStore.CivilProfiles profiles = ViarioStore.LoadCivilProfiles(db);
-        CivilPlan plan = ViarioCivilPlanner.Build(axes, result, pavement: profiles.Enabled);
+        CivilPlan plan = ViarioCivilPlanner.Build(result, pavement: profiles.Enabled);
         HashSet<string>? scope = ViarioStore.LoadCivilScope(db);
         ApplyScope(plan, scope);
         report.Plan = plan;
@@ -425,7 +425,7 @@ internal static class ViarioCivil
         AcadDb.Database db = doc.Database;
         (List<AxisInput> axes, ViarioResult result, _) = ViarioSync.ComputeCurrent(db);
         ViarioStore.CivilProfiles profiles = ViarioStore.LoadCivilProfiles(db);
-        CivilPlan plan = ViarioCivilPlanner.Build(axes, result, pavement: profiles.Enabled);
+        CivilPlan plan = ViarioCivilPlanner.Build(result, pavement: profiles.Enabled);
         HashSet<string>? scope = ViarioStore.LoadCivilScope(db);
         ApplyScope(plan, scope);
         lines.Add($"Rede: {axes.Count} eixo(s), {result.Nodes.Count} no(s), {result.Lines.Count} linha(s), {result.Corners.Count} esquina(s), {result.Warnings.Distinct().Count()} aviso(s) do motor.");
@@ -462,7 +462,7 @@ internal static class ViarioCivil
         CheckDrawnLines(tr, db, result, lines, ref ok, ref fail);
         CheckSignage(tr, db, axes, result, lines, ref ok, ref fail);
         CheckHatch(tr, db, axes, result, lines, ref ok, ref fail);
-        (ViarioRelevo Relevo, ViarioRelevoFonte Fonte)? relevo = ViarioRelevoTeste.Conferir(tr, db, axes, result, lines, ref ok, ref fail);
+        (ViarioRelevo Relevo, ViarioRelevoFonte Fonte)? relevo = ViarioRelevoTeste.Conferir(tr, db, result, lines, ref ok, ref fail);
         List<Tagged> existing = Scan(tr, db);
         if (existing.Count == 0)
         {
@@ -474,7 +474,7 @@ internal static class ViarioCivil
             lines.Add($"Objetos do Civil so dos eixos escolhidos: {plan.Axes.Count} de {axes.Count}.");
 
         HashSet<Tagged> seen = new();
-        Dictionary<string, AxisInput> byKey = axes.GroupBy(a => a.Key).ToDictionary(g => g.Key, g => g.First());
+        Dictionary<string, AxisInput> byKey = plan.Axes.GroupBy(a => a.Key).ToDictionary(g => g.Key, g => g.First());
 
         void Ok(string m) { lines.Add("OK    " + m); }
         void Fail(string m) { lines.Add("FALHA " + m); }
@@ -1184,9 +1184,13 @@ internal static class ViarioCivil
     // Geometria
     // ------------------------------------------------------------------
 
-    /// <summary>Refaz as entidades do alinhamento (retas e arcos fixos) a partir do caminho.</summary>
+    /// <summary>
+    /// Refaz as entidades do alinhamento (retas e arcos fixos) a partir do caminho. A estaca inicial fica a que ele tinha:
+    /// sem as entidades, o Civil volta ela para zero.
+    /// </summary>
     public static void BuildEntities(CivilDb.Alignment al, GPath path)
     {
+        double? inicio = al.Entities.Count > 0 ? al.StartingStation : null;
         al.Entities.Clear();
         foreach (Seg s in path.Segs)
         {
@@ -1201,6 +1205,9 @@ internal static class ViarioCivil
 
             AddArc(al, s);
         }
+
+        if (inicio is double estaca && Math.Abs(al.StartingStation - estaca) > 1e-6)
+            al.ReferencePointStation += estaca - al.StartingStation;
     }
 
     /// <summary>Geometria do alinhamento como ele esta no desenho (nulo = tem trecho que nao e reta nem arco).</summary>
@@ -1321,6 +1328,9 @@ internal static class ViarioCivil
 
     private static double D(string s) =>
         double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? d : 0.0;
+
+    /// <summary>Se o alinhamento de um eixo foi feito com esta geometria.</summary>
+    public static bool MesmaGeometria(CivilDb.Alignment al, GPath path) => ViarioStore.ReadValues(al) is { Count: > 7 } v && v[7] == PathKey(path);
 
     public static string PathKey(GPath path) =>
         string.Join(";", path.Segs.Select(s => $"{s.A.X:0.###},{s.A.Y:0.###},{s.B.X:0.###},{s.B.Y:0.###},{s.Bulge:0.#####}"));

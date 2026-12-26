@@ -107,8 +107,8 @@ public sealed class TesteSurface
 
     internal static ViarioCivilRelevo.Report? GravarSurface()
     {
-        (List<AxisInput> eixos, ViarioResult rede) = ViarioSync.Current(Db);
-        return ViarioCivilRelevo.Gravar(Doc, eixos, rede, null, ViarioCivilRelevo.Pedido.Surface);
+        (_, ViarioResult rede) = ViarioSync.Current(Db);
+        return ViarioCivilRelevo.Gravar(Doc, rede, null, ViarioCivilRelevo.Pedido.Surface);
     }
 
     internal static void MudarRaio(double raio)

@@ -321,7 +321,7 @@ public sealed class Teste3D
         Parte("Conferencia do C3DVIARIOTESTE", () =>
         {
             using AcadDb.Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
-            ViarioRelevoTeste.Conferir(tr, db, eixos, rede, Linhas, ref _ok, ref _falha);
+            ViarioRelevoTeste.Conferir(tr, db, rede, Linhas, ref _ok, ref _falha);
         });
         _antes = f.De(a)?.Em(160) ?? 0;
         Gravar("CONFERIR");

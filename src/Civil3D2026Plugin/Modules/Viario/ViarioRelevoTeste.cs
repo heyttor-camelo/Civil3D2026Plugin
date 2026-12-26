@@ -17,8 +17,9 @@ internal static class ViarioRelevoTeste
     private static string T(double v, string formato = "0.000") => v.ToString(formato, CultureInfo.InvariantCulture);
 
     /// <summary>Devolve as elevacoes calculadas, para conferir tambem os perfis (nulo sem rede).</summary>
-    public static (ViarioRelevo Relevo, ViarioRelevoFonte Fonte)? Conferir(AcadDb.Transaction tr, AcadDb.Database db, IReadOnlyList<AxisInput> axes, ViarioResult rede, List<string> linhas, ref int ok, ref int falha)
+    public static (ViarioRelevo Relevo, ViarioRelevoFonte Fonte)? Conferir(AcadDb.Transaction tr, AcadDb.Database db, ViarioResult rede, List<string> linhas, ref int ok, ref int falha)
     {
+        IReadOnlyList<AxisInput> axes = rede.Axes;
         if (axes.Count == 0)
             return null;
 
@@ -126,12 +127,12 @@ internal static class ViarioRelevoTeste
         linhas.Add($"{(boa ? "OK   " : "FALHA")} Malha 3D{(janela is null ? "" : " (parte da rede)")}: {montada.Cena.Cores.Count} triangulos, {montada.Rotulos.Count} rotulos, " +
                    $"{malha.Abertas.Count} contorno(s) aberto(s), {malha.Falhas} breakline(s) perdida(s), {malha.Desencontros} desencontro(s); eixo x malha em {pontos} ponto(s): {T(maisLonge)} m; {relogio.ElapsedMilliseconds} ms.");
         if (boa) ok++; else falha++;
-        ConferirSurface(tr, db, axes, relevo, linhas, ref ok, ref falha);
+        ConferirSurface(tr, db, relevo, linhas, ref ok, ref falha);
         return (relevo, fonte);
     }
 
     /// <summary>A Surface gravada no Civil contra a que a rede daria agora.</summary>
-    private static void ConferirSurface(AcadDb.Transaction tr, AcadDb.Database db, IReadOnlyList<AxisInput> axes, ViarioRelevo relevo, List<string> linhas, ref int ok, ref int falha)
+    private static void ConferirSurface(AcadDb.Transaction tr, AcadDb.Database db, ViarioRelevo relevo, List<string> linhas, ref int ok, ref int falha)
     {
         AcadDb.ObjectId id = ViarioCivilSurface.Achar(db);
         if (id.IsNull)
@@ -141,7 +142,7 @@ internal static class ViarioRelevoTeste
         }
 
         CivilDb.TinSurface s = (CivilDb.TinSurface)tr.GetObject(id, AcadDb.OpenMode.ForRead);
-        if (ViarioCivilRelevo.Montar(relevo, axes, ViarioStore.LoadSurfaceScope(db), out int semElevacao) is not SuperficieDaRede certa)
+        if (ViarioCivilRelevo.Montar(relevo, ViarioStore.LoadSurfaceScope(db), out int semElevacao) is not SuperficieDaRede certa)
         {
             linhas.Add($"AVISO Surface \"{s.Name}\": a rede nao tem elevacao agora; ficou a ultima gravada.");
             return;

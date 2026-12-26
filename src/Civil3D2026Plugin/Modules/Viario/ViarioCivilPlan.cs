@@ -114,6 +114,8 @@ internal sealed class CivilPlan
 /// <summary>
 /// Traduz a rede calculada em objetos do Civil (sem tocar na API do Civil):
 /// eixos, trechos de bordo LD/LE (cortados nas esquinas) e curb returns.
+/// Os eixos sao os da rede: a ponta desenhada quase encostada em outro eixo vai ate ele, como nas linhas e nas
+/// elevacoes, e a estaca de um ponto e a mesma nos tres.
 /// </summary>
 internal static class ViarioCivilPlanner
 {
@@ -125,9 +127,10 @@ internal static class ViarioCivilPlanner
     /// (os curb returns passam por cima). true: bordos cortados nas esquinas, sem os pontos arrastados.</param>
     /// <param name="pavement">tambem um bordo do pavimento por lado (encontro com a sarjeta), para
     /// os perfis; so onde ha sarjeta (sem ela, o bordo do pavimento e a propria face do meio-fio).</param>
-    public static CivilPlan Build(IReadOnlyList<AxisInput> axes, ViarioResult result, bool split = false, bool pavement = false)
+    public static CivilPlan Build(ViarioResult result, bool split = false, bool pavement = false)
     {
         CivilPlan plan = new();
+        IReadOnlyList<AxisInput> axes = result.Axes;
         plan.Axes.AddRange(axes);
         Dictionary<string, AxisInput> byKey = axes.GroupBy(a => a.Key).ToDictionary(g => g.Key, g => g.First());
         Dictionary<(string, int), List<Gap>> gaps = new();

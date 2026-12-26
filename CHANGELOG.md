@@ -10,6 +10,10 @@
 - Objetos do Civil: o alinhamento do eixo recebe a Superelevation nativa (critical stations e caimentos), que aparece no Superelevation Tabular Editor e que as pistas de catalogo (LaneSuperelevationAOR, LaneOutsideSuperWithWidening, LaneOutsideSuperMultiLayer) seguem no Corridor. O Profile do bordo do pavimento continua sendo o mesmo objeto, com um caimento por estaca. Via sem superelevacao na rede nao e tocada.
 - Lista de elementos: a coluna Lado virou Detalhe (lado, ou taxa e curva da superelevacao).
 - O Greide acompanha o eixo. Defeito antigo, achado nos testes desta versao: ele ficava para tras quando o eixo crescia, era invertido ou ganhava outra estaca inicial, e as elevacoes da rede saiam erradas dali em diante. Agora as PVIs ficam no mesmo lugar da rua. Ao puxar uma ponta, a rampa segue ate ela (acima de 30 m, entra mais uma PVI, no terreno); com outro raio numa curva, com o eixo invertido ou com outra estaca inicial no alinhamento, cada ponto da rua continua com a elevacao que tinha. O Greide que ninguem editou e refeito do terreno de uma ponta ao da outra. Vale tambem para desenhos de versoes anteriores, e o `C3DVIARIOTESTE` avisa quando um Greide nao vai de ponta a ponta do eixo.
+- Vista 3D: com o eixo ainda sendo puxado, as elevacoes ja sao as que ficam quando ele e solto.
+- A estaca inicial que voce deu ao alinhamento de um eixo continua quando o eixo muda (antes voltava para zero).
+- Via desenhada com a ponta quase encostada em outra (a menos de 1 m): o alinhamento, os Profiles e as elevacoes tambem vao ate o eixo dela, como a pista ja ia. Antes as elevacoes daquela via ficavam deslocadas dessa distancia.
+- A Surface e a vista 3D passam por toda quebra de rampa, mesmo sem curva vertical, e ficam a menos de 5 mm do Profile nas chegadas das intersecoes (antes, ate 1,5 cm).
 
 ## 2.228.0 - VIARIO v0.22.0: ponto de alargamento arrastado no meio-fio, na planta e na vista 3D
 

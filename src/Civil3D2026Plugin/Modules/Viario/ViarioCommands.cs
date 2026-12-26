@@ -451,7 +451,7 @@ public sealed class ViarioCommands
         if (!UpdatePending(doc))
             return;
 
-        (List<AxisInput> axes, ViarioResult network) = ViarioSync.Current(db);
+        (_, ViarioResult network) = ViarioSync.Current(db);
         int nodes = network.Nodes.Count(n => scope is null || n.AxisKeys.Any(scope.Contains));
         if (nodes > ManyNodes && pick != "Refazer")
         {
@@ -467,7 +467,7 @@ public sealed class ViarioCommands
             tr.Commit();
         }
 
-        ViarioCivilRelevo.Report? report = ViarioCivilRelevo.Gravar(doc, axes, network, null, ViarioCivilRelevo.Pedido.Surface);
+        ViarioCivilRelevo.Report? report = ViarioCivilRelevo.Gravar(doc, network, null, ViarioCivilRelevo.Pedido.Surface);
         if (report is null)
             return;
         ed.WriteMessage("\n  " + report);

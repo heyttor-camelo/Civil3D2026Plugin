@@ -170,14 +170,14 @@ internal static class ViarioCivilRelevo
         {
             using (doc.LockDocument())
             {
-                (List<AxisInput> axes, ViarioResult rede) = ViarioSync.Current(db);
-                if (axes.Count == 0)
+                (_, ViarioResult rede) = ViarioSync.Current(db);
+                if (rede.Axes.Count == 0)
                     return;
 
                 // Uma opcao pode ser o caimento normal, que tambem esta na Superelevation dos alinhamentos.
                 ViarioCivil.Report? civil = !perfis && !(opcoes && alinhamentos) ? null
-                    : !opcoes && ReferenceEquals(a.Rede, rede) && a.Civil is not null ? a.Civil.SameObjects() : ViarioCivil.Sync(doc, axes, rede, create: false);
-                Falar(doc, Gravar(doc, axes, rede, civil, sozinho: true));
+                    : !opcoes && ReferenceEquals(a.Rede, rede) && a.Civil is not null ? a.Civil.SameObjects() : ViarioCivil.Sync(doc, rede, create: false);
+                Falar(doc, Gravar(doc, rede, civil, sozinho: true));
             }
         }
         catch (System.Exception ex)
@@ -208,8 +208,7 @@ internal static class ViarioCivilRelevo
     /// precisa estar travado. Nulo = nada a fazer.
     /// </summary>
     /// <param name="sozinho">Acompanhando a edicao: a Surface que demora fica para o "Atualizar rede".</param>
-    public static Report? Gravar(Document doc, IReadOnlyList<AxisInput> axes, ViarioResult rede, ViarioCivil.Report? civil,
-        Pedido pedido = Pedido.Nada, bool sozinho = false)
+    public static Report? Gravar(Document doc, ViarioResult rede, ViarioCivil.Report? civil, Pedido pedido = Pedido.Nada, bool sozinho = false)
     {
         AcadDb.Database db = doc.Database;
         Acompanhamento a = De(db);
@@ -228,11 +227,11 @@ internal static class ViarioCivilRelevo
         // Os greides vao com os eixos que mudaram antes de as elevacoes serem lidas deles.
         string inicios = perfis ? ViarioCivilProfiles.Acompanhar(db, civil!, ViarioStore.LoadCivilProfiles(db), r.Mensagens) : "";
         RelevoOpcoes op = ViarioStore.LoadRelevo(db);
-        fonte.Conferir(op.Superficie, axes);
+        fonte.Conferir(op.Superficie, rede.Axes);
         a.Visto = fonte.Estado;
         Dictionary<string, Greide> greides = new();
         Impressao lido = new();
-        foreach (AxisInput axis in axes)
+        foreach (AxisInput axis in rede.Axes)
         {
             if (fonte.De(axis) is not Greide g)
                 continue;
@@ -266,7 +265,7 @@ internal static class ViarioCivilRelevo
             else if (comSurface)
             {
                 relogio.Restart();
-                GravarSurface(db, a, surface, axes, relevo, pedido.HasFlag(Pedido.Surface), r);
+                GravarSurface(db, a, surface, relevo, pedido.HasFlag(Pedido.Surface), r);
                 r.Segundos = relogio.Elapsed.TotalSeconds;
                 a.Atrasada = r.Parada;
                 bool lenta = r.Segundos > Demora;
@@ -318,11 +317,11 @@ internal static class ViarioCivilRelevo
         }
     }
 
-    private static void GravarSurface(AcadDb.Database db, Acompanhamento a, AcadDb.ObjectId id, IReadOnlyList<AxisInput> axes, ViarioRelevo relevo, bool refazer, Report r)
+    private static void GravarSurface(AcadDb.Database db, Acompanhamento a, AcadDb.ObjectId id, ViarioRelevo relevo, bool refazer, Report r)
     {
         try
         {
-            if (Montar(relevo, axes, ViarioStore.LoadSurfaceScope(db), out int semElevacao) is not SuperficieDaRede rede)
+            if (Montar(relevo, ViarioStore.LoadSurfaceScope(db), out int semElevacao) is not SuperficieDaRede rede)
             {
                 r.Parada = true;
                 r.Mensagens.Add(semElevacao == 0
@@ -347,9 +346,9 @@ internal static class ViarioCivilRelevo
     }
 
     /// <summary>A Surface dos eixos escolhidos (nulo = todos) que tem elevacao, ou nulo sem nenhum.</summary>
-    public static SuperficieDaRede? Montar(ViarioRelevo relevo, IReadOnlyList<AxisInput> axes, HashSet<string>? escopo, out int semElevacao)
+    public static SuperficieDaRede? Montar(ViarioRelevo relevo, HashSet<string>? escopo, out int semElevacao)
     {
-        List<string> pedidos = axes.Select(x => x.Key).Where(k => escopo is null || escopo.Contains(k)).Distinct().ToList();
+        List<string> pedidos = relevo.Rede.Axes.Select(x => x.Key).Where(k => escopo is null || escopo.Contains(k)).Distinct().ToList();
         List<string> eixos = pedidos.Where(k => relevo.GreideDe(k).Fonte != FonteGreide.Nenhuma).ToList();
         semElevacao = pedidos.Count - eixos.Count;
         if (eixos.Count == 0 || ViarioMalha.Montar(relevo, eixos: eixos.Count == relevo.Rede.Axes.Count ? null : eixos) is not ViarioMalha malha)
