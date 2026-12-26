@@ -8,6 +8,18 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 26/12/2026 - nuvem e CAMELO - 2.229.1 e 2.229.2 (Viario 0.23.2): teste com o mouse num Civil com janela
+
+- Quem testa na tela e o Claude. O `ZZARRASTE` (`tests/viario/civil/tela/Arraste.cs`, README ao lado) mexe no mouse e no teclado de verdade num Civil aberto so para isso no CAMELO, pela sessao Remote Control, com o computador parado. O Heyvid liberou o PC para este teste em 26/12 ("pode usar a vontade, fechar etc"); vale para esta vez, nao e permissao permanente. As partes do painel tambem rodam sem o Civil, no Wine (`ensaio.sh` da bancada da nuvem: 24 OK).
+- 2.229.1 (a86601c): dois defeitos achados ao preparar o roteiro. Clique que so escolhe usava o ponto do Object Snap (`Infrastructure/SemOsnap.cs`, DEVELOPMENT 7.2), e a face em pe do meio-fio da vista 3D nao tinha dono.
+- Rodada na tela da 2.229.1 (CAMELO, 16h05): 259 OK e 9 FALHA, sem erro no log do plugin. (1) Seis falhas: cada mudanca feita no painel 3D pedia dois `U`, so no desenho com os objetos do Civil; cada mudanca grava uma vez so e o primeiro `U` nao desfaz nada. (2) Tres falhas eram do roteiro: o menu do grip multifuncional do AutoCAD abria com o cursor parado em cima do grip e segurava a fila de comandos. (3) Vista 3D vazia durante o `C3DVIARIOPONTO`. (4) Rotulo do cursor cortado e apagado.
+- 2.229.2 (6bb52ad): `ViarioPanel.Relevo.Enquadrar` usa a elevacao do eixo mais perto quando a caixa da previa nao alcanca nenhum eixo. `Tela` (`ViarioPontosCommands.cs`) pinta com linhas e mede a caixa pelo texto, porque no jig o AutoCAD mostra a 50% o que e preenchimento (DEVELOPMENT 7.3). `ViarioCivilRelevo.Conferir` so trava o documento quando ha o que gravar (`EmDia`, e `ViarioCivilProfiles.Acompanhar` com `olhar: true`): a trava vazia fora de um comando e a suspeita do passo vazio do Undo. O aviso do corte quebra em linhas. `tools/Copy-DllFdx.ps1` guarda as versionadas antigas em `versoes` antes de tira-las da pasta da FDX (a entrega da 2.229.1 tirou 62 de la; ha copia em `C:\Temp\hydro-build\teste-viario\guardado\dll-fdx-antes-2.229.1` no CAMELO).
+- Roteiro: anota cada `DocumentLockModeChanged` entre a mudanca e o `U`, le a linha de comando depois de cada `U` (`Internal.Utils.GetLastCommandLines`), mede o `U` logo depois de uma mudanca e com uma trava vazia antes, fecha um menu `#32768` aberto, e le os pixels da tela (`RotuloNaTela`, `MarcaNaTela`).
+- Achados: o Object Snap do Heyvid e 7407 e o Dynamic Input fica ligado; a sessao Remote Control enxerga um registro virtual (la o OSMODE vem 0), entao o roteiro liga as variaveis por conta propria e devolve no fim. `DocumentLockModeChangedEventArgs` tem `MyPreviousMode` e `MyCurrentMode` (nao existe `MyNewMode`).
+- Pendencias: resultado da rodada na tela da 2.229.2 e a entrega dela (em andamento no CAMELO ao escrever isto).
+
+---
+
 ## 26/12/2026 - nuvem - 2.229.0 (Viario 0.23.0): superelevacao das curvas
 
 - `C3DVIARIOSUPER` na planta, seta e quadradinhos na vista 3D, ficha da curva e aba do eixo no painel. E mais um elemento gravado no eixo (`AxisEventKind.Superelevacao`), preso a curva e nao a estaca: `ViarioSuper.Prender` casa as gravadas com as curvas que o eixo tem agora (ordem, lado, raio e lugar).
