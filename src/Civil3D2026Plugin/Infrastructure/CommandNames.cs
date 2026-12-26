@@ -177,6 +177,7 @@ public static class CommandNames
         public const string Modelos = "C3DVIARIOMODELOS";
         public const string Alargar = "C3DVIARIOALARGAR";
         public const string Ponto = "C3DVIARIOPONTO";
+        public const string Super = "C3DVIARIOSUPER";
         public const string Gota = "C3DVIARIOGOTA";
         public const string Conversao = "C3DVIARIOCONVERSAO";
         public const string Abertura = "C3DVIARIOABERTURA";

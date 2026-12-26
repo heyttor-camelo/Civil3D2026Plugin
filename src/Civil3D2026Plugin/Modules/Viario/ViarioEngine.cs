@@ -364,7 +364,7 @@ internal sealed class ViarioResult
     public List<string> Warnings { get; } = new();
 
     /// <summary>Eixos como o calculo os usou (pontas quase encostadas ja levadas ate o eixo vizinho).</summary>
-    public List<AxisInput> Axes { get; } = new();
+    public List<AxisInput> Axes { get; private set; } = new();
 
     /// <summary>As linhas paralelas aos eixos, pedaco por pedaco, com a origem (para as elevacoes).</summary>
     public List<LinePiece> Pieces { get; } = new();
@@ -374,6 +374,14 @@ internal sealed class ViarioResult
 
     /// <summary>Afastamento de cada linha ao eixo por estaca, com alargamentos (com sinal: esquerda positiva).</summary>
     public Dictionary<(string Axis, int Side, EdgeLevel Level), Func<double, double>> Offsets { get; } = new();
+
+    /// <summary>A mesma planta com um elemento de elevacao (superelevacao) trocado num eixo: nada precisa ser refeito nela.</summary>
+    public ViarioResult ComSuper(string eixo, AxisEvent? antes, AxisEvent? novo)
+    {
+        ViarioResult r = (ViarioResult)MemberwiseClone();
+        r.Axes = ViarioPontos.Trocar(Axes, eixo, antes, novo);
+        return r;
+    }
 }
 
 internal static class ViarioEngine
@@ -2250,6 +2258,10 @@ internal static class ViarioEngine
 
             foreach (AxisEvent ev in axis.Events)
             {
+                // So muda as elevacoes (ViarioSuper).
+                if (ev.Kind == AxisEventKind.Superelevacao)
+                    continue;
+
                 if (ev.Kind == AxisEventKind.Abertura)
                 {
                     if (!ctx.Openings.TryGetValue(i, out List<(double, double)>? list))

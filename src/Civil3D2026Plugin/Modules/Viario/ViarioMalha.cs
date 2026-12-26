@@ -307,7 +307,7 @@ internal sealed class ViarioMalha
         return (partes, nos);
     }
 
-    private bool NaJanela(string eixo, double s)
+    public bool NaJanela(string eixo, double s)
     {
         if (_janela is null)
             return true;
@@ -389,7 +389,7 @@ internal sealed class ViarioMalha
 
     /// <summary>
     /// Estacas em que todas as linhas do eixo tem ponto: vertices dele, passo de 5 m (2,5 m perto das intersecoes),
-    /// curvas com flecha de ate 2 cm, quebras do greide e encontros.
+    /// curvas com flecha de ate 2 cm, quebras do greide e do caimento, e encontros.
     /// </summary>
     private double[] EstacasDe(AxisInput axis)
     {
@@ -416,6 +416,8 @@ internal sealed class ViarioMalha
                 }
             }
         }
+
+        fixas.AddRange(_relevo.Super(axis.Key).Estacas.Select(e => e.S).Where(s => s > 0 && s < comprimento));
 
         if (_janela is not null && _janela.TryGetValue(axis.Key, out List<(double A, double B)>? partes))
         {

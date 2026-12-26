@@ -144,6 +144,13 @@ internal sealed class Rede3D
                 Ramo(relevo, eixos[ramo.AxisKey], no, ramo, encontros[ramo.AxisKey].Where(x => x.No != no.Indice).Select(x => x.S), nome, lista);
         }
 
+        // Nas curvas superelevadas, o caimento de cada lado no meio delas.
+        foreach (AxisInput axis in rede.Axes)
+        {
+            foreach (SuperDaCurva c in relevo.Super(axis.Key).Curvas.Where(c => malha.NaJanela(axis.Key, c.Curva.Meio)))
+                Caimentos(relevo, axis, c.Curva.Meio, axis.Key, lista);
+        }
+
         return lista;
     }
 
@@ -186,19 +193,24 @@ internal sealed class Rede3D
         if (nome is not null && d + 14.0 < livre - 4.0)
             lista.Add(new Rotulo3D(TipoRotulo.Nome, path.PointAt(sn), relevo.Eixo(ramo.AxisKey, sn), nome(ramo.AxisKey)) { Chave = ramo.AxisKey });
 
-        // O caimento fica um pouco adiante, no meio de cada lado da pista.
-        double sc = path.Wrap(ramo.S + (ramo.Dir * Math.Min(d + 5.0, livre - 0.5)));
+        // O caimento fica um pouco adiante.
+        Caimentos(relevo, axis, path.Wrap(ramo.S + (ramo.Dir * Math.Min(d + 5.0, livre - 0.5))), no.Chave, lista);
+    }
+
+    /// <summary>O caimento de cada lado da pista numa estaca, no meio dele.</summary>
+    private static void Caimentos(ViarioRelevo relevo, AxisInput axis, double s, string chave, List<Rotulo3D> lista)
+    {
         foreach (int lado in new[] { 1, -1 })
         {
-            double bordo = Math.Abs(relevo.Rede.Offsets.TryGetValue((ramo.AxisKey, lado, EdgeLevel.Pista), out Func<double, double>? f) ? f(sc) : axis.Section.EdgeOffset(EdgeLevel.Pista, lado));
+            double bordo = Math.Abs(relevo.Rede.Offsets.TryGetValue((axis.Key, lado, EdgeLevel.Pista), out Func<double, double>? f) ? f(s) : axis.Section.EdgeOffset(EdgeLevel.Pista, lado));
             double dentro = axis.Section.Canteiro / 2.0;
             if (bordo - dentro < 2.0)
                 continue;
-            V2 fora = path.TangentAt(sc).Left * lado, q = path.PointAt(sc) + (fora * ((bordo + dentro) / 2.0));
-            double ze = relevo.Eixo(ramo.AxisKey, sc), zb = relevo.Linha(ramo.AxisKey, lado, EdgeLevel.Pista, sc), i = (ze - zb) / bordo;
+            V2 fora = axis.Path.TangentAt(s).Left * lado, q = axis.Path.PointAt(s) + (fora * ((bordo + dentro) / 2.0));
+            double ze = relevo.Eixo(axis.Key, s), zb = relevo.Linha(axis.Key, lado, EdgeLevel.Pista, s), i = (ze - zb) / bordo;
             lista.Add(new Rotulo3D(TipoRotulo.Caimento, q, (ze + zb) / 2.0, T(Math.Abs(i) * 100.0, "0.0") + "%")
             {
-                Desce = Math.Abs(i) < 5e-4 ? null : i > 0 ? fora : -fora, Chave = no.Chave
+                Desce = Math.Abs(i) < 5e-4 ? null : i > 0 ? fora : -fora, Chave = chave
             });
         }
     }
@@ -351,6 +363,21 @@ internal static class Foco3D
         foreach (PontoContorno p in novo.Pontos)
             b = b.Add(p.P);
         return b.Inflate(8.0);
+    }
+
+    /// <summary>Curva que a edicao superelevou ou mudou: a caixa dela, com a transicao. Nulo sem nenhuma.</summary>
+    public static Box2? Superelevada(ViarioResult antes, ViarioResult agora)
+    {
+        static IEnumerable<(AxisInput Eixo, AxisEvent Evento)> Todas(ViarioResult rede) =>
+            rede.Axes.SelectMany(a => a.Events.Where(e => e.Kind == AxisEventKind.Superelevacao).Select(e => (a, e)));
+        HashSet<string> velhas = new(Todas(antes).Select(x => x.Eixo.Key + x.Evento.Serialize()), StringComparer.Ordinal);
+        foreach ((AxisInput eixo, AxisEvent evento) in Todas(agora).Where(x => !velhas.Contains(x.Eixo.Key + x.Evento.Serialize())))
+        {
+            if (SuperDoEixo.Calcular(eixo, 0.03).Curvas.FirstOrDefault(c => ReferenceEquals(c.Evento, evento)) is SuperDaCurva c)
+                return eixo.Path.Sub(c.Inicio, c.Fim).Bounds().Inflate(eixo.Section.EdgeOffset(EdgeLevel.Alinhamento) + 5.0);
+        }
+
+        return null;
     }
 
     /// <summary>

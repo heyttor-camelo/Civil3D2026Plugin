@@ -13,7 +13,8 @@ namespace Civil3D2026Plugin.Modules.Viario;
 // 2. Em cada intersecao uma via e a principal: o greide e o caimento dela nao
 //    mudam. As outras chegam nela no bordo da pista ou no eixo (coroamento), com
 //    a diferenca de greide diluida ao longo da transicao.
-// 3. A partir do eixo, a secao da as linhas: pista, sarjeta, meio-fio, calcada.
+// 3. A partir do eixo, a secao da as linhas: pista (com o caimento de cada estaca,
+//    ver ViarioSuper), sarjeta, meio-fio, calcada.
 // 4. Nas esquinas, o curb return sai com a rampa de uma via e chega com a da outra.
 //
 // Transicoes e esquinas sao feitas de parabolas, como as curvas verticais do Civil:
@@ -374,6 +375,8 @@ internal sealed class ViarioRelevo
         /// <summary>Orientacao do eixo fechado (+1 = anti-horario): a pista cai para fora.</summary>
         public int Giro;
 
+        public SuperDoEixo Super = null!;
+
         public List<Amarracao> Encontros = new();
     }
 
@@ -416,6 +419,7 @@ internal sealed class ViarioRelevo
                 Axis = axis,
                 Fechado = axis.Path.Closed,
                 Giro = axis.Path.Closed ? Orientacao(axis.Path) : 0,
+                Super = SuperDoEixo.Calcular(axis, opcoes.Pista),
                 Greide = greides is not null && greides.TryGetValue(axis.Key, out Greide? g) ? g : new Greide(Array.Empty<(double, double)>(), FonteGreide.Nenhuma)
             };
         }
@@ -624,6 +628,14 @@ internal sealed class ViarioRelevo
         _rede.Offsets.TryGetValue((eixo, lado, level), out Func<double, double>? f)
             ? f(Math.Clamp(s, 0.0, _eixos[eixo].Axis.Path.Length))
             : lado * _eixos[eixo].Axis.Section.EdgeOffset(level, lado);
+
+    /// <summary>Lugar em planta de uma linha da secao numa estaca.</summary>
+    public V2 Lugar(string eixo, int lado, EdgeLevel level, double s)
+    {
+        GPath path = _eixos[eixo].Axis.Path;
+        s = path.Wrap(s);
+        return path.PointAt(s) + (path.TangentAt(s).Left * (lado * Math.Abs(Afastamento(eixo, lado, level, s))));
+    }
 
     private void Amarrar()
     {
@@ -853,14 +865,18 @@ internal sealed class ViarioRelevo
     public double NaPrincipal(NoVertical no, V2 p)
     {
         (_, string eixo, double s, int lado) = Faixa(no, p);
-        return Eixo(eixo, s) - (Caimento(_eixos[eixo], lado) * V2.Dist(p, _eixos[eixo].Axis.Path.PointAt(s)));
+        return Eixo(eixo, s) - (Caimento(_eixos[eixo], lado, s) * V2.Dist(p, _eixos[eixo].Axis.Path.PointAt(s)));
     }
 
+    /// <summary>Superelevacao de um eixo, com as estacas em que o caimento dele muda.</summary>
+    public SuperDoEixo Super(string eixo) => _eixos[eixo].Super;
+
     /// <summary>Caimento da pista de um eixo para o lado dado (+1 = esquerda; positivo = desce do eixo para o bordo).</summary>
-    public double Caimento(string eixo, int lado) => Caimento(_eixos[eixo], lado);
+    public double Caimento(string eixo, int lado, double s) => Caimento(_eixos[eixo], lado, s);
 
     /// <summary>Caimento da pista para o lado dado (positivo = desce do eixo para o bordo). Rotatoria: cai para fora.</summary>
-    private double Caimento(EixoV e, int lado) => e.Giro != 0 && lado == e.Giro ? -_op.Pista : _op.Pista;
+    private double Caimento(EixoV e, int lado, double s) =>
+        e.Giro != 0 ? lado == e.Giro ? -_op.Pista : _op.Pista : e.Super.Caimento(lado, s);
 
     /// <summary>Altura do meio-fio do lado dado (0 = sem meio-fio).</summary>
     public double AlturaMeioFio(string eixo, int lado) =>
@@ -873,7 +889,7 @@ internal sealed class ViarioRelevo
     {
         EixoV e = _eixos[eixo];
         RoadSection sec = e.Axis.Section;
-        double z = Eixo(eixo, s) - (Caimento(e, lado) * Math.Abs(Afastamento(eixo, lado, EdgeLevel.Pista, s)));
+        double z = Eixo(eixo, s) - (Caimento(e, lado, s) * Math.Abs(Afastamento(eixo, lado, EdgeLevel.Pista, s)));
         if (level >= EdgeLevel.FaceMF)
             z -= _op.Sarjeta * sec.SarjetaEm(lado);
         if (level >= EdgeLevel.CostasMF)

@@ -14,7 +14,8 @@ namespace Civil3D2026Plugin.Modules.Viario;
 ///   principais. O do usuario nunca muda.
 /// - No curb return: perfil no pe do meio-fio, com a rampa de uma via numa ponta e a da outra na outra.
 /// - No bordo do pavimento (encontro com a sarjeta; sem sarjeta, na face do meio-fio): perfil
-///   offset dinamico do Civil, ligado ao greide (amarrado, onde ha) pela declividade transversal.
+///   offset dinamico do Civil, ligado ao greide (amarrado, onde ha) pela declividade transversal,
+///   que nas curvas superelevadas muda de estaca em estaca (OffsetParameters.Stations).
 ///   Se a API do Civil instalado nao criar o offset dinamico, o plugin calcula o perfil (greide -
 ///   i x afastamento) e o refaz a cada atualizacao.
 /// Os perfis levam XData do modulo (CIVIL/PERFIL) e sao reconhecidos por ela, nao pelo nome.
@@ -181,7 +182,7 @@ internal static class ViarioCivilProfiles
                     if (edge is null || !civil.EdgeIds.TryGetValue(edge, out AcadDb.ObjectId edgeId) || edgeId.IsNull || edgeId.IsErased)
                         continue;
 
-                    SyncPavement(tr, axis, side, edge, edgeId, al, tied.IsNull ? grade.Id : tied, relevo.Caimento(axis.Key, -side), religar, como, report);
+                    SyncPavement(tr, axis, side, edge, edgeId, al, tied.IsNull ? grade.Id : tied, new Inclinacao(relevo, axis.Key, -side), religar, como, report);
                 }
             }
             catch (PerfilRecusado ex)
@@ -410,13 +411,46 @@ internal static class ViarioCivilProfiles
         return maior;
     }
 
+    /// <summary>Caimento da pista num lado da via, positivo do eixo para o bordo: um so, ou um por estaca nas curvas superelevadas.</summary>
+    private sealed class Inclinacao
+    {
+        private readonly ViarioRelevo _relevo;
+        private readonly string _eixo;
+        private readonly int _lado;
+
+        /// <param name="lado">Lado do motor (+1 = esquerda do eixo).</param>
+        public Inclinacao(ViarioRelevo relevo, string eixo, int lado)
+        {
+            (_relevo, _eixo, _lado) = (relevo, eixo, lado);
+            Estacas = relevo.Super(eixo).Estacas.Select(e => e.S).ToList();
+            Impressao m = new();
+            foreach (double s in Estacas)
+                m.Junta(s).Junta(100.0 * Em(s));
+            Chave = Estacas.Count == 0 ? F(Em(0)) : "S" + m;
+        }
+
+        /// <summary>Estacas do eixo em que o caimento muda (nenhuma = um caimento so); entre duas ele varia em linha reta.</summary>
+        public IReadOnlyList<double> Estacas { get; }
+
+        /// <summary>Muda quando o caimento muda.</summary>
+        public string Chave { get; }
+
+        public double Em(double s) => _relevo.Caimento(_eixo, _lado, s);
+
+        /// <summary>
+        /// Lista do offset dinamico: a estaca e a do eixo, e o Civil usa o sinal contrario (negativo = desce). Ele mesmo repete
+        /// o ultimo caimento no fim.
+        /// </summary>
+        public List<CivilDb.Profile.OffsetProfileParametersStation> Lista(double inicio) => Estacas.Where(s => s > 0.01).Prepend(0.0)
+            .Select(s => new CivilDb.Profile.OffsetProfileParametersStation(inicio + s, -Em(s), string.Empty)).ToList();
+    }
+
     private static void SyncPavement(AcadDb.Transaction tr, AxisInput axis, int side, CivilEdgePlan edge, AcadDb.ObjectId edgeId,
-        CivilDb.Alignment parentAl, AcadDb.ObjectId gradeId, double slope, bool religar, Lancamento como, Report report)
+        CivilDb.Alignment parentAl, AcadDb.ObjectId gradeId, Inclinacao slope, bool religar, Lancamento como, Report report)
     {
         CivilDb.Alignment edgeAl = (CivilDb.Alignment)tr.GetObject(edgeId, AcadDb.OpenMode.ForRead);
         CivilDb.Profile grade = (CivilDb.Profile)tr.GetObject(gradeId, AcadDb.OpenMode.ForRead);
         string parentKey = grade.Handle.ToString();
-        string slopeKey = F(slope);
         List<Existing> existing = Read(tr, edgeAl).Where(e => e.Role == RolePavement).ToList();
 
         // Bordo com pontos arrastados: a distancia ao eixo muda ao longo dele, e o offset dinamico do Civil nao acompanha.
@@ -432,19 +466,19 @@ internal static class ViarioCivilProfiles
             return;
         }
 
-        // Perfil que ja existe: offset dinamico com o mesmo greide e declividade fica; o calculado
-        // pelo plugin e refeito quando o greide ou a declividade mudam. O dinamico preso ao outro
-        // greide do eixo so e trocado com licenca (religar).
-        string calcGeom = parentKey + "|" + slopeKey + "|" + GradeSignature(grade);
+        // Perfil que ja existe: offset dinamico com o mesmo greide fica, e a declividade que mudou e
+        // trocada nele; o calculado pelo plugin e refeito quando o greide ou a declividade mudam. O
+        // dinamico preso ao outro greide do eixo so e trocado com licenca (religar).
+        string calcGeom = parentKey + "|" + slope.Chave + "|" + GradeSignature(grade);
         Existing? keep = null;
         bool untied = false;
         foreach (Existing e in existing)
         {
             string[] parts = e.Geom.Split('|');
-            bool same = parts.Length >= 2 && parts[0] == parentKey && parts[1] == slopeKey;
-            bool tolerated = !same && !religar && e.Method == MethodOffset && parts.Length >= 2 && parts[1].TrimStart('-') == slopeKey.TrimStart('-') && Find(edgeAl.Database, parts[0]) is not null;
-            bool ok = e.Method == MethodOffset ? same || tolerated : same && e.Geom == calcGeom;
-            if (ok && keep is null)
+            bool own = parts.Length >= 2 && parts[0] == parentKey;
+            bool tolerated = !own && !religar && e.Method == MethodOffset && parts.Length >= 2 && Find(edgeAl.Database, parts[0]) is not null;
+            bool sameSlope = parts.Length >= 2 && (parts[1] == slope.Chave || (tolerated && parts[1].TrimStart('-') == slope.Chave.TrimStart('-')));
+            if (keep is null && (e.Method == MethodOffset ? (own || tolerated) && (sameSlope || Incline(tr, e, parts[0], axis.Key, side, slope, parentAl)) : e.Geom == calcGeom))
                 (keep, untied) = (e, tolerated);
             else
                 Erase(tr, e.Id, report);
@@ -464,7 +498,7 @@ internal static class ViarioCivilProfiles
         AcadDb.ObjectId id = TryCreateOffsetProfile(tr, name, edgeId, como.Layer, como.Style, slope, parentAl, edgeAl, grade, out string why);
         if (!id.IsNull)
         {
-            Tag(tr, id, axis.Key, RolePavement, side, parentKey + "|" + slopeKey, MethodOffset);
+            Tag(tr, id, axis.Key, RolePavement, side, parentKey + "|" + slope.Chave, MethodOffset);
             report.PavementCreated++;
             return;
         }
@@ -490,13 +524,32 @@ internal static class ViarioCivilProfiles
         report.PavementCalc++;
     }
 
+    /// <summary>
+    /// Declividade nova no offset dinamico que ja existe: quem usa o perfil (Corridor) continua com ele. As elevacoes so
+    /// mudam quando o comando termina.
+    /// </summary>
+    private static bool Incline(AcadDb.Transaction tr, Existing e, string parent, string axisKey, int side, Inclinacao slope, CivilDb.Alignment parentAl)
+    {
+        try
+        {
+            ((CivilDb.Profile)tr.GetObject(e.Id, AcadDb.OpenMode.ForWrite)).OffsetParameters.Stations = slope.Lista(parentAl.StartingStation);
+            Tag(tr, e.Id, axisKey, RolePavement, side, parent + "|" + slope.Chave, MethodOffset);
+            return true;
+        }
+        catch (System.Exception ex)
+        {
+            Civil3D2026Plugin.Infrastructure.PluginLog.Diag("Viario", $"Declividade do perfil offset nao trocada ({ex.Message}): o perfil e recriado.");
+            return false;
+        }
+    }
+
     /// <summary>PVIs do bordo com linha propria, a partir do greide que ele segue.</summary>
-    private static List<Pvi> Bordo(AxisInput axis, GPath linha, CivilDb.Alignment parentAl, CivilDb.Profile grade, double slope)
+    private static List<Pvi> Bordo(AxisInput axis, GPath linha, CivilDb.Alignment parentAl, CivilDb.Profile grade, Inclinacao slope)
     {
         (Func<double, double?> greide, List<double> quebras) = Ler(grade, parentAl.StartingStation);
         double de = quebras.Min(), ate = quebras.Max();
-        return ViarioPerfis.Bordo(axis.Path, linha, slope,
-            s => greide(Math.Clamp(s, de, ate)) ?? throw new InvalidOperationException($"\"{grade.Name}\" sem elevacao na estaca {s:0.##}"), quebras);
+        return ViarioPerfis.Bordo(axis.Path, linha, slope.Em,
+            s => greide(Math.Clamp(s, de, ate)) ?? throw new InvalidOperationException($"\"{grade.Name}\" sem elevacao na estaca {s:0.##}"), quebras.Concat(slope.Estacas));
     }
 
     // ------------------------------------------------------------------
@@ -504,11 +557,12 @@ internal static class ViarioCivilProfiles
     // ------------------------------------------------------------------
 
     private static AcadDb.ObjectId TryCreateOffsetProfile(AcadDb.Transaction tr, string name, AcadDb.ObjectId edgeId,
-        AcadDb.ObjectId layerId, AcadDb.ObjectId styleId, double slope,
+        AcadDb.ObjectId layerId, AcadDb.ObjectId styleId, Inclinacao inclinacao,
         CivilDb.Alignment parentAl, CivilDb.Alignment edgeAl, CivilDb.Profile grade, out string why)
     {
         why = string.Empty;
         List<string> errors = new();
+        double slope = inclinacao.Em(0);
 
         // O Civil usa declividade negativa para "caindo do eixo para o bordo"; se o resultado subir, inverte.
         foreach (double signed in new[] { -slope, slope })
@@ -531,7 +585,11 @@ internal static class ViarioCivilProfiles
                 }
 
                 if (VerifyPavement(parentAl, grade, edgeAl, p, slope))
+                {
+                    if (inclinacao.Estacas.Count > 0)
+                        p.OffsetParameters.Stations = inclinacao.Lista(parentAl.StartingStation);
                     return id;
+                }
 
                 errors.Add($"i={signed:0.###}: elevacao nao confere");
                 p.Erase();
@@ -560,9 +618,9 @@ internal static class ViarioCivilProfiles
     // ------------------------------------------------------------------
 
     /// <summary>PVIs do bordo: cada PVI do greide (e as pontas do bordo) projetados no bordo, elevacao = greide - i x afastamento.</summary>
-    private static List<(double S, double Z)> PavementPvis(CivilDb.Alignment parentAl, CivilDb.Profile grade, CivilDb.Alignment edgeAl, double slope)
+    private static List<(double S, double Z)> PavementPvis(CivilDb.Alignment parentAl, CivilDb.Profile grade, CivilDb.Alignment edgeAl, Inclinacao slope)
     {
-        List<double> parentStations = new();
+        List<double> parentStations = slope.Estacas.Select(s => s + parentAl.StartingStation).ToList();
         try
         {
             foreach (CivilDb.ProfilePVI pvi in grade.PVIs)
@@ -586,7 +644,7 @@ internal static class ViarioCivilProfiles
             double z = ElevationOrDefault(grade, sp, double.NaN);
             if (double.IsNaN(z))
                 continue;
-            list.Add((se, z - (slope * Math.Abs(off))));
+            list.Add((se, z - (slope.Em(sp - parentAl.StartingStation) * Math.Abs(off))));
         }
 
         // Pontas do bordo (o bordo pode comecar/terminar fora dos PVIs do greide).
@@ -598,7 +656,7 @@ internal static class ViarioCivilProfiles
                 continue;
             double z = ElevationOrDefault(grade, Math.Max(grade.StartingStation, Math.Min(grade.EndingStation, sp)), double.NaN);
             if (!double.IsNaN(z))
-                list.Add((se, z - (slope * Math.Abs(off))));
+                list.Add((se, z - (slope.Em(sp - parentAl.StartingStation) * Math.Abs(off))));
         }
 
         List<(double S, double Z)> result = new();
@@ -681,8 +739,8 @@ internal static class ViarioCivilProfiles
     public static string Check(AcadDb.Transaction tr, IReadOnlyCollection<(AxisInput Axis, AcadDb.ObjectId Id)> axes, IEnumerable<(CivilCurbPlan Curb, AcadDb.ObjectId Id)> curbs,
         IReadOnlyCollection<(CivilEdgePlan Edge, AcadDb.ObjectId Id)> edges, ViarioRelevo relevo, ViarioRelevoFonte fonte, out bool good)
     {
-        int tied = 0, wantTied = 0, curbCount = 0, wantCurbs = 0, lines = 0;
-        double tiedMax = 0, curbMax = 0, lineMax = 0;
+        int tied = 0, wantTied = 0, curbCount = 0, wantCurbs = 0, lines = 0, supers = 0;
+        double tiedMax = 0, curbMax = 0, lineMax = 0, superMax = 0;
         HashSet<string> tiedHandles = new();
         List<string> bad = new();
         void Compare(CivilDb.Alignment al, string role, List<Pvi>? pvis, ref int done, ref double max)
@@ -728,26 +786,55 @@ internal static class ViarioCivilProfiles
             string parent = e.Geom.Split('|')[0];
             if (tiedHandles.Contains(parent))
                 onTied++;
-            if (edge.Linha is null)
+            Inclinacao slope = new(relevo, edge.AxisKey, -edge.Side);
+            if (edge.Linha is null && slope.Estacas.Count == 0)
                 continue;
 
             (AxisInput axis, AcadDb.ObjectId axisId) = axes.FirstOrDefault(a => a.Axis.Key == edge.AxisKey);
-            if (Find(al.Database, parent) is AcadDb.ObjectId gradeId && !axisId.IsNull)
-            {
-                Compare(al, RolePavement, Bordo(axis, edge.Linha, (CivilDb.Alignment)tr.GetObject(axisId, AcadDb.OpenMode.ForRead),
-                    (CivilDb.Profile)tr.GetObject(gradeId, AcadDb.OpenMode.ForRead), relevo.Caimento(edge.AxisKey, -edge.Side)), ref lines, ref lineMax);
-            }
-            else
+            if (Find(al.Database, parent) is not AcadDb.ObjectId gradeId || axisId.IsNull)
             {
                 bad.Add($"{al.Name} (sem o greide dele)");
+                continue;
             }
+
+            CivilDb.Alignment axisAl = (CivilDb.Alignment)tr.GetObject(axisId, AcadDb.OpenMode.ForRead);
+            CivilDb.Profile grade = (CivilDb.Profile)tr.GetObject(gradeId, AcadDb.OpenMode.ForRead);
+            if (edge.Linha is not null)
+            {
+                Compare(al, RolePavement, Bordo(axis, edge.Linha, axisAl, grade, slope), ref lines, ref lineMax);
+                continue;
+            }
+
+            CivilDb.Profile p = (CivilDb.Profile)tr.GetObject(e.Id, AcadDb.OpenMode.ForRead);
+            double d = SlopeError(axisAl, grade, al, p, slope);
+            supers++;
+            superMax = Math.Max(superMax, d);
+            if (d > 0.005)
+                bad.Add($"{p.Name} ({d:0.000} m)");
         }
 
         good = tied >= wantTied && curbCount == wantCurbs && bad.Count == 0;
         return $"Perfis das intersecoes: greide amarrado em {tied} via(s) ({wantTied} precisam), maior diferenca {tiedMax:0.0000} m; curb returns {curbCount}/{wantCurbs}, " +
                $"maior diferenca {curbMax:0.0000} m; {onTied} bordo(s) do pavimento no greide amarrado" +
                (lines > 0 ? $"; {lines} com pontos no meio-fio, maior diferenca {lineMax:0.0000} m" : "") +
+               (supers > 0 ? $"; {supers} com superelevacao, maior diferenca {superMax:0.0000} m" : "") +
                (bad.Count == 0 ? "." : "; fora: " + string.Join(", ", bad.Take(6)) + ".");
+    }
+
+    /// <summary>Maior diferenca entre o offset dinamico e o greide em frente menos o caimento de cada estaca vezes a distancia.</summary>
+    private static double SlopeError(CivilDb.Alignment axisAl, CivilDb.Profile grade, CivilDb.Alignment edgeAl, CivilDb.Profile p, Inclinacao slope)
+    {
+        double max = 0, step = Math.Max(1.0, (p.EndingStation - p.StartingStation) / 400.0);
+        for (double x = p.StartingStation + 1e-4; x < p.EndingStation; x += step)
+        {
+            if (!Project(edgeAl, x, axisAl, out double s, out double off))
+                continue;
+            double z = ElevationOrDefault(grade, s, double.NaN) - (slope.Em(s - axisAl.StartingStation) * Math.Abs(off));
+            if (!double.IsNaN(z))
+                max = Math.Max(max, Math.Abs(ElevationOrDefault(p, x, z) - z));
+        }
+
+        return max;
     }
 
     // ------------------------------------------------------------------

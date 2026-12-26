@@ -12,7 +12,8 @@ namespace Civil3D2026Plugin.Modules.Viario;
 /// Elementos de intersecao: alargamento/taper, gota, conversao no canteiro,
 /// abertura de canteiro, faixa livre a direita e remocao. Todos com o
 /// comprimento (ou raio) arrastavel e preview da rede. O alargamento por
-/// pontos fica em <see cref="ViarioPontosCommands"/>.
+/// pontos fica em <see cref="ViarioPontosCommands"/>, e a superelevacao em
+/// <see cref="ViarioSuperCommands"/>.
 /// </summary>
 internal static class ViarioElementCommands
 {
@@ -29,8 +30,8 @@ internal static class ViarioElementCommands
     public static void Menu(Document doc)
     {
         PromptKeywordOptions options = new(
-            "\nElemento [Alargamento/Pontos/Gota/COnversao/ABertura/Livre/Ilha/Remover] <Alargamento>: ",
-            "Alargamento Pontos Gota COnversao ABertura Livre Ilha Remover")
+            "\nElemento [Alargamento/Pontos/Gota/COnversao/ABertura/Livre/Superelevacao/Ilha/Remover] <Alargamento>: ",
+            "Alargamento Pontos Gota COnversao ABertura Livre Superelevacao Ilha Remover")
         {
             AllowNone = true
         };
@@ -46,6 +47,7 @@ internal static class ViarioElementCommands
             case "COnversao": Conversao(doc); break;
             case "ABertura": Abertura(doc); break;
             case "Livre": Livre(doc); break;
+            case "Superelevacao": ViarioSuperCommands.Command(doc); break;
             case "Ilha": ViarioVertexCommands.Islands(doc); break;
             case "Remover": Remove(doc); break;
             default: Alargar(doc); break;
@@ -336,7 +338,7 @@ internal static class ViarioElementCommands
         Editor ed = doc.Editor;
         AcadDb.Database db = doc.Database;
 
-        PromptPointResult pick = ed.GetPoint(new PromptPointOptions("\nClique perto do elemento a remover (alargamento, gota, conversao, abertura ou faixa livre): "));
+        PromptPointResult pick = ed.GetPoint(new PromptPointOptions("\nClique perto do elemento a remover (alargamento, gota, conversao, abertura, faixa livre ou superelevacao): "));
         if (pick.Status != PromptStatus.OK)
             return;
 
@@ -353,7 +355,7 @@ internal static class ViarioElementCommands
         {
             foreach (AxisEvent ev in axis.Events)
             {
-                double s = ev.Kind == AxisEventKind.Pontos ? ev.Meio : ev.Kind == AxisEventKind.Abertura ? ev.S : ev.Meio + (ev.Dir * 5.0);
+                double s = ev.Kind is AxisEventKind.Pontos or AxisEventKind.Abertura or AxisEventKind.Superelevacao ? ev.Meio : ev.Meio + (ev.Dir * 5.0);
                 s = axis.Path.Closed ? axis.Path.Wrap(s) : Math.Clamp(s, 0.0, axis.Path.Length);
                 double d = V2.Dist(axis.Path.PointAt(s), p);
                 if (d < best)
@@ -534,7 +536,7 @@ internal static class ViarioElementCommands
         tr.Commit();
     }
 
-    private static V2 ToWcs(Editor ed, Point3d ucs)
+    internal static V2 ToWcs(Editor ed, Point3d ucs)
     {
         Point3d w = ucs.TransformBy(ed.CurrentUserCoordinateSystem);
         return new V2(w.X, w.Y);

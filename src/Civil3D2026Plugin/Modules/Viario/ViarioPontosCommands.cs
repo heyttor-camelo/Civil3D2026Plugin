@@ -439,6 +439,17 @@ internal readonly struct Tela
     /// <summary>Quadrado centrado no ponto; sem cor de dentro, so a borda.</summary>
     public void Marca(WorldDraw draw, V2 p, double lado, EntityColor? dentro, EntityColor borda) => Caixa(draw, p, -lado / 2, -lado / 2, lado, lado, dentro, borda);
 
+    /// <summary>Caminho com espessura fixa na tela.</summary>
+    public void Linha(WorldDraw draw, GPath caminho, double espessura, EntityColor cor)
+    {
+        if (caminho.IsEmpty)
+            return;
+        using AcadDb.Polyline linha = ViarioStore.ToPolyline(caminho.Segs.ToList(), false);
+        linha.ConstantWidth = espessura * Pixel;
+        linha.Color = Autodesk.AutoCAD.Colors.Color.FromRgb(cor.Red, cor.Green, cor.Blue);
+        draw.Geometry.Draw(linha);
+    }
+
     /// <summary>Os pontos lancados na rede, menos os do alargamento que esta sendo mudado.</summary>
     public void Pontos(WorldDraw draw, ViarioResult rede, AxisEvent? menos = null)
     {

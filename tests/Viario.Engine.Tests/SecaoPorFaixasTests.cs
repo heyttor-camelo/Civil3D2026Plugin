@@ -293,7 +293,8 @@ public class SecaoPorFaixasTests
 
     // ---------------------------------------------------------------- desenho do corte
 
-    private static PerfilDesenho Desenho(PerfilVia p, double w = 600, double h = 240) => PerfilDesenho.Montar(p, w, h, new PerfilOpcoes());
+    private static PerfilDesenho Desenho(PerfilVia p, double w = 600, double h = 240, (double, double)? caimentos = null) =>
+        PerfilDesenho.Montar(p, w, h, new PerfilOpcoes { Caimentos = caimentos });
 
     private static List<string> Escritos(PerfilDesenho d) => d.Tracos.OfType<TracoTexto>().Select(t => t.Texto).ToList();
 
@@ -337,7 +338,11 @@ public class SecaoPorFaixasTests
     [InlineData(Avenida)]
     [InlineData("CAL2;ROL3.5-;ROL3.5-;CAN4;ROL3.5+;ONI3.5+;CIC2.5;CAL2")]
     [InlineData("ROL3-;ROL3+")]
-    public void TextosDoDesenhoNaoSeEncostam(string faixas)
+    [InlineData(Avenida, 0.03, 0.03)]
+    [InlineData(Avenida, -0.04, 0.04)]
+    [InlineData("CAL2;ROL3.5-;ROL3.5-;CAN4;ROL3.5+;ONI3.5+;CIC2.5;CAL2", 0.10, -0.10)]
+    [InlineData("ROL3-;ROL3+", 0.12, -0.12)]
+    public void TextosDoDesenhoNaoSeEncostam(string faixas, double esquerda = 0, double direita = 0)
     {
         RoadSection s = Secao(faixas);
         s.LarguraDisponivel = 18;
@@ -345,7 +350,7 @@ public class SecaoPorFaixasTests
         {
             foreach (double h in new[] { 170.0, 240, 420 })
             {
-                TracoTexto[] textos = Desenho(ViarioCorte.Nominal(s), w, h).Tracos.OfType<TracoTexto>().ToArray();
+                TracoTexto[] textos = Desenho(ViarioCorte.Nominal(s), w, h, esquerda == 0 ? null : (esquerda, direita)).Tracos.OfType<TracoTexto>().ToArray();
                 (double X0, double X1, double Y0, double Y1)[] caixas = textos.Select(t =>
                 {
                     double largura = t.Texto.Length * t.Tamanho * 0.55;
@@ -432,7 +437,7 @@ public class SecaoPorFaixasTests
         Assert.Equal(12.8 + 0.9 - 13.0, s.Excesso, 6);
 
         AxisInput a = Eixo("A", s, 0, 0, 100, 0);
-        List<string> avisos = ViarioNorms.Check(new[] { a }, Rede(a), new EngineSettings(), new[] { s })
+        List<string> avisos = ViarioNorms.Check(new[] { a }, Rede(a), new EngineSettings(), new[] { s }, 0.03)
             .Where(h => h.Level == HintLevel.Atencao).Select(h => h.Message).ToList();
         Assert.Contains(avisos, m => m.Contains("largura total de 13.7 m passa 0.7 m da largura disponivel"));
         Assert.Contains(avisos, m => m.Contains("rolamento de 2.9 m abaixo do minimo de 3 m"));

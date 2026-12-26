@@ -43,8 +43,9 @@ internal static class ViarioNorms
 
     private static string N(double v, int decimals) => Math.Round(v, decimals).ToString(CultureInfo.InvariantCulture);
 
+    /// <param name="caimento">Caimento da pista fora das curvas superelevadas.</param>
     public static List<Hint> Check(IReadOnlyList<AxisInput> axes, ViarioResult result, EngineSettings settings,
-        IReadOnlyList<RoadSection> sections)
+        IReadOnlyList<RoadSection> sections, double caimento)
     {
         List<Hint> hints = new();
         HashSet<string> used = new(axes.Select(a => a.Section.Id));
@@ -54,7 +55,11 @@ internal static class ViarioNorms
 
         Dictionary<string, AxisInput> byKey = axes.GroupBy(a => a.Key).ToDictionary(g => g.Key, g => g.First());
         foreach (AxisInput axis in axes)
+        {
             CheckEvents(axis, hints);
+            foreach ((HintLevel nivel, double s, string texto, string fonte) in ViarioSuper.Avisos(axis, caimento))
+                hints.Add(new Hint { Level = nivel, Topic = "Elemento", Target = axis.Key, Where = axis.Path.PointAt(Math.Clamp(s, 0.0, axis.Path.Length)), Message = texto, Source = fonte });
+        }
 
         CheckPontos(result, hints);
         CheckCorners(result, byKey, hints);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
@@ -236,15 +237,18 @@ internal sealed partial class ViarioPanel
     {
         if (!_corteLigado || ViarioCorte.NoPonto(_axes, ponto, _corteEixo, margem) is not { } onde)
             return false;
-        if (_cortePerfil is null || onde.Eixo.Key != _corteEixo || Math.Abs(onde.S - _corteS) > 0.004)
-        {
-            _corteEixo = onde.Eixo.Key;
-            _corteS = onde.S;
-            _cortePerfil = ViarioCorte.NaEstaca(onde.Eixo, onde.S, IndiceDeLinhas.De(_result));
-            AgendarCorte();
-        }
-
+        CorteNaEstaca(onde.Eixo, onde.S);
         return true;
+    }
+
+    private void CorteNaEstaca(AxisInput eixo, double s)
+    {
+        if (!_corteLigado || (_cortePerfil is not null && eixo.Key == _corteEixo && Math.Abs(s - _corteS) <= 0.004))
+            return;
+        _corteEixo = eixo.Key;
+        _corteS = s;
+        _cortePerfil = ViarioCorte.NaEstaca(eixo, s, IndiceDeLinhas.De(_result));
+        AgendarCorte();
     }
 
     /// <summary>Rede relida: o corte e medido de novo na mesma estaca.</summary>
@@ -297,16 +301,31 @@ internal sealed partial class ViarioPanel
         }
 
         PerfilVia p = _cortePerfil;
+
+        // Via com curva superelevada: o corte inclina, em qualquer estaca dela.
+        SuperDoEixo? super = EixoDoCorte() is AxisInput via ? SuperDoEixo.Calcular(via, _relevoOpcoes.Pista) : null;
+        SuperDaCurva? curva = super?.Curvas.FirstOrDefault(c => _corteS > c.Inicio && _corteS < c.Fim);
         string texto = $"ESTACA {Estaca(_corteS, true)}   {AxisLabel(_corteEixo).ToUpperInvariant()}   {p.Secao.Name.ToUpperInvariant()} [{p.Secao.Id}]" +
                        (p.AbertoEsquerda || p.AbertoDireita ? "" : $"   LARGURA {N(p.Total)} m") +
+                       (curva is null ? "" : _corteS >= curva.CheiaDe && _corteS <= curva.CheiaAte ? $"   SUPERELEVAÇÃO {ViarioSuper.Porcento(curva.Taxa, false)}" : "   TRANSIÇÃO") +
                        (_stale ? "   REDE PENDENTE" : "");
-        _vistaCorte.Mostrar(PerfilDesenho.Montar(p, w, h, Opcoes(texto, _corteZoom, _corteCentro)));
+        _vistaCorte.Mostrar(PerfilDesenho.Montar(p, w, h,
+            Opcoes(texto, _corteZoom, _corteCentro, super is { Curvas.Count: > 0 } ? (super.Caimento(1, _corteS), super.Caimento(-1, _corteS)) : null)));
     }
 
-    private PerfilOpcoes Opcoes(string cabecalho, double zoom, double centro) => new()
+    /// <summary>A via do corte; com a superelevacao dela mudando, como esta ficando.</summary>
+    private AxisInput? EixoDoCorte()
+    {
+        if (_corteEixo is null || !_axisIndex.TryGetValue(_corteEixo, out int i))
+            return null;
+        AxisInput via = _axes[i];
+        return _aoVivo?.Axes.FirstOrDefault(a => a.Key == _corteEixo && Math.Abs(a.Path.Length - via.Path.Length) < 1e-6) ?? via;
+    }
+
+    private PerfilOpcoes Opcoes(string cabecalho, double zoom, double centro, (double, double)? caimentos = null) => new()
     {
         Grade = _showGrid, Eixo = _showAxes, Titulo = Show("titulo"), Nomes = Show("componentes"), Cotas = Show("cotas"),
-        Cabecalho = cabecalho, Zoom = zoom, Centro = centro
+        Cabecalho = cabecalho, Zoom = zoom, Centro = centro, Caimentos = caimentos
     };
 
     /// <summary>Linha do corte por cima da planta, com a estaca.</summary>

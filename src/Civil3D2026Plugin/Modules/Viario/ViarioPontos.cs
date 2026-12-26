@@ -438,12 +438,15 @@ internal static class ViarioPontos
     }
 
     /// <summary>Os eixos com o elemento mudado (nulo = sem ele), para a previa.</summary>
-    public static List<AxisInput> Trocar(IEnumerable<AxisInput> eixos, PontoPego pego, AxisEvent? novo) => eixos.Select(a =>
+    public static List<AxisInput> Trocar(IEnumerable<AxisInput> eixos, PontoPego pego, AxisEvent? novo) => Trocar(eixos, pego.Eixo.Key, pego.Gravado, novo);
+
+    /// <summary>A rede com um elemento trocado num eixo.</summary>
+    public static List<AxisInput> Trocar(IEnumerable<AxisInput> eixos, string eixo, AxisEvent? antes, AxisEvent? novo) => eixos.Select(a =>
     {
-        if (a.Key != pego.Eixo.Key)
+        if (a.Key != eixo)
             return a;
         List<AxisEvent> eventos = a.Events.ToList();
-        Trocar(eventos, pego.Gravado, novo);
+        Trocar(eventos, antes, novo);
         return a.With(eventos);
     }).ToList();
 

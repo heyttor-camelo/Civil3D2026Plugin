@@ -47,6 +47,9 @@ internal static class ViarioCivil
     {
         public int AxesCreated, AxesUpdated, EdgesCreated, EdgesUpdated, EdgesKept, CurbsCreated, CurbsKept, Erased;
         public int CurbsConnected, CurbsSimple, CurbsFailed, EdgesFixed;
+
+        /// <summary>Eixos com a Superelevation nativa gravada ou tirada agora.</summary>
+        public int AxesSuper;
         public List<string> Messages { get; } = new();
         public string Styles { get; set; } = "";
 
@@ -71,6 +74,7 @@ internal static class ViarioCivil
         public override string ToString() =>
             $"Civil: eixos +{AxesCreated}/~{AxesUpdated} | bordos +{EdgesCreated}/~{EdgesUpdated} (mantidos {EdgesKept}, divergentes {EdgesFixed}) | " +
             $"curb returns +{CurbsCreated} (mantidos {CurbsKept}; conectados {CurbsConnected}, simples {CurbsSimple}, falhas {CurbsFailed}) | removidos {Erased}" +
+            (AxesSuper > 0 ? $" | Superelevation ~{AxesSuper}" : "") +
             (Profiles is null ? "" : "\n  " + Profiles);
     }
 
@@ -272,6 +276,7 @@ internal static class ViarioCivil
             {
                 if (axisTags.TryGetValue(axis.Key, out Tagged? t))
                 {
+                    axisIds[axis.Key] = t.Id;
                     if (changedAxes.Contains(axis.Key))
                     {
                         CivilDb.Alignment al = (CivilDb.Alignment)tr.GetObject(t.Id, AcadDb.OpenMode.ForWrite);
@@ -281,7 +286,8 @@ internal static class ViarioCivil
                         report.AxesUpdated++;
                     }
 
-                    axisIds[axis.Key] = t.Id;
+                    // Refazer a geometria apaga as estacas criticas.
+                    Superelevate(tr, t.Id, axis, profiles.CrossSlope, changedAxes.Contains(axis.Key) ? string.Empty : t.Method, report);
                     continue;
                 }
 
@@ -296,6 +302,7 @@ internal static class ViarioCivil
                 CheckPath(created, axis.Path, report);
                 axisIds[axis.Key] = id;
                 report.AxesCreated++;
+                Superelevate(tr, id, axis, profiles.CrossSlope, string.Empty, report);
             }
             catch (System.Exception ex)
             {
@@ -441,7 +448,7 @@ internal static class ViarioCivil
                       .Select(g => $"{g.Key} {g.Count()}")) + ".");
         foreach (string w in result.Warnings.Distinct())
             lines.Add("AVISO motor: " + w);
-        List<Hint> hints = ViarioNorms.Check(axes, result, ViarioSync.EngineSettingsFor(db), ViarioStore.LoadSections(db));
+        List<Hint> hints = ViarioNorms.Check(axes, result, ViarioSync.EngineSettingsFor(db), ViarioStore.LoadSections(db), profiles.CrossSlope);
         lines.Add($"Recomendacoes DNIT: {hints.Count(h => h.Level == HintLevel.Atencao)} atencao, {hints.Count(h => h.Level == HintLevel.Info)} informacao.");
         foreach (Hint h in hints.OrderByDescending(h => h.Level).Take(12))
             lines.Add("  " + h.Text);
@@ -477,6 +484,14 @@ internal static class ViarioCivil
             double dl = Math.Abs(al.Length - axis.Path.Length);
             if (bad == 0 && dl < 0.01) { Ok($"{al.Name}: {axis.Path.Segs.Count} trecho(s), L={al.Length:0.###}"); ok++; }
             else { Fail($"{al.Name}: {bad} trecho(s) fora, dL={dl:0.###}"); fail++; }
+
+            SuperDoEixo super = SuperDoEixo.Calcular(axis, profiles.CrossSlope);
+            if (super.Curvas.Count == 0)
+                continue;
+            double desvio = ViarioCivilSuper.Diferenca(al, super);
+            string texto = $"{al.Name}: Superelevation de {super.Curvas.Count} curva(s), maior diferenca {desvio:0.0000}%";
+            if (desvio < 0.001) { Ok(texto); ok++; }
+            else { Fail(texto); fail++; }
         }
 
         foreach (CivilEdgePlan e in plan.Edges)
@@ -1572,10 +1587,34 @@ internal static class ViarioCivil
         return $"Eixo VIARIO {n++}";
     }
 
-    private static void TagAxis(CivilDb.Alignment al, AxisInput axis)
+    private static void TagAxis(CivilDb.Alignment al, AxisInput axis, string super = "")
     {
         al.Layer = LayerAxis;
-        SetTag(al, KindAxis, axis.Key, "0", "0", F(axis.Path.Length), "0", PathKey(axis.Path), string.Empty);
+        SetTag(al, KindAxis, axis.Key, "0", "0", F(axis.Path.Length), "0", PathKey(axis.Path), super);
+    }
+
+    /// <summary>
+    /// Leva a superelevacao do eixo para o alinhamento quando ela muda. O que o usuario editar no alinhamento fica ate la, e
+    /// o eixo que nunca teve superelevacao na rede nao e tocado.
+    /// </summary>
+    /// <param name="feita">Marca do que ja esta gravado.</param>
+    private static void Superelevate(AcadDb.Transaction tr, AcadDb.ObjectId id, AxisInput axis, double normal, string feita, Report report)
+    {
+        SuperDoEixo super = SuperDoEixo.Calcular(axis, normal);
+        string marca = ViarioCivilSuper.Marca(super, normal);
+        if (marca == feita)
+            return;
+        try
+        {
+            CivilDb.Alignment al = (CivilDb.Alignment)tr.GetObject(id, AcadDb.OpenMode.ForWrite);
+            ViarioCivilSuper.Gravar(al, super);
+            TagAxis(al, axis, marca);
+            report.AxesSuper++;
+        }
+        catch (System.Exception ex)
+        {
+            report.Messages.Add($"Superelevation do eixo {axis.Key}: {ex.Message}");
+        }
     }
 
     private static void SetTag(AcadDb.Entity entity, string kind, string key, string side, string s0, string s1, string offset, string geom, string method) =>

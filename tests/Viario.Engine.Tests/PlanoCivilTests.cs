@@ -115,7 +115,7 @@ public class PlanoCivilTests
     private static List<Pvi> Conferir(AxisInput eixo, int lado, List<Pvi> greide, double caimento, double tolerancia = 0.0025)
     {
         GPath linha = Bordo(Plano(eixo), eixo.Key, lado, EdgeLevel.Pista).Linha!;
-        List<Pvi> pvis = ViarioPerfis.Bordo(eixo.Path, linha, caimento, s => Greide(greide, s), greide.SelectMany(p => new[] { p.S - p.Antes, p.S + p.Depois }));
+        List<Pvi> pvis = ViarioPerfis.Bordo(eixo.Path, linha, _ => caimento, s => Greide(greide, s), greide.SelectMany(p => new[] { p.S - p.Antes, p.S + p.Depois }));
         Assert.Equal(linha.Length, pvis[^1].S, 6);
         for (double s = 0; s <= linha.Length; s += 0.21)
         {

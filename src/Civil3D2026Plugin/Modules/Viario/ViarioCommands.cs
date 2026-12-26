@@ -132,6 +132,9 @@ public sealed class ViarioCommands
     [CommandMethod(C3DCommands.Viario.Ponto, CommandFlags.Modal)]
     public void Ponto() => Run(C3DCommands.Viario.Ponto, ViarioPontosCommands.Command);
 
+    [CommandMethod(C3DCommands.Viario.Super, CommandFlags.Modal)]
+    public void Super() => Run(C3DCommands.Viario.Super, ViarioSuperCommands.Command);
+
     [CommandMethod(C3DCommands.Viario.Gota, CommandFlags.Modal)]
     public void Gota() => Run(C3DCommands.Viario.Gota, ViarioElementCommands.Gota);
 
@@ -697,7 +700,7 @@ public sealed class ViarioCommands
     {
         AcadDb.Database db = doc.Database;
         (List<AxisInput> axes, ViarioResult result, _) = ViarioSync.ComputeCurrent(db);
-        return ViarioNorms.Check(axes, result, ViarioSync.EngineSettingsFor(db), ViarioStore.LoadSections(db));
+        return ViarioNorms.Check(axes, result, ViarioSync.EngineSettingsFor(db), ViarioStore.LoadSections(db), ViarioStore.LoadRelevo(db).Pista);
     }
 
     private static HashSet<string> HintKeys(Document doc)

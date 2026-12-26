@@ -1,6 +1,6 @@
 # Testes do Viário dentro do Civil, sem tela
 
-Comandos `ZZV3D*` e `ZZV3S*` em C# que criam terreno, alinhamentos e Profiles por código e conferem as elevações da
+Comandos `ZZV3D*`, `ZZV3S*`, `ZZV3P*` e `ZZV3U*` em C# que criam terreno, alinhamentos e Profiles por código e conferem as elevações da
 vista 3D e o que o plugin grava no Civil (Surface da rede, greide amarrado, curb returns, bordo do pavimento).
 Não entram na DLL do plugin: são compilados junto com os fontes dele numa cópia (a "bancada", no CAMELO em
 `C:\Temp\hydro-build\teste-viario`; o `montar.sh` de lá copia esta pasta) e rodados pelo `accoreconsole`.
@@ -19,6 +19,11 @@ Um desenho novo, em processo próprio, para cada linha:
 - **Pontos no meio-fio, objetos do Civil**: `ZZV3DMONTAR`, `ZZV3PPREPARAR`, `ZZV3PCRIAR`, `ZZV3PMOVER`, `U`,
   `ZZV3SVOLTOU`, `ZZV3PTIRAR`, `U`, `ZZV3PVIU`, `ZZV3PGREIDE`, `ZZV3SSEGUIU`, `ZZV3PESQUINA`, `ZZV3PCOPIAR`,
   `ZZV3PESTACA`.
+- **Superelevação, comando digitado** (`TesteSuper.cs`): `ZZV3UMONTAR` (outra rede: vias com curvas, uma chegada por fora de
+  uma delas e uma avenida com canteiro), `ZZV3UPREPARAR` e o `C3DVIARIOSUPER` com as respostas de `super-comando.scr`, com
+  `ZZV3UVIU` (Alignment, Profiles e Surface contra a rede) e `ZZV3UDEVE` (ficou o que foi digitado) depois de cada um.
+- **Superelevação, objetos do Civil**, com `ZZV3UVIU` depois de cada passo: `ZZV3UMONTAR`, `ZZV3UPREPARAR`, `ZZV3UCRIAR`,
+  `ZZV3UNORMAL`, `U`, `ZZV3URAIO`, `ZZV3UINVERTER`, `ZZV3UESTACA`, `ZZV3UCORREDOR`, `ZZV3USALVAR`, `ZZV3UTIRAR`.
 - **Tempo numa rede grande**: `ZZV3STEMPO`, com `ZZGRADE` = ruas de cada lado da grade (11) e `ZZPERFIS=1` para criar
   também alinhamentos e perfis.
 

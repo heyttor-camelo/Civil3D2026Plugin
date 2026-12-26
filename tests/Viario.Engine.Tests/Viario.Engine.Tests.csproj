@@ -21,6 +21,7 @@
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioGeometry.cs" Link="Viario\ViarioGeometry.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioEngine.cs" Link="Viario\ViarioEngine.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioElements.cs" Link="Viario\ViarioElements.cs" />
+    <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioSuper.cs" Link="Viario\ViarioSuper.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioContorno.cs" Link="Viario\ViarioContorno.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioPontos.cs" Link="Viario\ViarioPontos.cs" />
     <Compile Include="..\..\src\Civil3D2026Plugin\Modules\Viario\ViarioHatch.cs" Link="Viario\ViarioHatch.cs" />

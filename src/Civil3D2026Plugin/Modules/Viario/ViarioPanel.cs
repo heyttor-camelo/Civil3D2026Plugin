@@ -251,12 +251,15 @@ internal sealed partial class ViarioPanel : SW.Window
         new("LIVRE", "C3DVIARIOLIVRE ", "Faixa livre a direita", "Intersecoes",
             "Esquina com faixa livre de conversao e ilha triangular (Tipo III).", new[] { "Clique perto da esquina.", "Largura e afastamento.", "Arraste o raio externo." }),
         new("ELEMREMOVER", "C3DVIARIOELEMREMOVER ", "Remover elemento", "Intersecoes",
-            "Remove alargamento, gota, conversao, abertura ou faixa livre.", new[] { "Clique perto do elemento e confirme." }),
+            "Remove alargamento, gota, conversao, abertura, faixa livre ou superelevacao.", new[] { "Clique perto do elemento e confirme." }),
         new("ILHA", "C3DVIARIOILHA ", "Eliminar ilha", "Linhas",
             "A ilha clicada vira pavimento; [Restaurar] ou [Todas] desfaz.", new[] { "Clique dentro da ilha." }),
         new("RECONCORDAR", "C3DVIARIOEIXO CO V ", "Concordancia", "Eixos",
             "Vincular/desvincular a concordancia de eixos existentes, modo dos proximos eixos e reconcordar dois trechos ([Arco] refaz o arco pela reta, [Tangente] move a reta ate o arco). Com a concordancia vinculada, arrastar o meio do arco muda o raio e as tangentes acompanham.",
             new[] { "O botao abre o menu.", "Vincular/Desvincular: selecione os eixos.", "Reconcordar: clique perto do vertice entre os dois trechos." }),
+        new("SUPER", "C3DVIARIOSUPER ", "Superelevacao", "Eixos",
+            "Superelevacao das curvas: a taxa que a velocidade pede no raio da curva, ou a digitada, com a transicao.",
+            new[] { "Clique na curva; Enter aceita a taxa proposta, ou digite outra.", "[Transicao] muda onde a secao comeca e termina de girar; [Apagar] tira.", "[Todas] poe a taxa da norma nas curvas de uma via.", "No 3D: puxe a seta da curva para cima." }),
         new("INVERTER", "C3DVIARIOEIXO I ", "Inverter sentido do eixo", "Eixos",
             "Inverte o sentido (estacas e esquerda/direita); elementos e raios acompanham.", new[] { "Selecione os eixos." }),
         new("DESVINCULAR", "C3DVIARIO DE ", "Desvincular linhas", "Linhas",
@@ -1473,10 +1476,10 @@ internal sealed partial class ViarioPanel : SW.Window
 
             // Recomendacoes so sao refeitas quando a rede, os eixos ou os registros mudam.
             ulong stamp = HintsStamp(_axes);
-            string records = ViarioStore.RecordsSignature(db);
+            string records = ViarioStore.RecordsSignature(db) + _relevoOpcoes.Pista.ToString(CultureInfo.InvariantCulture);
             if (!ReferenceEquals(_hintsResult, _result) || _hintsAxes != stamp || _hintsRecords != records)
             {
-                _hints = ViarioNorms.Check(_axes, _result, _engine, _sections);
+                _hints = ViarioNorms.Check(_axes, _result, _engine, _sections, _relevoOpcoes.Pista);
                 _hintsResult = _result;
                 _hintsAxes = stamp;
                 _hintsRecords = records;
@@ -1654,19 +1657,15 @@ internal sealed partial class ViarioPanel : SW.Window
                             Id = $"EV:{a.Key}:{k}", Icon = EventIcon(ev.Kind), Data = (a, ev),
                             Cells = new[]
                             {
-                                KindName(ev.Kind), AxisName(a, i), N(ev.Width), N(ev.Length),
+                                KindName(ev.Kind), AxisName(a, i), LarguraDoElemento(ev), N(ev.Length),
                                 ev.Kind switch
                                 {
                                     AxisEventKind.Abertura => "-",
+                                    AxisEventKind.Superelevacao => OrigemDaTransicao(ev).Contains("digitada", StringComparison.Ordinal) ? "digitado" : "automatico",
                                     AxisEventKind.Pontos => $"{ev.Pontos.Count} pontos",
                                     _ => N(ev.Taper) + (ev.Smooth ? " suave" : " reto")
                                 },
-                                ev.Kind switch
-                                {
-                                    AxisEventKind.Pontos => LadoDoEixo(ev),
-                                    AxisEventKind.Alargamento or AxisEventKind.Baia => ev.Side == 0 ? "ambos" : ev.Side > 0 ? "direita" : "esquerda",
-                                    _ => "-"
-                                }
+                                DetalheDoElemento(ev)
                             }
                         });
                     }
@@ -1681,8 +1680,8 @@ internal sealed partial class ViarioPanel : SW.Window
                     });
                 }
 
-                return (new[] { "Tipo", "Eixo", "Largura", "Comprimento", "Taper", "Lado" },
-                    new double[] { 175, 130, 60, 85, 80, 80 }, rows);
+                return (new[] { "Tipo", "Eixo", "Largura", "Comprimento", "Taper", "Detalhe" },
+                    new double[] { 175, 130, 60, 85, 80, 140 }, rows);
 
             case "NOS":
                 for (int i = 0; i < _result.Nodes.Count; i++)
@@ -2241,7 +2240,20 @@ internal sealed partial class ViarioPanel : SW.Window
         AxisEventKind.Baia => "CONVERSAO",
         AxisEventKind.Abertura => "ABERTURA",
         AxisEventKind.Pontos => "PONTO",
+        AxisEventKind.Superelevacao => "SUPER",
         _ => "ALARGAR"
+    };
+
+    /// <summary>Coluna Largura das listas de elementos; superelevacao nao tem.</summary>
+    private static string LarguraDoElemento(AxisEvent ev) => ev.Kind == AxisEventKind.Superelevacao ? "-" : N(ev.Width);
+
+    /// <summary>Coluna Detalhe das listas de elementos: o lado ou, na superelevacao, a taxa e a curva.</summary>
+    private static string DetalheDoElemento(AxisEvent ev) => ev.Kind switch
+    {
+        AxisEventKind.Pontos => LadoDoEixo(ev),
+        AxisEventKind.Superelevacao => $"{ViarioSuper.Porcento(ev.Taxa, false)}, R {N(ev.Width)} {(ev.Side > 0 ? "a esquerda" : "a direita")}",
+        AxisEventKind.Alargamento or AxisEventKind.Baia => ev.Side == 0 ? "ambos" : ev.Side > 0 ? "direita" : "esquerda",
+        _ => "-"
     };
 
     private static string KindName(AxisEventKind kind) => kind switch
@@ -2251,6 +2263,7 @@ internal sealed partial class ViarioPanel : SW.Window
         AxisEventKind.Baia => "Conversao no canteiro",
         AxisEventKind.Abertura => "Abertura de canteiro",
         AxisEventKind.Pontos => "Alargamento por pontos",
+        AxisEventKind.Superelevacao => "Superelevacao",
         _ => kind.ToString()
     };
 
@@ -2263,6 +2276,8 @@ internal sealed partial class ViarioPanel : SW.Window
             case AxisInput a when _category == "EIXOS":
                 return HintsOf(a.Key).Concat(a.Section.Id == a.Key ? Enumerable.Empty<Hint>() : HintsOf(a.Section.Id).Where(h => h.Topic == "Secao"))
                     .OrderBy(h => _hintOrder[h]);
+            case ValueTuple<AxisInput, AxisEvent> pair when pair.Item2.Kind == AxisEventKind.Superelevacao:
+                return AvisosDaSuper(pair.Item1, pair.Item2);
             case ValueTuple<AxisInput, AxisEvent> pair:
                 string porPontos = KindName(AxisEventKind.Pontos), prefix = KindName(pair.Item2.Kind).Split(' ')[0];
                 bool pontos = pair.Item2.Kind == AxisEventKind.Pontos;
@@ -2321,7 +2336,8 @@ internal sealed partial class ViarioPanel : SW.Window
             "Vista: roda = zoom, arrastar = mover, duplo clique = enquadrar. Menu Textos liga e desliga os textos da vista.\n" +
             "3D: arrastar = girar, botao do meio (ou Shift) = mover, roda = zoom no cursor, duplo clique = enquadrar. Clique na planta leva o 3D " +
             "para aquele lugar. Clique num raio (R) para mudar o valor; Enter grava. Arraste os quadradinhos laranja do meio-fio para mudar um " +
-            "alargamento, ou clique num deles e digite a medida; botao direito em cima do meio-fio alarga a via ali. Botao direito: vistas, rotulos, " +
+            "alargamento, ou clique num deles e digite a medida; botao direito em cima do meio-fio alarga a via ali. Nas curvas, puxe a seta para cima " +
+            "para superelevar (de 0.5 em 0.5%) e arraste os quadradinhos do bordo para mudar a transicao. Botao direito: vistas, rotulos, " +
             "contours e escala vertical.\n" +
             "Corte: com a caixa Corte marcada, o cursor sobre uma via (no desenho ou na planta) mostra o corte medido naquela estaca. " +
             "Se a secao passa da largura disponivel, a cota fica vermelha com quanto falta. Botao direito no corte: Faixas e Zoom no desenho.\n" +
@@ -2360,8 +2376,16 @@ internal sealed partial class ViarioPanel : SW.Window
                 tabs.Add(("Geometria", $"Geometria ({geo.Count})", () => SubList(
                     new[] { "#", "Tipo", "Comp. [m]", "Raio [m]", "Est. inicial", "Est. final", "E inicial", "N inicial", "E final", "N final" },
                     new double[] { 40, 60, 75, 75, 85, 85, 95, 95, 95, 95 }, geo)));
-                List<Row> evs = a.Events.Select(ev => new Row { Icon = EventIcon(ev.Kind), Data = (a, ev), Cells = new[] { KindName(ev.Kind), N(ev.Width), N(ev.Length) } }).ToList();
-                tabs.Add(("Elementos", $"Elementos ({evs.Count})", () => SubList(new[] { "Tipo", "Largura [m]", "Comp. [m]" }, new double[] { 180, 80, 80 }, evs)));
+                List<Row> evs = a.Events.Select(ev => new Row
+                {
+                    Icon = EventIcon(ev.Kind), Data = (a, ev),
+                    Cells = new[] { KindName(ev.Kind), LarguraDoElemento(ev), N(ev.Length), DetalheDoElemento(ev) }
+                }).ToList();
+                tabs.Add(("Elementos", $"Elementos ({evs.Count})", () => SubList(new[] { "Tipo", "Largura [m]", "Comp. [m]", "Detalhe" },
+                    new double[] { 180, 80, 80, 140 }, evs)));
+                List<CurvaPega> curvas = ViarioSuper.Listar(a, _relevoOpcoes.Pista);
+                if (curvas.Count > 0)
+                    tabs.Add(("Superelevacao", $"Superelevacao ({curvas.Count})", () => CurvasDoEixo(a, curvas)));
                 break;
             case NodeInfo nd:
                 List<Row> cs = CornersAt(nd).Select(c => new Row { Icon = "RAIO", Data = c, Cells = new[] { AxisLabel(c.AxisA) + " x " + AxisLabel(c.AxisB), N(c.Radius) } }).ToList();
@@ -3561,6 +3585,12 @@ internal sealed partial class ViarioPanel : SW.Window
         if (ev.Kind == AxisEventKind.Pontos)
         {
             ShowPontos(a, ev);
+            return;
+        }
+
+        if (ev.Kind == AxisEventKind.Superelevacao)
+        {
+            ShowSuper(a, ev);
             return;
         }
 

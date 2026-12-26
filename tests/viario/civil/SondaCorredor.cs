@@ -95,8 +95,8 @@ public sealed class SondaCorredor
             CivilDb.Alignment eixo = Abrir(tr, _eixo);
             CivilDb.Profile greide = (CivilDb.Profile)tr.GetObject(_greide, AcadDb.OpenMode.ForWrite);
             greide.PVIs.AddPVI(eixo.StartingStation, 100);
-            greide.PVIs.AddPVISymParabola(120, 103.6, 40);
             greide.PVIs.AddPVI(eixo.EndingStation, 99);
+            greide.PVIs.AddPVISymParabola(120, 103.6, 40);
             for (int k = 0; k < 2; k++)
             {
                 _bordos[k] = CivilDb.Alignment.CreateOffsetAlignment($"BORDO {(k == 0 ? "E" : "D")}", _eixo, k == 0 ? -3.5 : 3.5, cdoc.Styles.AlignmentStyles[0]);
@@ -179,6 +179,9 @@ public sealed class SondaCorredor
         {
             CivilDb.Alignment eixo = Abrir(tr, _eixo);
             Tenta("volta a geometria de 60 m", () => ViarioCivil.BuildEntities(eixo, Caminho(60, 80)));
+
+            // Depois de refazer a geometria a colecao vem vazia ate alguem olhar as curvas.
+            _ = eixo.SuperelevationCurves.Count;
             CivilDb.SuperelevationCriticalStationCollection estacas = eixo.SuperelevationCriticalStations;
             Caimentos(estacas[0], -0.03, -0.03);
             Caimentos(estacas[estacas.Count - 1], -0.03, -0.03);
@@ -186,13 +189,18 @@ public sealed class SondaCorredor
                 Manual(eixo, s, e, d);
             Listar(eixo, "para o Corridor");
         });
-        foreach (string classe in new[] { "Subassembly.LaneSuperelevationAOR", "Subassembly.LaneOutsideSuper", "Subassembly.BasicLane" })
-            Corredor(classe);
+        foreach (string classe in new[] { "Subassembly.LaneSuperelevationAOR", "Subassembly.LaneOutsideSuperMultiLayer", "Subassembly.LaneOutsideSuperWithWidening", "Subassembly.BasicLane" })
+            Corredor(classe, _eixo, _greide, Caimento);
         Gravar("SONDA CORREDOR");
     }
 
-    private static void Corredor(string classe)
+    /// <summary>
+    /// Corridor com esta pista dos dois lados e a maior diferenca entre o caimento que saiu e o do eixo (estaca, lado direito);
+    /// nulo se nao deu para montar.
+    /// </summary>
+    internal static double? Corredor(string classe, AcadDb.ObjectId eixo, AcadDb.ObjectId greide, Func<double, bool, double> caimento)
     {
+        double? pior = null;
         string nome = classe[(classe.IndexOf('.') + 1)..];
         AcadDb.ObjectId corredor = AcadDb.ObjectId.Null;
         Em(nome, tr =>
@@ -218,7 +226,7 @@ public sealed class SondaCorredor
                             int valor = 0;
                             p.GetEnumData(i, ref interno, ref tela, ref valor);
                             string junto = (interno + tela).Replace(" ", "");
-                            if (junto.Contains($"{lado}OutsideLane", StringComparison.OrdinalIgnoreCase) || junto.Contains($"{lado}OutLane", StringComparison.OrdinalIgnoreCase))
+                            if (junto.Contains($"{lado}OutsideLane", StringComparison.OrdinalIgnoreCase) || junto.Contains($"{lado}OutLane", StringComparison.OrdinalIgnoreCase) || interno == lado + "LO")
                                 Tenta($"{p.Key} = {valor} ({interno}/{tela})", () => p.Value = valor);
                         }
                     }
@@ -227,10 +235,10 @@ public sealed class SondaCorredor
                 });
             }
 
-            Tenta("Corridor", () => corredor = cdoc.CorridorCollection.Add("CORREDOR " + nome, "LINHA " + nome, _eixo, _greide, "REGIAO " + nome, montagem));
+            Tenta("Corridor", () => corredor = cdoc.CorridorCollection.Add("CORREDOR " + nome, "LINHA " + nome, eixo, greide, "REGIAO " + nome, montagem));
         });
         if (corredor.IsNull)
-            return;
+            return null;
         Em("Reconstruir " + nome, tr =>
         {
             CivilDb.Corridor c = (CivilDb.Corridor)tr.GetObject(corredor, AcadDb.OpenMode.ForWrite);
@@ -255,13 +263,17 @@ public sealed class SondaCorredor
                     double longe = pontos.Max(p => Math.Abs(p.Y));
                     Autodesk.AutoCAD.Geometry.Point3d bordo = pontos.Where(p => Math.Abs(p.Y) > longe - 0.001).OrderByDescending(p => p.Z).First();
                     double i = bordo.Z / Math.Abs(bordo.Y);
-                    maior = Math.Max(maior, Math.Abs(i - Caimento(s, lado > 0)));
+                    maior = Math.Max(maior, Math.Abs(i - caimento(s, lado > 0)));
                     valores.Add($"{N(s, "0.0")}={N(i)}");
                 }
+
+                if (valores.Count > 0)
+                    pior = Math.Max(pior ?? 0, maior);
 
                 Diz($"   lado {(lado < 0 ? "esquerdo" : "direito")}: maior diferenca para o Alignment {N(maior, "0.00000")} | " + string.Join(" ", valores));
             }
         });
+        return pior;
     }
 
     [CommandMethod("ZZSONDASUPERSALVAR")]

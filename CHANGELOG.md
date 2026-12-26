@@ -1,3 +1,15 @@
+## 2.229.0 - VIARIO v0.23.0: superelevacao das curvas, puxada na vista 3D e gravada no Alignment do Civil
+
+- Fecha o que faltava do video do InfraGrid 3D (meta do Heyvid para o Viario): a superelevacao arrastada no 3D, com a rede toda acompanhando.
+- Vista 3D: cada curva tem uma seta no bordo de fora (apagada quando ela nao tem superelevacao). Puxe para cima e a pista gira em torno do eixo, de 0,5 em 0,5%, com o corte ao vivo inclinando junto; ou clique na seta e digite a taxa. Os quadradinhos laranja sao as pontas da transicao: arraste, ou clique e digite a medida. Botao direito na curva: superelevar com a taxa da norma ou com outra, transicao automatica, apagar, ver na lista.
+- `C3DVIARIOSUPER` (Ribbon; painel > Eixos; `C3DVIARIO > ELementos > Superelevacao`): clique na curva e Enter aceita a taxa da norma, ou digite outra. `Transicao` pede as quatro medidas, `Todas` poe a taxa da norma nas curvas de uma via (lista o que muda e pergunta antes), `Desfazer` volta a ultima mudanca.
+- Painel: ficha da curva com taxa, transicao, velocidade que ela atende, tabela dos caimentos por estaca e a rampa da via onde um lado da pista fica plano (Level crown, onde a agua para); no eixo, aba Superelevacao com todas as curvas dele para digitar as taxas ou preencher com a norma.
+- Taxa e transicao de fabrica saem do raio, da velocidade e da largura da secao: atrito das vias urbanas ate 70 km/h (AASHTO) e DNIT dali em diante, no maximo 4% na cidade e 6% em transito rapido. Recomendacoes novas: taxa menor que a pedida, curva que nao atende a velocidade da secao, taxa acima do usual, transicao curta.
+- A superelevacao e da curva: mudar o raio, esticar, mover ou inverter o eixo nao a tira de la. Se a curva deixa de existir, uma recomendacao avisa.
+- Sarjeta, meio-fio e calcada acompanham o bordo que gira, a transversal chega na altura dele, e o corte ao vivo sai inclinado com o caimento de cada lado escrito.
+- Objetos do Civil: o alinhamento do eixo recebe a Superelevation nativa (critical stations e caimentos), que aparece no Superelevation Tabular Editor e que as pistas de catalogo (LaneSuperelevationAOR, LaneOutsideSuperWithWidening, LaneOutsideSuperMultiLayer) seguem no Corridor. O Profile do bordo do pavimento continua sendo o mesmo objeto, com um caimento por estaca. Via sem superelevacao na rede nao e tocada.
+- Lista de elementos: a coluna Lado virou Detalhe (lado, ou taxa e curva da superelevacao).
+
 ## 2.228.0 - VIARIO v0.22.0: ponto de alargamento arrastado no meio-fio, na planta e na vista 3D
 
 - Do video do InfraGrid 3D (meta do Heyvid para o Viario): puxar um ponto do meio-fio e a via abre ate ali, concordada com raio de 3 m, com a rede toda refeita na hora.

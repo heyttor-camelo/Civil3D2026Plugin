@@ -395,7 +395,7 @@ public class PontosTests
         rede = Rede(Reta("A", 0, 0, 200, 0, justo));
         pego = ViarioPontos.Pegar(rede, rede.Contornos[0], 1)!;
         Assert.Matches(@"^2\.5 m a mais na estaca 5, concordancia de \d(\.\d+)? m \(os 3 m pedidos nao couberam\)\.$", ViarioPontos.Contar(rede, pego, justo));
-        Hint aviso = Assert.Single(ViarioNorms.Check(rede.Axes, rede, new EngineSettings(), new[] { Local }), h => h.Message.StartsWith("Alargamento por pontos"));
+        Hint aviso = Assert.Single(ViarioNorms.Check(rede.Axes, rede, new EngineSettings(), new[] { Local }, 0.03), h => h.Message.StartsWith("Alargamento por pontos"));
         Assert.Equal((HintLevel.Info, "A"), (aviso.Level, aviso.Target));
         Assert.Contains("nao couberam", aviso.Message);
 

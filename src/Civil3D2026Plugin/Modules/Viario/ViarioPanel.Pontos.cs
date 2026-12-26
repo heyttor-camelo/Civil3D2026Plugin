@@ -31,7 +31,16 @@ internal sealed partial class ViarioPanel
     private readonly HashSet<AxisEvent> _previas3D = new();
 
     /// <summary>A propria vista 3D esta mudando a rede: a camera fica parada.</summary>
-    private bool Edita3D => _muda3D is not null || _edicao3D.Children.Count > 0;
+    private bool Edita3D => _muda3D is not null || _mudaSuper is not null || _edicao3D.Children.Count > 0;
+
+    /// <summary>Se a vista pode mudar a rede agora: nao com um comando em andamento no desenho.</summary>
+    private bool PodeMudar()
+    {
+        if (_muda3D is not null || _mudaSuper is not null || (_aoVivo is null && AcApp.DocumentManager?.MdiActiveDocument?.CommandInProgress is not { Length: > 0 }))
+            return true;
+        Say(OutroComando);
+        return false;
+    }
 
     // ------------------------------------------------------------------
     // Alcas na vista 3D
@@ -54,31 +63,29 @@ internal sealed partial class ViarioPanel
             }
         }
 
+        lista.AddRange(AlcasDaSuper(rede));
         return lista;
     }
 
     private static double TopoDoMeioFio(ViarioRelevo relevo, string eixo, int lado, double s) =>
         relevo.Linha(eixo, lado, EdgeLevel.FaceMF, s) + relevo.AlturaMeioFio(eixo, lado);
 
-    /// <summary>O ponto de uma alca, para mudar; nulo com um comando em andamento no desenho.</summary>
-    private PontoPego? PegarAlca(Alca3D alca)
+    /// <summary>O ponto de uma alca do meio-fio, para mudar; nulo com um comando em andamento no desenho.</summary>
+    private PontoPego? PegarAlca(Alca3D alca) => !PodeMudar() ? null : alca.Dado switch
     {
-        if (_muda3D is null && (_aoVivo is not null || AcApp.DocumentManager?.MdiActiveDocument?.CommandInProgress is { Length: > 0 }))
-        {
-            Say(OutroComando);
-            return null;
-        }
-
-        return alca.Dado switch
-        {
-            PontoPego novo => novo,
-            (ContornoInfo c, int i) => ViarioPontos.Pegar(_result, c, i),
-            _ => null
-        };
-    }
+        PontoPego novo => novo,
+        (ContornoInfo c, int i) => ViarioPontos.Pegar(_result, c, i),
+        _ => null
+    };
 
     private void MoveuAlca(Alca3D alca, V2 p)
     {
+        if (alca.Dado is PontaPega ponta)
+        {
+            MoveuPonta(ponta, p);
+            return;
+        }
+
         if ((_muda3D?.Pego ?? PegarAlca(alca)) is not PontoPego pego)
             return;
         (double u, double largura) = ViarioPontos.Medir(pego, p, PassoDaLargura);
@@ -87,17 +94,19 @@ internal sealed partial class ViarioPanel
 
     private void SoltouAlca(Alca3D alca, bool gravar)
     {
-        if (_muda3D is not (PontoPego pego, var novo))
-            return;
-        if (gravar)
+        if (!gravar && (_muda3D is not null || _mudaSuper is not null))
+            LargarPrevia();
+        else if (_muda3D is (PontoPego pego, var novo))
             GravarPonto(pego, novo);
-        else
-            LargarPonto();
+        else if (_mudaSuper is (CurvaPega curva, var super, _))
+            GravarSuper(curva, super);
     }
 
     private void ClicouAlca(Alca3D alca, SW.Rect area)
     {
-        if (PegarAlca(alca) is PontoPego pego)
+        if (alca.Dado is CurvaPega or PontaPega)
+            ClicouSuper(alca, area);
+        else if (PegarAlca(alca) is PontoPego pego)
             PedirMedida(pego, area);
     }
 
@@ -119,7 +128,7 @@ internal sealed partial class ViarioPanel
     }
 
     /// <summary>Desiste da mudanca: a vista volta para a rede gravada.</summary>
-    private void LargarPonto()
+    private void LargarPrevia()
     {
         LargarAoVivo();
         Agendar3D();
@@ -130,33 +139,33 @@ internal sealed partial class ViarioPanel
         novo = ViarioPontos.OuNada(novo);
         if (pego.Gravado is null && novo is null)
         {
-            LargarPonto();
+            LargarPrevia();
             Say("Sem largura a mais: nenhum alargamento criado.");
         }
         else if (novo is not null && pego.Gravado?.Serialize() == novo.Serialize())
         {
-            LargarPonto();
+            LargarPrevia();
         }
         else if (novo is { Cabe: false })
         {
-            LargarPonto();
+            LargarPrevia();
             Say("Este alargamento ja tem todos os pontos que cabem nele.");
         }
         else
         {
-            TrocarPontos(pego.Eixo.Key, pego.Gravado, novo, "Alargamento gravado.", () => ViarioPontos.Contar(_result, pego, novo));
+            TrocarElemento(pego.Eixo.Key, pego.Gravado, novo, "Alargamento gravado.", () => ViarioPontos.Contar(_result, pego, novo));
         }
     }
 
-    /// <summary>Troca o alargamento no eixo (sem o novo, ele sai) e refaz a rede.</summary>
-    private void TrocarPontos(string eixo, AxisEvent? antes, AxisEvent? novo, string oque, Func<string>? depois = null)
+    /// <summary>Troca um elemento do eixo (sem o novo, ele sai; sem o antigo, o novo entra) e refaz a rede.</summary>
+    private void TrocarElemento(string eixo, AxisEvent? antes, AxisEvent? novo, string oque, Func<string>? depois = null)
     {
         if (AcApp.DocumentManager?.MdiActiveDocument is not Document doc)
             return;
         bool? achou = null;
         Edit(oque, _ => ViarioElementCommands.ModifyAxisEvents(doc, eixo, eventos => achou = ViarioPontos.Trocar(eventos, antes, novo)));
         if (achou == false)
-            Say("O alargamento mudou no desenho: nada foi gravado.");
+            Say("O elemento mudou no desenho: nada foi gravado.");
         else if (achou == true && depois is not null && !_status.Text.Contains("Erro:", StringComparison.Ordinal))
             Say(depois());
     }
@@ -183,16 +192,19 @@ internal sealed partial class ViarioPanel
     /// Caixa de um valor por cima da vista 3D, com a previa enquanto se digita. Enter grava; Esc, ou um clique fora, desiste.
     /// </summary>
     /// <param name="gravar">So e chamado com o valor diferente; a previa fica na tela ate a rede gravada chegar.</param>
-    private void PedirValor3D(SW.Rect area, double atual, string oque, double passo, double minimo, Action<double> previa, Action<double> gravar)
+    /// <param name="proposta">O valor ainda nao existe na rede: a previa aparece logo e o Enter grava mesmo sem mudar.</param>
+    private void PedirValor3D(SW.Rect area, double atual, string oque, double passo, double minimo, Action<double> previa, Action<double> gravar,
+        double maximo = 500, string unidade = " m", bool proposta = false)
     {
         FecharEdicao3D();
         WC.TextBox caixa = new()
         {
             Text = N(atual), Width = 54, Padding = new SW.Thickness(3, 1, 3, 1), Background = T.Input, Foreground = T.Text, BorderBrush = HighlightBrush,
-            CaretBrush = T.Text, FontFamily = MonoFont, ToolTip = $"{oque} Enter grava, Esc cancela, a roda do mouse muda de {N(passo)} em {N(passo)} m."
+            CaretBrush = T.Text, FontFamily = MonoFont, ToolTip = $"{oque} Enter grava, Esc cancela, a roda do mouse muda de {N(passo)} em {N(passo)}{unidade}."
         };
 
-        double? Valor() => double.TryParse(caixa.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v is >= 0 and <= 500 ? v : null;
+        double? Valor() => double.TryParse(caixa.Text.Trim().TrimEnd('%', 'm', ' ').Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) &&
+                           v >= 0 && v <= maximo ? v : null;
 
         bool fechada = false;
         void Fechar()
@@ -202,7 +214,7 @@ internal sealed partial class ViarioPanel
             fechada = true;
             FecharEdicao3D();
             if (_aoVivo is not null)
-                LargarPonto();
+                LargarPrevia();
         }
 
         caixa.TextChanged += (_, _) =>
@@ -213,7 +225,7 @@ internal sealed partial class ViarioPanel
         caixa.PreviewMouseWheel += (_, e) =>
         {
             e.Handled = true;
-            caixa.Text = N(Math.Max(minimo, Math.Round(((Valor() ?? atual) + (e.Delta > 0 ? passo : -passo)) / passo) * passo));
+            caixa.Text = N(Math.Clamp(Math.Round(((Valor() ?? atual) + (e.Delta > 0 ? passo : -passo)) / passo) * passo, minimo, maximo));
             caixa.SelectAll();
         };
         caixa.PreviewKeyDown += (_, e) =>
@@ -228,16 +240,16 @@ internal sealed partial class ViarioPanel
                 e.Handled = true;
                 if (Valor() is not double v)
                 {
-                    Say("Valor invalido.");
+                    Say($"Valor invalido: de 0 a {N(maximo)}{unidade}.");
                     return;
                 }
 
                 fechada = true;
                 FecharEdicao3D();
-                if (Math.Abs(v - atual) > 1e-6)
+                if (proposta || Math.Abs(v - atual) > 1e-6)
                     gravar(v);
                 else
-                    LargarPonto();
+                    LargarPrevia();
             }
         };
         caixa.LostKeyboardFocus += (_, _) => Fechar();
@@ -247,6 +259,8 @@ internal sealed partial class ViarioPanel
         caixa.Focus();
         WI.Keyboard.Focus(caixa);
         caixa.SelectAll();
+        if (proposta)
+            previa(atual);
     }
 
     private void FecharEdicao3D()
@@ -262,12 +276,12 @@ internal sealed partial class ViarioPanel
     // Menu do 3D
     // ------------------------------------------------------------------
 
+    /// <summary>A acao de um menu, feita depois de ele fechar e devolver o foco.</summary>
+    private Action Logo(Action acao) => () => Dispatcher.BeginInvoke(acao, WT.DispatcherPriority.Input);
+
     /// <summary>O que o botao direito oferece em cima de um ponto ou do meio-fio.</summary>
     private void MenuDosPontos(WC.ContextMenu menu, Func<string, Action, WC.MenuItem> item)
     {
-        // Depois de o menu fechar e devolver o foco.
-        Action Logo(Action acao) => () => Dispatcher.BeginInvoke(acao, WT.DispatcherPriority.Input);
-
         if (_aoVivo is not null)
             return;
         if (_vista3D.AlcaSobre is Alca3D alca && alca.Dado is (ContornoInfo c, int i))
@@ -286,7 +300,7 @@ internal sealed partial class ViarioPanel
             if (!ponta && c.Pontos.Count > 3)
                 menu.Items.Add(Mudar("Apagar ponto", pego => GravarPonto(pego, ViarioPontos.SemPonto(pego))));
             menu.Items.Add(Mudar("Apagar alargamento", pego => GravarPonto(pego, null)));
-            menu.Items.Add(item("Ver na lista", () => MostrarNaLista(c)));
+            menu.Items.Add(item("Ver na lista", () => MostrarNaLista(c.AxisKey, c.Evento)));
             menu.Items.Add(new WC.Separator());
         }
         else if (_sob3D is V2 p && _vista3D.Rede is Rede3D rede && ViarioPontos.Pegar(_result, p, 0.0, Math.Max(1.5, 14.0 / _vista3D.Escala)) is { Existe: false } novo)
@@ -303,11 +317,11 @@ internal sealed partial class ViarioPanel
         }
     }
 
-    private void MostrarNaLista(ContornoInfo c)
+    private void MostrarNaLista(string eixo, AxisEvent elemento)
     {
         SelectCategory("ELEMENTOS");
-        string texto = c.Evento.Serialize();
-        if (_list.Items.OfType<Row>().FirstOrDefault(r => r.Data is ValueTuple<AxisInput, AxisEvent> x && x.Item1.Key == c.AxisKey && x.Item2.Serialize() == texto) is not Row linha)
+        string texto = elemento.Serialize();
+        if (_list.Items.OfType<Row>().FirstOrDefault(r => r.Data is ValueTuple<AxisInput, AxisEvent> x && x.Item1.Key == eixo && x.Item2.Serialize() == texto) is not Row linha)
             return;
         _list.SelectedItem = linha;
         _list.ScrollIntoView(linha);
@@ -318,6 +332,31 @@ internal sealed partial class ViarioPanel
     // ------------------------------------------------------------------
 
     private static string LadoDoEixo(AxisEvent ev) => ev.Side > 0 ? "LE do eixo" : "LD do eixo";
+
+    /// <summary>Tabela com colunas nestas proporcoes; devolve quem poe o conteudo de cada celula (linha, coluna).</summary>
+    private Action<int, int, SW.UIElement> Tabela(WC.Panel onde, params double[] colunas)
+    {
+        WC.Grid tabela = new();
+        foreach (double largura in colunas)
+            tabela.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(largura, SW.GridUnitType.Star) });
+        onde.Children.Add(tabela);
+        return (linha, coluna, conteudo) =>
+        {
+            while (tabela.RowDefinitions.Count <= linha)
+                tabela.RowDefinitions.Add(new WC.RowDefinition { Height = SW.GridLength.Auto });
+            WC.Border borda = new() { BorderBrush = T.Line, BorderThickness = new SW.Thickness(0, 0, coluna < colunas.Length - 1 ? 1 : 0, 1), Child = conteudo };
+            WC.Grid.SetRow(borda, linha);
+            WC.Grid.SetColumn(borda, coluna);
+            tabela.Children.Add(borda);
+        };
+    }
+
+    private WC.TextBlock Rotulo(string texto, string? dica = null) => new() { Text = texto, Margin = new SW.Thickness(4, 2, 4, 2), Foreground = T.Muted, ToolTip = dica };
+
+    private WC.TextBox CaixaDeTabela(string valor) => new()
+    {
+        Text = valor, BorderThickness = new SW.Thickness(0), Padding = new SW.Thickness(3, 2, 3, 2), Background = T.Input, Foreground = T.Text, CaretBrush = T.Text
+    };
 
     /// <summary>Tabela dos pontos: estaca, largura a mais e raio, um por linha.</summary>
     private void ShowPontos(AxisInput a, AxisEvent ev)
@@ -340,23 +379,7 @@ internal sealed partial class ViarioPanel
             Prop("Situacao", "fora do eixo: nao entrou na rede");
 
         Category("Pontos, no sentido do eixo");
-        WC.Grid tabela = new();
-        for (int k = 0; k < 3; k++)
-            tabela.ColumnDefinitions.Add(new WC.ColumnDefinition { Width = new SW.GridLength(1, SW.GridUnitType.Star) });
-        _props.Children.Add(tabela);
-
-        void Celula(int linha, int coluna, SW.UIElement conteudo)
-        {
-            while (tabela.RowDefinitions.Count <= linha)
-                tabela.RowDefinitions.Add(new WC.RowDefinition { Height = SW.GridLength.Auto });
-            WC.Border borda = new() { BorderBrush = T.Line, BorderThickness = new SW.Thickness(0, 0, coluna < 2 ? 1 : 0, 1), Child = conteudo };
-            WC.Grid.SetRow(borda, linha);
-            WC.Grid.SetColumn(borda, coluna);
-            tabela.Children.Add(borda);
-        }
-
-        WC.TextBlock Rotulo(string texto, string? dica = null) => new() { Text = texto, Margin = new SW.Thickness(4, 2, 4, 2), Foreground = T.Muted, ToolTip = dica };
-
+        Action<int, int, SW.UIElement> Celula = Tabela(_props, 1, 1, 1);
         Celula(0, 0, Rotulo("Estaca", "20 m por estaca (2+5.20) ou metros a partir do inicio do eixo (45.2 m)."));
         Celula(0, 1, Rotulo("Largura a mais (m)", "Quanto o meio-fio se afasta da secao da via. Nas pontas e sempre 0."));
         Celula(0, 2, Rotulo("Raio (m)", "Concordancia medida na face do meio-fio. 0 = canto vivo."));
@@ -371,10 +394,7 @@ internal sealed partial class ViarioPanel
 
         WC.TextBox Campo(string nome, int i, string valor)
         {
-            WC.TextBox caixa = new()
-            {
-                Text = valor, BorderThickness = new SW.Thickness(0), Padding = new SW.Thickness(3, 2, 3, 2), Background = T.Input, Foreground = T.Text, CaretBrush = T.Text
-            };
+            WC.TextBox caixa = CaixaDeTabela(valor);
             caixa.GotKeyboardFocus += (_, _) =>
             {
                 Desenha(i);
@@ -405,7 +425,7 @@ internal sealed partial class ViarioPanel
         Act("Remover elemento", () =>
         {
             _selectedRow = null;
-            TrocarPontos(a.Key, ev, null, "Alargamento removido.");
+            TrocarElemento(a.Key, ev, null, "Alargamento removido.");
         });
         Desenha(null);
     }
@@ -442,7 +462,7 @@ internal sealed partial class ViarioPanel
         else if (ViarioPontos.OuNada(novo) is null)
             Say("Sem largura a mais: use Remover elemento.");
         else
-            TrocarPontos(a.Key, ev, novo, $"Alargamento: ate {N(novo.Width)} m em {N(novo.Length)} m.");
+            TrocarElemento(a.Key, ev, novo, $"Alargamento: ate {N(novo.Width)} m em {N(novo.Length)} m.");
     }
 
     /// <summary>"2+5.20", "2" (estaca inteira) ou metros com o m ("45.2 m").</summary>

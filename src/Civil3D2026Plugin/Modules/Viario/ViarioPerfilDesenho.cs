@@ -50,6 +50,12 @@ internal sealed class PerfilOpcoes
 
     /// <summary>Faixa em destaque (linha da composicao; -1 = nenhuma).</summary>
     public int Marcada { get; init; } = -1;
+
+    /// <summary>
+    /// Caimento da pista em cada lado do eixo (positivo = desce para o bordo): o corte sai inclinado, com o valor escrito.
+    /// Nulo = plano.
+    /// </summary>
+    public (double Esquerda, double Direita)? Caimentos { get; init; }
 }
 
 /// <summary>Corte transversal cotado, sem escala vertical.</summary>
@@ -78,8 +84,34 @@ internal sealed class PerfilDesenho
 
     private readonly List<Traco> _tracos = new();
     private readonly PerfilVia _perfil;
+    private readonly (double Esquerda, double Direita)? _caimentos;
+    private readonly double _bordoE, _bordoD;
 
-    private PerfilDesenho(PerfilVia perfil) => _perfil = perfil;
+    /// <summary>
+    /// Quanto o bordo da pista sobe ou desce no desenho por unidade de caimento (px): 9 px com 4%. Numa vista baixa, menos,
+    /// para as cotas caberem embaixo.
+    /// </summary>
+    private double _inclinacao = 225;
+
+    private PerfilDesenho(PerfilVia perfil, PerfilOpcoes o)
+    {
+        _perfil = perfil;
+        _caimentos = o.Caimentos;
+        _bordoE = perfil.Pecas.Where(x => x.NaPista).Select(x => x.De).DefaultIfEmpty(0.0).Max();
+        _bordoD = perfil.Pecas.Where(x => x.NaPista).Select(x => -x.Ate).DefaultIfEmpty(0.0).Max();
+    }
+
+    /// <summary>
+    /// Quanto o corte desce num afastamento (direita positiva), em px: reto do eixo ao bordo da pista, e dali em diante o
+    /// mesmo.
+    /// </summary>
+    private double Desce(double afastamento)
+    {
+        if (_caimentos is not (double esquerda, double direita))
+            return 0;
+        (double caimento, double bordo) = afastamento < 0 ? (esquerda, _bordoE) : (direita, _bordoD);
+        return bordo < 0.1 ? 0 : caimento * _inclinacao * Math.Min(Math.Abs(afastamento) / bordo, 1.0);
+    }
 
     public IReadOnlyList<Traco> Tracos => _tracos;
 
@@ -169,7 +201,7 @@ internal sealed class PerfilDesenho
     /// <summary>Desenha o corte numa vista de <paramref name="w"/> x <paramref name="h"/> px.</summary>
     public static PerfilDesenho Montar(PerfilVia perfil, double w, double h, PerfilOpcoes o)
     {
-        PerfilDesenho d = new(perfil);
+        PerfilDesenho d = new(perfil, o);
         d.Desenhar(w, h, o);
         return d;
     }
@@ -201,7 +233,11 @@ internal sealed class PerfilDesenho
         // Alturas (px): pista, topo do meio-fio e base do corte; linhas de cota embaixo.
         double fundo = h - (o.Regua ? AlturaRegua : 0.0);
         int linhas = disponivel > 1e-3 ? 4 : 3;
-        double via = Math.Round(Math.Max(54, Math.Min(h * 0.40, fundo - (50 + ((linhas - 1) * 15)))));
+        double maior = Math.Max(Math.Abs(Desce(-_bordoE)), Math.Abs(Desce(_bordoD))), cabe = Math.Max(4, fundo - 94 - ((linhas - 1) * 15));
+        if (maior > cabe)
+            _inclinacao *= cabe / maior;
+        double queda = Math.Max(0, Math.Max(Desce(-_bordoE), Desce(_bordoD)));
+        double via = Math.Round(Math.Max(54, Math.Min(h * 0.40, fundo - (50 + ((linhas - 1) * 15))) - (queda / 2.0)));
         double guia = via - 10, chao = via + 14;
 
         double x0 = 0, x1 = w;
@@ -230,12 +266,17 @@ internal sealed class PerfilDesenho
 
         foreach (PecaPerfil peca in pecas)
             Rotulo(peca, via, o);
+        if (_caimentos is (double cE, double cD))
+        {
+            Caimento(-_bordoE / 2.0, cE, via);
+            Caimento(_bordoD / 2.0, cD, via);
+        }
 
         if (o.Marcada >= 0)
             Marcar(pecas.Where(x => x.Indice == o.Marcada).ToList(), via, chao);
 
         if (o.Cotas)
-            Cotar(p, disponivel, meioSecao, chao, fundo, linhas);
+            Cotar(p, disponivel, meioSecao, chao, queda, fundo, linhas);
 
         if (o.Titulo)
         {
@@ -297,52 +338,69 @@ internal sealed class PerfilDesenho
     {
         PecaPerfil p = pecas[i];
         (double de, double ate) = Topo(pecas, i, via, guia);
-        double a = Px(-p.De), b = Px(-p.Ate);
-        Area(Preenchimento(p.Tipo), (a, de), (b, ate), (b, chao), (a, chao));
+        double a = Px(-p.De), b = Px(-p.Ate), da = Desce(-p.De), db = Desce(-p.Ate);
+        if (Quebra(p))
+            Area(Preenchimento(p.Tipo), (a, de + da), (Px(0), (de + ate) / 2.0), (b, ate + db), (b, chao + db), (Px(0), chao), (a, chao + da));
+        else
+            Area(Preenchimento(p.Tipo), (a, de + da), (b, ate + db), (b, chao + db), (a, chao + da));
     }
+
+    /// <summary>A peca passa por cima do eixo, onde o caimento muda.</summary>
+    private bool Quebra(PecaPerfil p) => _caimentos is not null && p.De > 0.01 && p.Ate < -0.01;
 
     /// <summary>Linha do topo, degraus entre as pecas, textura e a marca da divisa com a faixa seguinte.</summary>
     private void Contorno(List<PecaPerfil> pecas, int i, double via, double guia, double chao)
     {
         PecaPerfil p = pecas[i];
         (double de, double ate) = Topo(pecas, i, via, guia);
-        double a = Px(-p.De), b = Px(-p.Ate);
-        Reta(a, de, b, ate, Tinta, 1.4);
+        double a = Px(-p.De), b = Px(-p.Ate), da = Desce(-p.De), db = Desce(-p.Ate);
+        if (Quebra(p))
+        {
+            Reta(a, de + da, Px(0), (de + ate) / 2.0, Tinta, 1.4);
+            Reta(Px(0), (de + ate) / 2.0, b, ate + db, Tinta, 1.4);
+        }
+        else
+        {
+            Reta(a, de + da, b, ate + db, Tinta, 1.4);
+        }
 
         if (p.Tipo == TipoPeca.Calcada)
         {
             for (double x = a + 6; x < b - 3; x += 9)
-                Reta(x, de + 3, x + 1.5, de + 4.5, new CorTela(150, 148, 140), 0.8);
+                Reta(x, de + da + 3, x + 1.5, de + da + 4.5, new CorTela(150, 148, 140), 0.8);
         }
         else if (p.Tipo == TipoPeca.Canteiro)
         {
             for (double x = a + 5; x < b - 3; x += 8)
-                Reta(x, de - 3.5, x + 1, de - 0.5, Verde, 0.9);
+            {
+                double d = Desce(Afastamento(x));
+                Reta(x, de + d - 3.5, x + 1, de + d - 0.5, Verde, 0.9);
+            }
         }
         else if (p.Tipo == TipoPeca.MeioFio)
         {
-            Reta(a, de, a, chao, TintaMedia, 0.8);
-            Reta(b, ate, b, chao, TintaMedia, 0.8);
+            Reta(a, de + da, a, chao + da, TintaMedia, 0.8);
+            Reta(b, ate + db, b, chao + db, TintaMedia, 0.8);
         }
 
         // Pontas do corte: calcada desce na vertical; bordo livre tem uma pequena saia.
         if (i == 0 && !_perfil.AbertoEsquerda)
-            Ponta(p, a, de, -1, chao);
+            Ponta(p, a, de + da, -1, chao + da);
         if (i == pecas.Count - 1 && !_perfil.AbertoDireita)
-            Ponta(p, b, ate, 1, chao);
+            Ponta(p, b, ate + db, 1, chao + db);
         if (i == pecas.Count - 1)
             return;
 
         PecaPerfil q = pecas[i + 1];
         double proximo = Topo(pecas, i + 1, via, guia).De;
         if (Math.Abs(proximo - ate) > 0.1)
-            Reta(b, ate, b, proximo, Tinta, 1.4);
+            Reta(b, ate + db, b, proximo + db, Tinta, 1.4);
         if (p.NaPista && q.NaPista)
         {
             // Amarela entre sentidos opostos de carros; branca tracejada entre faixas iguais; branca cheia no resto.
             bool contrarios = p.Sentido * q.Sentido < 0;
             bool divide = contrarios && p.Motor && q.Motor;
-            Reta(b, via - 6, b, via, divide ? Amarela : Branca, divide ? 1.8 : 1.3, p.Tipo == q.Tipo && !contrarios ? new[] { 1.6, 1.4 } : null);
+            Reta(b, via + db - 6, b, via + db, divide ? Amarela : Branca, divide ? 1.8 : 1.3, p.Tipo == q.Tipo && !contrarios ? new[] { 1.6, 1.4 } : null);
         }
     }
 
@@ -357,7 +415,8 @@ internal sealed class PerfilDesenho
     /// <summary>Lado sem meio-fio nesta estaca: a pista segue pela transversal (linha de quebra).</summary>
     private void Aberto(double afastamento, int lado, double via, double chao, bool nome)
     {
-        double x = Px(afastamento), fim = x + (lado * 34);
+        double x = Px(afastamento), fim = x + (lado * 34), desce = Desce(afastamento);
+        (via, chao) = (via + desce, chao + desce);
         Reta(x, via + 0.5, fim, via + 0.5, TintaMedia, 1.2, new[] { 5.0, 3.0 });
         double z = x + (lado * 20), m = (via + chao) / 2.0;
         Reta(z, via - 6, z, m - 5, TintaMedia);
@@ -374,6 +433,7 @@ internal sealed class PerfilDesenho
     {
         double px = p.Largura * Escala;
         double x = Px(-p.Meio);
+        via += Desce(-p.Meio);
 
         bool seta = p.Tipo is TipoPeca.Rolamento or TipoPeca.Onibus or TipoPeca.Ciclofaixa;
         if (seta && px >= 12)
@@ -405,10 +465,20 @@ internal sealed class PerfilDesenho
             return;
 
         // Nome em cima da linha do eixo: apaga a linha atras dele.
-        double y = via - 42;
+        double y = _caimentos is null ? via - 42 : Math.Max(via - 42, 18);
         if (o.Eixo && Math.Abs(x - Px(0)) < (largura / 2.0) + 2)
             Area(Fundo, (x - (largura / 2.0) - 2, y), (x + (largura / 2.0) + 2, y), (x + (largura / 2.0) + 2, y + 11), (x - (largura / 2.0) - 2, y + 11));
         Escrever(nome, x, y, 9, p.Tipo == TipoPeca.Sobra ? Amarela : TintaMedia);
+    }
+
+    /// <summary>Caimento de um lado, dentro da pista, com a seta para onde a agua corre.</summary>
+    private void Caimento(double afastamento, double caimento, double via)
+    {
+        string valor = ViarioSuper.Porcento(Math.Abs(caimento), false);
+        bool paraDireita = caimento > 0 == afastamento > 0;
+        string texto = Math.Abs(caimento) < 5e-5 ? valor : paraDireita ? valor + " \u2192" : "\u2190 " + valor;
+        if (LarguraDe(texto, 9) < 2.0 * Math.Abs(afastamento) * Escala)
+            Escrever(texto, Px(afastamento), via + Desce(afastamento) + 2, 9, Destaque);
     }
 
     /// <summary>Contorno da faixa marcada na lista.</summary>
@@ -429,16 +499,17 @@ internal sealed class PerfilDesenho
     // ------------------------------------------------------------------
 
     /// <summary>Cotas como no CAD: cada peca, meias pistas (ou pistas e canteiro), total e largura disponivel.</summary>
-    private void Cotar(PerfilVia p, double disponivel, double meioSecao, double chao, double fundo, int linhas)
+    /// <param name="queda">Quanto o lado mais baixo do corte desce (px): as cotas ficam abaixo dele.</param>
+    private void Cotar(PerfilVia p, double disponivel, double meioSecao, double chao, double queda, double fundo, int linhas)
     {
         if (p.Pecas.Count == 0)
             return;
 
-        double passo = 18, y = chao + 26;
+        double passo = 18, y = chao + queda + 26;
         if (y + ((linhas - 1) * passo) > fundo - 6)
         {
             passo = 15;
-            y = chao + 20;
+            y = chao + queda + 20;
         }
 
         double yPecas = y, yPistas = y + passo, yTotal = y + (2 * passo), yDisponivel = y + (3 * passo);
@@ -454,11 +525,10 @@ internal sealed class PerfilDesenho
             cD = -m.Ate;
         }
 
-        double pE = p.Pecas.Where(x => x.NaPista).Select(x => x.De).DefaultIfEmpty(0.0).Max();
-        double pD = p.Pecas.Where(x => x.NaPista).Select(x => -x.Ate).DefaultIfEmpty(0.0).Max();
+        double pE = _bordoE, pD = _bordoD;
 
         // Linhas de chamada: cada uma desce ate a ultima cadeia que usa aquele ponto.
-        void Chamada(double x, double y) => Reta(Px(x), chao + 4, Px(x), y + 4, TintaMedia, 0.6);
+        void Chamada(double x, double y) => Reta(Px(x), chao + Desce(x) + 4, Px(x), y + 4, TintaMedia, 0.6);
         List<double> pistas = new() { -cE, cD };
         if (!p.AbertoEsquerda)
             pistas.Add(-pE);

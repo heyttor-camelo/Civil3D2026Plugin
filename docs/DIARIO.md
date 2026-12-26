@@ -8,6 +8,16 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 26/12/2026 - nuvem - 2.229.0 (Viario 0.23.0): superelevacao das curvas
+
+- `C3DVIARIOSUPER` na planta, seta e quadradinhos na vista 3D, ficha da curva e aba do eixo no painel. E mais um elemento gravado no eixo (`AxisEventKind.Superelevacao`), preso a curva e nao a estaca: `ViarioSuper.Prender` casa as gravadas com as curvas que o eixo tem agora (ordem, lado, raio e lugar).
+- C# puro, com testes: `ViarioSuper.cs` (taxa e transicao pela norma, estacas criticas, caimento de cada lado em qualquer estaca). `ViarioRelevo.Caimento` e o unico lugar que as elevacoes perguntam, entao malha, Surface, Profiles, intersecoes, rotulos e corte acompanham. `ViarioResult.ComSuper` troca so a superelevacao, sem refazer a planta (numa rede de 800 vias a planta leva 0,3 s; assim o arraste no 3D nao espera).
+- No Civil: `ViarioCivilSuper.cs` (Superelevation nativa) e `ViarioCivilProfiles` (Profile do bordo com um caimento por estaca).
+- Achados da API do Civil 2026, medidos com `tests/viario/civil/SondaSuper.cs` e `SondaCorredor.cs`: caimento e fracao, negativo quando desce do eixo para o bordo; o Civil cria sozinho uma curva por arco e as estacas Begin e End alignment, com zero; refazer a geometria apaga as outras, e a colecao vem vazia ate alguem ler `SuperelevationCurves.Count`; `Profile.OffsetParameters.Stations` aceita um caimento por estaca (a estaca e a do eixo pai) e o perfil so acompanha no fim do comando; LaneSuperelevationAOR, LaneOutsideSuperMultiLayer e LaneOutsideSuperWithWidening seguem o Alignment com diferenca 0,00000, e a BasicLane ignora.
+- Pendencias: teste do Heyvid na tela (puxar a seta e os quadradinhos com o mouse; previa na planta).
+
+---
+
 ## 26/12/2026 - nuvem - 2.228.0 (Viario 0.22.0): ponto de alargamento arrastado no meio-fio
 
 - `C3DVIARIOPONTO` na planta, quadradinhos laranja na vista 3D e tabela na ficha do painel. O alargamento e mais um elemento gravado no eixo (`AxisEventKind.Pontos`), entao hachura, cotas, sinalizacao, malha 3D e Surface acompanham sem codigo proprio.
@@ -15,7 +25,7 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 - No Civil, um lado com pontos deixa de ser offset dinamico (as regioes de alargamento do Civil nao dao conta de qualquer forma) e vira alinhamento com a linha propria, refeito no mesmo objeto: Profile e target de Corridor continuam ligados. Metodo `LINHA` na marca do alinhamento.
 - Achados do AutoCAD, para outros comandos com jig de ponto: um numero digitado volta como ponto clicado a essa distancia da base, na direcao do cursor; se for a primeira resposta (script, ou digitado antes de o cursor mexer) nao ha direcao para comparar. A conta que separa numero, clique e coordenada esta em `ViarioPontos.Digitada`. "3,5" vira a coordenada (3, 5). Texto livre so chega com `AcceptOtherInputString`, como `PromptStatus.Other`, dentro do Sampler.
 - Conferida sem tela no CAMELO (`tests/viario/civil`: casos dos pontos mais a regressao das versoes anteriores, 158 OK, 0 falhas) e entregue so como DLL numerada (Civil dele aberto).
-- Pendencias: teste do Heyvid na tela (arraste com o mouse na planta e no 3D); proxima versao = superelevacao.
+- Pendencias: teste do Heyvid na tela (arraste com o mouse na planta e no 3D).
 
 ---
 

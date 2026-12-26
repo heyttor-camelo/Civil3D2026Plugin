@@ -28,7 +28,10 @@ internal enum AxisEventKind
     Abertura,
 
     /// <summary>Alargamento por pontos arrastados no meio-fio, ligados entre si e concordados.</summary>
-    Pontos
+    Pontos,
+
+    /// <summary>Superelevacao de uma curva do eixo (ViarioSuper.cs).</summary>
+    Superelevacao
 }
 
 /// <summary>
@@ -80,6 +83,16 @@ internal sealed class AxisEvent
     /// <summary>Alargamento por pontos: S e a estaca de uma intersecao, e o elemento anda com ela.</summary>
     public bool Preso { get; set; }
 
+    /// <summary>
+    /// Superelevacao: taxa cheia (0.04 = 4%). S e o meio da curva, Side para onde ela vira (+1 esquerda), Width e Length o
+    /// raio e o comprimento dela quando foi gravada.
+    /// </summary>
+    public double Taxa { get; set; }
+
+    /// <summary>Superelevacao: transicao no comeco e no fim da curva, no sentido do eixo (nulo = automatica).</summary>
+    public TransicaoSuper? Entrada { get; set; }
+    public TransicaoSuper? Saida { get; set; }
+
     /// <summary>Concordancia de fabrica dos pontos do meio-fio (m).</summary>
     public const double RaioDoPonto = 3.0;
 
@@ -99,7 +112,7 @@ internal sealed class AxisEvent
     /// <summary>Estaca do meio do elemento.</summary>
     public double Meio => Kind switch
     {
-        AxisEventKind.Abertura => S,
+        AxisEventKind.Abertura or AxisEventKind.Superelevacao => S,
         AxisEventKind.Pontos => Pontos.Count == 0 ? S : S + ((Pontos[0].U + Pontos[^1].U) / 2.0),
         _ => S + (Dir * (Gap + (Length / 2.0)))
     };
@@ -110,6 +123,13 @@ internal sealed class AxisEvent
     public void Inverter(double comprimento)
     {
         S = Math.Max(0.0, comprimento - S);
+        if (Kind == AxisEventKind.Superelevacao)
+        {
+            Side = -Side;
+            (Entrada, Saida) = (Saida, Entrada);
+            return;
+        }
+
         Dir = -Dir;
         if (Kind != AxisEventKind.Pontos)
             return;
@@ -126,11 +146,15 @@ internal sealed class AxisEvent
             "EV1", Kind.ToString(), N(S), Dir.ToString(CultureInfo.InvariantCulture),
             Side.ToString(CultureInfo.InvariantCulture), N(Width), N(Length), N(Taper), N(Gap), Smooth ? "1" : "0", N(TaperIn)
         });
-        return Kind != AxisEventKind.Pontos
-            ? texto
-            : texto + ";" + (Preso ? "N" : "E") + ";" +
-              string.Join("|", Pontos.Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.U:0.##}:{p.Largura:0.###}") +
-                  (p.Raio == RaioDoPonto ? "" : string.Create(CultureInfo.InvariantCulture, $":{p.Raio:0.##}"))));
+        static string T(TransicaoSuper? t) => t is TransicaoSuper x ? string.Create(CultureInfo.InvariantCulture, $"{x.Fora:0.##}:{x.Dentro:0.##}") : "";
+        return Kind switch
+        {
+            AxisEventKind.Superelevacao => texto + ";" + N(Taxa) + ";" + T(Entrada) + ";" + T(Saida),
+            AxisEventKind.Pontos => texto + ";" + (Preso ? "N" : "E") + ";" +
+                string.Join("|", Pontos.Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.U:0.##}:{p.Largura:0.###}") +
+                    (p.Raio == RaioDoPonto ? "" : string.Create(CultureInfo.InvariantCulture, $":{p.Raio:0.##}")))),
+            _ => texto
+        };
     }
 
     public static AxisEvent? Parse(string text)
@@ -142,7 +166,9 @@ internal sealed class AxisEvent
         static double D(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : 0.0;
         static int I(string s) => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : 0;
 
-        return new AxisEvent
+        static TransicaoSuper? T(string s) => s.Split(':') is { Length: 2 } t ? new TransicaoSuper(D(t[0]), D(t[1])) : null;
+
+        AxisEvent e = new()
         {
             Kind = kind,
             S = D(p[2]),
@@ -153,13 +179,24 @@ internal sealed class AxisEvent
             Taper = D(p[7]),
             Gap = D(p[8]),
             Smooth = p[9] == "1",
-            TaperIn = p.Length > 10 ? D(p[10]) : 0.0,
-            Preso = p.Length > 11 && p[11] == "N",
-            Pontos = p.Length <= 12
+            TaperIn = p.Length > 10 ? D(p[10]) : 0.0
+        };
+        if (kind == AxisEventKind.Superelevacao)
+        {
+            e.Taxa = p.Length > 11 ? D(p[11]) : 0.0;
+            e.Entrada = p.Length > 12 ? T(p[12]) : null;
+            e.Saida = p.Length > 13 ? T(p[13]) : null;
+        }
+        else if (kind == AxisEventKind.Pontos)
+        {
+            e.Preso = p.Length > 11 && p[11] == "N";
+            e.Pontos = p.Length <= 12
                 ? Array.Empty<PontoBordo>()
                 : p[12].Split('|', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Split(':')).Where(t => t.Length > 1)
-                    .Select(t => new PontoBordo(D(t[0]), D(t[1]), t.Length > 2 ? D(t[2]) : RaioDoPonto)).OrderBy(t => t.U).ToList()
-        };
+                    .Select(t => new PontoBordo(D(t[0]), D(t[1]), t.Length > 2 ? D(t[2]) : RaioDoPonto)).OrderBy(t => t.U).ToList();
+        }
+
+        return e;
     }
 
     /// <summary>Onde fica o taper: longe do no (saida), junto ao no (entrada) ou nos dois.</summary>
@@ -174,6 +211,7 @@ internal sealed class AxisEvent
             $"alargamento {(Side > 0 ? "a direita" : Side < 0 ? "a esquerda" : "dos dois lados")} {N(Width)} m, {N(Length)} m{Tapers()}",
         AxisEventKind.Gota => $"gota {N(Width)} x {N(Length)} m, recuo {N(Gap)} m, taper {N(Taper)} m",
         AxisEventKind.Baia => $"baia no canteiro {N(Width)} m, {N(Length)} m{Tapers()}",
+        AxisEventKind.Superelevacao => $"superelevacao de {ViarioSuper.Porcento(Taxa, false)}, curva de R {N(Width)} m",
         AxisEventKind.Pontos => $"alargamento por pontos a {(Side > 0 ? "esquerda" : "direita")} do eixo, ate {N(Width)} m em {N(Length)} m",
         _ => $"abertura do canteiro {N(Length)} m"
     };

@@ -95,6 +95,13 @@ internal static class ViarioIcons
             new Part("M2,20 H7 C10,20 11,26 14,26 H18 C21,26 22,20 25,20 H30", Edge, 1.8),
             new Part("M13,23 H19 V29 H13 Z", White, 1.0, Orange)
         },
+        ["SUPER"] = new[]
+        {
+            new Part("M4,18 H28", White, 1.0, null, true),
+            new Part("M16,7 V28", Axis, 1.0, null, true),
+            new Part("M4,25 L28,11", Edge, 2.4),
+            new Part("M27,8 V2 M24,5 L27,2 L30,5", Yellow, 1.8)
+        },
         ["ALARGAR"] = new[]
         {
             new Part("M2,10 H30", Edge, 1.6),

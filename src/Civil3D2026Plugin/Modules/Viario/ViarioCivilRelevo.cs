@@ -149,8 +149,8 @@ internal static class ViarioCivilRelevo
         // Cada mudanca e olhada uma vez so, mesmo que nao de para gravar.
         Acompanhamento a = De(db);
         a.Visto = ViarioRelevoFonte.Para(db).Estado;
-        bool perfis = ViarioCivil.IsActive(db) && ViarioStore.LoadCivilProfiles(db).Enabled;
-        if (!perfis && !TemSurface(db))
+        bool alinhamentos = ViarioCivil.IsActive(db), perfis = alinhamentos && ViarioStore.LoadCivilProfiles(db).Enabled;
+        if (!perfis && !TemSurface(db) && !(opcoes && alinhamentos))
             return;
         if (!ViarioSync.IsAuto(db))
         {
@@ -173,7 +173,10 @@ internal static class ViarioCivilRelevo
                 (List<AxisInput> axes, ViarioResult rede) = ViarioSync.Current(db);
                 if (axes.Count == 0)
                     return;
-                ViarioCivil.Report? civil = !perfis ? null : ReferenceEquals(a.Rede, rede) && a.Civil is not null ? a.Civil.SameObjects() : ViarioCivil.Sync(doc, axes, rede, create: false);
+
+                // Uma opcao pode ser o caimento normal, que tambem esta na Superelevation dos alinhamentos.
+                ViarioCivil.Report? civil = !perfis && !(opcoes && alinhamentos) ? null
+                    : !opcoes && ReferenceEquals(a.Rede, rede) && a.Civil is not null ? a.Civil.SameObjects() : ViarioCivil.Sync(doc, axes, rede, create: false);
                 Falar(doc, Gravar(doc, axes, rede, civil, sozinho: true));
             }
         }

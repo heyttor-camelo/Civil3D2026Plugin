@@ -128,6 +128,7 @@ internal sealed partial class ViarioPanel
         _vista3D.DoisCliques += () => Agendar3D(enquadrar: true);
         _vista3D.RaioClicado += EditarRaio3D;
         _vista3D.AlcaMovida += MoveuAlca;
+        _vista3D.AlcaErguida += ErgueuAlca;
         _vista3D.AlcaSolta += SoltouAlca;
         _vista3D.AlcaClicada += ClicouAlca;
         _vista3D.Passou += Passou3D;
@@ -185,6 +186,7 @@ internal sealed partial class ViarioPanel
         painel._fimAoVivo?.Stop();
         painel._aoVivo = rede;
         painel.Agendar3D();
+        painel.AgendarCorte();
     }
 
     /// <summary>
@@ -224,7 +226,9 @@ internal sealed partial class ViarioPanel
         _antes3D = null;
         _seguido3D = null;
         _muda3D = null;
+        _mudaSuper = null;
         _previas3D.Clear();
+        AgendarCorte();
     }
 
     // ------------------------------------------------------------------
@@ -254,6 +258,7 @@ internal sealed partial class ViarioPanel
         _greideMarca = "";
         _fonte = null;
         _automatico = null;
+        _curvas3D = null;
         _sob3D = null;
         LargarAoVivo();
         FecharEdicao3D();
@@ -475,7 +480,7 @@ internal sealed partial class ViarioPanel
     // ------------------------------------------------------------------
 
     /// <summary>
-    /// Poe a camera onde a rede pede: durante a edicao, atras do alargamento ou da intersecao que nasce ou muda; senao,
+    /// Poe a camera onde a rede pede: durante a edicao, atras do alargamento, da curva ou da intersecao que nasce ou muda; senao,
     /// no item escolhido, so quando ele troca. Fora disso, e na edicao feita na propria vista, ela fica como o usuario
     /// deixou.
     /// </summary>
@@ -492,9 +497,9 @@ internal sealed partial class ViarioPanel
             return;
         Box2 caixa;
         V2 p;
-        if (Foco3D.Alargado(_result, rede) is Box2 alargamento)
+        if ((Foco3D.Alargado(_result, rede) ?? Foco3D.Superelevada(_result, rede)) is Box2 mudou)
         {
-            (caixa, p) = (alargamento, Centro(alargamento));
+            (caixa, p) = (mudou, Centro(mudou));
         }
         else if (Seguido(camera, rede) is int no)
         {
@@ -789,6 +794,7 @@ internal sealed partial class ViarioPanel
         }
 
         MenuDosPontos(menu, (texto, acao) => Item(texto, acao));
+        MenuDaSuper(menu, (texto, acao) => Item(texto, acao));
 
         // A intersecao sob o cursor: a escolha que muda o cruzamento fica a um clique.
         if (NoSobOCursor() is NodeInfo no)

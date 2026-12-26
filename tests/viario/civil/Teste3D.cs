@@ -30,7 +30,7 @@ public sealed class Teste3D
 
     internal static Document Doc => Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;
 
-    private static double Terreno(double x, double y) => 180.0 + (0.02 * x) + (0.01 * y) + (1.2 * Math.Sin(x / 60.0) * Math.Cos(y / 45.0));
+    internal static double Terreno(double x, double y) => 180.0 + (0.02 * x) + (0.01 * y) + (1.2 * Math.Sin(x / 60.0) * Math.Cos(y / 45.0));
 
     internal static string T(double v) => v.ToString("0.0000", CultureInfo.InvariantCulture);
 
@@ -119,7 +119,7 @@ public sealed class Teste3D
         Gravar("MONTAR");
     }
 
-    private static void CriarSurface(AcadDb.Database db, string nome, Func<double, double, double> z, double passo)
+    internal static void CriarSurface(AcadDb.Database db, string nome, Func<double, double, double> z, double passo)
     {
         AcadDb.ObjectId id = CivilDb.TinSurface.Create(db, nome);
         using AcadDb.Transaction tr = db.TransactionManager.StartTransaction();

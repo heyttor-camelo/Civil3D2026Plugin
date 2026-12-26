@@ -16,7 +16,19 @@ internal sealed record Destaque3D(IReadOnlyList<(V2 P, double Z)> Pontos, double
 
 /// <summary>Quadradinho que se arrasta na vista, com o texto que aparece ao pousar nele. Anda no plano da elevacao Z.</summary>
 /// <param name="Quente">E o que esta sendo mudado agora.</param>
-internal sealed record Alca3D(V2 P, double Z, string Texto, object Dado, bool Quente = false);
+internal sealed record Alca3D(V2 P, double Z, string Texto, object Dado, bool Quente = false)
+{
+    /// <summary>
+    /// Alca que se puxa para cima e para baixo, na ponta de uma haste desta altura acima do ponto (px). Nulo = anda no chao.
+    /// </summary>
+    public double? Haste { get; init; }
+
+    /// <summary>Oferece algo que ainda nao existe na rede: aparece apagada.</summary>
+    public bool Apagada { get; init; }
+
+    /// <summary>A partir de quantos pixels por metro ela aparece.</summary>
+    public double EscalaMinima { get; init; } = 1.2;
+}
 
 /// <summary>
 /// Vista 3D da rede no painel: a imagem vem pronta de <see cref="Quadro3D"/> e os rotulos sao desenhados por cima.
@@ -38,6 +50,7 @@ internal sealed class Vista3D : SW.FrameworkElement
     // As cores das marcas de grip na planta: laranja com borda clara, ambar com o cursor em cima.
     private static readonly WM.Brush Laranja = Pincel(255, 255, 159, 85);
     private static readonly WM.Brush Aceso = Pincel(255, 255, 224, 130);
+    private static readonly WM.Brush Apagado = Pincel(120, 60, 62, 66);
 
     private readonly Quadro3D _quadro = new();
     private readonly WT.DispatcherTimer _parado;
@@ -121,6 +134,9 @@ internal sealed class Vista3D : SW.FrameworkElement
     /// <summary>Alca arrastada: o ponto do chao debaixo do cursor.</summary>
     public event Action<Alca3D, V2>? AlcaMovida;
 
+    /// <summary>Alca de haste puxada: a altura nova, em pixels acima do ponto.</summary>
+    public event Action<Alca3D, double>? AlcaErguida;
+
     /// <summary>Alca solta depois de arrastada; falso quando o usuario desistiu (Esc ou botao direito).</summary>
     public event Action<Alca3D, bool>? AlcaSolta;
 
@@ -159,7 +175,7 @@ internal sealed class Vista3D : SW.FrameworkElement
     {
         Destaques = destaques;
         Alcas = alcas;
-        AlcaSobre = AlcaSobre is Alca3D sobre ? alcas.FirstOrDefault(a => V2.Dist(a.P, sobre.P) < 1e-3) : null;
+        AlcaSobre = AlcaSobre is Alca3D sobre ? alcas.FirstOrDefault(a => V2.Dist(a.P, sobre.P) < 1e-3 && a.Haste.HasValue == sobre.Haste.HasValue) : null;
         InvalidateVisual();
     }
 
@@ -334,7 +350,7 @@ internal sealed class Vista3D : SW.FrameworkElement
     {
         double w = ActualWidth, h = ActualHeight, escala = Escala;
         List<SW.Rect> ocupado = new() { new SW.Rect(w - 44, 0, 44, 56), new SW.Rect(0, h - 20, w, 20) };
-        ocupado.AddRange(_lugares.Select(l => l.Area));
+        ocupado.AddRange(_lugares.Select(l => l.Alca.Haste is double haste ? new SW.Rect(l.Area.X, l.Area.Y, l.Area.Width, l.Area.Height + haste) : l.Area));
         if (AlcaComTexto() is (SW.Rect quadrado, Alca3D comTexto))
             ocupado.Add(PlacaDaAlca(quadrado, comTexto));
         IEnumerable<Rotulo3D> rotulos = Rede!.Rotulos
@@ -410,14 +426,16 @@ internal sealed class Vista3D : SW.FrameworkElement
 
     private void LocalizarAlcas()
     {
-        if (Escala < 1.2 && _pega is null)
-            return;
+        double escala = Escala;
         foreach (Alca3D a in Alcas)
         {
-            if (NaVista(a.P, a.Z) is not (SW.Point p, _) || p.X < -8 || p.Y < -8 || p.X > ActualWidth + 8 || p.Y > ActualHeight + 8)
+            if ((escala < a.EscalaMinima && !a.Quente) || NaVista(a.P, a.Z) is not (SW.Point p, _))
                 continue;
-            double lado = a.Quente || ReferenceEquals(a, AlcaSobre) ? 12 : 9;
-            _lugares.Add((new SW.Rect(p.X - (lado / 2), p.Y - (lado / 2), lado, lado), a));
+            p.Y -= a.Haste ?? 0;
+            if (p.X < -8 || p.Y < -8 || p.X > ActualWidth + 8 || p.Y > ActualHeight + 8)
+                continue;
+            double lado = a.Quente || ReferenceEquals(a, AlcaSobre) ? 12 : 9, altura = a.Haste is null ? lado : lado + 6;
+            _lugares.Add((new SW.Rect(p.X - (lado / 2), p.Y - (altura / 2), lado, altura), a));
         }
     }
 
@@ -443,12 +461,48 @@ internal sealed class Vista3D : SW.FrameworkElement
     private void DesenharAlcas(WM.DrawingContext dc)
     {
         foreach ((SW.Rect area, Alca3D a) in _lugares)
-            dc.DrawRectangle(a.Quente || ReferenceEquals(a, AlcaSobre) ? Aceso : Laranja, Caneta(Claro, 1), area);
+        {
+            bool acesa = a.Quente || ReferenceEquals(a, AlcaSobre);
+            WM.Brush dentro = acesa ? Aceso : a.Apagada ? Apagado : Laranja;
+            WM.Pen borda = Caneta(a.Apagada && !acesa ? Cinza : Claro, 1);
+            if (a.Haste is double haste)
+                Seta(dc, area, haste, dentro, borda);
+            else
+                dc.DrawRectangle(dentro, borda, area);
+        }
+
         if (AlcaComTexto() is not (SW.Rect lugar, Alca3D alca))
             return;
         SW.Rect placa = PlacaDaAlca(lugar, alca);
         dc.DrawRectangle(Placa, null, placa);
         dc.DrawText(Texto(alca.Texto, Claro), new SW.Point(placa.X + 4, placa.Y + 1));
+    }
+
+    /// <summary>Seta para cima e para baixo, na ponta da haste que sai do ponto na via.</summary>
+    private static void Seta(WM.DrawingContext dc, SW.Rect area, double haste, WM.Brush dentro, WM.Pen borda)
+    {
+        double x = area.X + (area.Width / 2), y = area.Y + (area.Height / 2), pe = y + haste;
+        if (haste > area.Height / 2)
+        {
+            dc.DrawLine(borda, new SW.Point(x, area.Bottom), new SW.Point(x, pe));
+            dc.DrawEllipse(borda.Brush, null, new SW.Point(x, pe), 2, 2);
+        }
+
+        double corpo = area.Width * 0.2, ponta = area.Height * 0.4;
+        WM.StreamGeometry g = new();
+        using (WM.StreamGeometryContext c = g.Open())
+        {
+            c.BeginFigure(new SW.Point(x, area.Top), true, true);
+            foreach ((double dx, double py) in new[]
+                     {
+                         (area.Width / 2, area.Top + ponta), (corpo, area.Top + ponta), (corpo, area.Bottom - ponta), (area.Width / 2, area.Bottom - ponta), (0, area.Bottom),
+                         (-area.Width / 2, area.Bottom - ponta), (-corpo, area.Bottom - ponta), (-corpo, area.Top + ponta), (-area.Width / 2, area.Top + ponta)
+                     })
+                c.LineTo(new SW.Point(x + dx, py), true, true);
+        }
+
+        g.Freeze();
+        dc.DrawGeometry(dentro, borda, g);
     }
 
     private Alca3D? AlcaEm(SW.Point p) =>
@@ -699,13 +753,15 @@ internal sealed class Vista3D : SW.FrameworkElement
             if (!_arrastou && (p - _inicio).Length < 3)
                 return;
             _arrastou = true;
-            if (Chao(p, pega.Z) is V2 chao)
+            if (pega.Haste is double haste)
+                AlcaErguida?.Invoke(pega, haste + _inicio.Y - p.Y);
+            else if (Chao(p, pega.Z) is V2 chao)
                 AlcaMovida?.Invoke(pega, chao + desvio);
             return;
         }
 
         Pousar(p);
-        Cursor = AlcaSobre is not null || _raios.Any(r => r.Area.Contains(p)) ? WI.Cursors.Hand : null;
+        Cursor = AlcaSobre is { Haste: not null } ? WI.Cursors.SizeNS : AlcaSobre is not null || _raios.Any(r => r.Area.Contains(p)) ? WI.Cursors.Hand : null;
         if (Passou is null)
             return;
         if (Sob(p) is not (V2 q, double z, int dono))

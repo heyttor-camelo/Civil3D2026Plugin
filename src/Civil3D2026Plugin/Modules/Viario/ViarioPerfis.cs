@@ -96,9 +96,10 @@ internal static class ViarioPerfis
     /// menos o caimento vezes a distancia ate o eixo.
     /// </summary>
     /// <param name="bordo">Linha no sentido do eixo, de ponta a ponta.</param>
+    /// <param name="caimento">Caimento do eixo para o bordo na estaca do eixo (positivo = desce).</param>
     /// <param name="greide">Elevacao do greide na estaca do eixo.</param>
-    /// <param name="quebras">Estacas do eixo em que o greide muda de reta para curva.</param>
-    public static List<Pvi> Bordo(GPath eixo, GPath bordo, double caimento, Func<double, double> greide, IEnumerable<double> quebras)
+    /// <param name="quebras">Estacas do eixo em que o greide muda de reta para curva, ou o caimento muda.</param>
+    public static List<Pvi> Bordo(GPath eixo, GPath bordo, Func<double, double> caimento, Func<double, double> greide, IEnumerable<double> quebras)
     {
         List<TrechoDoBordo> trechos = EmFrente(eixo, bordo);
         double fim = bordo.Length;
@@ -106,7 +107,8 @@ internal static class ViarioPerfis
         double Z(double x)
         {
             TrechoDoBordo t = Em(x);
-            return greide(t.Estaca.Em((x - t.S) / t.Comprimento)) - (caimento * t.Distancia.Em((x - t.S) / t.Comprimento));
+            double estaca = t.Estaca.Em((x - t.S) / t.Comprimento);
+            return greide(estaca) - (caimento(estaca) * t.Distancia.Em((x - t.S) / t.Comprimento));
         }
 
         // Estaca do bordo em frente a uma do eixo.
