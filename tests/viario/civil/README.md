@@ -9,3 +9,10 @@ Não entram na DLL do plugin: são compilados junto com os fontes dele numa cóp
 3. Relatório com OK / FALHA no arquivo da variável `ZZOUT` ou em `%TEMP%\viario-3d.txt`.
 
 Sem `[assembly: CommandClass]` aqui: um só faria o AutoCAD ignorar os outros comandos da bancada.
+
+## Painel com tela (`tela/`)
+
+`Painel3D.cs` abre o painel de verdade e passa por ele sem clique nem tecla: vista 3D, via sendo desenhada, Profile e
+PVI mudados por comando, Undo, raio editado no 3D, ligação da interseção e troca de desenho. Compile os fontes inteiros
+do plugin com esta pasta (`Teste3D.cs` e `tela/`) numa DLL à parte, com outro nome, e carregue num segundo Civil:
+desenho novo, `ZZV3DMONTAR`, `ZZV3DROTEIRO`. Relatório e fotos em `%TEMP%\viario-3d-tela`; acaba na linha `=== FIM`.
