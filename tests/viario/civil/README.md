@@ -49,7 +49,23 @@ Sem `[assembly: CommandClass]` aqui: um só faria o AutoCAD ignorar os outros co
 
 ## Painel com tela (`tela/`)
 
-`Painel3D.cs` abre o painel de verdade e passa por ele sem clique nem tecla: vista 3D, via sendo desenhada, Profile e
-PVI mudados por comando, Undo, raio editado no 3D, ligação da interseção e troca de desenho. Compile os fontes inteiros
-do plugin com esta pasta (`Teste3D.cs` e `tela/`) numa DLL à parte, com outro nome, e carregue num segundo Civil:
-desenho novo, `ZZV3DMONTAR`, `ZZV3DROTEIRO`. Relatório e fotos em `%TEMP%\viario-3d-tela`; acaba na linha `=== FIM`.
+Precisa do Civil aberto com janela. A DLL é o plugin inteiro com estes testes dentro, com outro nome (em Debug, que não
+entrega nada no Drive):
+
+```powershell
+dotnet build src\Civil3D2026Plugin\Civil3D2026Plugin.csproj -c Debug -p:Platform=x64 -p:AssemblyName=BancadaTela `
+  "-p:CustomAfterMicrosoftCommonTargets=$PWD\tests\viario\civil\tela\Bancada.targets" "-p:OutputPath=C:\Temp\hydro-build\teste-viario\tela\"
+```
+
+- `Painel3D.cs`, sem clique nem tecla: vista 3D, via sendo desenhada, Profile e PVI mudados por comando, Undo, raio
+  editado no 3D, ligação da interseção e troca de desenho. Desenho novo, `ZZV3DMONTAR`, `ZZV3DROTEIRO`.
+- `Arraste.cs`, com o mouse e o teclado de verdade: na vista 3D, a seta da superelevação, a ponta da transição (com Esc no
+  meio), o alargamento pelo botão direito, o ponto arrastado, taxa e raio digitados, e um `U` para cada um; em planta,
+  `C3DVIARIOSUPER`, `C3DVIARIOPONTO`, um grip e `C3DVIARIOEIXO`, com o 3D acompanhando. Depois de cada mudança, o que ficou
+  gravado e os objetos do Civil, na hora de soltar e no fim de um comando. `ZZV3UMONTAR`, `ZZV3UPREPARAR`, `ZZARRASTE`.
+
+Relatório e fotos em `%TEMP%\viario-3d-tela`; acaba na linha `=== FIM`. `ZZPARTES` escolhe as partes do `ZZARRASTE`
+(`SETA;U`); com `ZZSAIR=1` o Civil fecha sozinho no fim, sem salvar.
+
+O `ZZARRASTE` mexe no cursor: só com o computador parado e num Civil aberto para isso. Ele só clica e digita nas janelas
+deste Civil, e para na hora se alguém mexer no mouse. As opções do painel voltam ao que eram.

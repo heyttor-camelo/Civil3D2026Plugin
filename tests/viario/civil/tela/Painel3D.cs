@@ -7,16 +7,13 @@ using System.Linq;
 using System.Reflection;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.Runtime;
+using static Civil3D2026Plugin.Modules.Viario.PainelAberto;
 
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 using SW = System.Windows;
 using WC = System.Windows.Controls;
 using WI = System.Windows.Input;
-using WM = System.Windows.Media;
 using WT = System.Windows.Threading;
-
-[assembly: CommandClass(typeof(Civil3D2026Plugin.Modules.Viario.Teste3D))]
-[assembly: CommandClass(typeof(Civil3D2026Plugin.Modules.Viario.Painel3D))]
 
 namespace Civil3D2026Plugin.Modules.Viario;
 
@@ -38,28 +35,6 @@ public sealed class Painel3D
     private static string _pasta = "";
 
     private static Document Doc => AcApp.DocumentManager.MdiActiveDocument;
-
-    // ------------------------------------------------------------------
-    // Acesso ao que o painel guarda para si
-    // ------------------------------------------------------------------
-
-    private const BindingFlags Tudo = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-
-    private static ViarioPanel? P => (ViarioPanel?)typeof(ViarioPanel).GetField("_instance", Tudo)!.GetValue(null);
-
-    private static T? De<T>(object alvo, string campo) => (T?)alvo.GetType().GetField(campo, Tudo)!.GetValue(alvo);
-
-    private static void Chama(string metodo, params object[] args) => typeof(ViarioPanel).GetMethod(metodo, Tudo)!.Invoke(P, args);
-
-    private static Vista3D Vista => De<Vista3D>(P!, "_vista3D")!;
-
-    private static ViarioResult Rede => De<ViarioResult>(P!, "_result")!;
-
-    private static bool Parada => P is not null && !De<bool>(P, "_ocupado3D") && !De<bool>(P, "_pendente3D") && !De<bool>(P, "_outra3D");
-
-    private static bool Pronta => Parada && Vista.Rede is not null;
-
-    private static string Estado => De<string>(Vista, "_estado") + " | " + De<string>(Vista, "_aviso");
 
     private static string T(double v) => v.ToString("0.000", CultureInfo.InvariantCulture);
 
@@ -194,7 +169,7 @@ public sealed class Painel3D
                 long tempo = Relogio.ElapsedMilliseconds;
                 Resultado(atual.Nome, pronto, $"{tempo} ms" + (atual.Detalhe is null ? "" : " | " + atual.Detalhe()));
                 if (atual.Foto is not null)
-                    Foto(atual.Foto);
+                    Foto(_pasta, atual.Foto);
             }
 
             _etapa = null;
@@ -228,27 +203,6 @@ public sealed class Painel3D
         Linhas.Add($"=== FIM | OK {_ok} | FALHA {_falha} | {DateTime.Now:HH:mm:ss}");
         File.WriteAllLines(Path.Combine(_pasta, "relatorio.txt"), Linhas);
         Doc.Editor.WriteMessage($"\n=== FIM | OK {_ok} | FALHA {_falha} | {_pasta}\n");
-    }
-
-    /// <summary>O painel como esta na tela, em PNG (sem capturar a tela).</summary>
-    private static void Foto(string nome)
-    {
-        const double k = 1.5;
-        SW.FrameworkElement c = (SW.FrameworkElement)P!.Content;
-        c.UpdateLayout();
-        SW.Rect area = new(0, 0, c.ActualWidth, c.ActualHeight);
-        WM.DrawingVisual d = new();
-        using (WM.DrawingContext dc = d.RenderOpen())
-        {
-            dc.DrawRectangle(P.Background ?? WM.Brushes.White, null, area);
-            dc.DrawRectangle(new WM.VisualBrush(c) { Stretch = WM.Stretch.None, AlignmentX = WM.AlignmentX.Left, AlignmentY = WM.AlignmentY.Top }, null, area);
-        }
-
-        WM.Imaging.RenderTargetBitmap b = new((int)(c.ActualWidth * k), (int)(c.ActualHeight * k), 96 * k, 96 * k, WM.PixelFormats.Pbgra32);
-        b.Render(d);
-        WM.Imaging.PngBitmapEncoder e = new();
-        e.Frames.Add(WM.Imaging.BitmapFrame.Create(b));
-        using FileStream f = File.Create(Path.Combine(_pasta, nome + ".png"));
-        e.Save(f);
+        Arraste.Sair();
     }
 }

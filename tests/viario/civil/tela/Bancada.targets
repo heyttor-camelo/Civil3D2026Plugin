@@ -1,0 +1,6 @@
+<Project>
+  <!-- O plugin inteiro com estes testes dentro, noutra DLL (ver o README da pasta de cima). -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)..\**\*.cs" />
+  </ItemGroup>
+</Project>

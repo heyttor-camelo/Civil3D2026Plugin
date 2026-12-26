@@ -269,16 +269,22 @@ public sealed class TesteSuper
         Parte("Viu", () =>
         {
             Diz("      " + Escritas(Db));
-            Conferencia("Rede, Alignment, Profiles e Surface");
-            BordosNaSurface();
-            NaCurva("RUA S", 0, 15);
-            NaCurva("RUA S", 1, 15);
-            NaCurva("AV M", 0);
-            NaCurva("AV M", 1);
+            Conferir();
             using AcadDb.Transaction tr = Db.TransactionManager.StartOpenCloseTransaction();
             SondaSuper.Listar(Alinhamento(tr, "RUA S"), "como ficou");
         });
         Teste3D.Gravar("SUPER VIU");
+    }
+
+    /// <summary>A rede contra os Alignments, os Profiles e a Surface, e o caimento das quatro curvas.</summary>
+    internal static void Conferir()
+    {
+        Conferencia("Rede, Alignment, Profiles e Surface");
+        BordosNaSurface();
+        NaCurva("RUA S", 0, 15);
+        NaCurva("RUA S", 1, 15);
+        NaCurva("AV M", 0);
+        NaCurva("AV M", 1);
     }
 
     /// <summary>O que tem de estar gravado na rede: "RUA S 117.49 5% auto auto + ..." ou "nada".</summary>

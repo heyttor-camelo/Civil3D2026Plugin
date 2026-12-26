@@ -23,6 +23,12 @@ public sealed class Teste3D
     private static readonly List<string> Linhas = new();
     private static int _ok, _falha;
 
+    /// <summary>Com o roteiro na tela: nada vai para a linha de comando, que esta com os prompts de verdade.</summary>
+    internal static bool Calado { get; set; }
+
+    /// <summary>Partes gravadas no relatorio desde o comeco, e a soma delas.</summary>
+    internal static (int Partes, int Ok, int Falha) Total { get; private set; }
+
     // Ficam entre um comando e outro (teste do Undo).
     private static ViarioRelevoFonte? _fonte;
     private static double _antes;
@@ -51,7 +57,8 @@ public sealed class Teste3D
     internal static void Diz(string linha)
     {
         Linhas.Add(linha);
-        Doc.Editor.WriteMessage("\n" + linha);
+        if (!Calado)
+            Doc.Editor.WriteMessage("\n" + linha);
     }
 
     /// <summary>Roda uma parte; excecao vira FALHA e as outras partes continuam.</summary>
@@ -71,7 +78,9 @@ public sealed class Teste3D
     {
         string arquivo = Environment.GetEnvironmentVariable("ZZOUT") is { Length: > 0 } saida ? saida : Path.Combine(Path.GetTempPath(), "viario-3d.txt");
         File.AppendAllLines(arquivo, new[] { $"=== {titulo} | {DateTime.Now:HH:mm:ss} | OK {_ok} | FALHA {_falha} ===" }.Concat(Linhas).Append(""));
-        Doc.Editor.WriteMessage($"\n=== {titulo} | OK {_ok} | FALHA {_falha} | {arquivo}\n");
+        if (!Calado)
+            Doc.Editor.WriteMessage($"\n=== {titulo} | OK {_ok} | FALHA {_falha} | {arquivo}\n");
+        Total = (Total.Partes + 1, Total.Ok + _ok, Total.Falha + _falha);
         Linhas.Clear();
         _ok = _falha = 0;
     }
