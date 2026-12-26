@@ -72,6 +72,9 @@ dotnet build src\Civil3D2026Plugin\Civil3D2026Plugin.csproj -c Debug -p:Platform
   vem de fora de um comando, mede o `U` logo depois de uma mudança no painel e depois de um comando em planta, e lê os
   pixels da tela para conferir o rótulo ao lado do cursor e os quadradinhos (no arraste o AutoCAD mostra a 50% o que é
   preenchimento; se outra janela tapa parte do rótulo, vale a parte à vista).
+  No ABRIR ele lê as curvas de superelevação de todos os alinhamentos: a primeira leitura de cada um pela API faz o Civil
+  travar o desenho e deixar um passo no Undo (`docs/DEVELOPMENT.md` 7.5), e a conferência do roteiro, que lê essas curvas
+  depois de cada mudança, não pode ser quem cria o passo a mais que o `U` vai contar.
   Ele acusa o Panorama (Event Viewer) do Civil: tem de estar fechado no começo e não pode abrir até o fim. O Civil o
   abre por cima do desenho quando registra um aviso, e foi assim que se achou que a Surface da rede fazia o Civil
   registrar `No triangles are enclosed by boundary` a cada mudança (2.229.2). Não há API para ler os eventos: só a foto.

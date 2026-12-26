@@ -219,6 +219,20 @@ Ao mexer nessa ordem: `ZZSONDAPASSOS` (sem tela) da o tempo, o `IsOutOfDate` e o
 `ZZSONDAEVENTOS` (com tela) marca cada passo no Event Viewer e fotografa o Panorama; e o `ZZARRASTE` reprova se o
 Panorama abrir durante o roteiro. Medido num Civil 3D 2026 com janela em 26/12/2026.
 
+## 7.5 Ler `Alignment.SuperelevationCurves` fora de uma gravacao deixa um passo no Undo
+
+A primeira leitura de `Alignment.SuperelevationCurves` de cada alinhamento pela API .NET faz o Civil travar o desenho por
+conta propria, no construtor de `SuperelevationCurveCollection` (aparece como `DocumentLockModeChanged` sem comando), e
+deixa um passo a mais no Undo: o `U` seguinte nao desfaz nada que se veja. Vale para qualquer alinhamento, com curvas ou
+sem (os 26 do desenho de teste), e so na primeira leitura de cada um. Feita com o documento ja travado pela gravacao do
+plugin, ela nao cria passo a parte. Ja uma trava vazia (`LockDocument` sem gravar nada) nao conta como passo.
+
+Por isso essas curvas so sao lidas dentro de uma gravacao do plugin ou de um comando (`ViarioCivilSuper` e chamado so por
+`ViarioCivil.Sync` e pelo `Conferir`), nunca no Idle, em servico de fundo ou em resposta a um evento do painel. Nos testes
+com tela, o `ZZARRASTE` le todas no ABRIR, antes da primeira mudanca, e escreve quem pediu cada trava de fora de comando
+(a pilha .NET): foi assim que se viu que os dois `U` da primeira mudanca vinham da conferencia do proprio teste. Medido
+num Civil 3D 2026 com janela em 26/12/2026.
+
 ## 8. Padrao de interface: o painel do Viario
 
 Decisao do David (out/2026): **o painel da rede viaria (`C3DVIARIO`, `Modules/Viario/ViarioPanel.cs` + `ViarioIcons.cs`) e o padrao para todos os plugins/modulos novos** - icones, estruturacao do modulo, monitor (vista grafica), painel e menus. Antes de criar uma tela nova, abrir esses dois arquivos e seguir o mesmo molde; nao inventar outro layout. (Explorador de layouts, MFREBAIXO e Visualizador de secao ja seguem a mesma estrutura de janela.)
