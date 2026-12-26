@@ -9,9 +9,10 @@ namespace Civil3D2026Plugin.Modules.Viario;
 /// <summary>
 /// Etapa 2 dos objetos do Civil: perfis.
 /// - No alinhamento do eixo: perfil do terreno (da superficie escolhida) e um greide de projeto
-///   (perfil por layout, reta do inicio ao fim na elevacao do terreno) que o usuario edita.
+///   (perfil por layout, reta do inicio ao fim na elevacao do terreno) que o usuario edita. Dali em
+///   diante o plugin so mexe nele quando o eixo muda de ponta, de sentido ou de estaca inicial (Acompanhar).
 /// - Tambem no eixo, nas vias secundarias: o greide amarrado, o do usuario ja com a chegada nas
-///   principais. O do usuario nunca muda.
+///   principais. O do usuario nunca muda por causa delas.
 /// - No curb return: perfil no pe do meio-fio, com a rampa de uma via numa ponta e a da outra na outra.
 /// - No bordo do pavimento (encontro com a sarjeta; sem sarjeta, na face do meio-fio): perfil
 ///   offset dinamico do Civil, ligado ao greide (amarrado, onde ha) pela declividade transversal,
@@ -126,7 +127,7 @@ internal static class ViarioCivilProfiles
 
                     g.PVIs.AddPVI(al.StartingStation, z0);
                     g.PVIs.AddPVI(al.EndingStation, z1);
-                    Tag(tr, gradeId, axis.Key, RoleGrade, 0, terrainId.IsNull ? "" : "TERRENO", MethodLayout);
+                    Ver(tr, g, axis, al, lancado: true);
                     report.GradeCreated++;
                 }
             }
@@ -137,6 +138,253 @@ internal static class ViarioCivilProfiles
         }
 
         return report;
+    }
+
+    // ------------------------------------------------------------------
+    // O greide do usuario quando o eixo muda
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Como o plugin viu o greide pela ultima vez, guardado na marca dele: e o que diz se depois a estaca inicial do eixo
+    /// mudou, se o Civil levou o greide junto e se o usuario ja mexeu nele.
+    /// </summary>
+    /// <param name="Inicio">Estaca inicial do alinhamento.</param>
+    /// <param name="Comeco">Distancia do comeco do eixo ate a primeira PVI.</param>
+    /// <param name="Lancado">Impressao das PVIs, enquanto elas sao as que o plugin lancou (vazio = editadas).</param>
+    private sealed record Visto(double Inicio, double Comeco, string Lancado)
+    {
+        private const string Nome = "VISTO";
+
+        public static Visto? Ler(string texto) =>
+            texto.Split('|') is [Nome, var inicio, var comeco, var lancado] &&
+            double.TryParse(inicio, NumberStyles.Float, CultureInfo.InvariantCulture, out double i) &&
+            double.TryParse(comeco, NumberStyles.Float, CultureInfo.InvariantCulture, out double c)
+                ? new Visto(i, c, lancado)
+                : null;
+
+        public override string ToString() => string.Join('|', Nome, F(Inicio), F(Comeco), Lancado);
+    }
+
+    /// <summary>Um eixo antes de a geometria dele mudar, e as PVIs do greide com as estacas contadas do comeco dele.</summary>
+    internal sealed record Anterior(GPath Caminho, List<Pvi> Greide);
+
+    /// <summary>Le o eixo e o greide antes de o alinhamento ser refeito. Nulo = nao ha greide para acompanhar.</summary>
+    public static Anterior? Antes(AcadDb.Transaction tr, CivilDb.Alignment al)
+    {
+        try
+        {
+            if (Read(tr, al).FirstOrDefault(e => e.Role == RoleGrade) is not Existing grade ||
+                tr.GetObject(grade.Id, AcadDb.OpenMode.ForRead) is not CivilDb.Profile { PVIs.Count: > 1 } p || ViarioCivil.PathOf(al) is not GPath caminho)
+            {
+                return null;
+            }
+
+            return new Anterior(caminho, LerPvis(p, Origem(p, al, Visto.Ler(grade.Geom))));
+        }
+        catch (System.Exception ex)
+        {
+            Civil3D2026Plugin.Infrastructure.PluginLog.Aviso("Viario", $"{al.Name}: o greide nao vai acompanhar esta mudanca do eixo ({ex.Message}).");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Leva os greides para os eixos que mudaram (ver ViarioPerfis.NoEixoNovo); com outra estaca inicial, o greide vai junto
+    /// com ela. Chamado antes de ler as elevacoes.
+    /// </summary>
+    /// <returns>Impressao das estacas iniciais dos eixos: as PVIs dos perfis calculados dependem delas.</returns>
+    public static string Acompanhar(AcadDb.Database db, ViarioCivil.Report civil, ViarioStore.CivilProfiles settings, List<string> mensagens)
+    {
+        Impressao inicios = new();
+        List<string> foram = new();
+        using AcadDb.Transaction tr = db.TransactionManager.StartTransaction();
+        foreach (AxisInput axis in civil.Plan?.Axes ?? new List<AxisInput>())
+        {
+            if (!civil.AxisIds.TryGetValue(axis.Key, out AcadDb.ObjectId alId) || alId.IsNull || alId.IsErased)
+                continue;
+            CivilDb.Alignment al = (CivilDb.Alignment)tr.GetObject(alId, AcadDb.OpenMode.ForRead);
+            inicios.Junta(al.StartingStation);
+            if (Read(tr, al).FirstOrDefault(e => e.Role == RoleGrade) is not Existing grade ||
+                tr.GetObject(grade.Id, AcadDb.OpenMode.ForRead) is not CivilDb.Profile { PVIs.Count: > 1 } p)
+            {
+                continue;
+            }
+
+            Visto? visto = Visto.Ler(grade.Geom);
+            Anterior? antes = civil.Antes.GetValueOrDefault(axis.Key);
+            double comeco = p.StartingStation - al.StartingStation;
+            if (antes is null && visto is not null && Math.Abs(visto.Inicio - al.StartingStation) < 1e-3 && Math.Abs(visto.Comeco - comeco) < 1e-3)
+                continue;
+
+            try
+            {
+                CivilDb.Surface? terreno = FindSurface(tr, CivilDocument.GetCivilDocument(db), settings.Surface) is { IsNull: false } id
+                    ? tr.GetObject(id, AcadDb.OpenMode.ForRead, false) as CivilDb.Surface : null;
+
+                // Numa transacao propria: ou o greide vai inteiro, ou fica como estava.
+                using AcadDb.Transaction dele = db.TransactionManager.StartTransaction();
+                p = (CivilDb.Profile)dele.GetObject(grade.Id, AcadDb.OpenMode.ForWrite, false, true);
+                string? como = Levar(p, axis, al, visto, antes, terreno, out bool lancado);
+                Ver(dele, p, axis, al, lancado);
+                dele.Commit();
+                if (como is not null)
+                    foram.Add(al.Name + como);
+            }
+            catch (System.Exception ex)
+            {
+                mensagens.Add($"{al.Name}: o eixo mudou e o greide ficou como estava ({ex.Message}). Confira as PVIs dele.");
+                Tag(tr, grade.Id, axis.Key, RoleGrade, 0, new Visto(al.StartingStation, comeco, string.Empty).ToString(), MethodLayout);
+            }
+        }
+
+        tr.Commit();
+        if (foram.Count > 0)
+            mensagens.Add("Greide levado com o eixo: " + string.Join(", ", foram.Take(8)) + (foram.Count > 8 ? $" e mais {foram.Count - 8}" : "") + ".");
+        return inicios.ToString();
+    }
+
+    /// <summary>Guarda no greide o que o proximo Acompanhar precisa saber.</summary>
+    private static void Ver(AcadDb.Transaction tr, CivilDb.Profile greide, AxisInput axis, CivilDb.Alignment al, bool lancado)
+    {
+        List<Pvi> pvis = LerPvis(greide, al.StartingStation);
+        Tag(tr, greide.ObjectId, axis.Key, RoleGrade, 0, new Visto(al.StartingStation, pvis[0].S, lancado ? ViarioPerfis.Marca(pvis) : string.Empty).ToString(), MethodLayout);
+    }
+
+    /// <summary>
+    /// De que estaca as PVIs estao contando. Com outra estaca inicial no eixo, o Civil leva uns greides junto e deixa outros
+    /// (o de duas PVIs, por exemplo) nas estacas antigas.
+    /// </summary>
+    private static double Origem(CivilDb.Profile p, CivilDb.Alignment al, Visto? visto)
+    {
+        double inicio = al.StartingStation, de = p.StartingStation;
+
+        // Greide de antes de o plugin guardar isto: se ele tem o comprimento do eixo, comeca com ele.
+        if (visto is null)
+            return Math.Abs(p.EndingStation - de - (al.EndingStation - inicio)) < 0.01 ? de : inicio;
+        return Math.Abs(de - inicio - visto.Comeco) >= 0.01 && Math.Abs(de - visto.Inicio - visto.Comeco) < 0.01 ? visto.Inicio : inicio;
+    }
+
+    /// <summary>Poe o greide no lugar dele no eixo de agora. Devolve o que dizer alem do nome do eixo (nulo = ja estava).</summary>
+    private static string? Levar(CivilDb.Profile p, AxisInput axis, CivilDb.Alignment al, Visto? visto, Anterior? antes, CivilDb.Surface? terreno, out bool lancado)
+    {
+        double inicio = al.StartingStation;
+        GPath caminho = antes?.Caminho ?? axis.Path;
+        List<Pvi> tinha = antes?.Greide ?? LerPvis(p, Origem(p, al, visto));
+
+        // Sem a marca, ele ainda e o que o plugin lancou se for a reta entre as pontas do terreno.
+        bool DoTerreno(Pvi v, double s) => Math.Abs(v.S - s) < 0.01 && NoTerreno(terreno, caminho.PointAt(s)) is double z && Math.Abs(v.Z - z) < 0.002;
+        lancado = visto is null
+            ? tinha.Count == 2 && DoTerreno(tinha[0], 0.0) && DoTerreno(tinha[1], caminho.Length)
+            : visto.Lancado.Length > 0 && ViarioPerfis.Marca(tinha) == visto.Lancado;
+
+        List<Pvi> novas = antes is null ? tinha : ViarioPerfis.NoEixoNovo(tinha, caminho, axis.Path, lancado, q => NoTerreno(terreno, q));
+        List<Pvi> tem = LerPvis(p, inicio);
+        if (tem.Count == novas.Count && tem.Zip(novas).All(v => Perto(v.First, v.Second) && Math.Abs(v.First.S - v.Second.S) < 1e-4 && Math.Abs(v.First.Z - v.Second.Z) < 1e-4))
+            return null;
+
+        double Diferenca() => MaiorDiferenca(p, novas, inicio, Math.Min(inicio + novas[^1].S, al.EndingStation));
+        if (!Mover(p, tem, novas, inicio) || Diferenca() > 0.005)
+        {
+            LancarPvis(p, novas.Select(v => v with { S = v.S - novas[0].S }).ToList(), inicio + novas[0].S, inicio + novas[^1].S, exatas: true);
+            if (Diferenca() is > 0.005 and double maior)
+                throw new InvalidOperationException($"diferenca de {maior:0.000} m");
+        }
+
+        return lancado || novas.Count == tinha.Count ? "" : novas.Count > tinha.Count ? " (mais uma PVI, na ponta nova)" : $" ({tinha.Count - novas.Count} PVI a menos, no pedaco que saiu)";
+    }
+
+    /// <summary>Se as duas PVIs tem a mesma curva vertical.</summary>
+    private static bool Perto(Pvi a, Pvi b) => Math.Abs(a.Antes - b.Antes) < 1e-4 && Math.Abs(a.Depois - b.Depois) < 1e-4;
+
+    /// <summary>
+    /// Leva as PVIs que ja existem para os lugares novos, com as curvas verticais do usuario como estao, e poe a que faltar
+    /// numa ponta. Falso = nao da, e o greide tem de ser lancado de novo.
+    /// </summary>
+    private static bool Mover(CivilDb.Profile p, List<Pvi> tem, List<Pvi> novas, double inicio)
+    {
+        int mais = novas.Count - tem.Count;
+        if (mais is not (0 or 1))
+            return false;
+        int pula = Enumerable.Range(0, mais + 1).FirstOrDefault(k => tem.Zip(novas.Skip(k)).All(v => Perto(v.First, v.Second)), -1);
+        if (pula < 0)
+            return false;
+        try
+        {
+            // As que vao para a frente, da ultima para a primeira; as que voltam, da primeira para a ultima: nenhuma passa pela vizinha.
+            List<CivilDb.ProfilePVI> pvis = p.PVIs.Cast<CivilDb.ProfilePVI>().OrderBy(v => v.RawStation).ToList();
+            List<int> todas = Enumerable.Range(0, tem.Count).ToList();
+            foreach (int i in todas.Where(i => novas[i + pula].S > tem[i].S).Reverse().Concat(todas.Where(i => novas[i + pula].S <= tem[i].S)))
+            {
+                Pvi nova = novas[i + pula];
+                if (Math.Abs(nova.S - tem[i].S) > 1e-6)
+                    pvis[i].RawStation = inicio + nova.S;
+                if (Math.Abs(nova.Z - tem[i].Z) > 1e-6)
+                    pvis[i].Elevation = nova.Z;
+            }
+
+            if (mais > 0)
+            {
+                Pvi ponta = pula > 0 ? novas[0] : novas[^1];
+                p.PVIs.AddPVI(inicio + ponta.S, ponta.Z);
+            }
+
+            return true;
+        }
+        catch (System.Exception ex)
+        {
+            Civil3D2026Plugin.Infrastructure.PluginLog.Diag("Viario", $"Perfil \"{p.Name}\": PVIs nao puderam ser movidas ({ex.Message}).");
+            return false;
+        }
+    }
+
+    private static double? NoTerreno(CivilDb.Surface? s, V2 p)
+    {
+        try
+        {
+            return s?.FindElevationAtXY(p.X, p.Y) is double z && double.IsFinite(z) ? z : null;
+        }
+        catch
+        {
+            // Fora da superficie.
+            return null;
+        }
+    }
+
+    /// <summary>PVIs de um profile, com as estacas contadas de inicio.</summary>
+    private static List<Pvi> LerPvis(CivilDb.Profile p, double inicio)
+    {
+        List<CivilDb.ProfileEntity> curvas = p.Entities.Cast<CivilDb.ProfileEntity>().Where(e => e.EntityType != CivilDb.ProfileEntityType.Tangent).ToList();
+        List<Pvi> pvis = new();
+        foreach (CivilDb.ProfilePVI v in p.PVIs)
+        {
+            double s = v.RawStation, antes = 0, depois = 0;
+            if (curvas.FirstOrDefault(e => e.StartStation < s && e.EndStation > s) is CivilDb.ProfileEntity curva)
+            {
+                (antes, depois) = (Math.Round(s - curva.StartStation, 6), Math.Round(curva.EndStation - s, 6));
+                if (Math.Abs(antes - depois) < 0.001)
+                    antes = depois = Math.Round((curva.EndStation - curva.StartStation) / 2.0, 6);
+            }
+
+            pvis.Add(new Pvi(s - inicio, v.Elevation, antes, depois));
+        }
+
+        return pvis.OrderBy(v => v.S).ToList();
+    }
+
+    /// <summary>Greides que nao vao de ponta a ponta do eixo, para o autoteste.</summary>
+    public static List<string> Curtos(AcadDb.Transaction tr, IEnumerable<AcadDb.ObjectId> eixos)
+    {
+        List<string> curtos = new();
+        foreach (AcadDb.ObjectId id in eixos)
+        {
+            if (tr.GetObject(id, AcadDb.OpenMode.ForRead, false) is not CivilDb.Alignment al || Read(tr, al).FirstOrDefault(e => e.Role == RoleGrade) is not Existing grade)
+                continue;
+            CivilDb.Profile p = (CivilDb.Profile)tr.GetObject(grade.Id, AcadDb.OpenMode.ForRead);
+            if (p.StartingStation > al.StartingStation + 0.01 || p.EndingStation < al.EndingStation - 0.01)
+                curtos.Add($"{al.Name} ({ViarioPlacas.Estaca(p.StartingStation)} a {ViarioPlacas.Estaca(p.EndingStation)}, eixo ate {ViarioPlacas.Estaca(al.EndingStation)})");
+        }
+
+        return curtos;
     }
 
     // ------------------------------------------------------------------
@@ -182,7 +430,7 @@ internal static class ViarioCivilProfiles
                     if (edge is null || !civil.EdgeIds.TryGetValue(edge, out AcadDb.ObjectId edgeId) || edgeId.IsNull || edgeId.IsErased)
                         continue;
 
-                    SyncPavement(tr, axis, side, edge, edgeId, al, tied.IsNull ? grade.Id : tied, new Inclinacao(relevo, axis.Key, -side), religar, como, report);
+                    SyncPavement(tr, axis, side, edge, edgeId, al, tied.IsNull ? grade.Id : tied, new Inclinacao(relevo, axis.Key, -side, al.StartingStation), religar, como, report);
                 }
             }
             catch (PerfilRecusado ex)
@@ -359,7 +607,8 @@ internal static class ViarioCivilProfiles
         return id;
     }
 
-    private static void LancarPvis(CivilDb.Profile p, IReadOnlyList<Pvi> pvis, double s0, double s1)
+    /// <param name="exatas">As curvas verticais sao do usuario: com o comprimento dele, e nao um fio mais curtas.</param>
+    private static void LancarPvis(CivilDb.Profile p, IReadOnlyList<Pvi> pvis, double s0, double s1, bool exatas = false)
     {
         // Com curva vertical presa nela, o Civil recusa tirar a PVI: as curvas saem antes.
         foreach (CivilDb.ProfileEntity e in p.Entities.Cast<CivilDb.ProfileEntity>().Where(e => e.EntityType != CivilDb.ProfileEntityType.Tangent).ToList())
@@ -391,8 +640,26 @@ internal static class ViarioCivilProfiles
             c.AddPVI(s0 + v.S, v.Z);
 
         // Um fio mais curta: encostada na vizinha, o arredondamento viraria sobreposicao.
+        void Curva(Pvi v, double menos)
+        {
+            CivilDb.ProfilePVI pvi = c.GetPVIAt(s0 + v.S, v.Z);
+            if (Math.Abs(v.Antes - v.Depois) < 1e-4)
+                p.Entities.AddFreeSymmetricParabolaByPVIAndCurveLength(pvi, v.Curva - menos);
+            else
+                p.Entities.AddFreeAsymmetricParabolaByPVIAndLengths(pvi, v.Antes - (menos / 2.0), v.Depois - (menos / 2.0));
+        }
+
         foreach (Pvi v in meio.Where(v => v.Curva > 0.01))
-            p.Entities.AddFreeSymmetricParabolaByPVIAndCurveLength(c.GetPVIAt(s0 + v.S, v.Z), v.Curva - 0.001);
+        {
+            try
+            {
+                Curva(v, exatas ? 0.0 : 0.001);
+            }
+            catch (System.Exception) when (exatas)
+            {
+                Curva(v, 0.001);
+            }
+        }
     }
 
     /// <summary>Maior diferenca entre o perfil no Civil e as PVIs, nelas e entre elas.</summary>
@@ -404,7 +671,9 @@ internal static class ViarioCivilProfiles
             foreach (double u in new[] { 0.0, 0.33, 0.67 })
             {
                 double s = pvis[i].S + ((pvis[i + 1].S - pvis[i].S) * u);
-                maior = Math.Max(maior, Math.Abs(p.ElevationAt(Math.Clamp(s0 + s, s0 + 1e-6, s1 - 1e-6)) - ViarioPerfis.Elevacao(pvis, s)));
+                if (s0 + s > s1 + 0.001)
+                    return maior;
+                maior = Math.Max(maior, Math.Abs(p.ElevationAt(Math.Clamp(s0 + s, s0 + pvis[0].S + 1e-6, s1 - 1e-6)) - ViarioPerfis.Elevacao(pvis, s)));
             }
         }
 
@@ -417,13 +686,15 @@ internal static class ViarioCivilProfiles
         private readonly ViarioRelevo _relevo;
         private readonly string _eixo;
         private readonly int _lado;
+        private readonly double _inicio;
 
         /// <param name="lado">Lado do motor (+1 = esquerda do eixo).</param>
-        public Inclinacao(ViarioRelevo relevo, string eixo, int lado)
+        /// <param name="inicio">Estaca inicial do alinhamento do eixo: a lista gravada no perfil conta dela.</param>
+        public Inclinacao(ViarioRelevo relevo, string eixo, int lado, double inicio)
         {
-            (_relevo, _eixo, _lado) = (relevo, eixo, lado);
+            (_relevo, _eixo, _lado, _inicio) = (relevo, eixo, lado, inicio);
             Estacas = relevo.Super(eixo).Estacas.Select(e => e.S).ToList();
-            Impressao m = new();
+            Impressao m = new Impressao().Junta(inicio);
             foreach (double s in Estacas)
                 m.Junta(s).Junta(100.0 * Em(s));
             Chave = Estacas.Count == 0 ? F(Em(0)) : "S" + m;
@@ -441,8 +712,8 @@ internal static class ViarioCivilProfiles
         /// Lista do offset dinamico: a estaca e a do eixo, e o Civil usa o sinal contrario (negativo = desce). Ele mesmo repete
         /// o ultimo caimento no fim.
         /// </summary>
-        public List<CivilDb.Profile.OffsetProfileParametersStation> Lista(double inicio) => Estacas.Where(s => s > 0.01).Prepend(0.0)
-            .Select(s => new CivilDb.Profile.OffsetProfileParametersStation(inicio + s, -Em(s), string.Empty)).ToList();
+        public List<CivilDb.Profile.OffsetProfileParametersStation> Lista() => Estacas.Where(s => s > 0.01).Prepend(0.0)
+            .Select(s => new CivilDb.Profile.OffsetProfileParametersStation(_inicio + s, -Em(s), string.Empty)).ToList();
     }
 
     private static void SyncPavement(AcadDb.Transaction tr, AxisInput axis, int side, CivilEdgePlan edge, AcadDb.ObjectId edgeId,
@@ -478,7 +749,7 @@ internal static class ViarioCivilProfiles
             bool own = parts.Length >= 2 && parts[0] == parentKey;
             bool tolerated = !own && !religar && e.Method == MethodOffset && parts.Length >= 2 && Find(edgeAl.Database, parts[0]) is not null;
             bool sameSlope = parts.Length >= 2 && (parts[1] == slope.Chave || (tolerated && parts[1].TrimStart('-') == slope.Chave.TrimStart('-')));
-            if (keep is null && (e.Method == MethodOffset ? (own || tolerated) && (sameSlope || Incline(tr, e, parts[0], axis.Key, side, slope, parentAl)) : e.Geom == calcGeom))
+            if (keep is null && (e.Method == MethodOffset ? (own || tolerated) && (sameSlope || Incline(tr, e, parts[0], axis.Key, side, slope)) : e.Geom == calcGeom))
                 (keep, untied) = (e, tolerated);
             else
                 Erase(tr, e.Id, report);
@@ -528,11 +799,11 @@ internal static class ViarioCivilProfiles
     /// Declividade nova no offset dinamico que ja existe: quem usa o perfil (Corridor) continua com ele. As elevacoes so
     /// mudam quando o comando termina.
     /// </summary>
-    private static bool Incline(AcadDb.Transaction tr, Existing e, string parent, string axisKey, int side, Inclinacao slope, CivilDb.Alignment parentAl)
+    private static bool Incline(AcadDb.Transaction tr, Existing e, string parent, string axisKey, int side, Inclinacao slope)
     {
         try
         {
-            ((CivilDb.Profile)tr.GetObject(e.Id, AcadDb.OpenMode.ForWrite)).OffsetParameters.Stations = slope.Lista(parentAl.StartingStation);
+            ((CivilDb.Profile)tr.GetObject(e.Id, AcadDb.OpenMode.ForWrite)).OffsetParameters.Stations = slope.Lista();
             Tag(tr, e.Id, axisKey, RolePavement, side, parent + "|" + slope.Chave, MethodOffset);
             return true;
         }
@@ -587,7 +858,7 @@ internal static class ViarioCivilProfiles
                 if (VerifyPavement(parentAl, grade, edgeAl, p, slope))
                 {
                     if (inclinacao.Estacas.Count > 0)
-                        p.OffsetParameters.Stations = inclinacao.Lista(parentAl.StartingStation);
+                        p.OffsetParameters.Stations = inclinacao.Lista();
                     return id;
                 }
 
@@ -786,8 +1057,7 @@ internal static class ViarioCivilProfiles
             string parent = e.Geom.Split('|')[0];
             if (tiedHandles.Contains(parent))
                 onTied++;
-            Inclinacao slope = new(relevo, edge.AxisKey, -edge.Side);
-            if (edge.Linha is null && slope.Estacas.Count == 0)
+            if (edge.Linha is null && relevo.Super(edge.AxisKey).Estacas.Count == 0)
                 continue;
 
             (AxisInput axis, AcadDb.ObjectId axisId) = axes.FirstOrDefault(a => a.Axis.Key == edge.AxisKey);
@@ -799,6 +1069,7 @@ internal static class ViarioCivilProfiles
 
             CivilDb.Alignment axisAl = (CivilDb.Alignment)tr.GetObject(axisId, AcadDb.OpenMode.ForRead);
             CivilDb.Profile grade = (CivilDb.Profile)tr.GetObject(gradeId, AcadDb.OpenMode.ForRead);
+            Inclinacao slope = new(relevo, edge.AxisKey, -edge.Side, axisAl.StartingStation);
             if (edge.Linha is not null)
             {
                 Compare(al, RolePavement, Bordo(axis, edge.Linha, axisAl, grade, slope), ref lines, ref lineMax);

@@ -222,11 +222,14 @@ internal static class ViarioCivilRelevo
             return null;
         }
 
+        Report r = new();
+        Stopwatch relogio = Stopwatch.StartNew();
+
+        // Os greides vao com os eixos que mudaram antes de as elevacoes serem lidas deles.
+        string inicios = perfis ? ViarioCivilProfiles.Acompanhar(db, civil!, ViarioStore.LoadCivilProfiles(db), r.Mensagens) : "";
         RelevoOpcoes op = ViarioStore.LoadRelevo(db);
         fonte.Conferir(op.Superficie, axes);
         a.Visto = fonte.Estado;
-        Report r = new();
-        Stopwatch relogio = Stopwatch.StartNew();
         Dictionary<string, Greide> greides = new();
         Impressao lido = new();
         foreach (AxisInput axis in axes)
@@ -240,7 +243,7 @@ internal static class ViarioCivilRelevo
         }
 
         // O que conta e a elevacao lida: profile so tocado ou Surface mexida longe da rede nao refazem nada.
-        string marca = $"{lido}|{op.Marca()}|{perfis}";
+        string marca = $"{lido}|{op.Marca()}|{perfis}|{inicios}";
         if (ReferenceEquals(a.Rede, rede) && a.Marca == marca && pedido == Pedido.Nada && civil?.Changed != true && (sozinho || !a.Atrasada))
             return null;
 

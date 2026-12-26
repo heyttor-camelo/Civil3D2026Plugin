@@ -64,7 +64,7 @@ public sealed class TesteSuper
         return new GPath(new[] { Seg.Line(p, p - (serra.TangentAt(c.Meio).Left * 40.0)) });
     }
 
-    private static void Vertices(AcadDb.Polyline pl, GPath path)
+    internal static void Vertices(AcadDb.Polyline pl, GPath path)
     {
         while (pl.NumberOfVertices > path.Segs.Count + 1)
             pl.RemoveVertexAt(pl.NumberOfVertices - 1);
@@ -178,17 +178,21 @@ public sealed class TesteSuper
             al.GetCrossSlopeAtStation(al.StartingStation + s, Autodesk.Civil.SuperelevationCrossSegmentType.RightOutLaneCrossSlope, false));
     }
 
-    private static CivilDb.Alignment Alinhamento(AcadDb.Transaction tr, string nome) => CivilDocument.GetCivilDocument(Db).GetAlignmentIds().Cast<AcadDb.ObjectId>()
+    internal static CivilDb.Alignment Alinhamento(AcadDb.Transaction tr, string nome) => CivilDocument.GetCivilDocument(Db).GetAlignmentIds().Cast<AcadDb.ObjectId>()
         .Select(id => (CivilDb.Alignment)tr.GetObject(id, AcadDb.OpenMode.ForRead)).First(a => a.Name == nome);
 
     /// <summary>
     /// A conta de fora: com a taxa da curva, o lado de fora sobe e o de dentro desce, na Surface e no Alignment. Longe do
-    /// meio, para nao cair na boca da RUA T.
+    /// meio, para nao cair na boca da RUA T, mas ainda no trecho com a taxa cheia.
     /// </summary>
     private static void NaCurva(string rua, int i, double alem = 0)
     {
         CurvaPega c = Curva(rua, i);
-        double s = c.Curva.Meio + alem, taxa = c.Super?.Taxa ?? 0;
+        double taxa = c.Super?.Taxa ?? 0;
+        SuperDoEixo super = SuperDoEixo.Calcular(c.Eixo, Normal);
+        while (c.Super is not null && alem > 0 && Math.Abs(Math.Abs(super.Caimento(1, c.Curva.Meio + alem)) - taxa) > 1e-9)
+            alem -= 1.0;
+        double s = c.Curva.Meio + alem;
         (double E, double D) certo = c.Super is null ? (-Normal, -Normal) : c.Curva.Giro > 0 ? (-taxa, taxa) : (taxa, -taxa);
         (double E, double D) surface = NaSurfaceEm(c.Eixo, s), alinhamento = NoAlignment(rua, s);
         string P(double v) => ViarioSuper.Porcento(v);
@@ -198,7 +202,7 @@ public sealed class TesteSuper
     }
 
     /// <summary>Todos os Profiles do bordo do pavimento contra a Surface, de 0,5 em 0,5 m, onde a rede desenha o bordo.</summary>
-    private static void BordosNaSurface()
+    internal static void BordosNaSurface()
     {
         (_, ViarioResult rede) = ViarioSync.Current(Db);
         NaSurface((tr, surface) =>
@@ -207,7 +211,7 @@ public sealed class TesteSuper
             {
                 if (ViarioStore.ReadValues(al) is not { Count: >= 9 } v)
                     continue;
-                int lado = -int.Parse(v[3], CultureInfo.InvariantCulture), pontos = 0;
+                int lado = -int.Parse(v[3], CultureInfo.InvariantCulture), pontos = 0, semProfile = 0;
                 List<Seg> desenhada = rede.Pieces.Where(x => x.AxisKey == v[2] && x.Side == lado && x.Level == EdgeLevel.Pista).SelectMany(x => x.Segs).ToList();
                 double pior = 0, onde = 0;
                 for (double est = al.StartingStation + 0.1; est < al.EndingStation; est += 0.5)
@@ -217,13 +221,19 @@ public sealed class TesteSuper
                     if (!desenhada.Any(g => g.Closest(new V2(e, n)).Dist < 1e-3))
                         continue;
                     pontos++;
+                    if (est < p.StartingStation || est > p.EndingStation)
+                    {
+                        semProfile++;
+                        continue;
+                    }
+
                     double d = Math.Abs(p.ElevationAt(est) - surface.FindElevationAtXY(e, n));
                     if (d > pior)
                         (pior, onde) = (d, est);
                 }
 
-                Passo($"{al.Name}: Profile na elevacao da Surface", pontos > 0 && pior < 0.01,
-                    $"{p.ProfileType}, {pontos} pontos, maior diferenca {T(pior)} m na estaca {T(onde)}{(p.ProfileType == CivilDb.ProfileType.OffsetProfile ? $", lista de {p.OffsetParameters.Stations.Count}" : "")}");
+                Passo($"{al.Name}: Profile na elevacao da Surface", pontos > 0 && semProfile == 0 && pior < 0.01,
+                    $"{p.ProfileType}, {pontos} pontos, {(semProfile > 0 ? $"{semProfile} FORA DO PROFILE, " : "")}maior diferenca {T(pior)} m na estaca {T(onde)}{(p.ProfileType == CivilDb.ProfileType.OffsetProfile ? $", lista de {p.OffsetParameters.Stations.Count}" : "")}");
             }
 
             return 0;
@@ -345,11 +355,11 @@ public sealed class TesteSuper
             AxisInput a = Rua("RUA S");
             double s = Curva("RUA S", 0).Curva.Meio + 15;
             V2 eixo = a.Path.PointAt(s), fora = eixo - (a.Path.TangentAt(s).Left * 4.4);
-            string antes = T(Elevacao(fora.X, fora.Y) - Elevacao(eixo.X, eixo.Y));
+            string antes = $"{T(Elevacao(fora.X, fora.Y))} no bordo de fora, {T(Elevacao(eixo.X, eixo.Y))} no eixo";
             (int quantos, _) = ViarioCommands.ReverseAxes(Doc, new[] { Db.GetObjectId(false, new AcadDb.Handle(Convert.ToInt64(a.Key, 16)), 0) });
             ViarioSync.Regenerate(Doc, quiet: true);
-            string agora = T(Elevacao(fora.X, fora.Y) - Elevacao(eixo.X, eixo.Y));
-            Passo("Invertida, a Surface fica igual", quantos == 1 && agora == antes, $"bordo de fora {antes} -> {agora} acima do eixo");
+            string agora = $"{T(Elevacao(fora.X, fora.Y))} no bordo de fora, {T(Elevacao(eixo.X, eixo.Y))} no eixo";
+            Passo("Invertida, a Surface fica igual", quantos == 1 && agora == antes, $"{antes} -> {agora}");
         });
         Teste3D.Gravar("SUPER INVERTER");
     }

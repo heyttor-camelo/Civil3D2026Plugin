@@ -254,10 +254,115 @@ internal static class ViarioPerfis
     }
 
     /// <summary>O mesmo profile visto do outro sentido.</summary>
-    public static List<Pvi> Inverter(IReadOnlyList<Pvi> pvis)
+    /// <param name="comprimento">Do eixo, quando o profile nao vai ate a ponta dele (nulo = acaba na ultima PVI).</param>
+    public static List<Pvi> Inverter(IReadOnlyList<Pvi> pvis, double? comprimento = null)
     {
-        double fim = pvis[^1].S;
+        double fim = comprimento ?? pvis[^1].S;
         return pvis.Reverse().Select(p => new Pvi(fim - p.S, p.Z, p.Depois, p.Antes)).ToList();
+    }
+
+    // ------------------------------------------------------------------
+    // O greide do usuario quando o eixo muda
+    // ------------------------------------------------------------------
+
+    /// <summary>Ate onde a rampa da ponta de um greide segue quando o eixo cresce (m); mais que isso e via nova, no terreno.</summary>
+    public const double Esticar = 30.0;
+
+    /// <summary>Distancia ate a qual dois pontos do eixo, ou duas estacas, sao a mesma (m).</summary>
+    private const double Junto = 0.01;
+
+    /// <summary>
+    /// O greide de um eixo cuja geometria mudou, com as estacas contadas do comeco do eixo. As PVIs continuam no mesmo lugar
+    /// da rua, tambem com o eixo invertido, puxado pelo comeco ou com outro raio numa curva. Na ponta que andou, a rampa segue
+    /// ate ela; se o eixo cresceu muito, ela ganha uma PVI no terreno. O greide que ainda e a reta lancada pelo plugin vai de
+    /// novo do terreno de uma ponta ao da outra.
+    /// </summary>
+    /// <param name="terreno">Elevacao do terreno num ponto (nulo = sem terreno ali).</param>
+    public static List<Pvi> NoEixoNovo(IReadOnlyList<Pvi> pvis, GPath antes, GPath agora, bool lancado, Func<V2, double?> terreno)
+    {
+        if (pvis.Count < 2)
+            return pvis.ToList();
+        double de = antes.Length, para = agora.Length;
+        GPath volta = antes.Reverse(), agoraVolta = agora.Reverse();
+        double comeco = Comum(antes, agora), fim = Comum(volta, agoraVolta);
+        if (Comum(volta, agora) + Comum(antes, agoraVolta) > comeco + fim)
+            return NoEixoNovo(Inverter(pvis, de), volta, agora, lancado, terreno);
+        if (lancado)
+            return new List<Pvi> { new(0.0, terreno(agora.Start) ?? pvis[0].Z), new(para, terreno(agora.End) ?? pvis[^1].Z) };
+
+        bool mesmoComeco = V2.Dist(antes.Start, agora.Start) < Junto, mesmoFim = V2.Dist(antes.End, agora.End) < Junto;
+        List<Pvi> novas = agora.Closed || (mesmoComeco && mesmoFim) ? NoMeio(pvis, de, para, comeco, fim)
+            : mesmoFim ? Inverter(NaPonta(Inverter(pvis, de), de, para, terreno(agora.Start)), para)
+            : NaPonta(pvis, de, para, terreno(agora.End));
+        return DoComeco(novas);
+    }
+
+    /// <summary>Ate que estaca os dois caminhos sao o mesmo, contando do comeco.</summary>
+    private static double Comum(GPath a, GPath b)
+    {
+        double fim = Math.Min(a.Length, b.Length), s = 0;
+        if (V2.Dist(a.Start, b.Start) >= Junto)
+            return 0;
+        while (s < fim && V2.Dist(a.PointAt(Math.Min(s + 1.0, fim)), b.PointAt(Math.Min(s + 1.0, fim))) < Junto)
+            s = Math.Min(s + 1.0, fim);
+        return s;
+    }
+
+    /// <summary>
+    /// As pontas nao sairam do lugar (mudou um raio, um vertice do meio): o que vem depois do pedaco mudado anda com ele, e as
+    /// PVIs de dentro dele se repartem. Onde o eixo encurtou, a curva vertical encurta o que faltar de espaco.
+    /// </summary>
+    private static List<Pvi> NoMeio(IReadOnlyList<Pvi> pvis, double de, double para, double comeco, double fim)
+    {
+        fim = Math.Min(fim, Math.Min(de, para) - comeco);
+        double Em(double s) => s <= comeco ? s : s >= de - fim ? s + para - de : comeco + ((s - comeco) * (para - fim - comeco) / (de - fim - comeco));
+        List<Pvi> novas = pvis.Select(p => p with { S = Em(p.S) }).ToList();
+        double Cabe(int i)
+        {
+            double curvas = i < 0 || i + 1 >= pvis.Count ? 0 : pvis[i].Depois + pvis[i + 1].Antes;
+            return curvas > 0 ? Math.Min(1.0, (novas[i + 1].S - novas[i].S) / curvas) : 1.0;
+        }
+
+        return novas.Select((p, i) => Math.Min(Cabe(i - 1), Cabe(i)) is < 1.0 and double k ? p with { Antes = p.Antes * k, Depois = p.Depois * k } : p).ToList();
+    }
+
+    /// <summary>
+    /// A ponta do fim andou, e as estacas contam da outra. Greide que o usuario fez acabar noutro lugar fica como esta; o do
+    /// eixo que encurtou para dentro das PVIs tambem: passar da ponta nao atrapalha, e nada do que ele fez se perde.
+    /// </summary>
+    private static List<Pvi> NaPonta(IReadOnlyList<Pvi> pvis, double de, double para, double? terreno)
+    {
+        Pvi ultima = pvis[^1], vizinha = pvis[^2];
+        if (Math.Abs(ultima.S - de) > Junto)
+            return pvis.ToList();
+        if (para - de > Esticar)
+            return pvis.Append(new Pvi(para, terreno ?? ultima.Z)).ToList();
+        if (para < vizinha.S + vizinha.Depois + 1.0)
+            return pvis.ToList();
+        double rampa = (ultima.Z - vizinha.Z) / (ultima.S - vizinha.S);
+        return pvis.Take(pvis.Count - 1).Append(new Pvi(para, ultima.Z + (rampa * (para - ultima.S)))).ToList();
+    }
+
+    /// <summary>
+    /// Sem o que ficou antes do comeco do eixo, onde o Civil nao aceita PVI. Da curva vertical que passa por ali fica o pedaco
+    /// de dentro, que e a mesma parabola.
+    /// </summary>
+    private static List<Pvi> DoComeco(List<Pvi> pvis)
+    {
+        List<Pvi> dentro = pvis.Where(p => p.S - p.Antes > Minimo).ToList();
+        if (pvis[0].S > -1e-6 || dentro.Count == 0)
+            return pvis;
+        List<Pvi> feito = new() { new Pvi(0.0, Elevacao(pvis, 0.0)) };
+        int corta = pvis.FindIndex(p => p.Curva > 0 && p.S - p.Antes <= Minimo && p.S + p.Depois > 2.0 * Minimo);
+        if (corta > 0)
+        {
+            Pvi p = pvis[corta], seguinte = pvis[corta + 1];
+            double meio = (p.S + p.Depois) / 2.0;
+            feito.Add(new Pvi(meio, p.Z + ((seguinte.Z - p.Z) / (seguinte.S - p.S) * (meio - p.S)), meio, meio));
+        }
+
+        feito.AddRange(dentro);
+        return feito;
     }
 
     /// <summary>O mesmo profile so com retas, para quando o Civil recusa uma curva vertical: as curvas viram pontos de metro em metro.</summary>

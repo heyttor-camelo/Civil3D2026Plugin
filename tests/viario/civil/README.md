@@ -1,6 +1,6 @@
 # Testes do Viário dentro do Civil, sem tela
 
-Comandos `ZZV3D*`, `ZZV3S*`, `ZZV3P*` e `ZZV3U*` em C# que criam terreno, alinhamentos e Profiles por código e conferem as elevações da
+Comandos `ZZV3D*`, `ZZV3S*`, `ZZV3P*`, `ZZV3U*` e `ZZV3G*` em C# que criam terreno, alinhamentos e Profiles por código e conferem as elevações da
 vista 3D e o que o plugin grava no Civil (Surface da rede, greide amarrado, curb returns, bordo do pavimento).
 Não entram na DLL do plugin: são compilados junto com os fontes dele numa cópia (a "bancada", no CAMELO em
 `C:\Temp\hydro-build\teste-viario`; o `montar.sh` de lá copia esta pasta) e rodados pelo `accoreconsole`.
@@ -24,6 +24,10 @@ Um desenho novo, em processo próprio, para cada linha:
   `ZZV3UVIU` (Alignment, Profiles e Surface contra a rede) e `ZZV3UDEVE` (ficou o que foi digitado) depois de cada um.
 - **Superelevação, objetos do Civil**, com `ZZV3UVIU` depois de cada passo: `ZZV3UMONTAR`, `ZZV3UPREPARAR`, `ZZV3UCRIAR`,
   `ZZV3UNORMAL`, `U`, `ZZV3URAIO`, `ZZV3UINVERTER`, `ZZV3UESTACA`, `ZZV3UCORREDOR`, `ZZV3USALVAR`, `ZZV3UTIRAR`.
+- **Greide que acompanha o eixo** (`TesteGreide.cs`), com `ZZV3GVIU` depois de cada passo (`ZZV3GVIUPASSOU` depois do
+  `ZZV3GENCURTAR`): `ZZV3UMONTAR`, `ZZV3GPREPARAR`, `ZZV3GEDITAR`, `ZZV3GCRESCER`, `ZZV3GCOMECO`, `ZZV3GRAIO`, `ZZV3GINVERTER`,
+  `U`, `ZZV3SVOLTOU`, `ZZV3GINVERTER`, `ZZV3GCORTAR`, `ZZV3GENCURTAR`, `ZZV3GDEVOLVER`, `ZZV3GESTACA`, `ZZV3GCOMECOESTACA`,
+  `ZZV3GANTIGO`, `ZZV3GTEXTO`.
 - **Tempo numa rede grande**: `ZZV3STEMPO`, com `ZZGRADE` = ruas de cada lado da grade (11) e `ZZPERFIS=1` para criar
   também alinhamentos e perfis.
 

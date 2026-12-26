@@ -65,6 +65,9 @@ internal static class ViarioCivil
         public Dictionary<CivilEdgePlan, AcadDb.ObjectId> EdgeIds { get; init; } = new();
         public Dictionary<CivilCurbPlan, AcadDb.ObjectId> CurbIds { get; init; } = new();
 
+        /// <summary>Como estavam os eixos que mudaram agora, para o greide de cada um acompanhar.</summary>
+        public Dictionary<string, ViarioCivilProfiles.Anterior> Antes { get; } = new();
+
         /// <summary>Se algum alinhamento ou greide nasceu ou mudou.</summary>
         public bool Changed => AxesCreated + AxesUpdated + EdgesCreated + EdgesUpdated + CurbsCreated > 0 || Profiles is { GradeCreated: > 0 };
 
@@ -280,6 +283,8 @@ internal static class ViarioCivil
                     if (changedAxes.Contains(axis.Key))
                     {
                         CivilDb.Alignment al = (CivilDb.Alignment)tr.GetObject(t.Id, AcadDb.OpenMode.ForWrite);
+                        if (profiles.Enabled && ViarioCivilProfiles.Antes(tr, al) is ViarioCivilProfiles.Anterior antes)
+                            report.Antes[axis.Key] = antes;
                         BuildEntities(al, axis.Path);
                         TagAxis(al, axis);
                         CheckPath(al, axis.Path, report);
@@ -558,6 +563,8 @@ internal static class ViarioCivil
                       (profiles.Surface.Length > 0 ? $"/{plan.Axes.Count} (superficie \"{profiles.Surface}\")" : " (sem superficie)") +
                       $", bordos do pavimento {pav}/{wantPav} ({calc} calculados pelo plugin), i = {profiles.CrossSlope * 100:0.##}%.");
             if (good) ok++; else fail++;
+            if (ViarioCivilProfiles.Curtos(tr, existing.Where(x => x.Kind == KindAxis).Select(x => x.Id)) is { Count: > 0 } curtos)
+                lines.Add("Greides que nao vao de ponta a ponta do eixo: " + string.Join("; ", curtos.Take(8)) + ".");
 
             if (!profiles.Tied)
             {
@@ -1194,6 +1201,21 @@ internal static class ViarioCivil
 
             AddArc(al, s);
         }
+    }
+
+    /// <summary>Geometria do alinhamento como ele esta no desenho (nulo = tem trecho que nao e reta nem arco).</summary>
+    public static GPath? PathOf(CivilDb.Alignment al)
+    {
+        List<Seg> segs = new();
+        for (int i = 0; i < al.Entities.Count; i++)
+        {
+            if (al.Entities.GetEntityByOrder(i) is not CivilDb.AlignmentCurve e || e is not (CivilDb.AlignmentLine or CivilDb.AlignmentArc))
+                return null;
+            double bulge = e is CivilDb.AlignmentArc arc ? Math.Tan(Math.Abs(arc.Delta) / 4.0) * (arc.Clockwise ? -1.0 : 1.0) : 0.0;
+            segs.Add(new Seg(new V2(e.StartPoint.X, e.StartPoint.Y), new V2(e.EndPoint.X, e.EndPoint.Y), bulge));
+        }
+
+        return segs.Count > 0 ? new GPath(segs) : null;
     }
 
     /// <summary>
