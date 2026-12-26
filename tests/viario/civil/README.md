@@ -35,6 +35,9 @@ Relatório com OK / FALHA no arquivo da variável `ZZOUT` ou em `%TEMP%\viario-3
 
 `Sonda.cs` não testa o plugin: mede como a API do Civil responde (criar, trocar e recortar a Surface, PVIs com curva
 vertical). Foi a base das escolhas de `ViarioCivilSurface.cs` e `ViarioCivilProfiles.cs`.
+`ZZSONDAPASSOS` troca as operações de uma Surface passo a passo, do jeito de até a 2.229.2 (os contornos sobre um
+retângulo em volta da rede) e do jeito de hoje (um triângulo pequeno dentro de cada contorno): tempo de cada passo, se a
+Surface ficou atrasada e quantos triângulos tem depois dele, em quatro redes.
 
 `SondaSuper.cs` faz o mesmo com a superelevação nativa do Alignment (curvas, estacas críticas e caimentos por código):
 `ZZSONDASUPER`, `ZZSONDASUPERMEXER`, `ZZSONDASUPERLER`, `U`, `ZZSONDASUPERLER`, num desenho novo.
@@ -65,10 +68,19 @@ dotnet build src\Civil3D2026Plugin\Civil3D2026Plugin.csproj -c Debug -p:Platform
   do cursor, não o do Object Snap), `C3DVIARIOSUPER`, `C3DVIARIOPONTO` arrastado e com a largura digitada,
   `C3DVIARIOCOTAR`, um grip e `C3DVIARIOEIXO`, com o 3D acompanhando. Depois de cada mudança, o que ficou gravado e os
   objetos do Civil, na hora de soltar e no fim de um comando. `ZZV3UMONTAR`, `ZZV3UPREPARAR`, `ZZARRASTE`.
-  O relatório diz também cada trava do desenho entre uma mudança e o `U` (quem trava o desenho fora de um comando abre
-  um passo no Undo), mede o `U` logo depois de uma mudança no painel e depois de um comando em planta, e lê os pixels da
-  tela para conferir o rótulo ao lado do cursor e os quadradinhos (no arraste o AutoCAD mostra a 50% o que é
-  preenchimento).
+  O relatório diz também cada trava do desenho entre uma mudança e o `U`, com os métodos .NET que a pediram quando ela
+  vem de fora de um comando, mede o `U` logo depois de uma mudança no painel e depois de um comando em planta, e lê os
+  pixels da tela para conferir o rótulo ao lado do cursor e os quadradinhos (no arraste o AutoCAD mostra a 50% o que é
+  preenchimento; se outra janela tapa parte do rótulo, vale a parte à vista).
+  Ele acusa o Panorama (Event Viewer) do Civil: tem de estar fechado no começo e não pode abrir até o fim. O Civil o
+  abre por cima do desenho quando registra um aviso, e foi assim que se achou que a Surface da rede fazia o Civil
+  registrar `No triangles are enclosed by boundary` a cada mudança (2.229.2). Não há API para ler os eventos: só a foto.
+- `Painel3D.cs` mede também o Civil parado com o relógio do próprio roteiro parado (o relógio acorda o Idle do AutoCAD
+  200 vezes por segundo e suja a medida) e quanto custa uma volta do Idle do Viário.
+- `Eventos.cs`, só para diagnóstico: `ZZSONDAEVENTOS`, num desenho novo, faz a troca passo a passo de `ZZSONDAPASSOS`
+  numa rede com os três tipos de contorno, escreve uma linha no Event Viewer antes de cada passo e fotografa o Panorama.
+  As linhas que o Civil puser entre duas marcas dizem em qual passo ele reclama. Roda o jeito de hoje; `ZZJEITO=antigo`
+  roda o de até a 2.229.2, que serve de prova de que as marcas funcionam.
 
 Relatório e fotos em `%TEMP%\viario-3d-tela`; acaba na linha `=== FIM`. `ZZPARTES` escolhe as partes do `ZZARRASTE`
 (`SETA;U`); com `ZZSAIR=1` o Civil fecha sozinho no fim, sem salvar. As partes: `SETA`, `TRANSICAO`, `ALARGAMENTO`,
@@ -80,4 +92,6 @@ Liga `OSMODE` 7407 e `DYNMODE` 3 (como o Heyvid usa) e devolve os de antes no fi
 o Civil, no Wine (`ensaio.sh` da bancada da nuvem): ensaie lá antes de mandar o roteiro para um Civil com janela.
 
 O `ZZARRASTE` mexe no cursor: só com o computador parado e num Civil aberto para isso. Ele só clica e digita nas janelas
-deste Civil, e para na hora se alguém mexer no mouse. As opções do painel voltam ao que eram.
+deste Civil, e para na hora se alguém mexer no mouse. Antes de cada tecla confere de novo que a janela da frente é deste
+Civil e que o Windows o deixa mexer no cursor (com o mouse em outro computador, pelo Mouse Without Borders, não deixa): se
+não, para sem digitar. As opções do painel voltam ao que eram.

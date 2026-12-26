@@ -72,6 +72,12 @@ public sealed class Arraste
     private static Quadros? _quadros;
 
     internal static IDesenhoDoRoteiro Desenho { get; set; } = new NoCivil();
+
+    /// <summary>Quando o Panorama do Civil apareceu na tela (nulo = nao apareceu).</summary>
+    private static string? _panorama;
+
+    /// <summary>As janelas do Civil que estavam na tela quando o roteiro comecou.</summary>
+    private static readonly HashSet<string> NoComeco = new();
     internal static string Pasta { get; set; } = Path.Combine(Path.GetTempPath(), "viario-3d-tela");
 
     /// <summary>As partes que so usam o painel; servem tambem no ensaio.</summary>
@@ -218,10 +224,24 @@ public sealed class Arraste
         // Com o desenho parado, o plugin nao pode travar o documento de novo: sobraria um passo vazio no Undo.
         yield return Ms(1200);
         Diz("      da mudanca ate o desenho parado: " + Desenho.Travas());
+        OlharPanorama("depois de " + nome);
         Diz("      no fim de um comando:");
         foreach (Espera e in Desenho.Comando("ZZV3UVIU"))
             yield return e;
         Diz("      no comando: " + Desenho.Travas());
+    }
+
+    /// <summary>
+    /// O Panorama (Event Viewer) abre sozinho, por cima do desenho, quando o Civil registra um aviso: se apareceu, o
+    /// plugin fez o Civil reclamar de alguma coisa. Reprova uma vez so, com a foto da tela.
+    /// </summary>
+    private static void OlharPanorama(string quando)
+    {
+        if (_panorama is not null || Janelas.Com("panorama") is not { } janela)
+            return;
+        _panorama = $"apareceu {quando}: {janela}";
+        Passo("O Civil nao abriu o Panorama (Event Viewer) por cima do desenho", false, _panorama);
+        FotoDaTela("panorama");
     }
 
     // ------------------------------------------------------------------
@@ -965,6 +985,9 @@ public sealed class Arraste
 
         internal static SW.Rect Livre => _livre;
 
+        /// <summary>Se outra janela esta por cima deste ponto da area de desenho; nulo se nao, senao a classe dela.</summary>
+        internal static string? PorCima(SW.Point naTela) => Mao.Debaixo(naTela) is IntPtr h && h != _janela ? Mao.Classe(h) : null;
+
         private static void Ouvir(object sender, PointMonitorEventArgs e) => _lido = new V2(e.Context.RawPoint.X, e.Context.RawPoint.Y);
 
         private static SW.Point Em(V2 p) => new(_x0 + (_kx * p.X), _y0 + (_ky * p.Y));
@@ -1120,8 +1143,24 @@ public sealed class Arraste
             // Tres pixels para dentro da moldura: o que a conta do lugar do rotulo pode errar.
             const int dentro = 3;
             SW.Point o = Planta.NaTela(r.Ponto);
-            int largura = (int)Math.Round(r.Largura), altura = (int)Math.Round(r.Altura);
-            using System.Drawing.Bitmap b = Pixels((int)Math.Round(o.X + r.X), (int)Math.Round(o.Y - r.Y) - altura, largura, altura);
+            int inteira = (int)Math.Round(r.Largura), altura = (int)Math.Round(r.Altura), x0 = (int)Math.Round(o.X + r.X), y0 = (int)Math.Round(o.Y - r.Y) - altura;
+
+            // So a parte do rotulo que esta mesmo sobre a area de desenho: outra janela por cima dele nao e defeito dele.
+            int largura = inteira;
+            string? tapado = null;
+            for (int x = 0; x < inteira && tapado is null; x += 4)
+            {
+                if (Planta.PorCima(new SW.Point(x0 + x, y0 + (altura / 2))) is string classe)
+                    (largura, tapado) = (x, classe);
+            }
+
+            if (largura < 100)
+            {
+                Passo(passo, false, $"\"{r.Texto}\", caixa de {inteira}x{altura} px, so {largura} px a vista (o resto debaixo de {tapado})");
+                return;
+            }
+
+            using System.Drawing.Bitmap b = Pixels(x0, y0, largura, altura);
             int claros = 0, letra = 0, desenho = 0, total = 0, primeira = int.MaxValue, ultima = -1;
             long vermelho = 0, verde = 0, azul = 0;
             for (int x = dentro; x < largura - dentro; x++)
@@ -1148,10 +1187,12 @@ public sealed class Arraste
                 }
             }
 
+            // Com parte dele debaixo de outra janela, a folga da direita nao da para ver.
             int esquerda = letra == 0 ? 0 : primeira, direita = letra == 0 ? 0 : largura - 1 - ultima;
             string fundo = claros == 0 ? "nenhum pixel claro" : $"fundo {vermelho / claros},{verde / claros},{azul / claros} em {100 * claros / total}% dos pixels";
-            Passo(passo, claros >= 0.55 * total && desenho <= 0.01 * total && letra >= 40 && esquerda >= 4 && direita >= 4,
-                $"\"{r.Texto}\", caixa de {largura}x{altura} px, {fundo}, {letra} pixels de letra com {esquerda} px livres a esquerda e {direita} a direita, {desenho} pixels do desenho aparecendo");
+            Passo(passo, claros >= 0.55 * total && desenho <= 0.01 * total && letra >= 40 && esquerda >= 4 && (direita >= 4 || tapado is not null),
+                $"\"{r.Texto}\", caixa de {inteira}x{altura} px, {fundo}, {letra} pixels de letra com {esquerda} px livres a esquerda e {direita} a direita, {desenho} pixels do desenho aparecendo" +
+                (tapado is null ? "" : $"; so os {largura} px da esquerda estao a vista (o resto debaixo de {tapado}): a folga da direita nao foi conferida"));
         }
         catch (System.Exception ex)
         {
@@ -1265,9 +1306,33 @@ public sealed class Arraste
             AcApp.DocumentManager.DocumentLockModeChanged += (_, e) =>
             {
                 if (e.Document == doc)
-                    _travas.Add($"{_relogio.ElapsedMilliseconds} ms \"{e.GlobalCommandName}\" {e.MyPreviousMode}>{e.MyCurrentMode}");
+                    _travas.Add($"{_relogio.ElapsedMilliseconds} ms \"{e.GlobalCommandName}\" {e.MyPreviousMode}>{e.MyCurrentMode}" + (e.GlobalCommandName.Length == 0 ? " por " + Quem() : ""));
             };
             _fundo = Fundo();
+        }
+
+        /// <summary>
+        /// Quem pediu a trava fora de um comando: os metodos .NET por baixo do pedido, do mais de dentro para fora. Sem
+        /// nenhum do plugin na lista, a trava veio do proprio AutoCAD ou do Civil.
+        /// </summary>
+        private static string Quem()
+        {
+            List<string> nomes = new();
+            foreach (System.Diagnostics.StackFrame quadro in new System.Diagnostics.StackTrace(1, false).GetFrames())
+            {
+                if (quadro.GetMethod() is not { DeclaringType: Type tipo } metodo || tipo == typeof(NoCivil) || tipo.DeclaringType == typeof(NoCivil))
+                    continue;
+
+                // Lambdas e iteradores levam o nome da classe em que foram escritos.
+                string nome = (tipo.Name.StartsWith('<') && tipo.DeclaringType is Type de ? de.Name : tipo.Name) + "." + metodo.Name;
+                if (tipo.Namespace?.StartsWith("System", StringComparison.Ordinal) == true || nomes.LastOrDefault() == nome)
+                    continue;
+                nomes.Add(nome);
+                if (nomes.Count == 8)
+                    break;
+            }
+
+            return nomes.Count == 0 ? "codigo que nao e .NET" : string.Join(" < ", nomes);
         }
 
         /// <summary>Quando a conferencia de fundo das elevacoes rodou pela ultima vez (passou do "nada mudou").</summary>
@@ -1340,6 +1405,14 @@ public sealed class Arraste
             Passo("Nenhuma janela por cima da vista 3D", porCima.Count == 0, string.Join(", ", porCima));
             Planta.Procurar();
             Passo("Ha area de desenho livre ao lado do painel", Planta.Livre.Width >= 400 && Planta.Livre.Height >= 400, $"{Planta.Livre}");
+
+            // O Panorama aberto antes de qualquer mudanca nao e do roteiro: fica dito, e nao e cobrado de novo.
+            Janelas.Janela? panorama = Janelas.Com("panorama");
+            Passo("O Panorama (Event Viewer) do Civil esta fechado no comeco", panorama is null, panorama?.ToString() ?? "");
+            _panorama = panorama is null ? null : "ja estava aberto no comeco";
+            List<Janelas.Janela> janelas = Janelas.DeCima();
+            NoComeco.UnionWith(janelas.Select(j => j.Classe + " " + j.Titulo));
+            Diz("      janelas do Civil na tela: " + string.Join("; ", janelas));
             string V(string nome) => $"{nome} {Convert.ToString(AcApp.GetSystemVariable(nome), Inv)}";
             Diz($"      plugin {PluginVersions.Plugin}, escala da tela {WM.VisualTreeHelper.GetDpi(P!).DpiScaleX.ToString("0.##", Inv)}, desenho {d}, painel {Mao.Janela(JanelaDoPainel)}, " +
                 $"vista 3D {Vista.ActualWidth:0}x{Vista.ActualHeight:0}, {string.Join(", ", new[] { "OSMODE", "AUTOSNAP", "ORTHOMODE", "SNAPMODE", "DYNMODE", "GRIPS", "PICKFIRST", "_VERNUM" }.Select(V))}");
@@ -1450,7 +1523,10 @@ public sealed class Arraste
 
         string[] so = (Environment.GetEnvironmentVariable("ZZPARTES") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Calado = true;
+        _panorama = null;
+        NoComeco.Clear();
         Compasso.ACada = Bateu;
+        Compasso.AoFechar = parte => OlharPanorama("ate o fim da parte " + parte);
         Compasso.Tocar(NoPainel.Concat(EmPlanta).Where(p => so.Length == 0 || p.Nome == "ABRIR" || so.Contains(p.Nome, StringComparer.OrdinalIgnoreCase)), 20 * 60000, Limpar, Terminar);
     }
 
@@ -1459,9 +1535,16 @@ public sealed class Arraste
         Limpar();
         if (motivo is not null)
             Passo("Roteiro inteiro", false, motivo);
+        OlharPanorama("no fim do roteiro");
+        if (_panorama is null)
+            Passo("O Civil nao abriu o Panorama (Event Viewer) por cima do desenho", true, "nenhuma janela com esse nome na tela ate o fim");
+        List<string> novas = Janelas.DeCima().Where(j => !NoComeco.Contains(j.Classe + " " + j.Titulo)).Select(j => j.ToString()).ToList();
+        if (NoComeco.Count > 0 && novas.Count > 0)
+            Diz("      janelas do Civil que nao estavam na tela no comeco: " + string.Join("; ", novas));
         Teste3D.Gravar("ARRASTE");
         PluginLog.Novo -= Ouviu;
         Compasso.ACada = null;
+        Compasso.AoFechar = null;
         Calado = false;
 
         Devolver();

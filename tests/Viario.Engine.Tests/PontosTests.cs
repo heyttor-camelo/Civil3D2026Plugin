@@ -403,4 +403,35 @@ public class PontosTests
         Assert.Null(ViarioPontos.OuNada(Pontos(100, 1, (-10, 0), (0, 0), (10, 0))));
         Assert.Same(justo, ViarioPontos.OuNada(justo));
     }
+
+    /// <summary>
+    /// Um ponto solto 3 mm antes do meio do alargamento arredonda para zero com o sinal de menos: o texto gravado no
+    /// desenho tem de ser o mesmo "0" de quem soltou 3 mm depois.
+    /// </summary>
+    [Theory]
+    [InlineData(-0.003)]
+    [InlineData(0.003)]
+    public void Ponto_no_meio_e_gravado_como_zero_sem_sinal(double u)
+    {
+        ViarioResult rede = Rede(Reta("A", 0, 0, 200, 0));
+        AxisEvent novo = ViarioPontos.Mover(ViarioPontos.Pegar(rede, new V2(50, Face), 0.5, 1)!, u, 3.65);
+        Assert.EndsWith(";E;-10:0|0:3.65|10:0", novo.Serialize());
+        Assert.Equal(0L, BitConverter.DoubleToInt64Bits(novo.Pontos[1].U));
+
+        // Eixo invertido: o ponto do meio continua em zero. E o "-0" de um desenho antigo e lido como zero.
+        AxisEvent inverso = novo.Clone();
+        inverso.Inverter(200);
+        Assert.EndsWith(";E;-10:0|0:3.65|10:0", inverso.Serialize());
+        AxisEvent antigo = AxisEvent.Parse(novo.Serialize().Replace("|0:3.65|", "|-0:3.65|"))!;
+        Assert.Equal(0L, BitConverter.DoubleToInt64Bits(antigo.Pontos[1].U));
+        Assert.Equal(novo.Serialize(), antigo.Serialize());
+    }
+
+    /// <summary>A transicao da superelevacao tambem nao grava "-0".</summary>
+    [Fact]
+    public void Numeros_gravados_nunca_saem_como_zero_negativo()
+    {
+        AxisEvent super = new() { Kind = AxisEventKind.Superelevacao, S = 100, Side = 1, Width = 60, Taxa = 0.04, Entrada = new TransicaoSuper(-0.001, 41) };
+        Assert.DoesNotContain("-0", super.Serialize().Replace("-0.", ""));
+    }
 }

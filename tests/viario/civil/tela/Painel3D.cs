@@ -153,8 +153,46 @@ public sealed class Painel3D
             return vezes == 0 && parado.ElapsedMilliseconds > 5000;
         }, 8000, () => $"vista refeita {vezes} vez(es); CPU do Civil {(Process.GetCurrentProcess().TotalProcessorTime - cpu).TotalMilliseconds / parado.ElapsedMilliseconds * 100:0}% de um nucleo"));
 
+        // O mesmo com o relogio deste roteiro parado: cada batida dele (200 por segundo) acorda o Idle do AutoCAD, e a
+        // conta de cima mede tambem o que os modulos fazem a cada Idle. Esta mede o Civil quieto de verdade.
+        bool medido = false;
+        string quieto = "";
+        Fila.Enqueue(new Etapa("Parado 5 s com o relogio do roteiro parado", () =>
+        {
+            TimeSpan antes = Process.GetCurrentProcess().TotalProcessorTime;
+            Stopwatch relogio = Stopwatch.StartNew();
+            _timer!.Stop();
+            WT.DispatcherTimer volta = new() { Interval = TimeSpan.FromSeconds(5) };
+            volta.Tick += (_, _) =>
+            {
+                volta.Stop();
+                quieto = $"CPU do Civil {(Process.GetCurrentProcess().TotalProcessorTime - antes).TotalMilliseconds / relogio.ElapsedMilliseconds * 100:0}% de um nucleo em {relogio.ElapsedMilliseconds} ms";
+                medido = true;
+                _timer.Start();
+            };
+            volta.Start();
+        }, () => medido, 12000, () => quieto + "; " + CustoDoIdle()));
+
         _timer = new WT.DispatcherTimer(TimeSpan.FromMilliseconds(5), WT.DispatcherPriority.Background, Passo, WT.Dispatcher.CurrentDispatcher);
         _timer.Start();
+    }
+
+    /// <summary>Quanto custa uma volta do Idle do Viario com o desenho parado (media de 200 voltas).</summary>
+    private static string CustoDoIdle()
+    {
+        try
+        {
+            MethodInfo idle = typeof(ViarioSync).GetMethod("OnIdle", BindingFlags.Static | BindingFlags.NonPublic)!;
+            object?[] argumentos = { null, EventArgs.Empty };
+            Stopwatch relogio = Stopwatch.StartNew();
+            for (int i = 0; i < 200; i++)
+                idle.Invoke(null, argumentos);
+            return $"uma volta do Idle do Viario custa {(relogio.Elapsed.TotalMilliseconds / 200).ToString("0.000", CultureInfo.InvariantCulture)} ms";
+        }
+        catch (System.Exception ex)
+        {
+            return "Idle do Viario nao medido: " + (ex is TargetInvocationException { InnerException: System.Exception de } ? de.Message : ex.Message);
+        }
     }
 
     private static void Passo(object? sender, EventArgs e)

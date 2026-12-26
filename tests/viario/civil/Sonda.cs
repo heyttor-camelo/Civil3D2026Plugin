@@ -18,6 +18,7 @@ namespace Civil3D2026Plugin.Modules.Viario;
 /// NAO faz parte do plugin (ver README desta pasta). Ordem, num desenho novo:
 /// ZZSONDASURFACE, ZZSONDACRIAR, ZZSONDAMEXER, ZZSONDATROCAR, ZZSONDALER, U, ZZSONDALER, ZZV3DMONTAR, ZZSONDAPERFIL.
 /// ZZSONDATEMPO mede sozinho, em qualquer desenho, o jeito mais rapido de lancar redes grandes.
+/// ZZSONDAPASSOS, tambem sozinho, troca as operacoes passo a passo, do jeito antigo e do jeito do plugin.
 /// </summary>
 public sealed class SondaSurface
 {
@@ -470,6 +471,161 @@ public sealed class SondaSurface
         });
         Gravar("SONDA CRIAR");
     }
+
+    // ------------------------------------------------------------------
+    // Troca passo a passo
+    // ------------------------------------------------------------------
+
+    /// <summary>O retangulo em volta da rede sobre o qual os contornos entravam ate a 2.229.2.</summary>
+    private static Point3dCollection EmVolta(SuperficieDaRede r)
+    {
+        Box2 caixa = Box2.Empty;
+        foreach ((V2 p, _) in r.Pontos)
+            caixa = caixa.Add(p);
+        caixa = caixa.Inflate(1.0);
+        double z = r.Pontos[0].Z;
+        return new Point3dCollection
+        {
+            new Point3d(caixa.MinX, caixa.MinY, z), new Point3d(caixa.MaxX, caixa.MinY, z), new Point3d(caixa.MaxX, caixa.MaxY, z), new Point3d(caixa.MinX, caixa.MaxY, z)
+        };
+    }
+
+    /// <summary>Um triangulo pequeno dentro de cada contorno, como o plugin lanca.</summary>
+    private static Guid Apoio(CivilDb.TinSurface s, List<(V2 P, double Z)[]> sementes)
+    {
+        Point3dCollection pontos = new();
+        List<KeyValuePair<int, int>> lados = new();
+        foreach ((V2 P, double Z)[] semente in sementes)
+        {
+            int i = pontos.Count;
+            foreach ((V2 p, double z) in semente)
+                pontos.Add(new Point3d(p.X, p.Y, z));
+            lados.Add(new KeyValuePair<int, int>(i, i + 1));
+            lados.Add(new KeyValuePair<int, int>(i + 1, i + 2));
+            lados.Add(new KeyValuePair<int, int>(i + 2, i));
+        }
+
+        return s.DrawingObjectsDefinition.AddFrom3DFaces(pontos, lados, "SONDA APOIO").Guid;
+    }
+
+    /// <summary>
+    /// A troca das operacoes passo a passo, do jeito antigo (os contornos sobre um retangulo em volta da rede) e do
+    /// jeito do plugin (um triangulo pequeno dentro de cada contorno, e os pontos para a frente antes de ele sair):
+    /// tempo de cada passo, se a Surface ficou atrasada e quantos triangulos ela tem depois dele.
+    /// Com marcar (ZZSONDAEVENTOS, so com tela), cada passo vira uma linha no Event Viewer do Civil: as linhas que o
+    /// Civil puser entre elas dizem em qual passo ele registra "No triangles are enclosed by boundary". Ai roda uma
+    /// rede so (com contorno de fora, quadra, rua solta dentro dela e rua solta fora) e um jeito so, para as linhas
+    /// caberem numa foto do Panorama, e acaba com um aviso, para o Panorama abrir mesmo que o Civil nao registre nada.
+    /// </summary>
+    internal static void PassoAPasso(bool marcar, bool soAntigo = false)
+    {
+        AcadDb.Database db = Doc.Database;
+        (string, List<AxisInput>)[] redes = marcar
+            ? new[] { ("quadra, rua dentro e rua fora", Soltas()) }
+            : new[] { ("cruzamento", Cruzamento()), ("quadra, rua dentro e rua fora", Soltas()), ("grade 5x5", Grade(5)), ("grade 11x11", Grade(11)) };
+        foreach ((string rede, List<AxisInput> eixos) in redes)
+        {
+            SuperficieDaRede r = Montar(eixos);
+            List<(V2 P, double Z)[]>? sementes = r.Sementes();
+            Diz($"--- {rede}: {r.Pontos.Count} pontos, {r.Triangulos.Count} triangulos, {r.Breaklines.Count} breaklines, {r.Contornos.Count} contornos" +
+                (sementes is null ? "; em algum contorno nao coube o triangulo de apoio" : ""));
+            foreach (bool novo in new[] { false, true })
+            {
+                if ((novo && sementes is null) || (marcar && novo == soAntigo))
+                    continue;
+                string jeito = novo ? "novo" : "antigo";
+                Parte($"{rede}, {jeito}", () =>
+                {
+                    using AcadDb.Transaction tr = db.TransactionManager.StartTransaction();
+                    CivilDb.TinSurface s = (CivilDb.TinSurface)tr.GetObject(CivilDb.TinSurface.Create(db, $"PASSOS {rede} {jeito}"), AcadDb.OpenMode.ForWrite);
+                    foreach (string vez in new[] { "criar", "trocar" })
+                    {
+                        long total = 0;
+                        void Passo(string nome, Action acao)
+                        {
+                            string titulo = $"{jeito}, {vez}: {nome}";
+                            if (marcar)
+                                CivilDb.Event.Log(CivilDb.Event.Type.Information, "SONDA", titulo);
+                            Stopwatch relogio = Stopwatch.StartNew();
+                            acao();
+                            long ms = relogio.ElapsedMilliseconds;
+                            total += ms;
+                            string estado;
+                            try
+                            {
+                                estado = $"atrasada {s.IsOutOfDate}, {s.GetTinProperties().NumberOfTriangles} triangulos, {s.Operations.Count} operacoes";
+                            }
+                            catch (System.Exception ex)
+                            {
+                                estado = ex.Message;
+                            }
+
+                            Diz($"  {titulo}: {ms} ms | {estado}");
+                        }
+
+                        // Com as marcas, um passo por contorno: o de fora e o de cada quadra podem responder diferente.
+                        void Contornos()
+                        {
+                            for (int i = 0; i < r.Contornos.Count; i++)
+                            {
+                                ContornoDaRede c = r.Contornos[i];
+                                SurfaceBoundaryType tipo = c.Furo ? SurfaceBoundaryType.Hide : i == 0 ? SurfaceBoundaryType.Outer : SurfaceBoundaryType.Show;
+                                Point2dCollection lista = new();
+                                foreach (V2 p in c.Pontos.Append(c.Pontos[0]))
+                                    lista.Add(new Point2d(p.X, p.Y));
+                                string nome = $"{Contorno} {i + 1}";
+                                void Um() => s.BoundariesDefinition.AddBoundaries(lista, 1.0, tipo, false).Name = nome;
+                                if (marcar)
+                                    Passo($"contorno {i + 1} ({tipo})", Um);
+                                else
+                                    Um();
+                            }
+                        }
+
+                        if (s.Operations.Count > 0)
+                        {
+                            Passo("tira as operacoes, da ultima para a primeira", () =>
+                            {
+                                for (int i = s.Operations.Count - 1; i >= 0; i--)
+                                    s.Operations.RemoveAt(i);
+                            });
+                            Passo("Rebuild sem nada", s.Rebuild);
+                        }
+
+                        Guid provisoria = Guid.Empty;
+                        Passo(novo ? "apoio (um triangulo dentro de cada contorno)" : "retangulo em volta", () => provisoria = novo ? Apoio(s, sementes!) : s.AddVertices(EmVolta(r)).Guid);
+                        if (marcar)
+                            Contornos();
+                        else
+                            Passo("contornos", Contornos);
+                        Passo("pontos", () => LancarPontos(s, r, Dados.FacesBreaklines, 0));
+                        if (novo)
+                        {
+                            Passo("pontos para a frente", () => s.Operations[s.Operations.Count - 1].MoveToTop());
+                            Passo("tira o apoio", () => s.Operations.Remove(provisoria));
+                        }
+                        else
+                        {
+                            Passo("tira o retangulo", () => s.Operations.Remove(provisoria));
+                            Passo("pontos para a frente", () => s.Operations[s.Operations.Count - 1].MoveToTop());
+                        }
+
+                        Passo("Rebuild", s.Rebuild);
+                        Diz($"  {jeito}, {vez}: {total} ms ao todo | {Comparar(s, r, 0)}");
+                    }
+
+                    tr.Abort();
+                });
+            }
+        }
+
+        if (marcar)
+            CivilDb.Event.Log(CivilDb.Event.Type.Warning, "SONDA", "fim da sonda (aviso de proposito, para o Panorama abrir)");
+        Gravar(marcar ? "SONDA EVENTOS" : "SONDA PASSOS");
+    }
+
+    [CommandMethod("ZZSONDAPASSOS")]
+    public void Passos() => PassoAPasso(false);
 
     /// <summary>Edicao que o usuario poderia fazer por cima: sobe 0,25.</summary>
     [CommandMethod("ZZSONDAMEXER")]

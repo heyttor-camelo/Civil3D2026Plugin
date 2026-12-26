@@ -189,6 +189,44 @@ public class SuperficieTests
         }
     }
 
+    /// <summary>
+    /// A semente de cada contorno, que e o que ele cerca no Civil antes de os pontos da rede entrarem: inteira dentro
+    /// dele, longe de todos os contornos e das outras sementes; por fora da via, dentro de um triangulo so da malha e
+    /// na elevacao dele (nao cruza breakline nenhuma); numa quadra, fora da via.
+    /// </summary>
+    private static void ConfereSementes(SuperficieDaRede s, Tin tin)
+    {
+        List<(V2 P, double Z)[]>? sementes = s.Sementes();
+        Assert.NotNull(sementes);
+        Assert.Equal(s.Contornos.Count, sementes!.Count);
+        for (int i = 0; i < sementes.Count; i++)
+        {
+            ContornoDaRede c = s.Contornos[i];
+            (V2 P, double Z)[] semente = sementes[i];
+            Assert.Equal(3, semente.Length);
+            Assert.True(Math.Abs(V2.Cross(semente[1].P - semente[0].P, semente[2].P - semente[0].P)) > 5e-4, $"semente {i} sem area");
+            foreach ((V2 p, double z) in semente)
+            {
+                Assert.True(c.Dentro(p), $"semente {i} fora do contorno dela");
+                Assert.All(s.Contornos, outro => Assert.True(outro.Livre(p, 0.01), $"semente {i} encostada num contorno"));
+                if (c.Furo)
+                    Assert.Null(tin.Elevacao(p));
+                else
+                    Assert.Equal(tin.Elevacao(p)!.Value, z, 3);
+            }
+
+            if (!c.Furo)
+            {
+                // Os tres cantos dentro do mesmo triangulo da malha, com folga.
+                Assert.Contains(s.Triangulos, t => semente.All(x => new[] { (t.A, t.B), (t.B, t.C), (t.C, t.A) }.All(l =>
+                    V2.Cross(s.Pontos[l.Item2].P - s.Pontos[l.Item1].P, x.P - s.Pontos[l.Item1].P) / V2.Dist(s.Pontos[l.Item1].P, s.Pontos[l.Item2].P) > 0.01)));
+            }
+
+            for (int j = 0; j < i; j++)
+                Assert.True(V2.Dist(semente[0].P, sementes[j][0].P) > 0.3, $"sementes {j} e {i} juntas");
+        }
+    }
+
     private static double AreaDaVia(ViarioMalha m)
     {
         double area = 0;
@@ -245,6 +283,37 @@ public class SuperficieTests
         Assert.Null(tin.Elevacao(new V2(80, 30)));
         Assert.NotNull(tin.Elevacao(new V2(80, 60)));
         Assert.NotNull(tin.Elevacao(new V2(80, 0)));
+        ConfereSementes(s, tin);
+    }
+
+    /// <summary>
+    /// Sem triangulo nenhum dentro dele, o contorno faz o Civil registrar um aviso no Event Viewer e abrir o Panorama.
+    /// A semente e esse triangulo; onde ela nao cabe, a Surface vai pelo caminho direto (os pontos antes dos contornos).
+    /// </summary>
+    [Fact]
+    public void Semente_do_contorno_fica_dentro_dele_e_nao_existe_onde_nao_cabe()
+    {
+        ContornoDaRede Quadra(params (double X, double Y)[] p) => new(true, p.Select(x => new V2(x.X, x.Y)).ToList(), 0);
+
+        // Nos dois sentidos, e numa quadra em L: sempre do lado de dentro.
+        foreach (ContornoDaRede c in new[]
+                 {
+                     Quadra((0, 0), (0, 60), (100, 60), (100, 0)), Quadra((0, 0), (100, 0), (100, 60), (0, 60)),
+                     Quadra((0, 0), (0, 60), (30, 60), (30, 20), (100, 20), (100, 0)), Quadra((500000, 8000000), (500000, 8000001), (500001.2, 8000001), (500001.2, 8000000))
+                 })
+        {
+            V2[]? s = c.Semente();
+            Assert.NotNull(s);
+            Assert.All(s!, p => Assert.True(c.Dentro(p) && c.Livre(p, 0.02)));
+        }
+
+        // Tira de 4 cm: nao cabe.
+        Assert.Null(Quadra((0, 0), (0, 0.04), (10, 0.04), (10, 0)).Semente());
+        Assert.Null(Quadra((0, 0), (1, 0)).Semente());
+
+        // Uma rua so, sem quadra: a semente do contorno de fora sai de um triangulo da malha.
+        (_, SuperficieDaRede rua) = Montar(new List<AxisInput> { Reta("A", 0, 0, 100, 0, Coletora) });
+        ConfereSementes(rua, new Tin(rua));
     }
 
     [Fact]
@@ -282,6 +351,7 @@ public class SuperficieTests
 
             Tin tin = new(s);
             Assert.Equal(0, tin.T.Falhas);
+            ConfereSementes(s, tin);
             soldados += tin.Soldados;
             cruzadas += tin.Cruzadas;
             cortados += tin.Cortados;

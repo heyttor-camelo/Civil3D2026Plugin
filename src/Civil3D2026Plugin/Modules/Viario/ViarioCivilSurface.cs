@@ -19,8 +19,8 @@ internal static class ViarioCivilSurface
     public const string LayerSurface = "VIARIO-C3D-SURFACE";
     public const string NomePadrao = "VIARIO - Projeto";
 
-    /// <summary>Nomes das nossas operacoes.</summary>
-    private const string Pontos = "VIARIO - pontos e breaklines", Contorno = "VIARIO - contorno";
+    /// <summary>Nomes das nossas operacoes. O apoio so existe enquanto as outras sao trocadas.</summary>
+    private const string Pontos = "VIARIO - pontos e breaklines", Contorno = "VIARIO - contorno", Apoio = "VIARIO - apoio provisorio";
 
     /// <summary>
     /// Se e a Surface da rede. Uma copia dela leva a mesma marca com o handle da original: essa e do usuario, e o
@@ -32,7 +32,7 @@ internal static class ViarioCivilSurface
 
     /// <summary>Operacao lancada pelo plugin (as outras sao do usuario).</summary>
     public static bool Nossa(CivilDb.SurfaceOperation op) =>
-        (op is CivilDb.SurfaceOperationAddDrawingObject d && d.Description == Pontos) ||
+        (op is CivilDb.SurfaceOperationAddDrawingObject d && (d.Description == Pontos || d.Description == Apoio)) ||
         (op is CivilDb.SurfaceOperationAddBoundary b && b.Name.StartsWith(Contorno, StringComparison.Ordinal));
 
     /// <summary>A Surface da rede neste desenho (nulo = nao gravada).</summary>
@@ -103,57 +103,60 @@ internal static class ViarioCivilSurface
     // ------------------------------------------------------------------
 
     /// <summary>
-    /// Troca as nossas operacoes. Os contornos entram com a Surface ainda vazia (so um retangulo em volta) e os pontos
-    /// por ultimo, passando para a frente deles: o Civil recorta a Surface a cada contorno lancado, e em rede grande
-    /// isso custa muito mais do que os pontos. Se esse caminho falhar, vai pelo direto. Devolve se ela saiu como a malha.
+    /// Troca as nossas operacoes. O Civil recorta a Surface a cada contorno lancado, e em rede grande isso custa muito
+    /// mais do que os pontos: por isso os contornos entram antes, sobre um apoio provisorio (um triangulo pequeno
+    /// dentro de cada um), e os pontos por ultimo, passando para a frente deles antes de o apoio sair.
+    ///
+    /// Em nenhum passo, nem na volta do U, um contorno fica numa Surface sem triangulo dentro dele: o Civil registraria
+    /// "No triangles are enclosed by boundary" no Event Viewer e abriria o Panorama por cima do desenho a cada mudanca
+    /// da rede. Vale para a ordem de tudo aqui: contorno so entra depois do que ele cerca e so sai antes.
+    ///
+    /// Se esse caminho falhar, vai pelo direto. Devolve se ela saiu como a malha.
     /// </summary>
     private static bool Lancar(CivilDb.TinSurface s, SuperficieDaRede rede)
     {
-        foreach (bool vazia in new[] { true, false })
+        List<(V2 P, double Z)[]>? sementes = rede.Sementes();
+        if (sementes is null)
+            PluginLog.Diag("Viario", "Surface da rede: um contorno nao tem lugar para o apoio; vai pelo caminho direto.");
+        foreach (bool comApoio in new[] { true, false })
         {
+            if (comApoio && sementes is null)
+                continue;
             Tirar(s);
-            int doUsuario = s.Operations.Count;
+            List<Guid> doUsuario = Enumerable.Range(0, s.Operations.Count).Select(i => s.Operations[i].Guid).ToList();
             try
             {
-                List<Guid> nossas = new();
-                if (vazia)
+                if (comApoio)
                 {
-                    CivilDb.SurfaceOperation retangulo = s.AddVertices(EmVolta(rede));
-                    Guid dele = retangulo.Guid;
-                    try
-                    {
-                        nossas.AddRange(LancarContornos(s, rede));
-                        nossas.Insert(0, LancarPontos(s, rede));
-                    }
-                    finally
-                    {
-                        s.Operations.Remove(dele);
-                    }
+                    Guid apoio = LancarApoio(s, sementes!);
+                    LancarContornos(s, rede);
+                    s.Operations[LancarPontos(s, rede)].MoveToTop();
+                    s.Operations.Remove(apoio);
                 }
                 else
                 {
-                    nossas.Add(LancarPontos(s, rede));
-                    nossas.AddRange(LancarContornos(s, rede));
+                    LancarPontos(s, rede);
+                    LancarContornos(s, rede);
                 }
 
-                // Na ordem delas e antes das do usuario: a ultima vai para o topo, uma por vez. Sem nada do usuario, os
-                // contornos ja estao em ordem e so os pontos sobem.
-                foreach (Guid op in doUsuario > 0 ? nossas.AsEnumerable().Reverse() : vazia ? nossas.Take(1) : Enumerable.Empty<Guid>())
-                    s.Operations[op].MoveToTop();
+                // O que e do usuario fica depois das nossas, na ordem em que estava.
+                foreach (Guid op in doUsuario)
+                    s.Operations[op].MoveToBottom();
                 if (s.HasSnapshot)
                     s.RebuildSnapshot();
                 s.Rebuild();
-                if (doUsuario > 0)
+                if (doUsuario.Count > 0)
                     return true;
 
                 int n = s.GetTinProperties().NumberOfTriangles;
                 if (n != rede.Triangulos.Count)
-                    PluginLog.Diag("Viario", $"Surface da rede: {n} triangulos no Civil, {rede.Triangulos.Count} na malha{(vazia ? "" : " (caminho direto)")}.");
+                    PluginLog.Diag("Viario", $"Surface da rede: {n} triangulos no Civil, {rede.Triangulos.Count} na malha{(comApoio ? "" : " (caminho direto)")}.");
                 if (Math.Abs(n - rede.Triangulos.Count) <= rede.Triangulos.Count / 20)
                     return true;
             }
-            catch (System.Exception ex) when (vazia)
+            catch (System.Exception ex) when (comApoio)
             {
+                // O que ficou pela metade sai na volta seguinte (Tirar), os contornos antes do apoio.
                 PluginLog.Aviso("Viario", "Surface da rede, caminho rapido: " + ex.Message);
             }
         }
@@ -161,7 +164,10 @@ internal static class ViarioCivilSurface
         return false;
     }
 
-    /// <summary>Tira as nossas operacoes e deixa a Surface so com o que e do usuario.</summary>
+    /// <summary>
+    /// Tira as nossas operacoes, da ultima para a primeira (os contornos antes dos pontos que eles cercam), e deixa a
+    /// Surface so com o que e do usuario.
+    /// </summary>
     private static void Tirar(CivilDb.TinSurface s)
     {
         bool tirou = false;
@@ -178,17 +184,22 @@ internal static class ViarioCivilSurface
             s.Rebuild();
     }
 
-    private static Point3dCollection EmVolta(SuperficieDaRede rede)
+    /// <summary>O apoio provisorio dos contornos: os tres cantos e os tres lados da semente de cada um.</summary>
+    private static Guid LancarApoio(CivilDb.TinSurface s, List<(V2 P, double Z)[]> sementes)
     {
-        Box2 caixa = Box2.Empty;
-        foreach ((V2 p, _) in rede.Pontos)
-            caixa = caixa.Add(p);
-        caixa = caixa.Inflate(1.0);
-        double z = rede.Pontos[0].Z;
-        return new Point3dCollection
+        Point3dCollection pontos = new();
+        List<KeyValuePair<int, int>> lados = new();
+        foreach ((V2 P, double Z)[] semente in sementes)
         {
-            new Point3d(caixa.MinX, caixa.MinY, z), new Point3d(caixa.MaxX, caixa.MinY, z), new Point3d(caixa.MaxX, caixa.MaxY, z), new Point3d(caixa.MinX, caixa.MaxY, z)
-        };
+            int i = pontos.Count;
+            foreach ((V2 p, double z) in semente)
+                pontos.Add(new Point3d(p.X, p.Y, z));
+            lados.Add(new KeyValuePair<int, int>(i, i + 1));
+            lados.Add(new KeyValuePair<int, int>(i + 1, i + 2));
+            lados.Add(new KeyValuePair<int, int>(i + 2, i));
+        }
+
+        return s.DrawingObjectsDefinition.AddFrom3DFaces(pontos, lados, Apoio).Guid;
     }
 
     private static Guid LancarPontos(CivilDb.TinSurface s, SuperficieDaRede rede)

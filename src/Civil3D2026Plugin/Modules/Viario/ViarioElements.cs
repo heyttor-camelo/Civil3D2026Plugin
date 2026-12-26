@@ -103,7 +103,9 @@ internal sealed class AxisEvent
     public AxisEvent ComPontos(IEnumerable<PontoBordo> pontos)
     {
         AxisEvent e = Clone();
-        e.Pontos = pontos.OrderBy(p => p.U).ToList();
+
+        // Sem o zero negativo que sobra de arredondar -0.003: ele seria gravado como "-0".
+        e.Pontos = pontos.Select(p => p.U == 0.0 ? p with { U = 0.0 } : p).OrderBy(p => p.U).ToList();
         e.Width = e.Pontos.Count == 0 ? 0 : e.Pontos.Max(p => p.Largura);
         e.Length = e.Pontos.Count == 0 ? 0 : e.Pontos[^1].U - e.Pontos[0].U;
         return e;
@@ -134,10 +136,15 @@ internal sealed class AxisEvent
         if (Kind != AxisEventKind.Pontos)
             return;
         Side = -Side;
-        Pontos = Pontos.Reverse().Select(p => p with { U = -p.U }).ToList();
+        Pontos = Pontos.Reverse().Select(p => p with { U = 0.0 - p.U }).ToList();
     }
 
-    private static string N(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
+    /// <summary>Numero para gravar ou mostrar. Um valor negativo que arredonda para zero sairia "-0".</summary>
+    private static string N(double v, string formato = "0.####")
+    {
+        string texto = v.ToString(formato, CultureInfo.InvariantCulture);
+        return texto == "-0" ? "0" : texto;
+    }
 
     public string Serialize()
     {
@@ -146,13 +153,12 @@ internal sealed class AxisEvent
             "EV1", Kind.ToString(), N(S), Dir.ToString(CultureInfo.InvariantCulture),
             Side.ToString(CultureInfo.InvariantCulture), N(Width), N(Length), N(Taper), N(Gap), Smooth ? "1" : "0", N(TaperIn)
         });
-        static string T(TransicaoSuper? t) => t is TransicaoSuper x ? string.Create(CultureInfo.InvariantCulture, $"{x.Fora:0.##}:{x.Dentro:0.##}") : "";
+        static string T(TransicaoSuper? t) => t is TransicaoSuper x ? N(x.Fora, "0.##") + ":" + N(x.Dentro, "0.##") : "";
         return Kind switch
         {
             AxisEventKind.Superelevacao => texto + ";" + N(Taxa) + ";" + T(Entrada) + ";" + T(Saida),
             AxisEventKind.Pontos => texto + ";" + (Preso ? "N" : "E") + ";" +
-                string.Join("|", Pontos.Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.U:0.##}:{p.Largura:0.###}") +
-                    (p.Raio == RaioDoPonto ? "" : string.Create(CultureInfo.InvariantCulture, $":{p.Raio:0.##}")))),
+                string.Join("|", Pontos.Select(p => N(p.U, "0.##") + ":" + N(p.Largura, "0.###") + (p.Raio == RaioDoPonto ? "" : ":" + N(p.Raio, "0.##")))),
             _ => texto
         };
     }
@@ -163,7 +169,8 @@ internal sealed class AxisEvent
         if (p.Length < 10 || p[0] != "EV1" || !Enum.TryParse(p[1], out AxisEventKind kind))
             return null;
 
-        static double D(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : 0.0;
+        // "-0", gravado por versoes antigas, e lido como zero.
+        static double D(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v != 0.0 ? v : 0.0;
         static int I(string s) => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : 0;
 
         static TransicaoSuper? T(string s) => s.Split(':') is { Length: 2 } t ? new TransicaoSuper(D(t[0]), D(t[1])) : null;

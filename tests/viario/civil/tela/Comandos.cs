@@ -9,3 +9,4 @@ using Civil3D2026Plugin.Modules.Viario;
 [assembly: CommandClass(typeof(TesteGreide))]
 [assembly: CommandClass(typeof(Painel3D))]
 [assembly: CommandClass(typeof(Arraste))]
+[assembly: CommandClass(typeof(SondaEventos))]

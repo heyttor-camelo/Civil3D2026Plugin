@@ -218,10 +218,22 @@ internal static class Mao
         _direito = false;
     }
 
+    /// <summary>
+    /// Antes de cada tecla, o Windows tem de deixar o roteiro por o cursor onde ele esta. Com o mouse e o teclado
+    /// levados para outro computador (Mouse Without Borders) ou com a tela bloqueada ele recusa: a tecla iria parar em
+    /// outro lugar, e o roteiro para.
+    /// </summary>
+    private static bool TecladoAqui()
+    {
+        if (!GetCursorPos(out Ponto c) || !SetCursorPos(c.X, c.Y) || !GetCursorPos(out Ponto d) || d.X != c.X || d.Y != c.Y)
+            Parar("o Windows nao deixou conferir o cursor antes de uma tecla (mouse em outro computador ou tela bloqueada?)");
+        return Motivo is null;
+    }
+
     /// <summary>Uma tecla, para a janela que esta na frente, que tem de ser deste programa.</summary>
     internal static void Tecla(byte tecla)
     {
-        if (!Vigiar())
+        if (!Vigiar() || !TecladoAqui())
             return;
         if (!Nossa(GetForegroundWindow()))
         {
@@ -299,6 +311,69 @@ internal static class Mao
     }
 }
 
+/// <summary>
+/// As janelas deste programa que estao na tela: para ver se o Civil abriu alguma por conta propria. O Panorama (Event
+/// Viewer) abre sozinho quando o Civil registra um aviso, e fica por cima do desenho.
+/// </summary>
+internal static class Janelas
+{
+    private delegate bool Cada(IntPtr janela, IntPtr dado);
+
+    [DllImport("user32.dll")] private static extern bool EnumWindows(Cada cada, IntPtr dado);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr pai, Cada cada, IntPtr dado);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr janela);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr janela, StringBuilder texto, int tamanho);
+
+    internal sealed record Janela(IntPtr Handle, string Titulo, string Classe, SW.Rect Lugar)
+    {
+        public override string ToString() => $"\"{Titulo}\" ({Classe}) em {Lugar.X:0},{Lugar.Y:0},{Lugar.Width:0},{Lugar.Height:0}";
+    }
+
+    private static string Titulo(IntPtr janela)
+    {
+        StringBuilder texto = new(256);
+        return GetWindowText(janela, texto, texto.Capacity) > 0 ? texto.ToString() : "";
+    }
+
+    private static Janela? Vista(IntPtr h) =>
+        IsWindowVisible(h) && Mao.Janela(h) is { IsEmpty: false, Width: > 1, Height: > 1 } lugar ? new Janela(h, Titulo(h), Mao.Classe(h), lugar) : null;
+
+    /// <summary>As janelas de cima deste programa que estao visiveis.</summary>
+    internal static List<Janela> DeCima()
+    {
+        List<Janela> lista = new();
+        EnumWindows((h, _) =>
+        {
+            if (Mao.Nossa(h) && Vista(h) is Janela j)
+                lista.Add(j);
+            return true;
+        }, IntPtr.Zero);
+        return lista;
+    }
+
+    /// <summary>A primeira janela visivel deste programa, de cima ou dentro de outra, com este trecho no titulo.</summary>
+    internal static Janela? Com(string trecho)
+    {
+        Janela? achada = null;
+        bool Olha(IntPtr h, IntPtr dado)
+        {
+            if (Vista(h) is Janela j && j.Titulo.Contains(trecho, StringComparison.OrdinalIgnoreCase))
+                achada = j;
+            return achada is null;
+        }
+
+        foreach (Janela j in DeCima())
+        {
+            if (Olha(j.Handle, IntPtr.Zero))
+                EnumChildWindows(j.Handle, Olha, IntPtr.Zero);
+            if (achada is not null)
+                break;
+        }
+
+        return achada;
+    }
+}
+
 /// <summary>O que esperar antes do proximo passo; com o texto da falha, passar do limite reprova e encerra a parte.</summary>
 internal sealed record Espera(Func<bool> Pronto, int LimiteMs, string? Falha = null)
 {
@@ -330,6 +405,9 @@ internal static class Compasso
 
     /// <summary>Chamada a cada batida (conta os quadros da vista).</summary>
     internal static Action? ACada { get; set; }
+
+    /// <summary>Chamada no fim de cada parte, com o nome dela, antes de o bloco dela ir para o relatorio.</summary>
+    internal static Action<string>? AoFechar { get; set; }
 
     /// <param name="entrePartes">Deixa tudo livre para a parte seguinte, tenha a anterior acabado ou quebrado.</param>
     /// <param name="fim">Recebe o motivo quando o roteiro parou antes da hora.</param>
@@ -413,6 +491,7 @@ internal static class Compasso
         try
         {
             _parte?.Dispose();
+            AoFechar?.Invoke(_nome);
         }
         catch (System.Exception ex)
         {

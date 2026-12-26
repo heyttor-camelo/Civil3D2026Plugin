@@ -14,10 +14,80 @@ namespace Civil3D2026Plugin.Modules.Viario;
 // triangulo que o contorno corta, e por isso ele passa 5 mm fora da via; em volta
 // de uma quadra, so some o que fica inteiro dentro dele, e por isso ele entra
 // 1 mm na via.
+//
+// Um contorno que entra numa Surface sem nenhum triangulo dentro dele faz o Civil
+// registrar "No triangles are enclosed by boundary" no Event Viewer e abrir o
+// Panorama por cima do desenho. Por isso cada contorno leva uma semente: um
+// triangulo pequeno, inteiro dentro dele, para a Surface provisoria em que os
+// contornos entram antes dos pontos da rede.
 // =============================================================================
 
 /// <summary>Borda da via: por fora (furo = falso) ou em volta de uma quadra.</summary>
-internal sealed record ContornoDaRede(bool Furo, IReadOnlyList<V2> Pontos, double Area);
+internal sealed record ContornoDaRede(bool Furo, IReadOnlyList<V2> Pontos, double Area)
+{
+    /// <summary>Distancias do lado em que a semente e tentada, da maior para a menor (m).</summary>
+    private static readonly double[] Recuos = { 0.30, 0.12, 0.05 };
+
+    /// <summary>
+    /// Triangulo pequeno inteiro dentro do contorno, encostado no meio de um dos lados maiores dele. Nulo se nao couber
+    /// em nenhum.
+    /// </summary>
+    public V2[]? Semente()
+    {
+        int n = Pontos.Count;
+        if (n < 3)
+            return null;
+        foreach (int k in Enumerable.Range(0, n).OrderByDescending(i => V2.Dist(Pontos[i], Pontos[(i + 1) % n])).Take(8))
+        {
+            V2 a = Pontos[k], b = Pontos[(k + 1) % n], meio = (a + b) / 2.0, normal = (b - a).Unit().Left;
+            double lado = V2.Dist(a, b);
+            foreach (double recuo in Recuos)
+            {
+                if (lado < 4.0 * recuo)
+                    continue;
+                foreach (V2 centro in new[] { meio + (normal * recuo), meio - (normal * recuo) })
+                {
+                    if (Dentro(centro) && Livre(centro, 0.9 * recuo))
+                        return EmVolta(centro, 0.4 * recuo);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Triangulo de lados iguais com os cantos a essa distancia do centro.</summary>
+    public static V2[] EmVolta(V2 centro, double raio) =>
+        new[] { 90.0, 210.0, 330.0 }.Select(graus => centro + (V2.FromAngle(graus * Math.PI / 180.0) * raio)).ToArray();
+
+    /// <summary>Se o ponto fica dentro do contorno.</summary>
+    public bool Dentro(V2 p)
+    {
+        bool dentro = false;
+        for (int i = 0, j = Pontos.Count - 1; i < Pontos.Count; j = i++)
+        {
+            V2 a = Pontos[i], b = Pontos[j];
+            if ((a.Y > p.Y) != (b.Y > p.Y) && p.X < a.X + ((b.X - a.X) * (p.Y - a.Y) / (b.Y - a.Y)))
+                dentro = !dentro;
+        }
+
+        return dentro;
+    }
+
+    /// <summary>Se nenhum lado do contorno passa a menos que a distancia do ponto.</summary>
+    public bool Livre(V2 p, double distancia)
+    {
+        for (int i = 0; i < Pontos.Count; i++)
+        {
+            V2 a = Pontos[i], ab = Pontos[(i + 1) % Pontos.Count] - a;
+            double comprimento = V2.Dot(ab, ab), ao = comprimento < 1e-18 ? 0.0 : Math.Clamp(V2.Dot(p - a, ab) / comprimento, 0.0, 1.0);
+            if (V2.Dist(p, a + (ab * ao)) < distancia)
+                return false;
+        }
+
+        return true;
+    }
+}
 
 /// <summary>Resumo curto de uma lista de numeros (FNV-1a de 64 bits), que nao muda de uma sessao para outra.</summary>
 internal sealed class Impressao
@@ -121,6 +191,56 @@ internal sealed class SuperficieDaRede
         }
 
         return m.ToString();
+    }
+
+    /// <summary>
+    /// A semente de cada contorno, na ordem deles (um triangulo pequeno, inteiro dentro dele); nulo se em algum nao
+    /// couber. Por fora da via ela fica dentro de um triangulo da malha, na elevacao dele, e por isso nao cruza
+    /// breakline nenhuma quando os pontos da rede entram; numa quadra, encostada no meio de um dos lados maiores.
+    /// </summary>
+    public List<(V2 P, double Z)[]>? Sementes()
+    {
+        List<(V2 P, double Z)[]> sementes = new(Contornos.Count);
+        HashSet<int> usados = new();
+        foreach (ContornoDaRede c in Contornos)
+        {
+            (V2 P, double Z)[]? semente = c.Furo ? c.Semente()?.Select(p => (p, Pontos[0].Z)).ToArray() : NaVia(c, usados);
+            if (semente is null)
+                return null;
+            sementes.Add(semente);
+        }
+
+        return sementes;
+    }
+
+    /// <summary>
+    /// Semente no meio do primeiro triangulo da malha com folga para ela, dentro do contorno. Cada triangulo serve a um
+    /// contorno so (a via solta dentro de uma quadra tambem fica dentro do contorno de fora).
+    /// </summary>
+    private (V2 P, double Z)[]? NaVia(ContornoDaRede c, HashSet<int> usados)
+    {
+        double minX = c.Pontos.Min(p => p.X), maxX = c.Pontos.Max(p => p.X), minY = c.Pontos.Min(p => p.Y), maxY = c.Pontos.Max(p => p.Y);
+        for (int t = 0; t < Triangulos.Count; t++)
+        {
+            (int ia, int ib, int ic) = Triangulos[t];
+            (V2 a, double za) = Pontos[ia];
+            (V2 b, double zb) = Pontos[ib];
+            (V2 k, double zk) = Pontos[ic];
+            double la = V2.Dist(b, k), lb = V2.Dist(k, a), lc = V2.Dist(a, b), volta = la + lb + lc, dobro = V2.Cross(b - a, k - a);
+
+            // Raio do circulo que cabe dentro do triangulo: os da face do meio-fio (1 cm em planta) ficam de fora.
+            double raio = Math.Abs(dobro) / volta;
+            if (raio < 0.05)
+                continue;
+            V2 centro = ((a * la) + (b * lb) + (k * lc)) / volta;
+            if (centro.X < minX || centro.X > maxX || centro.Y < minY || centro.Y > maxY || usados.Contains(t) || !c.Dentro(centro))
+                continue;
+            usados.Add(t);
+            return ContornoDaRede.EmVolta(centro, Math.Min(0.12, raio / 2.0))
+                .Select(p => (p, za + ((zb - za) * V2.Cross(p - a, k - a) / dobro) + ((zk - za) * V2.Cross(b - a, p - a) / dobro))).ToArray();
+        }
+
+        return null;
     }
 
     private bool DaVia(int t) => t >= 0 && ViarioMalha.DaVia(_malha.Materiais[t]);
