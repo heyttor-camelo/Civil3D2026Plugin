@@ -66,6 +66,12 @@ internal static class ViarioCivilSuper
                 ? SuperelevationAttainmentRegionType.BeginingAttainmentRegion : SuperelevationAttainmentRegionType.EndingAttainmentRegion);
             Caimentos(estacas.GetCriticalStationAt(s, 0.005) ?? throw new InvalidOperationException($"estaca {s:0.00} nao gravada"), e.Esquerda, e.Direita);
         }
+
+        // Olha as curvas de novo, com as estacas ja no lugar. Depois da primeira superelevacao de um alinhamento, a
+        // primeira leitura delas fora daqui faz a API do Civil travar o desenho por conta propria (no construtor de
+        // SuperelevationCurveCollection) e deixa um passo a mais no Undo: quem so conferisse o alinhamento logo depois
+        // fazia a mudanca pedir dois U. Visto no teste com tela de 26/12/2026.
+        _ = al.SuperelevationCurves.Count;
     }
 
     /// <summary>
