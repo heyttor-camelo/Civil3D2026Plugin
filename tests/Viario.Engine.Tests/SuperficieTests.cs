@@ -47,7 +47,10 @@ public class SuperficieTests
         return (malha, SuperficieDaRede.De(malha));
     }
 
-    /// <summary>Do mesmo jeito que o Civil: so os pontos e as breaklines entram; o contorno decide o que aparece.</summary>
+    /// <summary>
+    /// Do mesmo jeito que o Civil: so os pontos e as breaklines entram, e os contornos decidem o que aparece. Outer e
+    /// Show so valem para o triangulo que nao e cortado por eles, e Hide tambem so tira o que fica inteiro dentro.
+    /// </summary>
     private sealed class Tin
     {
         private readonly SuperficieDaRede _s;
@@ -82,9 +85,10 @@ public class SuperficieTests
 
             // Lados dos contornos numa grade, para achar os que passam por perto de cada triangulo.
             const double lado = 5.0;
-            Dictionary<(int, int), List<(V2 A, V2 B)>> grade = new();
-            foreach (ContornoDaRede c in s.Contornos)
+            Dictionary<(int, int), List<(V2 A, V2 B, int Contorno)>> grade = new();
+            for (int qual = 0; qual < s.Contornos.Count; qual++)
             {
+                ContornoDaRede c = s.Contornos[qual];
                 for (int i = 0; i < c.Pontos.Count; i++)
                 {
                     V2 a = c.Pontos[i], b = c.Pontos[(i + 1) % c.Pontos.Count];
@@ -96,9 +100,9 @@ public class SuperficieTests
                         {
                             for (int y = (int)Math.Floor(Math.Min(p.Y, q.Y) / lado); y <= (int)Math.Floor(Math.Max(p.Y, q.Y) / lado); y++)
                             {
-                                if (!grade.TryGetValue((x, y), out List<(V2, V2)>? lista))
-                                    grade[(x, y)] = lista = new List<(V2, V2)>();
-                                lista.Add((p, q));
+                                if (!grade.TryGetValue((x, y), out List<(V2, V2, int)>? lista))
+                                    grade[(x, y)] = lista = new List<(V2, V2, int)>();
+                                lista.Add((p, q, qual));
                             }
                         }
                     }
@@ -112,32 +116,35 @@ public class SuperficieTests
                     continue;
                 (int a, int b, int c) = T.Triangulo(t);
                 V2 pa = T.Ponto(a), pb = T.Ponto(b), pc = T.Ponto(c);
-                bool dentro = Dentro((pa + pb + pc) / 3.0);
-                bool corta = false;
+                HashSet<int> cortam = new();
                 int x0 = (int)Math.Floor(Math.Min(pa.X, Math.Min(pb.X, pc.X)) / lado), x1 = (int)Math.Floor(Math.Max(pa.X, Math.Max(pb.X, pc.X)) / lado);
                 int y0 = (int)Math.Floor(Math.Min(pa.Y, Math.Min(pb.Y, pc.Y)) / lado), y1 = (int)Math.Floor(Math.Max(pa.Y, Math.Max(pb.Y, pc.Y)) / lado);
-                for (int x = x0; x <= x1 && !corta; x++)
+                for (int x = x0; x <= x1; x++)
                 {
-                    for (int y = y0; y <= y1 && !corta; y++)
+                    for (int y = y0; y <= y1; y++)
                     {
-                        if (grade.TryGetValue((x, y), out List<(V2 A, V2 B)>? lista))
-                            corta = lista.Any(l => Passa(l.A, l.B, pa, pb, pc));
+                        if (grade.TryGetValue((x, y), out List<(V2 A, V2 B, int Contorno)>? lista))
+                            cortam.UnionWith(lista.Where(l => !cortam.Contains(l.Contorno) && Passa(l.A, l.B, pa, pb, pc)).Select(l => l.Contorno));
                     }
                 }
 
-                if (corta && dentro)
+                V2 centro = (pa + pb + pc) / 3.0;
+                Visivel[t] = Dentro(centro, cortam);
+                if (Visivel[t] != Dentro(centro, new HashSet<int>()))
                     Cortados++;
-                Visivel[t] = dentro && !corta;
                 if (Visivel[t])
                     Area += V2.Cross(pb - pa, pc - pa) / 2.0;
             }
         }
 
-        private bool Dentro(V2 p)
+        private bool Dentro(V2 p, HashSet<int> menos)
         {
             bool sim = false;
-            foreach (ContornoDaRede c in _s.Contornos)
+            for (int qual = 0; qual < _s.Contornos.Count; qual++)
             {
+                if (menos.Contains(qual))
+                    continue;
+                ContornoDaRede c = _s.Contornos[qual];
                 bool aqui = false;
                 for (int i = 0, j = c.Pontos.Count - 1; i < c.Pontos.Count; j = i++)
                 {

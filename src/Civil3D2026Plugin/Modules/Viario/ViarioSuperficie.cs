@@ -10,8 +10,10 @@ namespace Civil3D2026Plugin.Modules.Viario;
 // Uma TIN nao tem face vertical: o topo do meio-fio (e do canteiro) recua 1 cm da
 // face, e a face vira uma faixa bem inclinada entre as duas linhas.
 //
-// O contorno passa 5 mm fora da via: todo triangulo de fora que encosta nela e
-// cortado por ele, e nenhum de dentro e.
+// Contornos do jeito que o Civil os usa (medido nele): por fora, some todo
+// triangulo que o contorno corta, e por isso ele passa 5 mm fora da via; em volta
+// de uma quadra, so some o que fica inteiro dentro dele, e por isso ele entra
+// 1 mm na via.
 // =============================================================================
 
 /// <summary>Borda da via: por fora (furo = falso) ou em volta de uma quadra.</summary>
@@ -22,8 +24,11 @@ internal sealed class SuperficieDaRede
     /// <summary>Quanto o topo do meio-fio recua da face (m).</summary>
     public const double Recuo = 0.01;
 
-    /// <summary>Quanto o contorno passa para fora da via (m).</summary>
+    /// <summary>Quanto o contorno de fora passa da via (m).</summary>
     public const double Folga = 0.005;
+
+    /// <summary>Quanto o contorno de uma quadra entra na via (m).</summary>
+    public const double FolgaDoFuro = 0.001;
 
     /// <summary>Furo menor que isto e tapado (m2).</summary>
     private const double FuroMinimo = 0.05;
@@ -385,17 +390,17 @@ internal sealed class SuperficieDaRede
         }
 
         // A via fica a esquerda: por fora e a direita.
+        double folga = furo ? -FolgaDoFuro : Folga;
         List<V2> limpa = SemRetas(volta), fora = new(limpa.Count);
         for (int i = 0; i < limpa.Count; i++)
         {
             V2 p = limpa[i], antes = (p - limpa[(i + limpa.Count - 1) % limpa.Count]).Unit(), depois = (limpa[(i + 1) % limpa.Count] - p).Unit();
             V2 normal = antes.Left + depois.Left;
-            double giro = V2.Dot(normal, normal) / 2.0, recuo = giro < 1e-9 ? 0 : Folga * normal.Length / giro;
-            fora.Add(p - (normal.Unit() * Math.Min(recuo, 3.0 * Folga)));
+            double giro = V2.Dot(normal, normal) / 2.0;
+            fora.Add(giro < 1e-9 ? p : p - (normal.Unit() * folga * Math.Min(normal.Length / giro, 3.0)));
         }
 
-        double nova = AreaDe(fora);
-        if (fora.Count < 3 || (nova < 0) != furo || (furo && -nova < FuroMinimo))
+        if (fora.Count < 3 || (AreaDe(fora) < 0) != furo)
         {
             Tapados++;
             return;

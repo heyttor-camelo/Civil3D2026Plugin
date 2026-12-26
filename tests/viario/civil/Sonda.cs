@@ -17,6 +17,7 @@ namespace Civil3D2026Plugin.Modules.Viario;
 /// malha do plugin; troca das operacoes, Undo e Profiles com muitas PVIs. So mede: a escolha fica no plugin.
 /// NAO faz parte do plugin (ver README desta pasta). Ordem, num desenho novo:
 /// ZZSONDASURFACE, ZZSONDACRIAR, ZZSONDAMEXER, ZZSONDATROCAR, ZZSONDALER, U, ZZSONDALER, ZZV3DMONTAR, ZZSONDAPERFIL.
+/// ZZSONDATEMPO mede sozinho, em qualquer desenho, o jeito mais rapido de lancar redes grandes.
 /// </summary>
 public sealed class SondaSurface
 {
@@ -323,6 +324,115 @@ public sealed class SondaSurface
         Gravar("SONDA SURFACE");
     }
 
+    /// <summary>Contornos em varias ordens, na rede de n x n ruas: um por um, antes dos pontos e juntos numa operacao so.</summary>
+    [CommandMethod("ZZSONDATEMPO")]
+    public void Tempo()
+    {
+        AcadDb.Database db = Doc.Database;
+        foreach (int n in new[] { 11, 17 })
+        {
+            SuperficieDaRede r = Montar(Grade(n));
+            Diz($"--- grade {n}x{n}: {r.Pontos.Count} pontos, {r.Triangulos.Count} triangulos, {r.Breaklines.Count} breaklines, {r.Contornos.Count} contornos");
+            foreach ((string caso, Dados dados, bool antes, bool juntos) in new[]
+                     {
+                         ("um por um", Dados.FacesBreaklines, false, false), ("contornos antes dos pontos", Dados.FacesBreaklines, true, false),
+                         ("quadras juntas", Dados.FacesBreaklines, false, true), ("quadras juntas antes dos pontos", Dados.FacesBreaklines, true, true),
+                         ("quadras juntas antes, todas as arestas", Dados.FacesTodas, true, true)
+                     })
+            {
+                Parte(caso, () =>
+                {
+                    using AcadDb.Transaction tr = db.TransactionManager.StartTransaction();
+                    CivilDb.TinSurface s = (CivilDb.TinSurface)tr.GetObject(CivilDb.TinSurface.Create(db, $"{n} {caso}"), AcadDb.OpenMode.ForWrite);
+                    foreach (string vez in new[] { "criar", "trocar" })
+                    {
+                        Stopwatch relogio = Stopwatch.StartNew();
+                        for (int i = s.Operations.Count - 1; i >= 0; i--)
+                            s.Operations.RemoveAt(i);
+                        long tirar = relogio.ElapsedMilliseconds;
+                        if (!antes)
+                            LancarPontos(s, r, dados, 0);
+                        long pontos = relogio.ElapsedMilliseconds;
+                        if (juntos)
+                            Juntos(tr, db, s, r);
+                        else
+                            LancarContornos(s, r, Bordas.OuterMaiorShowHide);
+                        long contornos = relogio.ElapsedMilliseconds;
+                        if (antes)
+                        {
+                            LancarPontos(s, r, dados, 0);
+                            s.Operations[s.Operations.Count - 1].MoveToTop();
+                        }
+
+                        long tudo = relogio.ElapsedMilliseconds;
+                        s.Rebuild();
+                        long fim = relogio.ElapsedMilliseconds;
+                        Diz($"{caso}, {vez}: {fim} ms (tirar {tirar}, pontos {pontos - tirar + tudo - contornos}, contornos {contornos - pontos}, Rebuild {fim - tudo}) | {Comparar(s, r, 0)} | {s.Operations.Count} operacoes");
+                    }
+
+                    tr.Abort();
+                });
+            }
+        }
+
+        // Tamanho no arquivo: so as breaklines ou todas as arestas.
+        foreach (Dados dados in new[] { Dados.FacesBreaklines, Dados.FacesTodas })
+        {
+            Parte("arquivo", () =>
+            {
+                SuperficieDaRede r = Montar(Grade(11));
+                using AcadDb.Database novo = new(true, true);
+                using (AcadDb.Transaction tr = novo.TransactionManager.StartTransaction())
+                {
+                    CivilDb.TinSurface s = (CivilDb.TinSurface)tr.GetObject(CivilDb.TinSurface.Create(novo, "ARQUIVO"), AcadDb.OpenMode.ForWrite);
+                    LancarPontos(s, r, dados, 0);
+                    LancarContornos(s, r, Bordas.OuterMaiorShowHide);
+                    s.Rebuild();
+                    tr.Commit();
+                }
+
+                string arquivo = Path.Combine(Path.GetTempPath(), $"viario-sonda-{dados}.dwg");
+                novo.SaveAs(arquivo, AcadDb.DwgVersion.Current);
+                Diz($"arquivo com {dados}: {new FileInfo(arquivo).Length / 1024} KB");
+                File.Delete(arquivo);
+            });
+        }
+
+        Gravar("SONDA TEMPO");
+    }
+
+    /// <summary>O contorno de fora e as ruas soltas um por um; as quadras numa operacao so, por polylines que saem do desenho em seguida.</summary>
+    private static void Juntos(AcadDb.Transaction tr, AcadDb.Database db, CivilDb.TinSurface s, SuperficieDaRede r)
+    {
+        AcadDb.BlockTableRecord espaco = (AcadDb.BlockTableRecord)tr.GetObject(AcadDb.SymbolUtilityServices.GetBlockModelSpaceId(db), AcadDb.OpenMode.ForWrite);
+        AcadDb.ObjectIdCollection quadras = new();
+        List<AcadDb.Polyline> linhas = new();
+        int n = 0;
+        foreach (ContornoDaRede c in r.Contornos)
+        {
+            if (c.Furo)
+            {
+                AcadDb.Polyline p = new(c.Pontos.Count) { Closed = true };
+                for (int i = 0; i < c.Pontos.Count; i++)
+                    p.AddVertexAt(i, new Point2d(c.Pontos[i].X, c.Pontos[i].Y), 0, 0, 0);
+                quadras.Add(espaco.AppendEntity(p));
+                tr.AddNewlyCreatedDBObject(p, true);
+                linhas.Add(p);
+                continue;
+            }
+
+            Point2dCollection lista = new();
+            foreach (V2 p in c.Pontos.Append(c.Pontos[0]))
+                lista.Add(new Point2d(p.X, p.Y));
+            s.BoundariesDefinition.AddBoundaries(lista, 1.0, n == 0 ? SurfaceBoundaryType.Outer : SurfaceBoundaryType.Show, false).Name = $"{Contorno} {++n}";
+        }
+
+        if (quadras.Count > 0)
+            s.BoundariesDefinition.AddBoundaries(quadras, 1.0, SurfaceBoundaryType.Hide, false).Name = Contorno + " QUADRAS";
+        foreach (AcadDb.Polyline p in linhas)
+            p.Erase();
+    }
+
     private static CivilDb.TinSurface? Achar(AcadDb.Transaction tr, AcadDb.OpenMode modo) =>
         CivilDocument.GetCivilDocument(Doc.Database).GetSurfaceIds().Cast<AcadDb.ObjectId>().Select(id => tr.GetObject(id, modo)).OfType<CivilDb.TinSurface>().FirstOrDefault(s => s.Name == Nome);
 
@@ -352,7 +462,7 @@ public sealed class SondaSurface
             Parte("descricao", () => s.Description = "Surface da sonda");
             Parte("XData", () => ViarioStore.SetTag(s, "CIVIL", "SUPERFICIE", "SONDA"));
             LancarPontos(s, r, Dados.FacesBreaklines, 0);
-            LancarContornos(s, r, Bordas.OuterHide);
+            LancarContornos(s, r, Bordas.OuterMaiorShowHide);
             s.Rebuild();
             Diz($"criada: {Comparar(s, r, 0)}; layer {s.Layer}; XData {string.Join("|", ViarioStore.ReadValues(s) ?? new List<string>())}; AutoRebuild {s.AutoRebuild}");
             Operacoes(s);
@@ -397,7 +507,7 @@ public sealed class SondaSurface
             Diz($"tirar as nossas: {relogio.ElapsedMilliseconds} ms, ficaram {s.Operations.Count}");
             int doUsuario = s.Operations.Count;
             LancarPontos(s, r, Dados.FacesBreaklines, 1.0);
-            LancarContornos(s, r, Bordas.OuterHide);
+            LancarContornos(s, r, Bordas.OuterMaiorShowHide);
             Operacoes(s);
 
             // As novas entram no fim: a ultima vai para o topo, uma por vez, e a ordem entre elas se mantem.
