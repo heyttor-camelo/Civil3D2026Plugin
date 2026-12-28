@@ -25,9 +25,22 @@ public sealed class EntradaPavimento
     public List<AjusteFaixa> Numeros { get; set; } = new();
     /// <summary>Areas a parte unidas a uma faixa pelo usuario (ponto de referencia dentro da area; faixa 0 = isolada).</summary>
     public List<AjusteArea> Unioes { get; set; } = new();
+    /// <summary>Faixas juntadas pelo usuario: a divisa automatica entre elas sai neste trecho (Juntar faixas).</summary>
+    public List<JuncaoFaixas> Juncoes { get; set; } = new();
 }
 
-public sealed record AjusteFaixa(double Estaca, double Afast, int Numero);
+/// <param name="SoTira">So a tira do ponto (nao a sequencia inteira): usado por Juntar faixas, que parte uma sequencia.</param>
+public sealed record AjusteFaixa(double Estaca, double Afast, int Numero, bool SoTira = false);
+
+/// <summary>
+/// Divisa tirada pelo usuario (Juntar faixas): a linha dela em estaca/afastamento, de onde a juncao comeca ate onde acaba. A
+/// divisa automatica que correr a menos de 0,8 m desta linha sai nesse intervalo; o resto dela continua.
+/// </summary>
+public sealed record JuncaoFaixas(List<EstAf> Linha)
+{
+    public double De => Linha.Count > 0 ? Linha[0].Estaca : 0;
+    public double Ate => Linha.Count > 0 ? Linha[^1].Estaca : 0;
+}
 public sealed record AjusteArea(double Estaca, double Afast, int Faixa);
 
 public sealed class OpcoesModelo
@@ -264,6 +277,12 @@ public sealed class ModeloPavimento
         // linha de sinalizacao colada no bordo (continuidade, bordo em outro layer) nao divide faixa: a faixa vai ate o bordo
         divisas = CadeiaBuilder.AfastarDe(divisas, guias, op.LarguraMinFaixa, op.Divisas.CompMin, op.LigacaoPertoDoBordo);
         divisas.RemoveAll(c => c.Fim - c.Inicio < op.DivisaMin);
+        if (e.Juncoes.Count > 0)
+        {
+            // faixas juntadas pelo usuario: a divisa entre elas sai so no trecho da juncao
+            var tiradas = e.Juncoes.Where(j => j.Linha.Count >= 2).Select(j => new Cadeia(Cadeia.Divisa, j.Linha)).ToList();
+            divisas = CadeiaBuilder.AfastarDe(divisas, tiradas, 0.8, op.Divisas.CompMin, preciso: true);
+        }
         if (e.DivisasManuais.Count > 0)
         {
             // divisa manual manda: a automatica no mesmo lugar sai, e a manual entra sem filtro nenhum
@@ -668,12 +687,15 @@ public sealed class ModeloPavimento
             numero[l] = ++ultimo;
         foreach (var (l, n) in numero) foreach (var t in l) t.Numero = n;
         // 3) numeros dados pelo usuario valem para a sequencia inteira
-        foreach (var a in ajustes)
+        foreach (var a in ajustes.Where(a => !a.SoTira))
         {
             var t = FaixaEm(a.Estaca, a.Afast);
             if (t == null || a.Numero <= 0) continue;
             foreach (var u in faixas.Where(u => u.Sequencia == t.Sequencia)) u.Numero = a.Numero;
         }
+        // 4) os de uma tira so (Juntar faixas) mandam por ultimo
+        foreach (var a in ajustes.Where(a => a.SoTira))
+            if (a.Numero > 0 && FaixaEm(a.Estaca, a.Afast) is Tira t) t.Numero = a.Numero;
     }
 
     private void MontarAreas(List<AjusteArea> unioes)

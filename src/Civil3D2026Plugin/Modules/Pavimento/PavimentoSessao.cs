@@ -132,6 +132,7 @@ internal sealed class PavSessao
             Dados.Trechos.Clear();
             Dados.Numeros.Clear();
             Dados.Unioes.Clear();
+            Dados.Juncoes.Clear();
             Dados.ProximoId = 1;
             PavimentoDiagramaDwg.Apagar(db, tr, Dados);
             PavimentoAnotacoes.ApagarRotulos(db, tr, Dados);
@@ -250,6 +251,7 @@ internal sealed class PavSessao
                 EntradaPavimento e = Leitura.Entrada;
                 e.Numeros = Dados.Numeros;
                 e.Unioes = Dados.Unioes;
+                e.Juncoes = Dados.Juncoes;
                 OpcoesModelo Opcoes() => new()
                 {
                     ToleranciaVao = cfg.ToleranciaVao,

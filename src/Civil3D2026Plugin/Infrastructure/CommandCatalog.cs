@@ -202,7 +202,7 @@ public static class CommandCatalog
                     new CommandDefinition(C3DCommands.Pavimento.Painel, "Painel de pavimentacao", "Solucao de pavimentacao por faixa: visor em planta, trechos, faixas, solucoes, pendencias e configuracao."),
                     new CommandDefinition(C3DCommands.Pavimento.Trecho, "Novo trecho", "Clique na faixa (numeros na tela), marque inicio e fim; a area fecha ao vivo e vira hachura da solucao."),
                     new CommandDefinition(C3DCommands.Pavimento.Numerar, "Numerar faixa", "Troca o numero de uma faixa clicando nela."),
-                    new CommandDefinition(C3DCommands.Pavimento.Unir, "Unir area a faixa", "Faz uma faixa abranger uma area fora das faixas (boca de rua, abertura de canteiro) ou isola a area."),
+                    new CommandDefinition(C3DCommands.Pavimento.Unir, "Juntar faixas e areas", "Clique na faixa de destino e depois nas faixas e areas vizinhas que passam a ser dela, com previa e m2; clique numa area para so uni-la ou isola-la. Separar desfaz."),
                     new CommandDefinition(C3DCommands.Pavimento.Apagar, "Apagar trecho", "Apaga os trechos das hachuras selecionadas, com confirmacao."),
                     new CommandDefinition(C3DCommands.Pavimento.Hachuras, "Redesenhar hachuras", "Refaz a hachura de todos os trechos."),
                     new CommandDefinition(C3DCommands.Pavimento.Reler, "Ler o desenho", "Le de novo o Corridor e os xrefs e remonta as faixas (nao altera o Corridor)."),

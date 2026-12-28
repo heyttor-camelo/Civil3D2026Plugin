@@ -535,6 +535,10 @@ public sealed partial class PavimentoCommands
         PluginLog.Info(Modulo, $"Faixa {antigo} renumerada para {novo} ({levam.Count} trechos)");
     }
 
+    /// <summary>
+    /// Juntar: clique na faixa de destino e depois nas areas e faixas vizinhas que passam a ser dela (Enter aplica). Clique
+    /// primeiro numa area: so ela, unida a uma faixa pelo numero ou isolada (como ate a 2.224). Separar desfaz uma juncao.
+    /// </summary>
     [CommandMethod(C3DCommands.Pavimento.Unir, CommandFlags.Modal)]
     public void Unir()
     {
@@ -548,19 +552,23 @@ public sealed partial class PavimentoCommands
             while (s.Modelo != null)
             {
                 ModeloPavimento m = s.Modelo;
-                AreaAParte? a;
+                PromptPointResult pr;
                 using (var tela = new PavimentoTela(doc, m))
                 {
                     tela.Ligar(); tela.Modo = PavimentoTela.Fase.Escolha;
-                    PromptPointResult pr = ed.GetPoint(new PromptPointOptions("\nClique na área para unir a uma faixa ou isolar") { AllowNone = true });
-                    if (pr.Status != PromptStatus.OK) break;
-                    a = m.AreaEm(Wcs(ed, pr.Value));
-                    if (a == null) { ed.WriteMessage("\n  Nenhuma área à parte neste ponto."); continue; }
+                    var op = new PromptPointOptions("\nClique na faixa de destino (ou numa área para unir/isolar só ela)") { AllowNone = true };
+                    op.Keywords.Add("Separar"); op.AppendKeywordsToMessage = true;
+                    pr = ed.GetPoint(op);
                 }
-                UnirArea(doc, s, a);
+                if (pr.Status == PromptStatus.Keyword) { SepararFaixas(doc, s); continue; }
+                if (pr.Status != PromptStatus.OK) break;
+                Pt p = Wcs(ed, pr.Value);
+                if (m.AreaEm(p) is AreaAParte a) { UnirArea(doc, s, a); continue; }
+                if (m.FaixaEm(p) is Tira f) { JuntarNaFaixa(doc, s, f.Numero); break; }
+                ed.WriteMessage("\n  Clique dentro de uma faixa ou de uma área.");
             }
         }
-        catch (System.Exception ex) { Falha(ex, "unir a área"); }
+        catch (System.Exception ex) { Falha(ex, "juntar"); }
         PavSessao.Avisar();
     }
 

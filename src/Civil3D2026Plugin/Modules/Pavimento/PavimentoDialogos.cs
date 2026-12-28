@@ -329,9 +329,9 @@ internal static class PavimentoDialogos
         const string dExistente = "Layer do bordo existente no XREF do cadastro (TOP_SARJETA).";
         const string dSarjeta = "Layer do contorno do meio-fio e sarjeta existentes no cadastro (TOP_BORDO).\nNo limite Alargamento a área começa na linha desse contorno voltada para a pista.";
         const string dLargSarjeta = "Largura da sarjeta existente onde o cadastro não tem o contorno dela.\n0 = o alargamento começa no bordo existente.";
-        const string dVao = "Vão de divisa ou de bordo ligado sem registro. Acima disso também é ligado e entra em Pendências.";
+        const string dVao = "As linhas de divisa e de bordo são emendadas nos vãos (até 150 m).\nVão até este valor: emendado sem aviso. Maior: emendado e listado em Pendências.";
         const string dLargura = "Abaixo desta largura não é faixa; linha pintada mais perto do bordo que isto não divide faixa.";
-        const string dDivisaMin = "Linha de sinalização mais curta que isto não divide faixa.";
+        const string dDivisaMin = "Divisa, já emendada, mais curta que isto é ignorada: as faixas dos dois lados viram uma.\nVale para o desenho todo; para juntar faixas num lugar só, use Juntar faixas.";
         const string dLayer = "Prefixo do layer das hachuras; cada solução tem o seu (PAV-SOL-A...).";
         const string dTransp = "Transparency das hachuras, de 0 a 90.";
         const string dTexto = "Altura do texto das cotas e das etiquetas de junta das placas, em metros do desenho (0,30 = 2 mm em 1:150).\nVale a partir do próximo Redesenhar hachuras.";

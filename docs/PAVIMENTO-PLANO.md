@@ -564,3 +564,14 @@ Pedido de 22/12/2026 (fim da Boa Ventura, SL15 GEO): "o comando precisa me pedir
 - Todas: `Propor` de antes; a ponta da via agora anda pelo meio de cada faixa (`Andar`) e cada linha segue do proprio fim (antes: so a linha que acabava no limite, e o passo junto do meio-fio saia do pavimento quando ele afina).
 - Desempenho: candidatas de todas as faixas no inicio (SL13 0,63 s; Boa Ventura 23 ms), previa so le o cache.
 - A3 e A4 da Boa Ventura GEO (6+06 a 6+16, 59,0 e 40,3 m2): pavimento alem do meio-fio dos dois lados, boca de rua/rebaixo; ficam area salvo clique.
+
+## 7.26 Juntar faixas e areas (plugin 2.230.0, Pavimento 0.37.0)
+
+Pedido de 28/12/2026 (Levindo Coelho): "o plugin nao permite juntar faixas hoje"; "eu gostaria de juntar uma area e uma faixa a uma outra faixa".
+
+- `C3DPAVUNIR`: clique na faixa de destino; depois areas e faixas (marca/desmarca, `PavimentoTela.Fixa/TirarFixa` por chave: so o item que muda e redesenhado, abaixo de 10 ms no VR742), Limpar, Enter aplica. Clique primeiro numa area: fluxo antigo (numero da faixa ou 0).
+- Faixa ao lado (`DivisasEntre`: tiras das duas faixas com a mesma Cadeia de divisa como Esq/Dir): Inteira ou Trecho. Grava `PavDados.Juncoes` (`JuncaoFaixas`: a linha da divisa em estaca/afastamento, passo 2 m). No `Montar`, depois do filtro `DivisaMin`, `AfastarDe(divisas, juncoes, 0.8, preciso: true)` tira a divisa automatica que corre junto da linha, so no intervalo.
+- Faixa que continua o destino (`Continuacao`: nenhuma estaca em comum): so troca o numero; area da boca de rua clicada junto vira uniao (`AjusteArea`).
+- Numeros: a juncao muda as sequencias de `Numerar`. Depois de montar, `PrenderNumeros` compara cada tira nova com o modelo de antes no mesmo ponto e grava `AjusteFaixa(..., SoTira: true)` onde o numero mudou (o destino nas tiras juntadas). Os `SoTira` valem por ultimo e so para a tira do ponto. Custa uma montagem a mais (VR742: ~2,2 s cada).
+- Separar: tira as juncoes que passam no ponto e os `SoTira` do intervalo. `Renumerar` ja tirava todos os ajustes da sequencia.
+- Levindo Coelho (copia, 28/12): Divisa minima 30 so tira a divisa de 16,97 m (22+02,90 a 22+19,87, afast. 5,67): a Faixa 6 (57 m2) vira parte da 3. A faixa de fora do lado direito sai em tres (4: 2+07,39 a 18+19,90; 5: 19+11,55 a 26+14,44; 7: 27+07,28 a 35+05,57) cortada pelas bocas de rua A3 e A8: com o Juntar, 4 + A3 + 5 + A8 + 7 = Faixa 4.

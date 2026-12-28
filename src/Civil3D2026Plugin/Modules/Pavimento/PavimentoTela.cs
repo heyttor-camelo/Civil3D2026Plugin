@@ -68,6 +68,30 @@ internal sealed class PavimentoTela : IDisposable
         try { _ed.UpdateScreen(); } catch (System.Exception) { }
     }
 
+    private readonly Dictionary<object, List<AcadDb.Entity>> _chaves = new();
+
+    /// <summary>
+    /// Regiao preenchida guardada por chave: so a que entra ou sai e desenhada de novo (Juntar faixas marca e desmarca uma
+    /// de cada vez; refazer todas a cada clique levava 100 a 250 ms no VR742).
+    /// </summary>
+    public void Fixa(object chave, Regiao r, short cor, bool preencher = true)
+    {
+        if (_chaves.ContainsKey(chave)) return;
+        var l = new List<AcadDb.Entity>();
+        double esp = _vSize / 300.0;
+        foreach (var anel in r.Aneis()) Contorno(anel, cor, esp, l);
+        if (preencher) Preencher(r, l, cor, null, 90);
+        _chaves[chave] = l;
+        try { _ed.UpdateScreen(); } catch (System.Exception) { }
+    }
+
+    public void TirarFixa(object chave)
+    {
+        if (!_chaves.Remove(chave, out var l)) return;
+        Limpar(l);
+        try { _ed.UpdateScreen(); } catch (System.Exception) { }
+    }
+
     /// <summary>Refaz o destaque sob o cursor (depois de marcar ou desmarcar).</summary>
     public void Redesenhar() { _hoverFaixa = -1; _hoverArea = -1; }
 
@@ -90,6 +114,8 @@ internal sealed class PavimentoTela : IDisposable
         _descartado = true;
         if (_ligado) { try { _ed.PointMonitor -= Monitor; } catch (System.Exception) { } }
         Limpar(_hover); Limpar(_previa);
+        foreach (var l in _chaves.Values) Limpar(l);
+        _chaves.Clear();
         foreach (Rotulo r in _rotulos) Tirar(r.Texto);
         _rotulos.Clear();
         try { _ed.UpdateScreen(); } catch (System.Exception) { }

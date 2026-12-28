@@ -348,7 +348,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.36.3)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.37.0)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -394,8 +394,10 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
   nao existe e criada com a descricao da planilha. Um U desfaz a importacao inteira. Com FILEDIA = 0 o arquivo e a confirmacao
   vao pela linha de comando.
 - `C3DPAVSELECIONAR`: clique nos trechos, faixas ou areas no desenho (ou selecione as hachuras antes) para marca-los no painel.
-- `C3DPAVNUMERAR` (numero da faixa), `C3DPAVUNIR` (faixa abrange uma area, ou isola; com a area unida o trecho da faixa
-  pode ir ate o fim dela, ex. abertura de canteiro), `C3DPAVAPAGAR` (clique dentro dos trechos no desenho e Enter; opcao
+- `C3DPAVNUMERAR` (numero da faixa), `C3DPAVUNIR` (Juntar faixas: clique na faixa de destino e depois nas faixas e areas vizinhas que passam a ser
+  dela, com previa e m2, Enter aplica; faixa ao lado entra inteira ou por trecho de estaca e a divisa sai nesse trecho; faixa que
+  continua depois de uma boca de rua passa a ter o numero do destino; os outros numeros nao mudam; Separar desfaz. Clique primeiro
+  numa area: so a area, unida a uma faixa ou isolada; com a area unida o trecho da faixa pode ir ate o fim dela, ex. abertura de canteiro), `C3DPAVAPAGAR` (clique dentro dos trechos no desenho e Enter; opcao
   Hachuras para selecionar objetos), `C3DPAVHACHURA` (redesenha), `C3DPAVIMPLANTAR` (Implantacao na via toda: propoe um trecho de Alargamento para cada intervalo com pavimento novo, com lista para conferir), `C3DPAVSOLIDOS` (solidos 3D das camadas dos trechos, abaixo da TIN Surface do topo do pavimento, com Property Set `C3D_PAVIMENTO`; deixa o DWG bem maior e nao e necessario para o IFC), `C3DPAVDIAGRAMA` (diagrama linear desenhado no DWG: estacas, uma linha por faixa e a barra de cada trecho, com Property Set `C3D_PAVIMENTO_DIAGRAMA`; acompanha os trechos sozinho e tem station tracking com a planta; as barras tem grips para mudar as estacas, mover o trecho e mover a divisa de dois trechos vizinhos, com a planta acompanhando o arraste; as hachuras dos trechos em planta tem os mesmos grips, no meio da faixa; a moldura tem grips para mover o diagrama e mudar a escala horizontal e a altura das linhas; o botao direito abre o menu Pavimento com editar, estacas, estender, dividir, unir, solucao, limite, faixa, zoom, apagar e Propriedades do diagrama, a janela das bands), `C3DPAVRELER` (le o Corridor e os XREFs de novo),
   `C3DPAVTEXTOFAIXAS` (texto que identifica a faixa, inserido por clique com previa no cursor e no sentido da faixa, ou em todas as faixas pela opcao Todas; prefixo na numeracao; muda sozinho quando a faixa e renumerada), `C3DPAVLEGENDA` (legenda das solucoes com trecho lancado, com amostra da hachura; acompanha os trechos),
   `C3DPAVDIVISA` (divisa manual por cliques, com previa: polyline no layer `PAV-DIVISA`, que divide sempre; opcao Bordo desenha no

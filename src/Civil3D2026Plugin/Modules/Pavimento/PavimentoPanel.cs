@@ -470,6 +470,8 @@ internal sealed class PavimentoPanel : SW.Window
         b.Children.Add(Icone("pav-numerar", "Numerar", "Troca o número da faixa marcada. Sem faixa marcada, clique na faixa no desenho.", C3DCommands.Pavimento.Numerar, NumerarMarcada));
         b.Children.Add(Icone("pav-unir", "Unir à faixa", "A faixa vizinha passa a abranger a área marcada (boca de rua, abertura de canteiro, esquina).", C3DCommands.Pavimento.Unir,
             () => UnirMarcada(true)));
+        b.Children.Add(Icone("pav-juntar", "Juntar faixas", "Clique na faixa de destino e depois nas faixas e áreas vizinhas que passam a ser dela (também a faixa que continua depois de uma boca de rua). Prévia e m² ao vivo; Enter aplica. U desfaz; Separar desfaz depois.",
+            C3DCommands.Pavimento.Unir, () => Enviar(C3DCommands.Pavimento.Unir)));
         b.Children.Add(Icone("pav-isolar", "Isolar área", "A área marcada volta a ser separada da faixa.", C3DCommands.Pavimento.Unir, () => UnirMarcada(false)));
         b.Children.Add(Separador());
         b.Children.Add(Icone("pav-selecionar", "Selecionar em planta", "Clique nos trechos, faixas ou áreas no desenho para marcá-los aqui.",
@@ -1594,7 +1596,7 @@ internal sealed class PavimentoPanel : SW.Window
         r.Add(Item("Novo trecho", () => NovoTrecho(l), ligado: !unida));
         r.Add(SubmenuSolucoes("Novo trecho com", null, nome => { _cbSolucao.SelectedItem = nome; NovoTrecho(l); }));
         r.Add(new WC.Separator());
-        if (l.AreaObj == null) r.Add(Item("Numerar...", NumerarMarcada));
+        if (l.AreaObj == null) { r.Add(Item("Numerar...", NumerarMarcada)); r.Add(Item("Juntar faixas...", () => Enviar(C3DCommands.Pavimento.Unir))); }
         else
         {
             AreaAParte a = l.AreaObj;

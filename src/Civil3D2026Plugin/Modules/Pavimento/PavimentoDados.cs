@@ -267,6 +267,8 @@ internal sealed class PavDados
     public List<PavTrecho> Trechos { get; set; } = new();
     public List<AjusteFaixa> Numeros { get; set; } = new();
     public List<AjusteArea> Unioes { get; set; } = new();
+    /// <summary>Faixas juntadas (Juntar faixas): a divisa entre elas sai no trecho de cada juncao.</summary>
+    public List<JuncaoFaixas> Juncoes { get; set; } = new();
     public int ProximoId { get; set; } = 1;
     /// <summary>Diagrama linear desenhado no DWG (C3DPAVDIAGRAMA); nulo = nao ha.</summary>
     public PavDiagrama? Diagrama { get; set; }

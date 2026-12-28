@@ -225,13 +225,14 @@ internal static class PavimentoEdicao
     /// <summary>
     /// Estaca pedida na linha de comando: clique no diagrama linear ou na planta, ou estaca digitada (27+15,40 ou 555,40m).
     /// </summary>
-    public static double? PedirEstaca(Document doc, PavSessao s, string texto, double de, double ate, double? base_ = null, int sinal = 1)
+    public static double? PedirEstaca(Document doc, PavSessao s, string texto, double de, double ate, double? base_ = null, int sinal = 1,
+        double? pontaInicio = null, double? pontaFim = null)
     {
         Editor ed = doc.Editor;
         return new EntradaEstaca
         {
             Mensagem = $"\n{texto} (clique no diagrama ou na planta{(base_ != null ? ", extensão no campo" : "")} ou estaca; entre {Estaca.Texto(de)} e {Estaca.Texto(ate)})",
-            De = de, Ate = ate, Base = base_, Sinal = sinal,
+            De = de, Ate = ate, Base = base_, Sinal = sinal, PontaInicio = pontaInicio, PontaFim = pontaFim,
             Ler = q => Lugar(doc, s, q),
             PontoBase = base_ is double bp && s.Modelo != null ? PavimentoCommands.PontoNoEixo(s.Modelo, bp) : null,
         }.Pedir(ed);
