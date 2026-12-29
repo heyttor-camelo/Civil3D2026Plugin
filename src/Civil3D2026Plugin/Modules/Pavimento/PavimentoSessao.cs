@@ -365,7 +365,11 @@ internal sealed class PavSessao
         double k = Math.Clamp(Dados.Config.TextoPlacas, 0.05, 5) / 0.30;
         try
         {
-            return PlacasPed.Calcular(m.Eixo, regiao, t.Inicio, t.Fim, new OpcoesPlacas
+            // sentido proprio: as placas seguem a direcao escolhida (eixo reto nela, estaca = distancia)
+            SentidoArea? sen = t.SentidoDe();
+            EixoRef eixo = sen is SentidoArea sa ? sa.ComoEixo(Math.Min(t.DistIni, t.DistFim) - 50, Math.Max(t.DistIni, t.DistFim) + 50) : m.Eixo;
+            double p1 = sen != null ? Math.Min(t.DistIni, t.DistFim) : t.Inicio, p2 = sen != null ? Math.Max(t.DistIni, t.DistFim) : t.Fim;
+            return PlacasPed.Calcular(eixo, regiao, p1, p2, new OpcoesPlacas
             {
                 Placa = placa, LadoExterno = lado,
                 DistCota = 0.55 * k, DistLargura = 0.60 * k, DistEtiqueta = 0.60 * k, DistEtiquetaExterna = 1.50 * k,
@@ -377,6 +381,10 @@ internal sealed class PavSessao
             return null;
         }
     }
+
+    /// <summary>Linhas das pontas do trecho (Osnap): nas estacas, ou nas distancias do sentido proprio da area.</summary>
+    public List<(Pt A, Pt B)>? PontasDoTrecho(PavTrecho t, Regiao reg)
+        => t.SentidoDe() is SentidoArea sen ? Modelo?.Pontas(reg, t.DistIni, t.DistFim, sen.Medir) : Modelo?.Pontas(reg, t.Inicio, t.Fim);
 
     private static bool MesmoLugar(PavTrecho a, PavTrecho b) => a.Inicio < b.Fim - 0.01 && a.Fim > b.Inicio + 0.01;
 
@@ -417,6 +425,14 @@ internal sealed class PavSessao
         AreaAParte? a = m.AreaEm(m.Eixo.Ponto(t.AreaEstaca, t.AreaAfast));
         if (a == null) return null;
         t.AreaCodigo = a.Codigo;
+        if (t.SentidoDe() is SentidoArea sen)
+        {
+            Regiao rs = t.Modo == PavTrecho.Fatia ? m.FatiaNovaArea(a, sen, t.DistIni, t.DistFim) : m.RegiaoArea(a, sen, t.DistIni, t.DistFim);
+            // diagrama e planilha mostram o pedaco pelas estacas que ele toca no eixo
+            Regiao toda = m.RegiaoArea(a, sen, t.DistIni, t.DistFim);
+            if (m.EstacasDa(toda) is var (de, ate)) { t.Inicio = Math.Round(de, 2); t.Fim = Math.Round(ate, 2); }
+            return rs;
+        }
         bool inteira = t.Inicio <= a.De + 0.01 && t.Fim >= a.Ate - 0.01;
         if (t.Modo == PavTrecho.Fatia) return inteira ? m.FatiaNovaArea(a) : m.FatiaNovaArea(a, t.Inicio, t.Fim);
         return inteira ? m.RegiaoArea(a) : m.RegiaoArea(a, t.Inicio, t.Fim);

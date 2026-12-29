@@ -1,3 +1,15 @@
+## 2.233.0 - PAVIMENTO v0.39.0: sentido do trecho numa area (hachura de parte da area em qualquer direcao)
+
+- Pedido do Heyvid (29/12): na opcao de hachurar so parte de uma area, escolher o sentido em que a hachura percorre a area (os "x e y locais" dela, ou obliquo), com o padrao de sempre. No `C3DPAVTRECHO`, area > Trecho, nova pergunta Sentido:
+  - Eixo (padrao, Enter): como antes, entre estacas do eixo, cortes perpendiculares a ele.
+  - Pontos: origem e direcao (Osnap, Ortho e Polar valem; @10<45 ou <30 para digitar o angulo).
+  - Objeto: a direcao de uma linha, polyline ou arco no ponto clicado, tambem dentro de XREF.
+  - Longo e Atravessado: lado maior e lado menor do retangulo justo da propria area. Perto da direcao do eixo o sentido segue as estacas; atravessado a ele (rua lateral) sai da via para fora.
+  - Depois, inicio e fim ao longo do sentido: clique (com a previa da parte hachurada, a linha de corte e o m2 ao vivo) ou numero digitado (no inicio, metros desde o comeco da area; no fim, a extensao, negativa para tras).
+- O sentido fica gravado no trecho (origem e angulo no desenho, distancias nele): vale de novo depois da releitura dos XREFs e ao reabrir o desenho. Trechos que ja existem nao mudam.
+- Grips na planta andam ao longo do sentido (inicio, fim, mover e divisa com o trecho encostado no mesmo sentido); U desfaz. Linhas das pontas (Osnap) nos cortes do sentido. PED: placas e juntas no sentido escolhido (juntas perpendiculares a ele).
+- Diagrama linear, planilha e listas mostram o trecho pelas estacas do eixo que o pedaco toca (inicio e fim = menor e maior estaca do pedaco; a extensao mostrada e essa faixa de estacas, nao a distancia no sentido). Mudar estaca, Estender, Dividir e Unir trechos por estaca nao valem para trecho com sentido (o comando avisa; use os grips); Editar muda solucao e limite.
+- Conferido sem tela em copias: SL11 (boca de rua da 59+0: Longo pelo comando, obliquo 30 graus, grips de inicio, fim e mover, U, PED com 3 placas e juntas perpendiculares, releitura) e VR742 (Objeto numa linha a 30 graus, Pontos a 45 graus, Atravessado com extensao negativa, Eixo como antes; salvar e reabrir). 4 testes novos do calculo (101).
 ## 2.232.0 - LAYOUTS v1.47.0: bloco da seta do norte na janela Malha, norte e escala
 
 - Pedido do Heyvid (29/12): escolher o bloco da seta do norte tambem na janela "Malha, norte e escala". O grupo Norte ganhou o campo Bloco: lista com a rosa dos ventos padrao e os blocos do desenho, e o botao "Selecionar <" para clicar o bloco no desenho.

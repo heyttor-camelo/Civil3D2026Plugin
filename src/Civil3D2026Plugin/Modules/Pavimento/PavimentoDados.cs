@@ -146,6 +146,25 @@ internal sealed class PavTrecho
     public double? RefAfast { get; set; }
     public double Inicio { get; set; }
     public double Fim { get; set; }
+    /// <summary>
+    /// Trecho de area com sentido proprio (29/12/2026): angulo (rad) da direcao em que o trecho percorre a area; nulo = pelas
+    /// estacas do eixo, como antes. Com sentido, o trecho vai de DistIni a DistFim ao longo dele (a partir de SentidoX/Y,
+    /// coordenadas do desenho) e Inicio/Fim passam a ser so as estacas que o pedaco toca (diagrama, planilha).
+    /// </summary>
+    public double? SentidoAng { get; set; }
+    public double SentidoX { get; set; }
+    public double SentidoY { get; set; }
+    public double DistIni { get; set; }
+    public double DistFim { get; set; }
+
+    /// <summary>Sentido proprio do trecho de area, ou nulo (metodo, e nao propriedade, para nao ir para o JSON).</summary>
+    public SentidoArea? SentidoDe() => DeArea && SentidoAng is double a ? new SentidoArea(SentidoX, SentidoY, a) : null;
+
+    public void CopiarSentido(PavTrecho de)
+    {
+        SentidoAng = de.SentidoAng; SentidoX = de.SentidoX; SentidoY = de.SentidoY; DistIni = de.DistIni; DistFim = de.DistFim;
+    }
+
     /// <summary>"inteira" ou "fatia" (so do bordo existente ate o bordo do pavimento).</summary>
     public string Modo { get; set; } = Inteira;
     public double Area { get; set; }

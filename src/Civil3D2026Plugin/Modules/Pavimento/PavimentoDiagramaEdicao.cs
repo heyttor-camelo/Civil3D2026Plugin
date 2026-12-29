@@ -44,7 +44,37 @@ internal static class PavimentoEdicao
             return m.ExtensaoDaFaixa(t.Faixa) ?? (tiras.Min(x => x.De), tiras.Max(x => x.Ate));
         }
         AreaAParte? a = m.AreaEm(m.Eixo.Ponto(t.AreaEstaca, t.AreaAfast));
-        return a == null ? null : (a.De, a.Ate);
+        if (a == null) return null;
+        // sentido proprio: distancias ao longo dele
+        if (t.SentidoDe() is SentidoArea sen) { var l = sen.Limites(a.Area); return (Math.Round(l.DMin, 2), Math.Round(l.DMax, 2)); }
+        return (a.De, a.Ate);
+    }
+
+    /// <summary>Inicio e fim do trecho na medida em que ele e editado: estacas, ou distancias no sentido proprio da area.</summary>
+    public static (double Ini, double Fim) Pos(PavTrecho t) => t.SentidoDe() != null ? (t.DistIni, t.DistFim) : (t.Inicio, t.Fim);
+
+    /// <summary>Muda o inicio e o fim na medida do trecho (ver <see cref="Pos"/>).</summary>
+    public static void PorPos(PavTrecho t, double ini, double fim)
+    {
+        if (t.SentidoDe() != null) { t.DistIni = ini; t.DistFim = fim; }
+        else { t.Inicio = ini; t.Fim = fim; }
+    }
+
+    private static bool MesmoSentido(PavTrecho a, PavTrecho b)
+    {
+        SentidoArea? x = a.SentidoDe(), y = b.SentidoDe();
+        if (x == null || y == null) return x == null && y == null;
+        // mesma direcao e mesma origem medida nela (a origem pode andar ao longo da linha)
+        return Math.Abs(SentidoArea.Normalizar(x.Value.Angulo - y.Value.Angulo)) < 1e-4
+            && Math.Abs(x.Value.Lateral(y.Value.Origem)) < 0.01 && Math.Abs(x.Value.Medir(y.Value.Origem)) < 0.01;
+    }
+
+    /// <summary>Trecho de area com sentido proprio: as edicoes por estaca nao valem (so grips, Editar a solucao e U).</summary>
+    private static bool SoPorGrip(Document doc, PavTrecho t)
+    {
+        if (t.SentidoDe() == null) return false;
+        doc.Editor.WriteMessage($"\n  Trecho {t.Id}: tem sentido próprio na área {t.AreaCodigo}. Mude-o pelos grips na planta, ou apague e lance de novo.");
+        return true;
     }
 
     /// <summary>Muda os trechos e redesenha as hachuras deles e as dos que dependem deles (ja dentro de comando).</summary>
@@ -63,7 +93,7 @@ internal static class PavimentoEdicao
     private const double Colado = ArrasteTrecho.Colado, Minimo = ArrasteTrecho.Minimo;
 
     private static bool MesmoAlvo(PavTrecho a, PavTrecho b)
-        => a.DeArea == b.DeArea && a.Modo == b.Modo && (a.DeArea ? a.AreaCodigo == b.AreaCodigo : a.Faixa == b.Faixa);
+        => a.DeArea == b.DeArea && a.Modo == b.Modo && (a.DeArea ? a.AreaCodigo == b.AreaCodigo && MesmoSentido(a, b) : a.Faixa == b.Faixa);
 
     /// <summary>
     /// Trechos vizinhos na mesma faixa (ou area) e com o mesmo limite: o que acaba antes do inicio e o que comeca depois do
@@ -72,11 +102,13 @@ internal static class PavimentoEdicao
     public static (PavTrecho? Antes, PavTrecho? Depois) Vizinhos(PavSessao s, PavTrecho t)
     {
         PavTrecho? antes = null, depois = null;
+        (double ti, double tf) = Pos(t);
         foreach (PavTrecho o in s.Dados.Trechos)
         {
             if (o.Id == t.Id || !MesmoAlvo(o, t)) continue;
-            if (o.Fim <= t.Inicio + Colado && (antes == null || o.Fim > antes.Fim)) antes = o;
-            if (o.Inicio >= t.Fim - Colado && (depois == null || o.Inicio < depois.Inicio)) depois = o;
+            (double oi, double of) = Pos(o);
+            if (of <= ti + Colado && (antes == null || of > Pos(antes).Fim)) antes = o;
+            if (oi >= tf - Colado && (depois == null || oi < Pos(depois).Ini)) depois = o;
         }
         return (antes, depois);
     }
@@ -85,7 +117,7 @@ internal static class PavimentoEdicao
     public static (PavTrecho? Antes, PavTrecho? Depois) Encostados(PavSessao s, PavTrecho t)
     {
         (PavTrecho? a, PavTrecho? d) = Vizinhos(s, t);
-        return (a != null && Math.Abs(a.Fim - t.Inicio) <= Colado ? a : null, d != null && Math.Abs(d.Inicio - t.Fim) <= Colado ? d : null);
+        return (a != null && Math.Abs(Pos(a).Fim - Pos(t).Ini) <= Colado ? a : null, d != null && Math.Abs(Pos(d).Ini - Pos(t).Fim) <= Colado ? d : null);
     }
 
     /// <summary>
@@ -100,27 +132,28 @@ internal static class PavimentoEdicao
         var r = new List<(PavTrecho, double, double)>();
         if (s.Modelo == null || Limites(s.Modelo, t) is not var (de, ate)) return r;
         (PavTrecho? antes, PavTrecho? depois) = Vizinhos(s, t);
-        double ini = t.Inicio, fim = t.Fim;
+        // na medida do trecho: estacas, ou distancias no sentido proprio da area
+        (double ini, double fim) = Pos(t);
         switch (grip)
         {
             case 0 or 1 or 2:
                 var outros = s.Dados.Trechos.Where(o => o.Id != t.Id && MesmoAlvo(o, t)).ToList();
-                foreach ((int id, double i, double f) in ArrasteTrecho.Calcular(t.Id, t.Inicio, t.Fim, de, ate, grip, ds, outros.Select(o => (o.Id, o.Inicio, o.Fim))))
+                foreach ((int id, double i, double f) in ArrasteTrecho.Calcular(t.Id, ini, fim, de, ate, grip, ds, outros.Select(o => (o.Id, Pos(o).Ini, Pos(o).Fim))))
                     r.Add((id == t.Id ? t : outros.First(o => o.Id == id), i, f));
                 break;
-            case 3 when antes != null && Math.Abs(antes.Fim - t.Inicio) <= Colado:
-                ini = Math.Clamp(ini + ds, Math.Min(ini, antes.Inicio + Minimo), Math.Max(ini, fim - Minimo));
+            case 3 when antes != null && Math.Abs(Pos(antes).Fim - ini) <= Colado:
+                ini = Math.Clamp(ini + ds, Math.Min(ini, Pos(antes).Ini + Minimo), Math.Max(ini, fim - Minimo));
                 r.Add((t, Math.Round(ini, 2), fim));
-                r.Add((antes, antes.Inicio, Math.Round(ini, 2)));
+                r.Add((antes, Pos(antes).Ini, Math.Round(ini, 2)));
                 break;
-            case 4 when depois != null && Math.Abs(depois.Inicio - t.Fim) <= Colado:
-                fim = Math.Clamp(fim + ds, Math.Min(fim, ini + Minimo), Math.Max(fim, depois.Fim - Minimo));
+            case 4 when depois != null && Math.Abs(Pos(depois).Ini - fim) <= Colado:
+                fim = Math.Clamp(fim + ds, Math.Min(fim, ini + Minimo), Math.Max(fim, Pos(depois).Fim - Minimo));
                 r.Add((t, ini, Math.Round(fim, 2)));
-                r.Add((depois, Math.Round(fim, 2), depois.Fim));
+                r.Add((depois, Math.Round(fim, 2), Pos(depois).Fim));
                 break;
             default: return r;
         }
-        r.RemoveAll(x => Math.Abs(x.Item2 - x.Item1.Inicio) < 0.005 && Math.Abs(x.Item3 - x.Item1.Fim) < 0.005);
+        r.RemoveAll(x => Math.Abs(x.Item2 - Pos(x.Item1).Ini) < 0.005 && Math.Abs(x.Item3 - Pos(x.Item1).Fim) < 0.005);
         return r;
     }
 
@@ -149,7 +182,7 @@ internal static class PavimentoEdicao
         novos.RemoveAll(x => cobertos.Contains(x.Trecho));
         if (cobertos.Count > 0) PavimentoCommands.ApagarTrechos(doc, s, cobertos, confirmar: false);
         Dictionary<int, (double Ini, double Fim)> por = novos.ToDictionary(x => x.Trecho.Id, x => (x.Inicio, x.Fim));
-        if (por.Count > 0) Alterar(doc, s, por.Keys.ToList(), x => { x.Inicio = por[x.Id].Ini; x.Fim = por[x.Id].Fim; });
+        if (por.Count > 0) Alterar(doc, s, por.Keys.ToList(), x => PorPos(x, por[x.Id].Ini, por[x.Id].Fim));
         if (cobertos.Count > 0)
             ed.WriteMessage($"\n  Trecho {string.Join(", ", cobertos.Select(x => x.Id))} coberto inteiro: apagado.");
         foreach (var (x, _, _) in novos)
@@ -167,6 +200,7 @@ internal static class PavimentoEdicao
     {
         var r = new List<(int, Pt, Pt)>(5);
         ModeloPavimento? m = s.Modelo;
+        if (m != null && t.SentidoDe() is SentidoArea sen) return PontosNoSentido(s, m, t, sen);
         if (m == null || t.Fim - t.Inicio < 0.02) return r;
         Func<double, double?> meio;
         if (!t.DeArea)
@@ -204,6 +238,32 @@ internal static class PavimentoEdicao
         return r;
     }
 
+    /// <summary>Grips do trecho com sentido proprio: no meio de cada corte (perpendicular ao sentido), Dir = o sentido.</summary>
+    private static List<(int Tipo, Pt Ponto, Pt Dir)> PontosNoSentido(PavSessao s, ModeloPavimento m, PavTrecho t, SentidoArea sen)
+    {
+        var r = new List<(int, Pt, Pt)>(5);
+        AreaAParte? a = m.AreaEm(m.Eixo.Ponto(t.AreaEstaca, t.AreaAfast));
+        (double ini, double fim) = (Math.Min(t.DistIni, t.DistFim), Math.Max(t.DistIni, t.DistFim));
+        if (a == null || fim - ini < 0.02) return r;
+        var dir = new Pt(sen.Dx, sen.Dy);
+        var (_, _, l1, l2) = sen.Limites(a.Area);
+        double folga = Math.Min(0.05, 0.25 * (fim - ini));
+        void Por(int tipo, double d)
+        {
+            // meio do corte da area, um pouco para dentro do trecho
+            double dd = Math.Clamp(d, ini + folga, fim - folga);
+            var cortes = a.Area.Corte(sen.Ponto(dd, l1 - 1), sen.Ponto(dd, l2 + 1));
+            double meio = cortes.Count == 0 ? 0.5 * (l1 + l2) : 0.5 * (sen.Lateral(cortes[0].A) + sen.Lateral(cortes[^1].B));
+            r.Add((tipo, sen.Ponto(d, meio), dir));
+        }
+        (PavTrecho? antes, PavTrecho? depois) = Encostados(s, t);
+        double recuo = Math.Min(1.0, 0.2 * (fim - ini));
+        if (antes != null) { Por(3, ini); Por(0, ini + recuo); } else Por(0, ini);
+        if (depois != null) { Por(4, fim); Por(1, fim - recuo); } else Por(1, fim);
+        Por(2, 0.5 * (ini + fim));
+        return r;
+    }
+
     /// <summary>Contornos em planta dos trechos com as estacas novas (previa durante o arraste do grip).</summary>
     public static List<(IReadOnlyList<Pt>, bool)> Previa(PavSessao s, List<(PavTrecho Trecho, double Inicio, double Fim)> novos)
     {
@@ -216,6 +276,8 @@ internal static class PavimentoEdicao
                 Id = t.Id, Solucao = t.Solucao, Faixa = t.Faixa, AreaEstaca = t.AreaEstaca, AreaAfast = t.AreaAfast,
                 AreaCodigo = t.AreaCodigo, RefEstaca = t.RefEstaca, RefAfast = t.RefAfast, Modo = t.Modo, Inicio = ini, Fim = fim,
             };
+            copia.CopiarSentido(t);
+            if (copia.SentidoDe() != null) { copia.DistIni = ini; copia.DistFim = fim; }
             if (s.RegiaoDoTrecho(copia) is not Regiao reg || reg.Vazia) continue;
             foreach (List<Pt> anel in reg.Aneis()) r.Add((anel, true));
         }
@@ -302,6 +364,7 @@ internal static class PavimentoEdicao
     public static void MudarEstaca(Document doc, PavSessao s, int trecho, int ponta)
     {
         if (!PavimentoCommands.Garantir(s, doc.Editor) || Um(s, trecho) is not { } t || Limites(s.Modelo!, t) is not var (de, ate)) return;
+        if (SoPorGrip(doc, t)) return;
         double lo = ponta == 0 ? Math.Min(t.Inicio, de) : t.Inicio + Minimo;
         double hi = ponta == 0 ? t.Fim - Minimo : Math.Max(t.Fim, ate);
         if (PedirEstaca(doc, s, ponta == 0 ? "Estaca inicial" : "Estaca final", lo, hi, ponta == 0 ? t.Fim : t.Inicio, ponta == 0 ? -1 : 1) is not double v) return;
@@ -312,6 +375,7 @@ internal static class PavimentoEdicao
     public static void Estender(Document doc, PavSessao s, int trecho, int ponta)
     {
         if (!PavimentoCommands.Garantir(s, doc.Editor) || Um(s, trecho) is not { } t || Limites(s.Modelo!, t) is not var (de, ate)) return;
+        if (SoPorGrip(doc, t)) return;
         (PavTrecho? antes, PavTrecho? depois) = Vizinhos(s, t);
         double v = Math.Round(ponta == 0 ? Math.Max(de, antes?.Fim ?? de) : Math.Min(ate, depois?.Inicio ?? ate), 2);
         if (Math.Abs(v - (ponta == 0 ? t.Inicio : t.Fim)) < 0.005) { doc.Editor.WriteMessage("\n  O trecho já vai até lá."); return; }
@@ -329,6 +393,7 @@ internal static class PavimentoEdicao
     public static void Dividir(Document doc, PavSessao s, int trecho)
     {
         if (!PavimentoCommands.Garantir(s, doc.Editor) || Um(s, trecho) is not { } t) return;
+        if (SoPorGrip(doc, t)) return;
         if (t.Fim - t.Inicio < 2 * Minimo) return;
         if (PedirEstaca(doc, s, "Dividir na estaca", t.Inicio + Minimo, t.Fim - Minimo, t.Inicio) is not double v) return;
         PavTrecho novo = Copia(t);
@@ -341,6 +406,7 @@ internal static class PavimentoEdicao
     public static void Unir(Document doc, PavSessao s, int trecho, int lado)
     {
         if (!PavimentoCommands.Garantir(s, doc.Editor) || Um(s, trecho) is not { } t) return;
+        if (SoPorGrip(doc, t)) return;
         (PavTrecho? antes, PavTrecho? depois) = Encostados(s, t);
         PavTrecho? o = lado == 0 ? antes : depois;
         if (o == null) { doc.Editor.WriteMessage("\n  Não há trecho encostado desse lado."); return; }
@@ -380,7 +446,14 @@ internal static class PavimentoEdicao
         using (janela)
         {
             if (AcApp.ShowModalDialog(janela) != WF.DialogResult.OK || resultado() is not { } e) return;
-            Alterar(doc, s, new[] { t.Id }, x => { x.Solucao = e.Solucao; x.Modo = e.Modo; x.Inicio = e.Inicio; x.Fim = e.Fim; });
+            bool sentido = t.SentidoDe() != null;
+            if (sentido && (Math.Abs(e.Inicio - t.Inicio) > 0.005 || Math.Abs(e.Fim - t.Fim) > 0.005))
+                doc.Editor.WriteMessage($"\n  Trecho {t.Id}: tem sentido próprio, as estacas não mudam (use os grips na planta).");
+            Alterar(doc, s, new[] { t.Id }, x =>
+            {
+                x.Solucao = e.Solucao; x.Modo = e.Modo;
+                if (!sentido) { x.Inicio = e.Inicio; x.Fim = e.Fim; }
+            });
         }
     }
 

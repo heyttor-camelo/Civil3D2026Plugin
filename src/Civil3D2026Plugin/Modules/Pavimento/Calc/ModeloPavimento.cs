@@ -873,6 +873,38 @@ public sealed class ModeloPavimento
         return R(Clipper.Intersect(a.Area.Caminhos, jan, FillRule.NonZero));
     }
 
+    /// <summary>
+    /// Pedaco da area entre as distancias d1 e d2 ao longo de um sentido proprio (cortes perpendiculares a ele), e nao entre
+    /// estacas do eixo.
+    /// </summary>
+    public Regiao RegiaoArea(AreaAParte a, SentidoArea sen, double d1, double d2)
+    {
+        if (Math.Abs(d2 - d1) < 1e-3) return Vazia();
+        var (_, _, l1, l2) = sen.Limites(a.Area);
+        var c = new Path64(4);
+        foreach (Pt p in sen.Faixa(d1, d2, l1 - 1, l2 + 1)) c.Add(P64(p));
+        if (Clipper.Area(c) < 0) c.Reverse();
+        return R(Clipper.Intersect(a.Area.Caminhos, new Paths64 { c }, FillRule.NonZero));
+    }
+
+    /// <summary>Fatia nova da area entre distancias ao longo de um sentido proprio.</summary>
+    public Regiao FatiaNovaArea(AreaAParte a, SentidoArea sen, double d1, double d2)
+    {
+        Regiao toda = FatiaNovaArea(a);
+        if (toda.Vazia) return toda;
+        Regiao reg = RegiaoArea(a, sen, d1, d2);
+        return reg.Vazia ? reg : R(Clipper.Intersect(toda.Caminhos, reg.Caminhos, FillRule.NonZero));
+    }
+
+    /// <summary>Menor e maior estaca do eixo que a regiao toca (como o diagrama e a planilha mostram o trecho).</summary>
+    public (double De, double Ate)? EstacasDa(Regiao r)
+    {
+        if (r.Vazia) return null;
+        double a = double.MaxValue, b = double.MinValue;
+        foreach (var anel in r.Aneis()) foreach (Pt p in anel) { double s = Eixo.Projetar(p).Estaca; a = Math.Min(a, s); b = Math.Max(b, s); }
+        return (Math.Max(a, Eixo.Inicio), Math.Min(b, Eixo.Fim));
+    }
+
     /// <summary>Corta a regiao em duas na estaca do meio dela (para a surface que o Civil nao transforma em solido de uma vez).</summary>
     public List<Regiao> DividirNoMeio(Regiao regiao, double comprimentoMin)
     {
@@ -1268,7 +1300,7 @@ public sealed class ModeloPavimento
     /// Linhas transversais nas pontas de um trecho: as arestas da regiao que ficam sobre a estaca inicial e sobre a final
     /// (os cantos sao os da propria hachura). Area inteira, sem corte por estaca, nao tem pontas.
     /// </summary>
-    public List<(Pt A, Pt B)> Pontas(Regiao regiao, double s1, double s2)
+    public List<(Pt A, Pt B)> Pontas(Regiao regiao, double s1, double s2, Func<Pt, double>? medir = null)
     {
         var r = new List<(Pt A, Pt B)>();
         if (regiao.Vazia) return r;
@@ -1278,7 +1310,7 @@ public sealed class ModeloPavimento
             int n = anel.Count;
             if (n < 3) continue;
             var est = new double[n];
-            for (int i = 0; i < n; i++) est[i] = Eixo.Projetar(anel[i]).Estaca;
+            for (int i = 0; i < n; i++) est[i] = medir != null ? medir(anel[i]) : Eixo.Projetar(anel[i]).Estaca;
             foreach (double s in Math.Abs(s2 - s1) < tol ? new[] { s1 } : new[] { s1, s2 })
                 for (int i = 0; i < n; i++)
                 {

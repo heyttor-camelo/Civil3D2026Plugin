@@ -101,11 +101,15 @@ internal sealed class PavimentoPlantaGrips : AcadDb.GripOverrule
         try
         {
             Document? doc = AcApp.DocumentManager.MdiActiveDocument;
-            ModeloPavimento? m = PavSessao.Aberta(doc)?.Modelo;
+            PavSessao? s = PavSessao.Aberta(doc);
+            ModeloPavimento? m = s?.Modelo;
             if (doc == null || m == null) return;
-            // o ponto arrastado vira estaca pela projecao no eixo
+            // o ponto arrastado vira estaca pela projecao no eixo; no trecho de area com sentido proprio, distancia nele
             Point3d p = nosso.GripPoint;
-            double ds = m.Eixo.Projetar(new Pt(p.X + offset.X, p.Y + offset.Y)).Estaca - m.Eixo.Projetar(new Pt(p.X, p.Y)).Estaca;
+            Pt de = new(p.X, p.Y), para = new(p.X + offset.X, p.Y + offset.Y);
+            double ds = s!.Dados.Trechos.FirstOrDefault(x => x.Id == nosso.Trecho)?.SentidoDe() is SentidoArea sen
+                ? sen.Medir(para) - sen.Medir(de)
+                : m.Eixo.Projetar(para).Estaca - m.Eixo.Projetar(de).Estaca;
             if (entity.ObjectId.IsNull) PavimentoDiagramaGrips.AoVivoEmPlanta(doc, nosso.Trecho, nosso.Tipo, ds);   // copia de arraste: so a previa
             else if (doc.Database == entity.Database) PavimentoDiagramaGrips.PendenteEmPlanta(doc, nosso.Trecho, nosso.Tipo, ds);
         }

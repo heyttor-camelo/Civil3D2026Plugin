@@ -38,6 +38,8 @@ internal sealed class PavimentoTela : IDisposable
     public Fase Modo { get; set; } = Fase.Parado;
     /// <summary>Estaca presa ao alvo escolhido (dentro da faixa ou da area).</summary>
     public Func<double, double>? Prender { get; set; }
+    /// <summary>Medida do cursor no lugar da estaca (trecho de area com sentido proprio: distancia ao longo dele).</summary>
+    public Func<Pt, double>? Medir { get; set; }
     /// <summary>Linha transversal do alvo numa estaca (marca de inicio/fim).</summary>
     public Func<double, (Pt A, Pt B)?>? Transversal { get; set; }
     /// <summary>Regiao do trecho entre a estaca inicial e a do cursor.</summary>
@@ -296,9 +298,9 @@ internal sealed class PavimentoTela : IDisposable
 
     private void Estaca_(Pt p, PointMonitorEventArgs e)
     {
-        double s = _m.Eixo.Projetar(p).Estaca;
+        double s = Medir != null ? Medir(p) : _m.Eixo.Projetar(p).Estaca;
         if (Prender != null) s = Prender(s);
-        e.AppendToolTipText((Titulo.Length > 0 ? Titulo + "\n" : "") + "Estaca " + Estaca.Texto(s));
+        e.AppendToolTipText((Titulo.Length > 0 ? Titulo + "\n" : "") + (Medir != null ? "Distância " + Estaca.N(s, "0.00") + " m" : "Estaca " + Estaca.Texto(s)));
         if (!double.IsNaN(_ultimaEstaca) && Math.Abs(s - _ultimaEstaca) < Math.Max(0.02, _vSize / 2000.0)) return;
         _ultimaEstaca = s;
         Limpar(_previa);

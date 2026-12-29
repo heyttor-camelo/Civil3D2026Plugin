@@ -585,3 +585,13 @@ Pedido de 29/12/2026: "alinhar vista do painel com sentido do alinhamento, ou op
 - `GiroDoEixo`: angulo (0,5 grau e depois 0,02) que da a menor altura ao eixo, mais 180 se o fim do eixo ficar a esquerda. Maximizar a escala do enquadrar deixava a via reta da SL11 inclinada 5,5 graus.
 - Vista do Civil: `-ViewTwist` (DCS -> WCS e `Rotation(-twist)` em volta da direcao de vista; conferido com `PointToScreen`: twist 30 = leste do desenho a 30 graus na tela).
 - Painel: preferencia `giro:<nome do dwg>` = eixo / norte / civil / a:<graus> em `pavimento_visor.txt`; `GiroAoAbrir` aplica quando chega uma via nova.
+
+## 7.28 Sentido do trecho numa area (plugin 2.233.0, Pavimento 0.39.0)
+
+Pedido de 29/12/2026: escolher o sentido em que a hachura de parte de uma area percorre a area (x e y locais ou obliquo), padrao como antes.
+
+- `Calc/SentidoArea` (origem + angulo; `Medir`, `Lateral`, `Ponto`, `Limites`, `ComoEixo`, `DaArea` = retangulo de menor area pelo fecho convexo). `ModeloPavimento.RegiaoArea/FatiaNovaArea(a, sentido, d1, d2)` cortam por um retangulo perpendicular ao sentido; `EstacasDa` da as estacas que o pedaco toca.
+- `PavTrecho.SentidoAng/SentidoX/SentidoY/DistIni/DistFim` (nulo = eixo). `RegiaoBase` usa as distancias e reescreve Inicio/Fim com as estacas do pedaco (diagrama, planilha).
+- Edicao: `PavimentoEdicao.Pos/PorPos` trocam estaca por distancia; `MesmoAlvo` exige o mesmo sentido; grips em planta (`PontosNoSentido`, `MoveGripPointsAt` mede o deslocamento no sentido). Mudar estaca/Estender/Dividir/Unir recusam trecho com sentido.
+- Placas: `PlacasDoTrecho` passa `SentidoArea.ComoEixo` ao `PlacasPed`. Pontas (Osnap): `Pontas(..., medir)`.
+- Objeto: `GetFirstDerivative(ponto)` deu eInvalidInput no ponto do `GetClosestPointTo`; vai pelo parametro (`Tangente`).

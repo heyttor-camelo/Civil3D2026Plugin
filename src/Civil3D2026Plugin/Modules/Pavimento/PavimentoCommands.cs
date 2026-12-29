@@ -221,6 +221,7 @@ public sealed partial class PavimentoCommands
     private static bool TrechoDeFaixa(Document doc, PavSessao s, PavimentoTela tela, int numero, PavSolucao sol)
     {
         Editor ed = doc.Editor;
+        tela.Medir = null;
         ModeloPavimento m = s.Modelo!;
         var tiras = m.Faixas.Where(t => t.Numero == numero).ToList();
         // com area unida (abertura de canteiro, boca de rua) o trecho pode ir ate o fim dela
@@ -249,6 +250,7 @@ public sealed partial class PavimentoCommands
     private static bool TrechoDeArea(Document doc, PavSessao s, PavimentoTela tela, AreaAParte a, PavSolucao sol)
     {
         Editor ed = doc.Editor;
+        tela.Medir = null;
         ModeloPavimento m = s.Modelo!;
         if (a.UnidaAFaixa > 0)
         {
@@ -272,11 +274,14 @@ public sealed partial class PavimentoCommands
         if (esc == "Trecho")
         {
             bool fatia = s.ModoAtual == PavTrecho.Fatia;
-            tela.Prender = x => Math.Clamp(x, a.De, a.Ate);
-            tela.Transversal = x => (m.Eixo.Ponto(x, a.AfastMin), m.Eixo.Ponto(x, a.AfastMax));
             tela.CorPrevia = Math.Clamp(sol.Cor, 1, 255);
             tela.CorSolucao = PavCor.De(sol);
             tela.Titulo = "Área " + a.Codigo;
+            // sentido do percurso: pelas estacas do eixo (como sempre) ou por uma direcao escolhida (29/12/2026)
+            if (!PedirSentido(ed, m, a, out SentidoArea? sentido)) return false;
+            if (sentido is SentidoArea sen) return TrechoNoSentido(doc, s, tela, a, sen, t, fatia);
+            tela.Prender = x => Math.Clamp(x, a.De, a.Ate);
+            tela.Transversal = x => (m.Eixo.Ponto(x, a.AfastMin), m.Eixo.Ponto(x, a.AfastMax));
             if (!PedirEstaca(ed, m, tela, PavimentoTela.Fase.Inicio, $"\nÁrea {a.Codigo}: início do trecho", a.De, a.Ate, out double s1)) return false;
             tela.Previa = x => Math.Abs(x - s1) < 0.01 ? null : fatia ? m.FatiaNovaArea(a, s1, x) : m.RegiaoArea(a, s1, x);
             if (!PedirEstaca(ed, m, tela, PavimentoTela.Fase.Fim, "\nFim do trecho", a.De, a.Ate, out double s2, s1)) return false;
@@ -284,6 +289,146 @@ public sealed partial class PavimentoCommands
             t.Inicio = Math.Min(s1, s2); t.Fim = Math.Max(s1, s2);
         }
         return Criar(doc, s, t);
+    }
+
+    /// <summary>
+    /// Sentido em que o trecho percorre a area: Eixo (padrao, estacas do eixo principal), Pontos (origem e direcao, com
+    /// Osnap/Ortho/Polar), Objeto (direcao de uma linha, polyline ou arco, ate dentro de XREF), Longo e Atravessado (lado maior e
+    /// menor da propria area). Devolve false se cancelou; sentido nulo = Eixo.
+    /// </summary>
+    private static bool PedirSentido(Editor ed, ModeloPavimento m, AreaAParte a, out SentidoArea? sentido)
+    {
+        sentido = null;
+        var op = new PromptKeywordOptions("\nSentido do trecho na área") { AllowNone = true };
+        foreach (string k in new[] { "Eixo", "Pontos", "Objeto", "Longo", "Atravessado" }) op.Keywords.Add(k);
+        op.Keywords.Default = "Eixo";
+        PromptResult r = ed.GetKeywords(op);
+        if (r.Status != PromptStatus.OK && r.Status != PromptStatus.None) return false;
+        string esc = r.Status == PromptStatus.None ? "Eixo" : r.StringResult;
+        Pt DirEixo(Pt p) { double d = m.Eixo.Direcao(m.Eixo.Projetar(p).Estaca); return new Pt(Math.Cos(d), Math.Sin(d)); }
+        switch (esc)
+        {
+            case "Eixo": return true;
+            case "Longo":
+            case "Atravessado":
+                sentido = SentidoArea.DaArea(a.Area, esc == "Longo", DirEixo, q => m.Eixo.Ponto(m.Eixo.Projetar(q).Estaca, 0));
+                break;
+            case "Pontos":
+            {
+                PromptPointResult p1 = ed.GetPoint(new PromptPointOptions("\nOrigem do sentido"));
+                if (p1.Status != PromptStatus.OK) return false;
+                var o2 = new PromptPointOptions("\nDireção do sentido (clique ou ângulo, ex.: <30)") { UseBasePoint = true, BasePoint = p1.Value, UseDashedLine = true };
+                PromptPointResult p2 = ed.GetPoint(o2);
+                if (p2.Status != PromptStatus.OK) return false;
+                Pt a1 = Wcs(ed, p1.Value), a2 = Wcs(ed, p2.Value);
+                if (Math.Abs(a2.X - a1.X) + Math.Abs(a2.Y - a1.Y) < 1e-6) { ed.WriteMessage("\n  Os dois pontos são o mesmo."); return false; }
+                sentido = new SentidoArea(a1.X, a1.Y, Math.Atan2(a2.Y - a1.Y, a2.X - a1.X));
+                break;
+            }
+            case "Objeto":
+            {
+                var oe = new PromptNestedEntityOptions("\nLinha, polyline ou arco com a direção (vale dentro de XREF)") { AllowNone = false };
+                PromptNestedEntityResult pe = ed.GetNestedEntity(oe);
+                if (pe.Status != PromptStatus.OK) return false;
+                using (Autodesk.AutoCAD.DatabaseServices.Transaction tr = ed.Document.Database.TransactionManager.StartOpenCloseTransaction())
+                {
+                    if (tr.GetObject(pe.ObjectId, Autodesk.AutoCAD.DatabaseServices.OpenMode.ForRead) is not Autodesk.AutoCAD.DatabaseServices.Curve c)
+                    {
+                        ed.WriteMessage("\n  O objeto não é uma linha, polyline ou arco.");
+                        return false;
+                    }
+                    Matrix3d x = pe.Transform;
+                    Point3d clique = pe.PickedPoint.TransformBy(ed.CurrentUserCoordinateSystem).TransformBy(x.Inverse());
+                    Point3d q = c.GetClosestPointTo(clique, false);
+                    Vector3d d = Tangente(c, q).TransformBy(x);
+                    q = q.TransformBy(x);
+                    if (d.Length < 1e-9) { ed.WriteMessage("\n  Não consegui ler a direção do objeto."); return false; }
+                    double ang = Math.Atan2(d.Y, d.X);
+                    // no sentido das estacas do eixo, como os outros
+                    Pt e = DirEixo(new Pt(q.X, q.Y));
+                    if (Math.Cos(ang) * e.X + Math.Sin(ang) * e.Y < 0) ang += Math.PI;
+                    sentido = new SentidoArea(q.X, q.Y, SentidoArea.Normalizar(ang));
+                }
+                break;
+            }
+        }
+        if (sentido is not SentidoArea sen) return true;
+        // distancias a partir do comeco da area no sentido
+        var lim = sen.Limites(a.Area);
+        Pt o = sen.Ponto(lim.DMin);
+        sentido = new SentidoArea(o.X, o.Y, sen.Angulo);
+        ed.WriteMessage($"\n  Sentido {Estaca.N(SentidoArea.Normalizar(sen.Angulo) * 180 / Math.PI, "0.0")}°: a área tem {Estaca.N(lim.DMax - lim.DMin, "0.00")} m nele.");
+        return true;
+    }
+
+    /// <summary>
+    /// Direcao da curva no ponto (que esta sobre ela). GetFirstDerivative(ponto) recusa o ponto do GetClosestPointTo
+    /// (eInvalidInput, visto na bancada): vai pelo parametro e, se falhar, pela corda de dois pontos vizinhos.
+    /// </summary>
+    private static Vector3d Tangente(Autodesk.AutoCAD.DatabaseServices.Curve c, Point3d q)
+    {
+        try { return c.GetFirstDerivative(c.GetParameterAtPoint(q)); }
+        catch (Autodesk.AutoCAD.Runtime.Exception) { }
+        double l = c.GetDistanceAtParameter(c.EndParam), d0;
+        try { d0 = c.GetDistAtPoint(q); } catch (Autodesk.AutoCAD.Runtime.Exception) { return c.EndPoint - c.StartPoint; }
+        double h = Math.Min(0.05, l / 4);
+        Point3d a = c.GetPointAtDist(Math.Clamp(d0 - h, 0, l)), b = c.GetPointAtDist(Math.Clamp(d0 + h, 0, l));
+        return b - a;
+    }
+
+    /// <summary>Trecho de area com sentido proprio: inicio e fim ao longo dele, com a previa da parte hachurada e o m2.</summary>
+    private static bool TrechoNoSentido(Document doc, PavSessao s, PavimentoTela tela, AreaAParte a, SentidoArea sen, PavTrecho t, bool fatia)
+    {
+        Editor ed = doc.Editor;
+        ModeloPavimento m = s.Modelo!;
+        var (d0, d9, l1, l2) = sen.Limites(a.Area);
+        d0 = Math.Round(d0, 2); d9 = Math.Round(d9, 2);
+        tela.Medir = p => sen.Medir(p);
+        tela.Prender = x => Math.Clamp(x, d0, d9);
+        tela.Transversal = x => (sen.Ponto(x, l1 - 0.5), sen.Ponto(x, l2 + 0.5));
+        tela.Previa = null;
+        if (!PedirDistancia(ed, sen, tela, PavimentoTela.Fase.Inicio, $"\nÁrea {a.Codigo}: início do trecho (clique, ou distância desde o começo da área)", d0, d9, null, out double i1, out Point3d clique)) return false;
+        tela.Previa = x => Math.Abs(x - i1) < 0.01 ? null : fatia ? m.FatiaNovaArea(a, sen, i1, x) : m.RegiaoArea(a, sen, i1, x);
+        if (!PedirDistancia(ed, sen, tela, PavimentoTela.Fase.Fim, "\nFim do trecho (clique, ou extensão)", d0, d9, (i1, clique), out double i2, out _)) return false;
+        if (Math.Abs(i2 - i1) < 0.01) { ed.WriteMessage("\n  Início e fim no mesmo lugar."); return false; }
+        t.SentidoAng = sen.Angulo; t.SentidoX = sen.X; t.SentidoY = sen.Y;
+        t.DistIni = Math.Round(Math.Min(i1, i2), 2); t.DistFim = Math.Round(Math.Max(i1, i2), 2);
+        // estacas que o pedaco toca: o diagrama e a planilha mostram o trecho por elas
+        if (m.EstacasDa(m.RegiaoArea(a, sen, t.DistIni, t.DistFim)) is var (de, ate)) { t.Inicio = Math.Round(de, 2); t.Fim = Math.Round(ate, 2); }
+        return Criar(doc, s, t);
+    }
+
+    /// <summary>
+    /// Distancia ao longo do sentido: clique (projetado nele) ou numero digitado (no inicio, desde o comeco da area; no fim,
+    /// a extensao a partir do inicio, negativa para tras).
+    /// </summary>
+    private static bool PedirDistancia(Editor ed, SentidoArea sen, PavimentoTela tela, PavimentoTela.Fase fase, string texto,
+        double de, double ate, (double D, Point3d P)? inicio, out double d, out Point3d clique)
+    {
+        d = 0; clique = Point3d.Origin;
+        while (true)
+        {
+            tela.Modo = fase;
+            var op = new PromptPointOptions(texto) { AllowNone = false, AllowArbitraryInput = true };
+            if (inicio is var (_, bp)) { op.UseBasePoint = true; op.BasePoint = bp.TransformBy(ed.CurrentUserCoordinateSystem.Inverse()); op.UseDashedLine = true; }
+            PromptPointResult pr = ed.GetPoint(op);
+            if (pr.Status == PromptStatus.OK)
+            {
+                clique = pr.Value.TransformBy(ed.CurrentUserCoordinateSystem);
+                d = Math.Clamp(sen.Medir(Wcs(ed, pr.Value)), de, ate);
+            }
+            else if (pr.Status == PromptStatus.Keyword
+                && double.TryParse(pr.StringResult.Replace(',', '.').TrimEnd('m'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v))
+            {
+                d = Math.Clamp(inicio is var (b, _) ? b + v : de + v, de, ate);
+                Pt w = sen.Ponto(d);
+                clique = new Point3d(w.X, w.Y, 0);
+            }
+            else if (pr.Status == PromptStatus.Keyword) { ed.WriteMessage("\n  Digite a distância em metros (ex.: 12,5)."); continue; }
+            else { tela.Modo = PavimentoTela.Fase.Escolha; return false; }
+            ed.WriteMessage($"\n  {Estaca.N(d - de, "0.00")} m desde o começo da área" + (inicio is var (b2, _) ? $" (extensão {Estaca.N(Math.Abs(d - b2), "0.00")} m)" : ""));
+            return true;
+        }
     }
 
     /// <summary>Pede uma estaca: clique no desenho (a tela mostra a marca / a area ao vivo) ou digitada (opcao Estaca).</summary>
@@ -374,14 +519,14 @@ public sealed partial class PavimentoCommands
         {
             s.Referenciar(t);
             placas = s.PlacasDoTrecho(t, reg);
-            PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim), placas);
+            PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.PontasDoTrecho(t, reg), placas);
             s.Dados.Trechos.Add(t);
             PavimentoStore.Gravar(doc.Database, tr, s.Dados);
             tr.Commit();
         }
         ed.WriteMessage($"\n  Trecho {t.Id}: {t.Solucao}, {t.AlvoTexto}, {Estaca.Texto(t.Inicio)} a {Estaca.Texto(t.Fim)}, " +
             $"{Estaca.N(t.Fim - t.Inicio, "0.00")} m, {Estaca.N(t.Area, "0.0")} m²." +
-            (placas != null ? $" {placas.Placas} placa(s) de {Estaca.N(placas.ComprimentoEixo, "0.00")} m pelo eixo." : ""));
+            (placas != null ? $" {placas.Placas} placa(s) de {Estaca.N(placas.ComprimentoEixo, "0.00")} m {(t.SentidoDe() != null ? "no sentido" : "pelo eixo")}." : ""));
         AvisarSobrepostos(ed, t, sobre);
         // o Alargamento prevalece: os trechos de faixa inteira no mesmo lugar ficam so com a parte existente
         if (t.Modo == PavTrecho.Fatia)
@@ -1045,7 +1190,7 @@ public sealed partial class PavimentoCommands
                 if (reg == null || reg.Vazia || reg.Area < 0.01) { (t.Inicio, t.Fim) = (ini, fim); semArea.Add(i.Origem.Linha); continue; }
                 if (!estendidos.Contains(t)) { estendidos.Add(t); areaAntes += t.Area; }
                 s.Referenciar(t);
-                PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim), s.PlacasDoTrecho(t, reg));
+                PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.PontasDoTrecho(t, reg), s.PlacasDoTrecho(t, reg));
             }
             // os de Alargamento primeiro: os de faixa inteira ja nascem com o desconto deles
             foreach (ItemImport i in itens.Where(i => i.Estende <= 0).OrderBy(i => i.Origem.Modo == NotaImport.Fatia ? 0 : 1))
@@ -1060,7 +1205,7 @@ public sealed partial class PavimentoCommands
                 if (reg == null || reg.Vazia || reg.Area < 0.01) { semArea.Add(i.Origem.Linha); continue; }
                 t.Id = s.Dados.ProximoId++;
                 s.Referenciar(t);
-                PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim), s.PlacasDoTrecho(t, reg));
+                PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.PontasDoTrecho(t, reg), s.PlacasDoTrecho(t, reg));
                 s.Dados.Trechos.Add(t);
                 criados.Add(t);
             }
@@ -1791,7 +1936,7 @@ public sealed partial class PavimentoCommands
                     continue;
                 }
                 s.Referenciar(t);
-                PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.Modelo?.Pontas(reg, t.Inicio, t.Fim), s.PlacasDoTrecho(t, reg));
+                PavimentoHatch.Desenhar(doc.Database, tr, s.Dados, t, reg, s.PontasDoTrecho(t, reg), s.PlacasDoTrecho(t, reg));
                 feitos++;
             }
             hachuras = relogio.ElapsedMilliseconds;
