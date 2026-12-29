@@ -348,7 +348,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.37.0)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.38.0)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -356,6 +356,8 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
 - `C3DPAVIMENTO`: painel no padrao do Viario (Trechos, Faixas, Solucoes, Planilha, Pendencias). Visor com a planta
   em cima e o diagrama linear embaixo; pode-se ocultar um, outro ou os dois. "Tema claro" troca a aparencia do painel. Faixas numeradas, areas, trechos na cor e no padrao da solucao,
   estaqueamento e legenda das solucoes. "Exibir" liga e desliga cada informacao e da a transparencia do bordo existente.
+  A planta abre alinhada ao eixo (estaca crescendo para a direita); Exibir > Giro da planta: Alinhar ao eixo, Norte para cima,
+  Seguir a vista do Civil ou Girar... (lembrado por desenho). Alt + arrastar gira a planta a mao; duplo clique do meio enquadra.
 - Diagrama linear no formato das pranchas: uma linha por faixa, titulo a esquerda, regua de estacas em cima e embaixo, barras
   dos trechos com solucao, extensao e area. Quais linhas aparecem: Exibir > Linhas do diagrama, ou botao direito no titulo da linha. O trecho sob o cursor ou marcado mostra as estacas de inicio e fim nas reguas.
 - Planilha: nota de servico dos trechos e quantidades por camada (area e volume). "Exportar para Excel" grava o .xlsx com as

@@ -575,3 +575,13 @@ Pedido de 28/12/2026 (Levindo Coelho): "o plugin nao permite juntar faixas hoje"
 - Numeros: a juncao muda as sequencias de `Numerar`. Depois de montar, `PrenderNumeros` compara cada tira nova com o modelo de antes no mesmo ponto e grava `AjusteFaixa(..., SoTira: true)` onde o numero mudou (o destino nas tiras juntadas). Os `SoTira` valem por ultimo e so para a tira do ponto. Custa uma montagem a mais (VR742: ~2,2 s cada).
 - Separar: tira as juncoes que passam no ponto e os `SoTira` do intervalo. `Renumerar` ja tirava todos os ajustes da sequencia.
 - Levindo Coelho (copia, 28/12): Divisa minima 30 so tira a divisa de 16,97 m (22+02,90 a 22+19,87, afast. 5,67): a Faixa 6 (57 m2) vira parte da 3. A faixa de fora do lado direito sai em tres (4: 2+07,39 a 18+19,90; 5: 19+11,55 a 26+14,44; 7: 27+07,28 a 35+05,57) cortada pelas bocas de rua A3 e A8: com o Juntar, 4 + A3 + 5 + A8 + 7 = Faixa 4.
+
+## 7.27 Giro da planta do visor (plugin 2.231.0, Pavimento 0.38.0)
+
+Pedido de 29/12/2026: "alinhar vista do painel com sentido do alinhamento, ou opcao para rotacionar a planta".
+
+- `PavimentoVisor._giro` (rad) = direcao do desenho que aparece para a direita. Entra em `Local` do modo 0 (`R(-giro)` sobre o ponto menos a origem); `Mundo` e o inverso (estacas visiveis, cursor). `Girar(graus)` mantem o ponto do centro e a escala e zera os caches do modo 0 (as locais sao refeitas uma vez).
+- Arrasto (Alt + esquerdo ou Shift + meio): `_giroTela` (graus) vai so em `Matriz` (`RotateAt` no centro) e em `Tela`/`DaTela`; `Visivel` usa os quatro cantos; ao soltar, `Girar(giro + arrasto)` e `GiroMudou`.
+- `GiroDoEixo`: angulo (0,5 grau e depois 0,02) que da a menor altura ao eixo, mais 180 se o fim do eixo ficar a esquerda. Maximizar a escala do enquadrar deixava a via reta da SL11 inclinada 5,5 graus.
+- Vista do Civil: `-ViewTwist` (DCS -> WCS e `Rotation(-twist)` em volta da direcao de vista; conferido com `PointToScreen`: twist 30 = leste do desenho a 30 graus na tela).
+- Painel: preferencia `giro:<nome do dwg>` = eixo / norte / civil / a:<graus> em `pavimento_visor.txt`; `GiroAoAbrir` aplica quando chega uma via nova.

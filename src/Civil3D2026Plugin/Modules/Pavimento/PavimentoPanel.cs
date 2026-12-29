@@ -590,6 +590,8 @@ internal sealed class PavimentoPanel : SW.Window
         d.Children.Add(g);
         caixa.Child = d;
 
+        _visor.GiroAoAbrir = v => GiroPara(ModoGiro(), v);
+        _visor.GiroMudou += g => GravarPreferencia(ChaveGiro(), "a:" + g.ToString("0.###", CultureInfo.InvariantCulture));
         foreach (PavimentoVisor visor in Visores)
         {
             PavimentoVisor v = visor;
@@ -1695,6 +1697,7 @@ internal sealed class PavimentoPanel : SW.Window
         void Todos(Action<PavimentoVisor> por) { foreach (PavimentoVisor x in Visores) por(x); }
         Op("Planta", _verPlanta, _ => AlternarVista(planta: true));
         Op("Diagrama linear", _verLinear, _ => AlternarVista(planta: false));
+        r.Add(MenuGiro());
         r.Add(new WC.Separator());
         r.Add(Marca("Propriedades", _verProps, () => { _verProps = !_verProps; GravarPreferencia("ver_propriedades", _verProps ? "1" : "0"); AplicarPropriedades(); }));
         Op("Legenda", _verLegenda, v => _verLegenda = v);
@@ -1711,6 +1714,74 @@ internal sealed class PavimentoPanel : SW.Window
         foreach (object i in ItensTransparencia()) transparencia.Items.Add(i);
         r.Add(transparencia);
         return r;
+    }
+
+    // ------------------------------------------------------------------ giro da planta (por desenho)
+
+    private string ChaveGiro() => "giro:" + System.IO.Path.GetFileName(_doc?.Name ?? "").ToLowerInvariant();
+
+    /// <summary>eixo (padrao), norte, civil ou a:graus (Girar... ou giro com o mouse).</summary>
+    private string ModoGiro() => LerPreferencia(ChaveGiro()) is { Length: > 0 } m ? m : "eixo";
+
+    private double GiroPara(string modo, PavimentoVisor v)
+    {
+        if (modo == "norte") return 0;
+        if (modo == "civil") return GiroDaVistaDoCivil();
+        if (modo.StartsWith("a:", StringComparison.Ordinal)
+            && double.TryParse(modo[2..], NumberStyles.Float, CultureInfo.InvariantCulture, out double g)) return g;
+        return v.GiroDoEixo();
+    }
+
+    /// <summary>
+    /// Giro da vista corrente do Civil (View twist, DVIEW TWist ou PLAN num UCS girado): a direcao do desenho que esta para a
+    /// direita na tela. Conferido na bancada: twist 30 graus = X da tela na direcao -30 graus do desenho.
+    /// </summary>
+    private double GiroDaVistaDoCivil()
+    {
+        try
+        {
+            if (_doc?.Editor is not Autodesk.AutoCAD.EditorInput.Editor ed) return 0;
+            using Autodesk.AutoCAD.DatabaseServices.ViewTableRecord vista = ed.GetCurrentView();
+            // DCS -> WCS e Rotation(-ViewTwist) em volta da direcao de vista: o X da tela e a direcao -twist do desenho
+            return -vista.ViewTwist * 180 / Math.PI;
+        }
+        catch (System.Exception ex) { PluginLog.Diag(Modulo, "Giro da vista do Civil não lido: " + ex.Message); return 0; }
+    }
+
+    private void AplicarGiro(string modo)
+    {
+        GravarPreferencia(ChaveGiro(), modo);
+        _visor.Girar(GiroPara(modo, _visor), enquadrar: true);
+    }
+
+    private WC.MenuItem MenuGiro()
+    {
+        string modo = ModoGiro();
+        var m = new WC.MenuItem { Header = "Giro da planta" };
+        m.Items.Add(Marca("Alinhar ao eixo", modo == "eixo", () => AplicarGiro("eixo")));
+        m.Items.Add(Marca("Norte para cima", modo == "norte", () => AplicarGiro("norte")));
+        m.Items.Add(Marca("Seguir a vista do Civil", modo == "civil", () => AplicarGiro("civil")));
+        m.Items.Add(Marca("Girar...", modo.StartsWith("a:", StringComparison.Ordinal), PedirGiro));
+        m.ToolTip = "Alt + arrastar (ou Shift + arrastar com o botão do meio) gira a planta à mão; duplo clique do meio enquadra. Lembrado por desenho.";
+        return m;
+    }
+
+    private void PedirGiro()
+    {
+        var d = new DialogoNativo("Girar a planta",
+            "Ângulo, em graus, da direção do desenho que fica para a direita no visor, medido a partir do leste (X do desenho), anti-horário. 0 = norte para cima; 90 = o norte fica à esquerda.",
+            "Girar", "Gira a planta do painel. Não muda o desenho.");
+        var caixa = d.Dica(new WF.TextBox { Text = _visor.GiroGraus.ToString("0.##", Br), Width = 80 }, "Graus, de -360 a 360.");
+        d.Adicionar(DialogoNativo.Campos((d.Rotulo("Ângulo (°)"), caixa)));
+        double valor = 0;
+        d.Validar = () =>
+        {
+            if (double.TryParse(caixa.Text.Replace('.', ','), NumberStyles.Float, Br, out valor) && Math.Abs(valor) <= 360) return true;
+            d.Aviso("Ângulo: de -360 a 360.");
+            return false;
+        };
+        if (AcApp.ShowModalDialog(d.Form) != WF.DialogResult.OK) return;
+        AplicarGiro("a:" + valor.ToString("0.###", CultureInfo.InvariantCulture));
     }
 
     // Transparency do bordo existente na planta do visor (0 a 90, como no AutoCAD); lembrada entre aberturas do Civil

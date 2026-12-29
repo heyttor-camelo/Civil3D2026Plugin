@@ -253,6 +253,14 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     private const double DiagCab = 82, DiagRegua = 17;
     private readonly SW.Rect[] _limPav = new SW.Rect[2];
     private double _ox, _oy;
+    /// <summary>
+    /// Giro da planta (rad): direcao do desenho que aparece para a direita na tela. Entra nas coordenadas locais (montadas uma
+    /// vez por giro); o giro livre com o mouse vai so na matriz (<see cref="_giroTela"/>) e e gravado nas locais ao soltar.
+    /// </summary>
+    private double _giro;
+    /// <summary>Giro em curso com Alt + arrastar (graus, sentido horario na tela, em volta do centro do visor).</summary>
+    private double _giroTela;
+    private bool _girando, _medirDesenho; private double _anguloBaixou;
 
     // vista: centro em coordenadas locais, px por metro (ao longo) e exagero transversal (so na retificada)
     private double _cx, _cy, _k = 1, _e = 1;
@@ -405,7 +413,13 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         {
             _geoPav[0] = _geoPav[1] = null; _blocosExistente = null; _existenteLeve = null;
             _geoDivisas = _geoLigacoes = null; _linhasOk = false;
-            if (m != null && outraVia) { Pt o = m.Eixo.Ponto(m.Eixo.Inicio, 0); _ox = o.X; _oy = o.Y; }
+            if (m != null && outraVia)
+            {
+                Pt o = m.Eixo.Ponto(m.Eixo.Inicio, 0); _ox = o.X; _oy = o.Y;
+                // giro escolhido para este desenho (ou o do eixo): as locais da via nova ja saem giradas
+                _giroTela = 0;
+                _giro = (GiroAoAbrir?.Invoke(this) ?? 0) * Math.PI / 180;
+            }
         }
         if (m == null) { _temVista = false; InvalidateVisual(); return; }
         if (outraVia || !_temVista) Enquadrar();
@@ -417,7 +431,11 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     /// <summary>Ponto do desenho em coordenadas locais do modo atual (planta: metros a partir da origem; retificada: estaca, -afastamento).</summary>
     private SW.Point Local(Pt p, int modo)
     {
-        if (modo == 0 || _m == null) return new SW.Point(p.X - _ox, p.Y - _oy);
+        if (modo == 0 || _m == null)
+        {
+            double dx = p.X - _ox, dy = p.Y - _oy, c = Math.Cos(_giro), sn = Math.Sin(_giro);
+            return new SW.Point(dx * c + dy * sn, -dx * sn + dy * c);
+        }
         EstAf ea = _m.Eixo.Projetar(p);
         return new SW.Point(ea.Estaca, -ea.Afast);
     }
@@ -698,10 +716,137 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     // ------------------------------------------------------------------ vista
 
     private WM.Matrix Matriz()
-        => new(_k, 0, 0, -_k * _e, ActualWidth / 2 - _cx * _k, ActualHeight / 2 + _cy * _k * _e);
+    {
+        var m = new WM.Matrix(_k, 0, 0, -_k * _e, ActualWidth / 2 - _cx * _k, ActualHeight / 2 + _cy * _k * _e);
+        if (_giroTela != 0) m.RotateAt(_giroTela, ActualWidth / 2, ActualHeight / 2);
+        return m;
+    }
 
-    private SW.Point Tela(SW.Point local) => new(ActualWidth / 2 + (local.X - _cx) * _k, ActualHeight / 2 - (local.Y - _cy) * _k * _e);
-    private SW.Point DaTela(SW.Point tela) => new(_cx + (tela.X - ActualWidth / 2) / _k, _cy - (tela.Y - ActualHeight / 2) / (_k * _e));
+    private SW.Point Tela(SW.Point local)
+    {
+        var t = new SW.Point(ActualWidth / 2 + (local.X - _cx) * _k, ActualHeight / 2 - (local.Y - _cy) * _k * _e);
+        return _giroTela == 0 ? t : GirarNaTela(t, _giroTela);
+    }
+
+    private SW.Point DaTela(SW.Point tela)
+    {
+        if (_giroTela != 0) tela = GirarNaTela(tela, -_giroTela);
+        return new(_cx + (tela.X - ActualWidth / 2) / _k, _cy - (tela.Y - ActualHeight / 2) / (_k * _e));
+    }
+
+    private SW.Point GirarNaTela(SW.Point p, double graus)
+    {
+        double a = graus * Math.PI / 180, c = Math.Cos(a), sn = Math.Sin(a), x = p.X - ActualWidth / 2, y = p.Y - ActualHeight / 2;
+        return new SW.Point(ActualWidth / 2 + x * c - y * sn, ActualHeight / 2 + x * sn + y * c);
+    }
+
+    /// <summary>Ponto do desenho de um ponto local da planta (o inverso de <see cref="Local"/> no modo 0).</summary>
+    private Pt Mundo(SW.Point l)
+    {
+        double c = Math.Cos(_giro), sn = Math.Sin(_giro);
+        return new Pt(_ox + l.X * c - l.Y * sn, _oy + l.X * sn + l.Y * c);
+    }
+
+    /// <summary>Giro da planta em graus (direcao do desenho, a partir do leste, anti-horario, que aparece para a direita).</summary>
+    public double GiroGraus => _giro * 180 / Math.PI;
+
+    /// <summary>Giro (graus) da planta quando chega uma via nova; nulo = norte para cima.</summary>
+    public Func<PavimentoVisor, double>? GiroAoAbrir { get; set; }
+
+    /// <summary>Parte do desenho que aparece no visor, em coordenadas locais (com o giro do mouse, os quatro cantos).</summary>
+    private SW.Rect Visivel(double w, double h)
+    {
+        var r = new SW.Rect(DaTela(new SW.Point(0, h)), DaTela(new SW.Point(w, 0)));
+        if (_giroTela != 0) { r.Union(DaTela(new SW.Point(0, 0))); r.Union(DaTela(new SW.Point(w, h))); }
+        return r;
+    }
+
+    /// <summary>Seta do norte no canto de cima a direita, so com a planta girada; devolve o retangulo que ela ocupa.</summary>
+    private SW.Rect? DesenharNorte(WM.DrawingContext dc, double w)
+    {
+        double g = Math.IEEERemainder(GiroGraus, 360);
+        if (Math.Abs(g) < 0.5 && _giroTela == 0) return null;
+        // norte do desenho na tela: (0, 1) do desenho passa por Local e Tela
+        SW.Point a = Tela(Local(new Pt(_ox, _oy), 0)), b = Tela(Local(new Pt(_ox, _oy + 1), 0));
+        double dx = b.X - a.X, dy = b.Y - a.Y, l = Math.Sqrt(dx * dx + dy * dy);
+        if (l < 1e-9) return null;
+        dx /= l; dy /= l;
+        var c = new SW.Point(w - 22, 30);
+        SW.Point ponta = new(c.X + dx * 11, c.Y + dy * 11), cauda = new(c.X - dx * 11, c.Y - dy * 11);
+        SW.Point e = new(cauda.X - dy * 4, cauda.Y + dx * 4), d = new(cauda.X + dy * 4, cauda.Y - dx * 4);
+        // seta de norte classica: contorno inteiro e a metade esquerda cheia
+        SW.Point entalhe = new(c.X - dx * 6, c.Y - dy * 6);
+        WM.Geometry Poligono(params SW.Point[] q)
+        {
+            var g = new WM.StreamGeometry();
+            using (WM.StreamGeometryContext x = g.Open()) { x.BeginFigure(q[0], true, true); x.PolyLineTo(q[1..], true, true); }
+            g.Freeze();
+            return g;
+        }
+        dc.DrawGeometry(ToolTheme.GraphicText, null, Poligono(ponta, entalhe, d));
+        dc.DrawGeometry(null, PRegua, Poligono(ponta, e, entalhe, d));
+        WM.FormattedText n = Texto("N", 10, ToolTheme.GraphicText, true);
+        var pn = new SW.Point(c.X + dx * 19 - n.Width / 2, c.Y + dy * 19 - n.Height / 2);
+        dc.DrawText(n, pn);
+        return new SW.Rect(c.X - 26, c.Y - 26, 52, 52);
+    }
+
+    /// <summary>A planta foi girada com o mouse (Alt + arrastar): novo giro em graus.</summary>
+    public event Action<double>? GiroMudou;
+
+    /// <summary>
+    /// Gira a planta: o ponto do desenho no centro do visor continua no centro e a escala fica. As coordenadas locais da planta
+    /// sao refeitas uma vez (VR742: medido no log); o desenho seguinte so usa a matriz.
+    /// </summary>
+    public void Girar(double graus, bool enquadrar = false)
+    {
+        double novo = Math.IEEERemainder(graus, 360) * Math.PI / 180;
+        _giroTela = 0;
+        if (Math.Abs(novo - _giro) < 1e-9 && !enquadrar) { InvalidateVisual(); return; }
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Pt centro = Mundo(new SW.Point(_cx, _cy));
+        _giro = novo;
+        foreach (VisorItem it in _itens) { it.Geo[0] = null; it.Local[0] = null; it.Lim[0] = SW.Rect.Empty; }
+        _geoPav[0] = null; _blocosExistente = null; _existenteLeve = null; _geoDivisas = _geoLigacoes = null;
+        if (_retificada) return;
+        _medirDesenho = true;
+        SW.Point c = Local(centro, 0);
+        _cx = c.X; _cy = c.Y;
+        if (enquadrar || _enquadrado) Enquadrar();
+        else InvalidateVisual();
+        GarantirBase();
+        Civil3D2026Plugin.Infrastructure.PluginLog.Diag("PAVIMENTO", $"Visor: giro {graus:0.0}° em {sw.ElapsedMilliseconds} ms");
+    }
+
+    /// <summary>
+    /// Giro que deixa a via deitada, com a estaca crescendo da esquerda para a direita: o que da a menor altura ao eixo na tela
+    /// (via reta: a direcao dela; em curva, a que mais a achata). Maximizar a escala do enquadrar deixava a via reta inclinada
+    /// num visor largo e baixo (SL11: 7 graus a menos), porque ela fica mais curta na horizontal.
+    /// </summary>
+    public double GiroDoEixo()
+    {
+        if (_m == null) return 0;
+        var pts = new List<Pt>();
+        double ini = _m.Eixo.Inicio, fim = _m.Eixo.Fim, passo = Math.Max(1, (fim - ini) / 300);
+        for (double s = ini; s <= fim + 1e-6; s += passo) pts.Add(_m.Eixo.Ponto(s, 0));
+        double melhor = double.MaxValue, ang = 0;
+        // de 0,5 em 0,5 grau e depois de 0,02 em 0,02 em volta do melhor
+        double Altura(double a)
+        {
+            double c = Math.Cos(a), sn = Math.Sin(a), y1 = double.MaxValue, y2 = double.MinValue;
+            foreach (Pt p in pts) { double y = -p.X * sn + p.Y * c; y1 = Math.Min(y1, y); y2 = Math.Max(y2, y); }
+            return y2 - y1;
+        }
+        for (double g = 0; g < 180; g += 0.5) { double h = Altura(g * Math.PI / 180); if (h < melhor) { melhor = h; ang = g; } }
+        double g0 = ang;
+        for (double g = g0 - 0.5; g <= g0 + 0.5; g += 0.02) { double h = Altura(g * Math.PI / 180); if (h < melhor) { melhor = h; ang = g; } }
+        ang *= Math.PI / 180;
+        // estaca crescendo para a direita
+        Pt p0 = _m.Eixo.Ponto(ini, 0), p1 = _m.Eixo.Ponto(fim, 0);
+        if ((p1.X - p0.X) * Math.Cos(ang) + (p1.Y - p0.Y) * Math.Sin(ang) < 0) ang += Math.PI;
+        return ang * 180 / Math.PI;
+    }
+
 
     /// <summary>Parte do visor livre da legenda: e nela que a via e os objetos sao enquadrados.</summary>
     private SW.Rect Util()
@@ -849,6 +994,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     /// </summary>
     protected override void OnRender(WM.DrawingContext dc)
     {
+        var relogio = System.Diagnostics.Stopwatch.StartNew();
         double w = ActualWidth, h = ActualHeight;
         dc.DrawRectangle(ToolTheme.GraphicBack, null, new SW.Rect(0, 0, w, h));
         _areasLegenda.Clear(); _simbolosLegenda.Clear(); _retLegenda = null;
@@ -859,6 +1005,10 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
             else DesenharPlanta(dc, w, h);
         }
         Sobrepor();
+        // medido depois de girar (as locais da planta sao refeitas no primeiro desenho) e quando passa de 40 ms
+        if (_medirDesenho || relogio.ElapsedMilliseconds > 40)
+            Civil3D2026Plugin.Infrastructure.PluginLog.Diag("PAVIMENTO", $"Visor: desenho {(_retificada ? "do diagrama" : "da planta")} em {relogio.Elapsed.TotalMilliseconds:0.0} ms{(_medirDesenho ? " (depois do giro)" : "")}");
+        _medirDesenho = false;
     }
 
     /// <summary>Refaz so os realces (objeto sob o cursor, linha da lista sob o cursor, selecao).</summary>
@@ -872,7 +1022,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         int modo = Modo;
         var mt = new WM.MatrixTransform(Matriz());
         mt.Freeze();
-        SW.Rect visivel = new(DaTela(new SW.Point(0, h)), DaTela(new SW.Point(w, 0)));
+        SW.Rect visivel = Visivel(w, h);
         SW.Rect u = modo == 1 ? Util() : new SW.Rect(0, 0, w, h);
         // os realces nao passam por cima da legenda (planta) nem da coluna dos titulos e das reguas (diagrama)
         WM.Geometry recorte = new WM.RectangleGeometry(u);
@@ -936,7 +1086,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         const int modo = 0;
         var mt = new WM.MatrixTransform(Matriz());
         mt.Freeze();
-        SW.Rect visivel = new(DaTela(new SW.Point(0, h)), DaTela(new SW.Point(w, 0)));
+        SW.Rect visivel = Visivel(w, h);
 
         if (_geoPav[0] != null) dc.DrawGeometry(FundoPav, null, Em(_geoPav[0]!, mt));
 
@@ -985,6 +1135,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         // textos: nenhum cobre outro, nem a legenda, nem a escala. Ordem de preferencia: trechos (marcados primeiro),
         // areas, estacas e numeros das faixas. O que nao cabe some e volta com o zoom.
         var ocupado = new List<SW.Rect> { DesenharEscala(dc) };
+        if (DesenharNorte(dc, w) is SW.Rect norte) ocupado.Add(norte);
         LayoutLegenda? legenda = MedirLegenda();
         if (legenda != null) { ocupado.Add(legenda.Ret); _retLegenda = legenda.Ret; }
 
@@ -1227,7 +1378,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
             for (int j = 0; j <= 2; j++)
             {
                 SW.Point l = DaTela(new SW.Point(w * i / 4, h * j / 2));
-                double s = _m.Eixo.Projetar(new Pt(l.X + _ox, l.Y + _oy)).Estaca;
+                double s = _m.Eixo.Projetar(Mundo(l)).Estaca;
                 a = Math.Min(a, s); b = Math.Max(b, s);
             }
         double folga = 60 / _k;
@@ -1483,7 +1634,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
             Informar?.Invoke((naVia ? Estaca.Texto(loc.X) : "") + (linha.Length > 0 ? "   " + linha : "") + (it != null ? "   ·   " + it.Info : ""));
             return;
         }
-        EstAf ea = _m.Eixo.Projetar(new Pt(loc.X + _ox, loc.Y + _oy));
+        EstAf ea = _m.Eixo.Projetar(Mundo(loc));
         string lado = ea.Afast < -0.005 ? " E" : ea.Afast > 0.005 ? " D" : "";
         EstacaSobre?.Invoke(ea.Estaca >= _m.Eixo.Inicio && ea.Estaca <= _m.Eixo.Fim ? ea.Estaca : null);
         Informar?.Invoke($"{Estaca.Texto(ea.Estaca)}   {Math.Abs(ea.Afast).ToString("0.00", Br)} m{lado}" + (it != null ? "   ·   " + it.Info : ""));
@@ -1492,6 +1643,13 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
     protected override void OnMouseMove(WI.MouseEventArgs e)
     {
         SW.Point p = e.GetPosition(this);
+        if (_girando)
+        {
+            double a = Math.Atan2(p.Y - ActualHeight / 2, p.X - ActualWidth / 2) * 180 / Math.PI;
+            _giroTela = Math.IEEERemainder(a - _anguloBaixou, 360);
+            InvalidateVisual();
+            return;
+        }
         if (_apertado && e.LeftButton == WI.MouseButtonState.Pressed)
         {
             if (!_arrastando && (Math.Abs(p.X - _baixou.X) > 4 || Math.Abs(p.Y - _baixou.Y) > 4)) { _arrastando = true; Cursor = WI.Cursors.SizeAll; }
@@ -1542,9 +1700,51 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         AoMover(p);
     }
 
+    /// <summary>Giro livre: Alt + arrastar com o botao esquerdo, ou Shift + arrastar com o do meio (so na planta).</summary>
+    private bool ComecarGiro(SW.Point p)
+    {
+        if (_retificada || _m == null || !_temVista) return false;
+        _girando = true; _giroTela = 0;
+        _anguloBaixou = Math.Atan2(p.Y - ActualHeight / 2, p.X - ActualWidth / 2) * 180 / Math.PI;
+        Cursor = WI.Cursors.ScrollAll;
+        CaptureMouse();
+        return true;
+    }
+
+    private void AcabarGiro()
+    {
+        if (!_girando) return;
+        _girando = false;
+        ReleaseMouseCapture();
+        Cursor = null;
+        double delta = _giroTela;
+        if (Math.Abs(delta) < 0.05) { _giroTela = 0; InvalidateVisual(); return; }
+        // horario na tela = o giro (direcao que fica para a direita) cresce
+        _enquadrado = false;
+        Girar(GiroGraus + delta);
+        GiroMudou?.Invoke(GiroGraus);
+    }
+
+    protected override void OnMouseDown(WI.MouseButtonEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.ChangedButton != WI.MouseButton.Middle) return;
+        SW.Point p = e.GetPosition(this);
+        e.Handled = true;
+        if (e.ClickCount == 2) { Enquadrar(); return; }
+        if ((WI.Keyboard.Modifiers & WI.ModifierKeys.Shift) != 0) ComecarGiro(p);
+    }
+
+    protected override void OnMouseUp(WI.MouseButtonEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (e.ChangedButton == WI.MouseButton.Middle && _girando) { AcabarGiro(); e.Handled = true; }
+    }
+
     protected override void OnMouseLeftButtonDown(WI.MouseButtonEventArgs e)
     {
         SW.Point p = e.GetPosition(this);
+        if (e.ClickCount == 1 && (WI.Keyboard.Modifiers & WI.ModifierKeys.Alt) != 0 && ComecarGiro(p)) { e.Handled = true; return; }
         if (e.ClickCount == 2)
         {
             _apertado = false;
@@ -1559,6 +1759,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
 
     protected override void OnMouseLeftButtonUp(WI.MouseButtonEventArgs e)
     {
+        if (_girando) { AcabarGiro(); e.Handled = true; return; }
         if (!_apertado) return;
         _apertado = false;
         ReleaseMouseCapture();

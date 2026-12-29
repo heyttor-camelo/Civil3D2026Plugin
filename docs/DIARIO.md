@@ -8,6 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 28-29/12/2026 - LAPTOP-11TNS6P8 - 2.230.0 e 2.231.0 (Pavimento 0.37.0 e 0.38.0): juntar faixas; planta do painel girada
+
+- 2.230.0: `C3DPAVUNIR` virou Juntar faixas e areas (faixa ao lado inteira ou por trecho, continuacao depois de boca de rua, numeros presos por tira, Separar e U). Dicas da Configuracao (Gap tolerance, Divisa minima) reescritas. Conferido em copias do VR742 e da Levindo Coelho.
+- Engano no caminho: um build Release antes de subir a versao gravou por cima da 2.229.3 numerada no Drive/FDX; refeita do commit limpo. Regra: subir a versao antes do primeiro build.
+- 2.231.0: planta do visor abre alinhada ao eixo; Exibir > Giro da planta (eixo, norte, vista do Civil, Girar...), Alt + arrastar gira, duplo clique do meio enquadra; Norte no canto; lembrado por desenho. Bancada `ZZGIRO` (srcui/Teste32.cs) fotografa e confere o clique em cada modo: VR742 e SL11 ok. As copias da Boa Ventura e da SL21 (SIN) na bancada nao tem Pavimento montado: sem foto delas.
+- Civil do Heyvid aberto o tempo todo: so DLLs numeradas, sem mouse.
+- Pendente: terraplenagem (esperando as respostas dele); aplicar do Juntar em ~4,5 s no VR742 (da para tirar a segunda montagem); teste na tela do giro com o mouse (Alt + arrastar dentro da paleta do Civil).
+
 ## 26/12/2026 - nuvem e CAMELO - 2.229.3 (Viario 0.23.3): Surface da rede sem avisos no Event Viewer; teste na tela sem falha
 
 - A 2.229.2 nao foi entregue. Na tela (CAMELO, 17h36, em duas sessoes porque o mouse foi mexido no meio da primeira) deu 316 OK e 4 FALHA, sem erro no log do plugin, e as fotos mostraram o que os testes sem tela nao veem: com a Surface `VIARIO - Projeto` gravada, a cada mudanca da rede o Civil registrava `No triangles are enclosed by boundary 0` no Event Viewer (duas vezes, e mais tres a cada `U`) e abria o Panorama por cima do desenho. Vinha desde a 2.227.0. As quatro falhas: o rotulo do `C3DVIARIOPONTO` tapado por outra janela do Civil (duas), `-0` gravado no ponto de alargamento e dois `U` para desfazer a primeira mudanca da sessao.

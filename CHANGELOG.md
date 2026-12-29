@@ -1,3 +1,12 @@
+## 2.231.0 - PAVIMENTO v0.38.0: planta do painel girada, alinhada ao eixo
+
+- Pedido do Heyvid (29/12): "alinhar vista do painel com sentido do alinhamento, ou opcao para rotacionar a planta". A planta do visor agora abre alinhada ao eixo: a via fica deitada e a estaca cresce da esquerda para a direita (o giro que deixa o eixo mais baixo na tela; via reta = a direcao dela).
+  - Exibir > Giro da planta: Alinhar ao eixo (padrao), Norte para cima, Seguir a vista do Civil (o View twist da vista corrente, de DVIEW TWist ou PLAN num UCS girado) e Girar... (angulo digitado, em graus a partir do leste, anti-horario). A escolha e lembrada por desenho.
+  - Giro livre com o mouse: Alt + arrastar com o botao esquerdo (ou Shift + arrastar com o do meio), em volta do centro do visor; ao soltar, o angulo fica gravado para o desenho. Duplo clique do meio enquadra no giro atual.
+  - Clique, selecao, realce sob o cursor, zoom no cursor, pan, enquadrar e escala grafica seguem o giro; textos (estacas, numeros, legenda) ficam sempre em pe. Com a planta girada aparece uma seta de Norte pequena no canto de cima a direita.
+- Liso: girar refaz as coordenadas da planta uma vez (VR742: 21 a 63 ms) e o desenho seguinte leva 5 a 22 ms; durante o arrasto e so a matriz da tela. O diagrama linear nao muda.
+- Conferido sem tela em copias, em cada modo: VR742 (curvas; 92 objetos clicados no ponto do rotulo acham o mesmo objeto, os 2 restantes sao areas debaixo de um trecho, igual sem giro) e SL11 (34 de 34, inclusive com a vista do Civil girada 30 graus); o ponto do centro vai e volta sem erro.
+
 ## 2.230.0 - PAVIMENTO v0.37.0: juntar faixas e areas numa faixa (C3DPAVUNIR) e textos da Configuracao
 
 - Pedido do Heyvid (28/12): o plugin nao deixava juntar faixas, e ele queria "juntar uma area e uma faixa a uma outra faixa". O `C3DPAVUNIR` virou Juntar: 1o clique na faixa de destino (fica com o numero dela); depois cada clique numa area ou numa faixa entra ou sai da selecao, com o m2 na linha de comando e a regiao acesa no desenho; Limpar zera; Enter aplica.
