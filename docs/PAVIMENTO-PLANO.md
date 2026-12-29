@@ -595,3 +595,12 @@ Pedido de 29/12/2026: escolher o sentido em que a hachura de parte de uma area p
 - Edicao: `PavimentoEdicao.Pos/PorPos` trocam estaca por distancia; `MesmoAlvo` exige o mesmo sentido; grips em planta (`PontosNoSentido`, `MoveGripPointsAt` mede o deslocamento no sentido). Mudar estaca/Estender/Dividir/Unir recusam trecho com sentido.
 - Placas: `PlacasDoTrecho` passa `SentidoArea.ComoEixo` ao `PlacasPed`. Pontas (Osnap): `Pontas(..., medir)`.
 - Objeto: `GetFirstDerivative(ponto)` deu eInvalidInput no ponto do `GetClosestPointTo`; vai pelo parametro (`Tangente`).
+
+## 7.29 Largura cheia (plugin 2.234.0, Pavimento 0.40.0)
+
+Pedido de 29/12/2026 (SL11, PED na 70+0 com 1,40 m porque a Implantacao tinha o resto da faixa): o PED deve ficar com a largura cheia e a Implantacao ser interrompida ali.
+
+- `PavTrecho.LarguraCheia`. `PavSessao.RegiaoDoTrecho`: trecho de Largura cheia ignora o Alargamento que prevalece; de todo trecho sai a `RegiaoBase` dos trechos de Largura cheia no mesmo lugar (`Cheios`; entre dois de Largura cheia so os de Id maior; trecho sem Id, sendo criado, e o mais recente).
+- `Dependentes` inclui os trechos que um de Largura cheia cobre (antes e depois da mudanca, como o Alargamento); `Criar` redesenha os dependentes tambem quando o trecho novo e de Largura cheia. `Sobrepostos` ignora pares com Largura cheia.
+- `ConflitosDeLarguraCheia` vai para a lista de Pendencias do painel (chave PC<n>, sem item no visor).
+- Pendente: barra do diagrama em DWG partida no intervalo (hoje a barra fica inteira, com o m2 descontado).

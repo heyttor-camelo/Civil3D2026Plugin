@@ -8,13 +8,14 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
-## 28-29/12/2026 - LAPTOP-11TNS6P8 - 2.230.0 e 2.231.0 (Pavimento 0.37.0 e 0.38.0): juntar faixas; planta do painel girada
+## 28-29/12/2026 - LAPTOP-11TNS6P8 - 2.230.0 a 2.234.0 (Pavimento 0.37.0 a 0.40.0): juntar faixas; planta girada; sentido na area; Largura cheia
 
 - 2.230.0: `C3DPAVUNIR` virou Juntar faixas e areas (faixa ao lado inteira ou por trecho, continuacao depois de boca de rua, numeros presos por tira, Separar e U). Dicas da Configuracao (Gap tolerance, Divisa minima) reescritas. Conferido em copias do VR742 e da Levindo Coelho.
 - Engano no caminho: um build Release antes de subir a versao gravou por cima da 2.229.3 numerada no Drive/FDX; refeita do commit limpo. Regra: subir a versao antes do primeiro build.
 - 2.231.0: planta do visor abre alinhada ao eixo; Exibir > Giro da planta (eixo, norte, vista do Civil, Girar...), Alt + arrastar gira, duplo clique do meio enquadra; Norte no canto; lembrado por desenho. Bancada `ZZGIRO` (srcui/Teste32.cs) fotografa e confere o clique em cada modo: VR742 e SL11 ok. As copias da Boa Ventura e da SL21 (SIN) na bancada nao tem Pavimento montado: sem foto delas.
+- 2.233.0: sentido do trecho numa area (Eixo, Pontos, Objeto, Longo, Atravessado), bancada `ZZSEN` (srcui/Teste34.cs). 2.234.0: Largura cheia (PED por cima da Implantacao), bancada `ZZCHE` (srcui/Teste35.cs). Conferidos em copias da SL11 e do VR742.
 - Civil do Heyvid aberto o tempo todo: so DLLs numeradas, sem mouse.
-- Pendente: terraplenagem (esperando as respostas dele); aplicar do Juntar em ~4,5 s no VR742 (da para tirar a segunda montagem); teste na tela do giro com o mouse (Alt + arrastar dentro da paleta do Civil).
+- Pendente: terraplenagem (esperando as respostas dele); aplicar do Juntar em ~4,5 s no VR742 (da para tirar a segunda montagem); teste na tela do giro com o mouse (Alt + arrastar dentro da paleta do Civil); barra do diagrama DWG partida no intervalo da Largura cheia.
 
 ## 26/12/2026 - nuvem e CAMELO - 2.229.3 (Viario 0.23.3): Surface da rede sem avisos no Event Viewer; teste na tela sem falha
 

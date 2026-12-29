@@ -1,3 +1,13 @@
+## 2.234.0 - PAVIMENTO v0.40.0: trecho com Largura cheia (o PED por cima da Implantacao)
+
+- Pedido do Heyvid (29/12, SL11, parada PED na 70+0): o PED de 20 m ficava com 1,40 m de largura, porque o resto da faixa era da Implantacao (Alargamento prevalece). Nova opcao do trecho, Largura cheia: o trecho fica com a regiao inteira dele e interrompe os outros trechos no mesmo lugar (Alargamento inclusive); fora do intervalo eles nao mudam. Vale para qualquer solucao.
+  - Onde: caixa Largura cheia no Editar trecho; item Largura cheia no botao direito do trecho (lista e visor do painel, hachura em planta); opcao Cheia no `C3DPAVTRECHO` (o trecho novo ja nasce assim). Ao ligar ou desligar, a linha de comando mostra o m2 de cada trecho do lugar. U desfaz.
+  - O outro trecho continua um trecho so nos dados: o recorte e feito ao gerar a regiao. Desligar devolve a area; mover o trecho de Largura cheia (grip, estacas) leva o recorte junto; apagar devolve tambem.
+  - Dois trechos de Largura cheia que se cruzam: vale o mais recente, e o cruzamento entra em Pendencias (tipo Trecho).
+  - Placas do PED refeitas na largura cheia; m2 de cada trecho, Planilha, legenda e quantidades ja descontam o intervalo. Com um dos dois em Largura cheia nao ha mais o aviso de "a area conta duas vezes".
+- O diagrama linear em DWG ainda mostra a barra do trecho interrompido inteira (com o m2 ja descontado); a planta e o visor mostram o recorte.
+- Conferido sem tela em copias: SL11 70+0 (Alargamento 179,37 m2 + PED 180,96 m2: com Largura cheia 120,35 + 239,97, mesma soma; grip de mover leva o recorte; desligar volta; U; dois de Largura cheia cruzados com a Pendencia; salvar e reabrir) e VR742 (PED de Largura cheia sobre a faixa 3 inteira: a faixa perde 60,5 m2, o PED fica com 60,4). 2 testes novos do calculo (103).
+
 ## 2.233.0 - PAVIMENTO v0.39.0: sentido do trecho numa area (hachura de parte da area em qualquer direcao)
 
 - Pedido do Heyvid (29/12): na opcao de hachurar so parte de uma area, escolher o sentido em que a hachura percorre a area (os "x e y locais" dela, ou obliquo), com o padrao de sempre. No `C3DPAVTRECHO`, area > Trecho, nova pergunta Sentido:

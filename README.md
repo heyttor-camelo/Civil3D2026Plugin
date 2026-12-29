@@ -348,7 +348,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.39.0)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.40.0)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -377,6 +377,8 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
   acompanha o cursor ate ser digitado e fica travado depois. Com o Dynamic Input desligado, numero puro digitado = extensao.
   Numa area, Trecho pergunta o Sentido: Eixo (padrao, pelas estacas), Pontos (origem e direcao), Objeto (linha, polyline ou arco,
   tambem de XREF), Longo ou Atravessado (lados da propria area); inicio e fim ao longo dele, por clique ou distancia digitada.
+  Largura cheia (opcao Cheia, Editar trecho ou botao direito): o trecho fica com a largura inteira e interrompe os outros trechos
+  no mesmo lugar (ex.: PED por cima da Implantacao); desligar devolve a area.
   Palavras: `fim`, `final` ou `end` levam a estaca para a ponta final da faixa; `inicio`, `ini` ou `start`, para a inicial
   (no campo ou na linha de comando, maiuscula e acento tanto faz).
   Estaca digitada vale sempre (opcao Estaca ou direto: `33+18,87`, `555,40m`, soma `33+18,87+20`).

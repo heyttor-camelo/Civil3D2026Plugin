@@ -25,6 +25,8 @@ internal sealed class PavSessao
     /// <summary>Solucao e limite usados no proximo trecho (lembrados enquanto o desenho esta aberto).</summary>
     public string SolucaoAtual { get; set; } = "";
     public string ModoAtual { get; set; } = PavTrecho.Inteira;
+    /// <summary>Trecho novo com Largura cheia (opcao Cheia do C3DPAVTRECHO).</summary>
+    public bool CheiaAtual { get; set; }
 
     /// <summary>Avisa o painel de que os dados ou o modelo mudaram.</summary>
     public static event Action? Mudou;
@@ -330,17 +332,51 @@ internal sealed class PavSessao
 
     /// <summary>
     /// Area (regiao) de um trecho no modelo atual; null quando a faixa ou a area nao existe mais. O Alargamento prevalece:
-    /// de um trecho de faixa (ou area) inteira sai o que os trechos de Alargamento cobrem no mesmo lugar.
+    /// de um trecho de faixa (ou area) inteira sai o que os trechos de Alargamento cobrem no mesmo lugar. Trecho com Largura
+    /// cheia prevalece sobre todos os outros (Alargamento inclusive) e fica com a regiao inteira dele; entre dois de Largura
+    /// cheia, vale o mais recente (Id maior).
     /// </summary>
     public Regiao? RegiaoDoTrecho(PavTrecho t)
     {
         Regiao? r = RegiaoBase(t);
         ModeloPavimento? m = Modelo;
-        if (m == null || r == null || r.Vazia || t.Modo == PavTrecho.Fatia) return r;
+        if (m == null || r == null || r.Vazia) return r;
         var cima = new List<Regiao>();
-        foreach (PavTrecho o in Prevalecem(t))
+        if (!t.LarguraCheia && t.Modo != PavTrecho.Fatia)
+            foreach (PavTrecho o in Prevalecem(t))
+                if (RegiaoBase(o) is Regiao x && !x.Vazia) cima.Add(x);
+        foreach (PavTrecho o in Cheios(t))
             if (RegiaoBase(o) is Regiao x && !x.Vazia) cima.Add(x);
         return cima.Count == 0 ? r : m.Menos(r, cima);
+    }
+
+    /// <summary>
+    /// Trechos de Largura cheia que tiram area do trecho dado (no mesmo lugar; com Largura cheia, so os mais recentes). Trecho
+    /// ainda sem Id (sendo criado) e o mais recente de todos.
+    /// </summary>
+    private List<PavTrecho> Cheios(PavTrecho t)
+        => Dados.Trechos.Where(o => o.LarguraCheia && o.Id != t.Id && (!t.LarguraCheia || (t.Id > 0 && o.Id > t.Id)) && MesmoLugar(o, t)).ToList();
+
+    /// <summary>
+    /// Trechos de Largura cheia que se cruzam (o mais recente ganha): vao para Pendencias, no meio do pedaco comum.
+    /// </summary>
+    public List<Pendencia> ConflitosDeLarguraCheia()
+    {
+        var r = new List<Pendencia>();
+        ModeloPavimento? m = Modelo;
+        if (m == null) return r;
+        var cheios = Dados.Trechos.Where(t => t.LarguraCheia).OrderBy(t => t.Id).ToList();
+        for (int i = 0; i < cheios.Count; i++)
+            for (int j = i + 1; j < cheios.Count; j++)
+            {
+                PavTrecho a = cheios[i], b = cheios[j];
+                if (!MesmoLugar(a, b) || RegiaoBase(a) is not Regiao ra || RegiaoBase(b) is not Regiao rb || !m.Sobrepoe(ra, rb)) continue;
+                double de = Math.Max(a.Inicio, b.Inicio), ate = Math.Min(a.Fim, b.Fim);
+                double af = m.Eixo.Projetar(rb.PontoInterno()).Afast;
+                r.Add(new Pendencia("Trecho", de, ate, af,
+                    $"Trechos {a.Id} ({a.Solucao}) e {b.Id} ({b.Solucao}) com Largura cheia se cruzam: vale o {b.Id}, mais recente."));
+            }
+        return r;
     }
 
     /// <summary>
@@ -403,6 +439,16 @@ internal sealed class PavSessao
         ModeloPavimento? m = Modelo;
         if (m == null) return r;
         var dados = alargamentos.ToList();
+        // Largura cheia: tira area de qualquer trecho no mesmo lugar (ligar, desligar ou mover redesenha os vizinhos)
+        foreach (PavTrecho f in dados.Where(f => f.LarguraCheia))
+        {
+            if (RegiaoBase(f) is not Regiao rf || rf.Vazia) continue;
+            foreach (PavTrecho o in Dados.Trechos)
+            {
+                if (dados.Contains(o) || r.Contains(o) || !MesmoLugar(o, f)) continue;
+                if (RegiaoBase(o) is Regiao ro && m.Sobrepoe(ro, rf)) r.Add(o);
+            }
+        }
         foreach (PavTrecho f in dados.Where(f => f.Modo == PavTrecho.Fatia))
         {
             if (RegiaoBase(f) is not Regiao rf || rf.Vazia) continue;

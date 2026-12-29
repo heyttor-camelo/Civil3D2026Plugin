@@ -77,6 +77,17 @@ internal static class PavimentoEdicao
         return true;
     }
 
+    /// <summary>Area de cada trecho no mesmo lugar dos dados (mesma faixa ou area, estacas em comum), depois de uma mudanca.</summary>
+    public static void InformarNoLugar(Document doc, PavSessao s, IReadOnlyCollection<int> ids)
+    {
+        var alvo = s.Dados.Trechos.Where(t => ids.Contains(t.Id)).ToList();
+        var junto = s.Dados.Trechos.Where(o => alvo.Any(t => o.Id == t.Id
+            || (o.DeArea == t.DeArea && (t.DeArea ? o.AreaCodigo == t.AreaCodigo : o.Faixa == t.Faixa) && o.Inicio < t.Fim - 0.01 && o.Fim > t.Inicio + 0.01))).ToList();
+        foreach (PavTrecho t in junto)
+            doc.Editor.WriteMessage($"\n  Trecho {t.Id} ({t.Solucao}{(t.LarguraCheia ? ", largura cheia" : "")}): {Estaca.N(t.Area, "#,##0.00")} m².");
+        doc.Editor.WriteMessage(" U desfaz.");
+    }
+
     /// <summary>Muda os trechos e redesenha as hachuras deles e as dos que dependem deles (ja dentro de comando).</summary>
     public static void Alterar(Document doc, PavSessao s, IReadOnlyCollection<int> ids, Action<PavTrecho> mudar)
     {
@@ -870,6 +881,14 @@ internal static class PavimentoMenuContexto
                 doc.Editor.WriteMessage($"\n  Limite {texto} no {alvo}. U desfaz.");
             }, marcado: trechos.Count > 0 && trechos.All(t => t.Modo == modo));
         raiz.MenuItems.Add(limite);
+        bool cheios = trechos.Count > 0 && trechos.All(t => t.LarguraCheia);
+        Item(raiz, "Largura cheia", (doc, x) =>
+        {
+            PavimentoEdicao.Alterar(doc, x, ids, t => t.LarguraCheia = !cheios);
+            doc.Editor.WriteMessage(cheios ? $"\n  Largura cheia desligada no {alvo}: os outros trechos voltam a ocupar o lugar."
+                : $"\n  Largura cheia no {alvo}: interrompe os outros trechos no mesmo lugar.");
+            PavimentoEdicao.InformarNoLugar(doc, x, ids);
+        }, marcado: cheios);
 
         List<int> faixas = s.Modelo?.NumerosDeFaixa ?? new List<int>();
         bool deFaixa = t1 != null && !t1.DeArea && faixas.Count > 1;

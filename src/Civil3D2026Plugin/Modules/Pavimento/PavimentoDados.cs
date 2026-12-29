@@ -165,6 +165,13 @@ internal sealed class PavTrecho
         SentidoAng = de.SentidoAng; SentidoX = de.SentidoX; SentidoY = de.SentidoY; DistIni = de.DistIni; DistFim = de.DistFim;
     }
 
+    /// <summary>
+    /// Largura cheia (29/12/2026): o trecho fica com a regiao inteira dele e tira a area dos outros trechos no mesmo lugar
+    /// (ex.: PED por cima da Implantacao, que fica interrompida ali). Os outros continuam inteiros nos dados: o recorte e
+    /// feito ao gerar a regiao, entao desligar devolve a area e mover o trecho leva o recorte junto.
+    /// </summary>
+    public bool LarguraCheia { get; set; }
+
     /// <summary>"inteira" ou "fatia" (so do bordo existente ate o bordo do pavimento).</summary>
     public string Modo { get; set; } = Inteira;
     public double Area { get; set; }

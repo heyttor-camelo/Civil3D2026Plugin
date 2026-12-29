@@ -1358,7 +1358,10 @@ internal sealed class PavimentoPanel : SW.Window
 
             // pendencias
             _lvPend.ItemsSource = m == null ? null : m.Pendencias.Select((p, i) => new LinhaPend(VisorItens.ChavePendencia(i), p, VisorItens.TipoDe(p),
-                Estaca.Texto(p.De), Estaca.Texto(p.Ate), N(p.Ate - p.De, "0.0"), p.Texto)).ToList();
+                Estaca.Texto(p.De), Estaca.Texto(p.Ate), N(p.Ate - p.De, "0.0"), p.Texto))
+                // trechos de Largura cheia que se cruzam (vale o mais recente)
+                .Concat(_s!.ConflitosDeLarguraCheia().Select((p, i) => new LinhaPend("PC" + i.ToString(CultureInfo.InvariantCulture), p, "Trecho",
+                    Estaca.Texto(p.De), Estaca.Texto(p.Ate), N(p.Ate - p.De, "0.0"), p.Texto))).ToList();
 
             _porChave = new();
             foreach (VisorItem it in itens) _porChave[it.Chave] = it;
@@ -1578,7 +1581,15 @@ internal sealed class PavimentoPanel : SW.Window
         var limite = new WC.MenuItem { Header = "Limite" };
         limite.Items.Add(Marca("Faixa inteira", modo == PavTrecho.Inteira, () => AlterarTrechos(ts, t => t.Modo = PavTrecho.Inteira)));
         limite.Items.Add(Marca("Alargamento", modo == PavTrecho.Fatia, () => AlterarTrechos(ts, t => t.Modo = PavTrecho.Fatia)));
+        bool cheios = ts.Count > 0 && ts.All(t => t.LarguraCheia);
+        var cheia = Marca("Largura cheia", cheios, () =>
+        {
+            var ids = ts.Select(t => t.Id).ToList();
+            AlterarTrechos(ts, t => t.LarguraCheia = !cheios, (doc, s) => PavimentoEdicao.InformarNoLugar(doc, s, ids));
+        });
+        cheia.ToolTip = "O trecho fica com a largura inteira e interrompe os outros trechos no mesmo lugar (ex.: PED por cima da Implantação). U desfaz.";
         r.Add(limite);
+        r.Add(cheia);
         r.Add(Item("Redesenhar hachura", () => AlterarTrechos(ts, _ => { })));
         r.Add(new WC.Separator());
         r.Add(Item("Apagar", () => ApagarTrechos(ts)));
@@ -2280,12 +2291,12 @@ internal sealed class PavimentoPanel : SW.Window
         using (janela)
         {
             if (AcApp.ShowModalDialog(janela) != WF.DialogResult.OK || resultado() is not { } e) return;
-            AlterarTrechos(new List<PavTrecho> { t }, x => { x.Solucao = e.Solucao; x.Modo = e.Modo; x.Inicio = e.Inicio; x.Fim = e.Fim; });
+            AlterarTrechos(new List<PavTrecho> { t }, x => { x.Solucao = e.Solucao; x.Modo = e.Modo; x.Inicio = e.Inicio; x.Fim = e.Fim; x.LarguraCheia = e.LarguraCheia; });
         }
     }
 
     /// <summary>Muda os trechos (solucao, limite, estacas) e redesenha as hachuras deles, dentro de comando (U desfaz).</summary>
-    private void AlterarTrechos(List<PavTrecho> trechos, Action<PavTrecho> mudar)
+    private void AlterarTrechos(List<PavTrecho> trechos, Action<PavTrecho> mudar, Action<Document, PavSessao>? depois = null)
     {
         if (trechos.Count == 0) return;
         var ids = trechos.Select(t => t.Id).ToList();
@@ -2300,6 +2311,7 @@ internal sealed class PavimentoPanel : SW.Window
             foreach (PavTrecho t in s.Dependentes(alvo)) if (!dep.Contains(t)) dep.Add(t);
             PavimentoCommands.Redesenhar(doc, s, alvo.Concat(dep));
             foreach (PavTrecho t in alvo) PavimentoCommands.AvisarSobrepostos(doc.Editor, t, PavimentoCommands.Sobrepostos(s, t));
+            depois?.Invoke(doc, s);
         });
     }
 

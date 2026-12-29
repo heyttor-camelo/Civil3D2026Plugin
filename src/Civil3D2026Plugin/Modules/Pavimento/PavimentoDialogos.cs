@@ -17,7 +17,7 @@ internal static class PavimentoDialogos
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
     internal sealed record SolucaoEditada(string Nome, string Descricao, int Cor, int? Rgb, string Padrao, double Escala, double Angulo, int Espessura, double Placa);
-    internal sealed record TrechoEditado(string Solucao, string Modo, double Inicio, double Fim);
+    internal sealed record TrechoEditado(string Solucao, string Modo, double Inicio, double Fim, bool LarguraCheia = false);
 
     internal static readonly string[] Padroes = { "SOLID", "ANSI31", "ANSI32", "ANSI37", "AR-CONC", "AR-SAND", "DOTS", "HEX", "NET", "CROSS" };
 
@@ -170,6 +170,8 @@ internal static class PavimentoDialogos
             (d.Rotulo("Estaca final", "Estaca final. " + faixaDe), fim));
         foreach (WF.Control c in new WF.Control[] { sol, limite, ini, fim }) c.Anchor = WF.AnchorStyles.Left;
         d.Adicionar(campos);
+        var cheia = d.Adicionar(d.Caixa("Largura cheia", t.LarguraCheia,
+            "O trecho fica com a largura inteira e interrompe os outros trechos no mesmo lugar (ex.: PED por cima da Implantação). Desligar devolve a área a eles."));
         d.LarguraMinima = 260;
 
         TrechoEditado? resultado = null;
@@ -181,7 +183,7 @@ internal static class PavimentoDialogos
             if (s2 < s1) (s1, s2) = (s2, s1);
             s1 = Math.Clamp(s1, de, ate); s2 = Math.Clamp(s2, de, ate);
             if (s2 - s1 < 0.01) { d.Aviso("Estaca inicial e final iguais, ou fora de " + Estaca.Texto(de) + " a " + Estaca.Texto(ate) + "."); return false; }
-            resultado = new TrechoEditado(nome, limite.SelectedIndex == 1 ? PavTrecho.Fatia : PavTrecho.Inteira, s1, s2);
+            resultado = new TrechoEditado(nome, limite.SelectedIndex == 1 ? PavTrecho.Fatia : PavTrecho.Inteira, s1, s2, cheia.Checked);
             return true;
         };
         return (d.Form, () => resultado);

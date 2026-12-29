@@ -186,14 +186,22 @@ public sealed partial class PavimentoCommands
                     if (feito) PavSessao.Avisar();
                     continue;
                 }
-                string limite = s.ModoAtual == PavTrecho.Fatia ? "alargamento" : "faixa inteira";
+                string limite = (s.ModoAtual == PavTrecho.Fatia ? "alargamento" : "faixa inteira") + (s.CheiaAtual ? ", largura cheia" : "");
                 var op = new PromptPointOptions($"\nSolução {sol.Nome}, {limite}. Clique na faixa ou na área") { AllowNone = true };
                 op.Keywords.Add("Solucao", "Solucao", "Solução");
                 op.Keywords.Add("Limite");
+                op.Keywords.Add("Cheia");
                 PromptPointResult pr = ed.GetPoint(op);
                 if (pr.Status == PromptStatus.Keyword)
                 {
                     if (pr.StringResult == "Solucao") EscolherSolucao(ed, s);
+                    else if (pr.StringResult == "Cheia")
+                    {
+                        s.CheiaAtual = !s.CheiaAtual;
+                        ed.WriteMessage(s.CheiaAtual
+                            ? "\n  Largura cheia: o trecho novo fica com a largura inteira e interrompe os outros trechos no mesmo lugar."
+                            : "\n  Largura cheia desligada.");
+                    }
                     else EscolherLimite(ed, s);
                     continue;
                 }
@@ -243,7 +251,7 @@ public sealed partial class PavimentoCommands
         if (Math.Abs(s2 - s1) < 0.01) { ed.WriteMessage("\n  Início e fim na mesma estaca."); return false; }
         if (s2 < s1) (s1, s2) = (s2, s1);
 
-        var t = new PavTrecho { Solucao = sol.Nome, Faixa = numero, Inicio = s1, Fim = s2, Modo = s.ModoAtual };
+        var t = new PavTrecho { Solucao = sol.Nome, Faixa = numero, Inicio = s1, Fim = s2, Modo = s.ModoAtual, LarguraCheia = s.CheiaAtual };
         return Criar(doc, s, t);
     }
 
@@ -269,7 +277,7 @@ public sealed partial class PavimentoCommands
         {
             Solucao = sol.Nome, Faixa = 0, AreaCodigo = a.Codigo,
             AreaEstaca = a.Referencia.Estaca, AreaAfast = a.Referencia.Afast,
-            Inicio = a.De, Fim = a.Ate, Modo = s.ModoAtual,
+            Inicio = a.De, Fim = a.Ate, Modo = s.ModoAtual, LarguraCheia = s.CheiaAtual,
         };
         if (esc == "Trecho")
         {
@@ -529,11 +537,11 @@ public sealed partial class PavimentoCommands
             (placas != null ? $" {placas.Placas} placa(s) de {Estaca.N(placas.ComprimentoEixo, "0.00")} m {(t.SentidoDe() != null ? "no sentido" : "pelo eixo")}." : ""));
         AvisarSobrepostos(ed, t, sobre);
         // o Alargamento prevalece: os trechos de faixa inteira no mesmo lugar ficam so com a parte existente
-        if (t.Modo == PavTrecho.Fatia)
+        if (t.Modo == PavTrecho.Fatia || t.LarguraCheia)
         {
             List<PavTrecho> dep = s.Dependentes(new[] { t });
             if (dep.Count > 0)
-                Redesenhar(doc, s, dep, $"\n  Alargamento descontado do trecho {string.Join(", ", dep.Select(o => o.Id + " (" + o.Solucao + ")"))}.");
+                Redesenhar(doc, s, dep, $"\n  {(t.LarguraCheia ? "Largura cheia" : "Alargamento")} descontado do trecho {string.Join(", ", dep.Select(o => o.Id + " (" + o.Solucao + ")"))}.");
         }
         PluginLog.Info(Modulo, $"Trecho {t.Id} criado: {t.Solucao}, {t.AlvoTexto}, {Estaca.N(t.Inicio, "0.00")}-{Estaca.N(t.Fim, "0.00")}, {Estaca.N(t.Area, "0.00")} m2, modo {t.Modo}");
         return true;
@@ -541,7 +549,7 @@ public sealed partial class PavimentoCommands
 
     /// <summary>Trechos do mesmo limite no mesmo lugar da mesma faixa (ou area): a area conta duas vezes.</summary>
     internal static List<PavTrecho> Sobrepostos(PavSessao s, PavTrecho t)
-        => s.Dados.Trechos.Where(o => !ReferenceEquals(o, t) && o.Id != t.Id && o.Modo == t.Modo && o.DeArea == t.DeArea
+        => s.Dados.Trechos.Where(o => !ReferenceEquals(o, t) && o.Id != t.Id && o.Modo == t.Modo && o.DeArea == t.DeArea && !o.LarguraCheia && !t.LarguraCheia
             && (t.DeArea ? o.AreaCodigo == t.AreaCodigo : o.Faixa == t.Faixa)
             && o.Inicio < t.Fim - 0.01 && o.Fim > t.Inicio + 0.01).ToList();
 
