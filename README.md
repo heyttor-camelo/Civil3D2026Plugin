@@ -586,7 +586,7 @@ planta (um ou mais trechos) + profundidade a frente/atras + faixa de elevacao + 
 Convencao: o inicio da linha fica a esquerda da tela; "frente" e o lado esquerdo da
 linha (alem do plano), "atras" o direito. Inverter sentido troca os dois.
 
-## Explorador de layouts (C3DLAYOUT, Layouts v1.46.5)
+## Explorador de layouts (C3DLAYOUT, Layouts v1.47.0)
 
 Modulo em `Modules/Layouts`, no mesmo molde do explorador da rede viaria. Categorias: Layouts (abrir, renomear em lote, reordenar, ordenar pelo nome, copiar, excluir, replicar objetos nas pranchas), Viewports (travar, ligar, escala), Page setup (nomeado ou direto, importar de DWG/DWT), Numeracao de pranchas (ex-NP), Layer state nas viewports (ex-LSLAYOUTS; "Importar VP overrides de outro DWG" traz o VP Freeze e os VP overrides de uma viewport de outro DWG/DWT para as viewports marcadas, e "Importar propriedades de layer de outro DWG" chama o `C3DCOPIARLAYERS`, que muda as propriedades globais das layers; nos dois, xrefs de nomes diferentes sao casados na janela de correspondencia de xrefs), Carimbo em lote, Mapa-chave e Pranchas do eixo.
 
@@ -606,7 +606,7 @@ C3DREPLICAR        -> copia os objetos selecionados no layout atual para as pran
 C3DMAPACHAVE       -> [Janela/Base/Corredor/MAscara/Espessura/Area/Inserir/preVia/Mover/Gerar/Atualizar/Remover/Painel] mapa-chave automatico (Inserir/Mover = lugar proprio no layout atual, vale em prancha sem viewport; preVia = so para ver; MOVE/SCALE na base tambem valem). No painel: marque layouts, ajuste a aparencia e "Aplicar nos marcados" (aparencia por layout)
 C3DPRANCHAS        -> [Painel/Atualizar/PontoPerfis] pranchas planta e perfil ao longo do eixo (frames proprios)
 C3DPRANCHA         -> insere bloco de prancha (A0..A4 ou livre, com estendimentos) na origem ou no ponto clicado
-C3DNORTE           -> [Tamanho/Bloco/Padrao/Girar] seta do norte no layout, girada pela viewport (Girar acerta todas); a seta pode ser um bloco seu, clicado no desenho ([Bloco] ou botao verde no painel > Viewports > Norte e escala grafica)
+C3DNORTE           -> [Tamanho/Bloco/Padrao/Girar] seta do norte no layout, girada pela viewport (Girar acerta todas); a seta pode ser um bloco seu, clicado no desenho ([Bloco], a janela "Malha, norte e escala" ou o botao verde no painel > Viewports > Norte e escala grafica)
 C3DGIRARLEADERS    -> [Todos na viewport/Selecionar] gira o texto dos leaders (MLEADER e LEADER) do Model para ficar horizontal na viewport com vista girada; as setas ficam no lugar. Dentro da viewport usa ela; no papel pede um clique dentro dela (ou use a viewport/leaders ja selecionados). Na aba Model usa a vista atual. Ctrl+Z desfaz
 ESCALAGRAF         -> escala grafica pela escala da viewport (ex-ESCALAGRAF_V2.LSP, mesmo fluxo)
 NP                 -> [Configurar/Atualizar] numeracao de pranchas na linha de comando

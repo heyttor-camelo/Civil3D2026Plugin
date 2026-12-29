@@ -1,3 +1,10 @@
+## 2.232.0 - LAYOUTS v1.47.0: bloco da seta do norte na janela Malha, norte e escala
+
+- Pedido do Heyvid (29/12): escolher o bloco da seta do norte tambem na janela "Malha, norte e escala". O grupo Norte ganhou o campo Bloco: lista com a rosa dos ventos padrao e os blocos do desenho, e o botao "Selecionar <" para clicar o bloco no desenho.
+  - E a mesma escolha do painel (Viewports > Norte e escala grafica) e do `C3DNORTE` > Bloco: mudar num lugar muda nos outros. So grava ao clicar Salvar; Valores iniciais volta para a rosa dos ventos padrao.
+  - `C3DMNE` > Padrao, ao ler uma viewport pronta, passa a ler tambem o bloco do norte dela.
+  - Vale para os proximos lancamentos: nas pranchas prontas, lance de novo nas viewports para trocar a seta.
+
 ## 2.231.0 - PAVIMENTO v0.38.0: planta do painel girada, alinhada ao eixo
 
 - Pedido do Heyvid (29/12): "alinhar vista do painel com sentido do alinhamento, ou opcao para rotacionar a planta". A planta do visor agora abre alinhada ao eixo: a via fica deitada e a estaca cresce da esquerda para a direita (o giro que deixa o eixo mais baixo na tela; via reta = a direcao dela).

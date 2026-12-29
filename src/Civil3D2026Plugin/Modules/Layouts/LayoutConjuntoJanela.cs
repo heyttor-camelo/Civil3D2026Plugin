@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
 using Civil3D2026Plugin.UI.Common;
 
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
@@ -14,7 +15,7 @@ namespace Civil3D2026Plugin.Modules.Layouts;
 /// <summary>
 /// Janela do padrao de malha, norte e escala (C3DMNE > Configurar e explorador): liga/desliga cada
 /// item, intervalo da malha e total da escala (fixos em metros ou automaticos pelo papel), tamanhos
-/// de texto e do norte, canto/deslocamento e layers.
+/// de texto e do norte, bloco da seta do norte, canto/deslocamento e layers.
 /// </summary>
 internal static class LayoutConjuntoJanela
 {
@@ -23,13 +24,44 @@ internal static class LayoutConjuntoJanela
     /// <summary>Mostra a janela; true se o padrao foi alterado e salvo.</summary>
     public static bool Editar(PadraoConjunto p, Database? db, object? dono)
     {
-        WF.Form f = Criar(p, Layers(db));
+        WF.Form f = Criar(p, Layers(db), LayoutNorte.BlocosDoDesenho(db), ClicarBloco);
         using (f)
             return AcApp.ShowModalDialog(f) == WF.DialogResult.OK;
     }
 
-    /// <summary>Janela do padrao (§8.1, sem AutoCAD). Ao clicar Salvar grava em <paramref name="p"/> e no arquivo.</summary>
-    internal static WF.Form Criar(PadraoConjunto p, List<string> layers)
+    /// <summary>
+    /// Esconde a janela e pede o bloco da seta do norte no desenho. Devolve o nome ("" = rosa dos ventos padrao)
+    /// ou null se cancelou.
+    /// </summary>
+    private static string? ClicarBloco(WF.Form f)
+    {
+        if (AcApp.DocumentManager.MdiActiveDocument is not { } doc)
+            return null;
+        Editor ed = doc.Editor;
+        using EditorUserInteraction ui = ed.StartUserInteraction(f.Handle);
+        while (true)
+        {
+            var peo = new PromptEntityOptions("\nClique no bloco que sera a seta do norte: ");
+            peo.SetRejectMessage("\nO objeto clicado nao e um bloco. Clique em um bloco.");
+            peo.AddAllowedClass(typeof(BlockReference), true);
+            PromptEntityResult per = ed.GetEntity(peo);
+            if (per.Status != PromptStatus.OK)
+                return null;
+            using Transaction tr = doc.Database.TransactionManager.StartOpenCloseTransaction();
+            var br = (BlockReference)tr.GetObject(per.ObjectId, OpenMode.ForRead);
+            string? nome = LayoutNorte.NomeParaCadastro(tr, br, out string? motivo);
+            tr.Commit();
+            if (nome is not null)
+                return nome;
+            ed.WriteMessage($"\nNao serve como seta do norte ({motivo}). Clique em outro bloco.");
+        }
+    }
+
+    /// <summary>
+    /// Janela do padrao (§8.1, sem AutoCAD). Ao clicar Salvar grava em <paramref name="p"/> e no arquivo.
+    /// <paramref name="clicarBloco"/>: escolha do bloco do norte no desenho (null = sem o botao).
+    /// </summary>
+    internal static WF.Form Criar(PadraoConjunto p, List<string> layers, List<string> blocos, Func<WF.Form, string?>? clicarBloco)
     {
         var d = new DialogoNativo("Malha, norte e escala",
             "Padrao usado ao lancar a malha de coordenadas, o norte e a escala grafica nas viewports.\n\n" +
@@ -101,11 +133,55 @@ internal static class LayoutConjuntoJanela
             L("Layer", mLay, "Layer da malha; um nome novo cria a layer."),
             (new WF.Label { AutoSize = true }, mCruz)));
 
+        var nBloco = new WF.ComboBox { DropDownStyle = WF.ComboBoxStyle.DropDownList, Width = 220, MaxDropDownItems = 20, Anchor = WF.AnchorStyles.Left | WF.AnchorStyles.Right };
+        nBloco.Items.Add(LayoutNorte.NomePadrao);
+        nBloco.Items.AddRange(blocos.Cast<object>().ToArray());
+        // Indice 0 = rosa dos ventos padrao. Bloco cadastrado que nao existe neste desenho entra na lista e continua escolhido.
+        void EscolherBloco(string nome)
+        {
+            int k = 0;
+            if (nome.Length > 0)
+            {
+                for (int j = 1; j < nBloco.Items.Count && k == 0; j++)
+                    if (string.Equals(nBloco.Items[j] as string, nome, StringComparison.OrdinalIgnoreCase))
+                        k = j;
+                if (k == 0)
+                    k = nBloco.Items.Add(nome);
+            }
+            nBloco.SelectedIndex = k;
+        }
+        EscolherBloco(p.NorteBloco);
+        const string dicaBloco = "Bloco usado como seta do norte. Desenhe a seta apontando para cima (+Y). Vale tambem para o C3DNORTE e o mapa-chave.";
+        d.Dica(nBloco, dicaBloco);
+        var nBlocoLinha = new WF.TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = WF.AutoSizeMode.GrowAndShrink, Margin = WF.Padding.Empty };
+        nBlocoLinha.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.Percent, 100f));
+        nBlocoLinha.ColumnStyles.Add(new WF.ColumnStyle(WF.SizeType.AutoSize));
+        nBlocoLinha.Controls.Add(nBloco, 0, 0);
+        if (clicarBloco is not null)
+        {
+            WF.Button nPegar = d.Botao("Selecionar <", "Clica o bloco direto no desenho.");
+            nPegar.Click += (_, _) =>
+            {
+                try
+                {
+                    if (clicarBloco(d.Form) is { } nome)
+                        EscolherBloco(nome);
+                }
+                catch (System.Exception ex)
+                {
+                    DialogoNativo.Registrar("Layouts", "Norte: selecao do bloco na janela", ex);
+                    d.Aviso(ex.Message);
+                }
+            };
+            nBlocoLinha.Controls.Add(nPegar, 1, 0);
+        }
+
         WF.TextBox nTam = Num(p.NorteTamanho, "0.#");
         WF.ComboBox nCanto = Canto(p.NortePos.Canto);
         WF.FlowLayoutPanel nDes = Desloc(p.NortePos, out WF.TextBox nDx, out WF.TextBox nDy);
         WF.ComboBox nLay = Layer(p.NorteLayer);
         WF.CheckBox nAtivo = Grupo("Norte", p.Norte, "Lanca o norte.", DialogoNativo.Campos(
+            L("Bloco", nBlocoLinha, dicaBloco),
             L("Altura (mm)", nTam, "Altura do simbolo do norte no papel."),
             L("Canto", nCanto, "Canto da viewport onde o norte fica."),
             L("Deslocamento (mm)", nDes, "Distancia do canto da viewport, em mm de papel."),
@@ -136,6 +212,7 @@ internal static class LayoutConjuntoJanela
             agrupar.Checked = i.Agrupar;
             mTr.Text = i.MalhaTransp.ToString("0", Br);
             mLay.Text = i.MalhaLayer;
+            EscolherBloco(i.NorteBloco);
             nTam.Text = i.NorteTamanho.ToString("0.#", Br);
             nCanto.SelectedIndex = Array.IndexOf(Enum.GetValues(typeof(CantoVp)), i.NortePos.Canto);
             nDx.Text = i.NortePos.Dx.ToString("0.##", Br);
@@ -176,6 +253,7 @@ internal static class LayoutConjuntoJanela
                 MalhaTransp = Math.Min(90, Ler(mTr, "transparencia da malha", positivo: false)),
                 MalhaLayer = NomeLayer(mLay.Text, PadraoConjunto.LayerMalha),
                 Norte = nAtivo.Checked,
+                NorteBloco = nBloco.SelectedIndex > 0 ? (string)nBloco.SelectedItem! : "",
                 NorteTamanho = Ler(nTam, "altura do norte"),
                 NortePos = new Ancora(CantoDe(nCanto), Ler(nDx, "deslocamento X do norte", permiteNeg: true), Ler(nDy, "deslocamento Y do norte", permiteNeg: true)),
                 NorteLayer = NomeLayer(nLay.Text, PadraoConjunto.LayerNorte),
@@ -218,6 +296,7 @@ internal static class LayoutConjuntoJanela
         para.MalhaTransp = de.MalhaTransp;
         para.MalhaLayer = de.MalhaLayer;
         para.Norte = de.Norte;
+        para.NorteBloco = de.NorteBloco;
         para.NorteTamanho = de.NorteTamanho;
         para.NortePos = de.NortePos;
         para.NorteLayer = de.NorteLayer;

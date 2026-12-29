@@ -182,6 +182,10 @@ internal static class LayoutNorte
     public static bool EhNomeNorte(string nome) =>
         nome.Equals(Bloco, StringComparison.OrdinalIgnoreCase) || nome.StartsWith(PrefixoEnvelope, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Bloco cadastrado por tras de um nome de norte do plugin; vazio = rosa dos ventos padrao.</summary>
+    public static string BlocoDoNome(string nome) =>
+        nome.StartsWith(PrefixoEnvelope, StringComparison.OrdinalIgnoreCase) ? nome[PrefixoEnvelope.Length..] : "";
+
     /// <summary>Norte do plugin: XData C3D_NORTE ou bloco C3D_NORTE (ou envelope de bloco cadastrado).</summary>
     private static bool EhNorte(Transaction tr, BlockReference br)
     {
@@ -315,6 +319,9 @@ internal static class LayoutNorte
     public const string PrefixoEnvelope = "C3D_NORTE_";
 
     private const string ChaveBloco = "norte_bloco";
+
+    /// <summary>Nome da seta padrao nas listas de bloco (painel e janela).</summary>
+    public const string NomePadrao = "Rosa dos ventos padrao";
 
     public static event EventHandler? Changed;
 

@@ -4030,7 +4030,7 @@ internal sealed partial class LayoutPanel : SW.Window
                        (_avisoLeve.Length > 0 ? "   |   MODO LEVE: " + _avisoLeve : "");
     }
 
-    private const string PadraoBlocoNorte = "Rosa dos ventos padrao";
+    private const string PadraoBlocoNorte = LayoutNorte.NomePadrao;
     private WC.ComboBox? _comboBlocoNorte;
     private bool _sincronizandoBlocoNorte;
 

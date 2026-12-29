@@ -26,6 +26,8 @@ internal sealed class PadraoConjunto
     public double NorteTamanho { get; set; } = 20;
     public Ancora NortePos { get; set; } = new(CantoVp.SD, -20, -20);
     public string NorteLayer { get; set; } = LayerNorte;
+    /// <summary>Bloco da seta do norte (o mesmo do painel e do C3DNORTE); vazio = rosa dos ventos padrao.</summary>
+    public string NorteBloco { get; set; } = "";
 
     public bool Escala { get; set; } = true;
     public double EscalaMm { get; set; } = 60;
@@ -60,6 +62,7 @@ internal sealed class PadraoConjunto
         p.NorteTamanho = LayoutSettings.GetDouble("mne_norte_tam", p.NorteTamanho);
         p.NortePos = LerAncora("mne_norte", p.NortePos);
         p.NorteLayer = LerLayer("mne_norte_layer", LayerNorte);
+        p.NorteBloco = LayoutNorte.BlocoEscolhido;
         p.Escala = LayoutSettings.GetBool("mne_esc", p.Escala);
         p.EscalaMm = LayoutSettings.GetDouble("mne_esc_mm", p.EscalaMm);
         p.EscalaTexto = LayoutSettings.GetDouble("mne_esc_texto", p.EscalaTexto);
@@ -83,6 +86,7 @@ internal sealed class PadraoConjunto
         LayoutSettings.Set("mne_norte_tam", NorteTamanho);
         SalvarAncora("mne_norte", NortePos);
         LayoutSettings.Set("mne_norte_layer", NorteLayer);
+        LayoutNorte.BlocoEscolhido = NorteBloco;
         LayoutSettings.Set("mne_esc", Escala);
         LayoutSettings.Set("mne_esc_mm", EscalaMm);
         LayoutSettings.Set("mne_esc_texto", EscalaTexto);
@@ -126,7 +130,7 @@ internal sealed class PadraoConjunto
     {
         var partes = new List<string>();
         partes.Add(Malha ? $"malha {(MalhaCruzes ? "em cruzes" : "em linhas")} a cada {(MalhaM > 0 ? MalhaM.ToString("0.##", Inv) + " m" : "~" + MalhaMm.ToString("0.#", Inv) + " mm")}, texto {MalhaTexto.ToString("0.##", Inv)} mm, layer {MalhaLayer}" : "sem malha");
-        partes.Add(Norte ? $"norte {NorteTamanho.ToString("0.#", Inv)} mm no canto {NomeCanto(NortePos.Canto)}, layer {NorteLayer}" : "sem norte");
+        partes.Add(Norte ? $"norte {NorteTamanho.ToString("0.#", Inv)} mm{(NorteBloco.Length > 0 ? $" (bloco {NorteBloco})" : "")} no canto {NomeCanto(NortePos.Canto)}, layer {NorteLayer}" : "sem norte");
         partes.Add(Agrupar ? "agrupados" : "sem grupo");
         partes.Insert(partes.Count - 1, Escala ? $"escala grafica {(EscalaM > 0 ? EscalaM.ToString("0.##", Inv) + " m" : "~" + EscalaMm.ToString("0.#", Inv) + " mm")}, texto {EscalaTexto.ToString("0.##", Inv)} mm, canto {NomeCanto(EscalaPos.Canto)}, layer {EscalaLayer}" : "sem escala grafica");
         return string.Join("; ", partes);
@@ -759,6 +763,9 @@ internal static class LayoutConjunto
             padrao.NortePos = AncoraDe(vp, norte.Position);
             if (norte.Layer != "0")
                 padrao.NorteLayer = norte.Layer;
+            string blocoNorte = ((BlockTableRecord)tr.GetObject(norte.BlockTableRecord, OpenMode.ForRead)).Name;
+            if (LayoutNorte.EhNomeNorte(blocoNorte))
+                padrao.NorteBloco = LayoutNorte.BlocoDoNome(blocoNorte);
             lidos.Add($"norte {padrao.NorteTamanho:0.#} mm ({PadraoConjunto.NomeCanto(padrao.NortePos.Canto)})");
         }
 
