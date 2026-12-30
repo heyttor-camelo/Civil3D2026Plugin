@@ -1,11 +1,4 @@
-# Di## 30/12/2026 - LAPTOP-11TNS6P8 - 2.236.0 (Pavimento 0.42.0): faixas da Sinfronio
-
-- Diagnostico numa copia do PAV solto da Sinfronio (VR742-PB-SL11-PAV-PLA-001-003-R00, 30/12 03:58) com GEO e xrefs copiados (o de sinalizacao aponta para C:\Users\camelo\Desktop; usada a copia da pasta da via). Banco `srcui/Teste37.cs` (ZZFX: lista, secoes, foto/fotos girados ao longo do eixo, brutas). Fotos antes/depois em `G:\Meu Drive\Civil3D2026Plugin\diag\sinfronio-2026-12-30`.
-- Corrigido: corte exato da divisa colada no bordo (`preciso`), faixa interrompida ate 30 m volta com o mesmo numero, boca de rua larga e curta vira area. Sinfronio: 1, 2, 3 de ponta a ponta.
-- Comparacao antes/depois (`teste-pavimento/cmp.sh`): Boa Ventura e SL20 iguais; VR742/SL13/SL15/SL21 so pontas 0,04-0,54 m e ate 1,4 m2; Levindo antigo 5->4. VR742: redesenhar os 56 trechos muda 3 (-0,04 a -0,21 m2) e o U volta tudo.
-- Pendente (decisao do Heyvid): pontas sem linha da Sinfronio (0+13, 74+10), linha de bordo a 1,2-1,8 m depois da 58+07, area A5 de 3,5 m2.
-
-ário de trabalho
+# Diário de trabalho
 
 Resumo do que foi feito em cada sessão, por máquina, para quem continua em outro computador sem o
 histórico da conversa. **Entradas mais recentes no topo.** Ao encerrar uma sessão, acrescente a sua.
@@ -14,6 +7,20 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 **notebook** (2026, .NET 8).
 
 ---
+
+## 30/12/2026 - LAPTOP-11TNS6P8 - 2.237.0 (Pavimento 0.43.0): Sinfronio com a sinalizacao certa, Levindo
+
+- Sinfronio: a 2.236.0 tinha sido conferida com a sinalizacao antiga (hachuras SI-HZ, da madrugada). Com a convertida (XREF SINALIZACAO das 09:39, polylines sinC-SH) e o PAV das 09:35 (copia em teste-pavimento/sin/OB2): 2 faixas no comeco; 3 depois do cruzamento so com `*SH_LFO*` na lista de divisa. Corrigido: layer congelado/desligado nao da divisa (xref GPA), cruzamento de meio-fio a meio-fio sem linhas vira area e cada faixa segue do seu lado.
+- Levindo (copia em teste-pavimento/lev2): Implantacao das faixas 2 e 3 lancada no modo Alargamento na faixa inteira; area certa (so a parte nova), barra e extensao mostravam 658 m. Agora a barra so nos pedacos com parte nova e o Alargamento novo nasce cortado. Nota de servico nao muda. Achado junto: trechos A (inteira) das faixas 2 e 4 sobrepoem B/PED/Tipo 1 (aviso de area contada duas vezes).
+- Outras 8 vias iguais antes/depois. Bancada: ZZFX addlayer, tjson, fatia, diag (srcui/Teste37.cs).
+- Pendente (Heyvid): por `*SH_LFO*` na Configuracao da Sinfronio; extensao dos Alargamentos ja lancados na nota.
+
+## 30/12/2026 - LAPTOP-11TNS6P8 - 2.236.0 (Pavimento 0.42.0): faixas da Sinfronio
+
+- Diagnostico numa copia do PAV solto da Sinfronio (VR742-PB-SL11-PAV-PLA-001-003-R00, 30/12 03:58) com GEO e xrefs copiados (o de sinalizacao aponta para C:\Users\camelo\Desktop; usada a copia da pasta da via). Banco `srcui/Teste37.cs` (ZZFX: lista, secoes, foto/fotos girados ao longo do eixo, brutas). Fotos antes/depois em `G:\Meu Drive\Civil3D2026Plugin\diag\sinfronio-2026-12-30`.
+- Corrigido: corte exato da divisa colada no bordo (`preciso`), faixa interrompida ate 30 m volta com o mesmo numero, boca de rua larga e curta vira area. Sinfronio: 1, 2, 3 de ponta a ponta.
+- Comparacao antes/depois (`teste-pavimento/cmp.sh`): Boa Ventura e SL20 iguais; VR742/SL13/SL15/SL21 so pontas 0,04-0,54 m e ate 1,4 m2; Levindo antigo 5->4. VR742: redesenhar os 56 trechos muda 3 (-0,04 a -0,21 m2) e o U volta tudo.
+- Pendente (decisao do Heyvid): pontas sem linha da Sinfronio (0+13, 74+10), linha de bordo a 1,2-1,8 m depois da 58+07, area A5 de 3,5 m2.
 
 ## 30/12/2026 - LAPTOP-11TNS6P8 - 2.235.0 (Pavimento 0.41.0): divisa manual divide area a parte
 
