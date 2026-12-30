@@ -1,3 +1,10 @@
+## 2.238.0 - PAVIMENTO v0.44.0: montagem das faixas nao cai por uma linha
+
+- Pedido do Heyvid (30/12, SL11 Sinfronio, painel vazio depois de desenhar 6 linhas no PAV-DIVISA): "Nao foi possivel montar as faixas". Causa: no corte exato da divisa perto do bordo (2.236.0), dois pontos da linha a 1-3 mm um do outro faziam a conta do ponto de corte cair (`Math.Clamp` com minimo maior que o maximo) e a montagem inteira falhava. Corrigido: sem ponto de corte entre pontos a menos de 3 mm.
+- Protecao geral: se a montagem falhar com uma linha do PAV-DIVISA, as linhas que derrubam a conta saem (uma a uma), as faixas montam com o resto e cada linha tirada vai para Pendencias ("Linha do PAV-DIVISA nao usada"); o erro fica no log.
+- Sinfronio com as linhas dele: faixas 1, 2, 3; no cruzamento da 59+00 as divisas manuais mandam (o cruzamento nao vira area): a faixa 1 segue pela esquerda, a 2 vai da direita para a do meio pela linha dele e a 3 nasce na direita depois do cruzamento.
+- Outras vias iguais a 2.237.0.
+
 ## 2.237.0 - PAVIMENTO v0.43.0: layer congelado nao divide faixa, cruzamento sem linhas, barra do Alargamento so onde ha parte nova
 
 - Pedido do Heyvid (30/12, SL11 Sinfronio, 2 prints): "duas no comeco, tres depois / abriu o arquivo certo?". Diagnostico numa copia com o PAV das 09:35 e a sinalizacao convertida (XREF SINALIZACAO das 09:39, polylines sinC-SH):

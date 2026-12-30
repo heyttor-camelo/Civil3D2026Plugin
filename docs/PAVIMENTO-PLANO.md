@@ -615,6 +615,11 @@ Pedido de 30/12/2026 (SL20, rotatoria A10 alem do fim do eixo, 5 polylines no PA
 - Previa do `C3DPAVDIVISA`: `ModeloPavimento.Corte(linha)` no PointMonitor, pedacos via `PavimentoTela.Fixa`, m2 no tooltip.
 - Area alem da ponta do eixo: `AreaAParte.Referencia` vem de `EixoRef.ProjetarLivre` e as buscas da area pelo ponto guardado (trecho, uniao) usam `EixoRef.PontoLivre` (reta pela tangente da ponta); dentro do eixo e igual a `Ponto`.
 
+## 7.33 Montagem que nao cai por uma linha (plugin 2.238.0, Pavimento 0.44.0)
+
+- `CadeiaBuilder.AfastarDe` (preciso): ponto de corte so entre estacas a mais de 3 mm (o Clamp com min > max derrubava a montagem da Sinfronio).
+- `ModeloPavimento.MontarSeguro`: falhou com divisa manual, tira as linhas que derrubam a conta (uma a uma, ate 30; mais, todas), monta com o resto e poe cada uma em Pendencias. Usado pela sessao (`PavSessao.MontarModelo`).
+
 ## 7.32 Layer congelado, cruzamento sem linhas e barra do Alargamento (plugin 2.237.0, Pavimento 0.43.0)
 
 Sinfronio com a sinalizacao convertida e Levindo (30/12/2026).

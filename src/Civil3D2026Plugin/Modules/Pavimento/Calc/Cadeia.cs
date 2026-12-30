@@ -148,7 +148,9 @@ public static class CadeiaBuilder
                 bool noVao = distVao > 0 && c.Vaos.Any(x => s > x.De + 1e-6 && s < x.Ate - 1e-6);
                 bool perto = Perto(s, noVao ? Math.Max(dist, distVao) : dist)
                     || (noVao && vaosFora.Any(x => s > x.De + 1e-6 && s < x.Ate - 1e-6));
-                if (preciso && antes is double sa && perto != pertoAntes && s - sa > 1e-3)
+                // (pontos a menos de 3 mm um do outro: sem ponto no meio; o Clamp com min > max derrubava a montagem inteira,
+                // Sinfronio com 6 divisas manuais, 30/12/2026)
+                if (preciso && antes is double sa && perto != pertoAntes && s - sa > 3e-3)
                 {
                     double b = Limite(sa, s, pertoAntes);
                     b = Math.Clamp(b, sa + 1e-3, s - 1e-3);

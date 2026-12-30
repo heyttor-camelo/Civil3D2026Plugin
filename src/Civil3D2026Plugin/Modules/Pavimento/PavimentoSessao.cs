@@ -261,7 +261,8 @@ internal sealed class PavSessao
                     DivisaMin = cfg.DivisaMin,
                     LarguraSarjetaExistente = Math.Clamp(cfg.LarguraSarjeta, 0, 1.5),
                 };
-                Modelo = ModeloPavimento.Montar(e, Opcoes());
+                Modelo = ModeloPavimento.MontarSeguro(e, Opcoes(), out System.Exception? erro);
+                if (erro != null) PluginLog.Erro(Modulo, "Montagem das faixas falhou com uma linha do PAV-DIVISA; montada sem ela (ver Pendências)", erro);
                 SeguirFaixas(Modelo, () =>
                 {
                     // faixas como eram ate a 2.190.1 (a ligacao de vao de divisa valia como linha desenhada)

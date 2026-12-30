@@ -254,6 +254,41 @@ public sealed class ModeloPavimento
 
     // ------------------------------------------------------------------ montagem
 
+    /// <summary>
+    /// Montar que nao cai inteiro por causa de uma divisa manual: se a montagem falha, tira as linhas do PAV-DIVISA que
+    /// derrubam a conta (uma a uma; mais de 30, todas), monta com o resto e poe cada linha tirada em Pendencias. Sem divisa
+    /// manual, ou se falha mesmo sem elas, a excecao sobe como antes.
+    /// </summary>
+    public static ModeloPavimento MontarSeguro(EntradaPavimento e, OpcoesModelo? opcoes, out Exception? erro)
+    {
+        erro = null;
+        try { return Montar(e, opcoes); }
+        catch (Exception ex) when (e.DivisasManuais.Count > 0) { erro = ex; }
+        var todas = e.DivisasManuais;
+        var fora = new List<IReadOnlyList<Pt>>();
+        try
+        {
+            if (todas.Count <= 30)
+                foreach (var l in todas)
+                {
+                    e.DivisasManuais = todas.Where(x => x != l && !fora.Contains(x)).ToList();
+                    try { Montar(e, opcoes); fora.Add(l); }
+                    catch (Exception) { }
+                }
+            if (fora.Count == 0) fora.AddRange(todas);
+            e.DivisasManuais = todas.Where(x => !fora.Contains(x)).ToList();
+            var m = Montar(e, opcoes);
+            foreach (var l in fora)
+            {
+                var a = m.Eixo.ProjetarLivre(l[0]); var b = m.Eixo.ProjetarLivre(l[^1]);
+                m.Pendencias.Add(new Pendencia(Cadeia.Divisa, Math.Min(a.Estaca, b.Estaca), Math.Max(Math.Max(a.Estaca, b.Estaca), Math.Min(a.Estaca, b.Estaca) + 0.01),
+                    0.5 * (a.Afast + b.Afast), "Linha do PAV-DIVISA não usada: com ela a montagem das faixas falha (detalhe no log)."));
+            }
+            return m;
+        }
+        finally { e.DivisasManuais = todas; }
+    }
+
     public static ModeloPavimento Montar(EntradaPavimento e, OpcoesModelo? opcoes = null)
     {
         var m = new ModeloPavimento { Opcoes = opcoes ?? new OpcoesModelo() };
