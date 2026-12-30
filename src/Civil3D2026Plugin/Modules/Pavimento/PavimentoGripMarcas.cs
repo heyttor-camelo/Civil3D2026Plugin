@@ -43,7 +43,7 @@ internal static class PavimentoGripMarcas
     private static readonly HashSet<Document> Ouvindo = new();
     private static readonly List<Marca> Marcas = new();
     private static Document? _doc;
-    private static double _unidade;
+    private static double _unidade, _giro;
     private static int _sobre = -1;
     private static bool _ligado, _agendado;
 
@@ -68,6 +68,29 @@ internal static class PavimentoGripMarcas
     public static void Terminate() => Limpar();
 
     /// <summary>
+    /// True quando o cursor esta no Model: na aba Model ou dentro de uma viewport ativa de layout (MSPACE, CVPORT &gt; 1;
+    /// pedido de 30/12/2026, grips pela viewport). No paper space (CVPORT = 1) os grips e cliques do Model nao valem.
+    /// </summary>
+    public static bool NoModel(Document doc)
+    {
+        try
+        {
+            if (doc.Database.TileMode) return true;
+            return Convert.ToInt32(AcApp.GetSystemVariable("CVPORT"), CultureInfo.InvariantCulture) > 1;
+        }
+        catch (System.Exception) { return false; }
+    }
+
+    // distancia do cursor a marca nos eixos da tela (a vista pode estar girada: VIEWTWIST da viewport ativa)
+    private static (double X, double Y) NaTela(Point3d c, Point3d p)
+    {
+        double dx = c.X - p.X, dy = c.Y - p.Y;
+        if (_giro == 0) return (Math.Abs(dx), Math.Abs(dy));
+        double cs = Math.Cos(_giro), sn = Math.Sin(_giro);
+        return (Math.Abs(dx * cs - dy * sn), Math.Abs(dx * sn + dy * cs));
+    }
+
+    /// <summary>
     /// Onde o ponto esta em relacao as marcas: 1 = dentro da caixa do grip de verdade (o clique e do grip), 2 = na beirada
     /// da marca, fora da caixa (o clique nao pegaria o grip e selecionaria a linha de baixo), 0 = fora.
     /// </summary>
@@ -77,7 +100,7 @@ internal static class PavimentoGripMarcas
         int r = 0;
         foreach (Marca m in Marcas)
         {
-            double dx = Math.Abs(c.X - m.P.X), dy = Math.Abs(c.Y - m.P.Y);
+            (double dx, double dy) = NaTela(c, m.P);
             if (dx <= _unidade && dy <= _unidade) return 1;
             if (dx <= 2.2 * _unidade && dy <= 2.2 * _unidade) r = 2;
         }
@@ -95,7 +118,7 @@ internal static class PavimentoGripMarcas
         Marca? achou = null;
         foreach (Marca m in Marcas)
         {
-            double dx = Math.Abs(c.X - m.P.X), dy = Math.Abs(c.Y - m.P.Y);
+            (double dx, double dy) = NaTela(c, m.P);
             if (dx > raio || dy > raio) continue;
             double d = dx * dx + dy * dy;
             if (d < melhor) { melhor = d; achou = m; }
@@ -137,7 +160,7 @@ internal static class PavimentoGripMarcas
     private static void Marcar(Document? doc)
     {
         Limpar();
-        if (doc == null) return;
+        if (doc == null || !NoModel(doc)) return;
         PromptSelectionResult r = doc.Editor.SelectImplied();
         if (r.Status != PromptStatus.OK || r.Value == null || r.Value.Count == 0) return;
         RXClass hatch = RXObject.GetClass(typeof(AcadDb.Hatch));
@@ -240,8 +263,8 @@ internal static class PavimentoGripMarcas
             double raio = 2.2 * _unidade;
             for (int i = 0; i < Marcas.Count; i++)
             {
-                Point3d p = Marcas[i].P;
-                if (Math.Abs(c.X - p.X) <= raio && Math.Abs(c.Y - p.Y) <= raio) { sobre = i; break; }
+                (double dx, double dy) = NaTela(c, Marcas[i].P);
+                if (dx <= raio && dy <= raio) { sobre = i; break; }
             }
             if (sobre == _sobre) return;
             int antes = _sobre;
@@ -285,6 +308,7 @@ internal static class PavimentoGripMarcas
     {
         _unidade = Unidade();
         if (_unidade <= 0) return;
+        try { _giro = Convert.ToDouble(AcApp.GetSystemVariable("VIEWTWIST"), CultureInfo.InvariantCulture); } catch (System.Exception) { _giro = 0; }
         for (int i = 0; i < Marcas.Count; i++) Pintar(i);
     }
 

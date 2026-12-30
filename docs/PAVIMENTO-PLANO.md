@@ -615,6 +615,11 @@ Pedido de 30/12/2026 (SL20, rotatoria A10 alem do fim do eixo, 5 polylines no PA
 - Previa do `C3DPAVDIVISA`: `ModeloPavimento.Corte(linha)` no PointMonitor, pedacos via `PavimentoTela.Fixa`, m2 no tooltip.
 - Area alem da ponta do eixo: `AreaAParte.Referencia` vem de `EixoRef.ProjetarLivre` e as buscas da area pelo ponto guardado (trecho, uniao) usam `EixoRef.PontoLivre` (reta pela tangente da ponta); dentro do eixo e igual a `Ponto`.
 
+## 7.34 Grips pela viewport (plugin 2.239.0, Pavimento 0.45.0)
+
+- `PavimentoGripMarcas.NoModel(doc)`: TILEMODE = 1 ou CVPORT > 1 (viewport ativa do layout). Substitui o `TileMode` no clique (`PavimentoCliqueBarra`), no Tracking e nas marcas (paper space sem marcas).
+- Area de clique das marcas nos eixos da tela: delta girado por VIEWTWIST (`NaTela`). Pontos continuam em WCS (o PointMonitor da viewport ja da WCS do Model).
+
 ## 7.33 Montagem que nao cai por uma linha (plugin 2.238.0, Pavimento 0.44.0)
 
 - `CadeiaBuilder.AfastarDe` (preciso): ponto de corte so entre estacas a mais de 3 mm (o Clamp com min > max derrubava a montagem da Sinfronio).

@@ -88,7 +88,7 @@ internal static class PavimentoCliqueBarra
             if (e.Message.message == WmLButtonDown && _desde != null && _grip == null) _desde = null;
             if (e.Message.message != WmLButtonDown || _pedido != null || _grip != null) return;
             Document? doc = AcApp.DocumentManager.MdiActiveDocument;
-            if (doc == null || _cursor is not { } c || !ReferenceEquals(c.Doc, doc) || !doc.Database.TileMode) return;
+            if (doc == null || _cursor is not { } c || !ReferenceEquals(c.Doc, doc) || !PavimentoGripMarcas.NoModel(doc)) return;
             IntPtr janela = doc.Window.Handle, alvo = e.Message.hwnd;
             if (alvo != janela && !IsChild(janela, alvo)) return;
             string comandos = Convert.ToString(AcApp.GetSystemVariable("CMDNAMES"), CultureInfo.InvariantCulture) ?? "";

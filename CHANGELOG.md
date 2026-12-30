@@ -1,3 +1,10 @@
+## 2.239.0 - PAVIMENTO v0.45.0: grips do trecho pela viewport do layout
+
+- Pedido do Heyvid (30/12): usar os grips do trecho tambem dentro da viewport do layout. Antes as marcas apareciam, mas o clique nelas so era tratado na aba Model: na viewport o clique ia para o AutoCAD e o arraste do plugin nao comecava.
+- Agora, dentro de uma viewport ativa (MSPACE), valem como no Model: clique na marca por cima de qualquer objeto, arraste com previa, campos Estaca/Extensao junto ao cursor, um U desfaz. Vale para os grips da planta, do diagrama linear e da moldura, para o clique na barra do diagrama e para a dica do cursor (Tracking).
+- Viewport com a vista girada (twist): a area de clique de cada marca segue os eixos da tela.
+- No paper space (fora da viewport) os grips do Model nao aparecem.
+
 ## 2.238.0 - PAVIMENTO v0.44.0: montagem das faixas nao cai por uma linha
 
 - Pedido do Heyvid (30/12, SL11 Sinfronio, painel vazio depois de desenhar 6 linhas no PAV-DIVISA): "Nao foi possivel montar as faixas". Causa: no corte exato da divisa perto do bordo (2.236.0), dois pontos da linha a 1-3 mm um do outro faziam a conta do ponto de corte cair (`Math.Clamp` com minimo maior que o maximo) e a montagem inteira falhava. Corrigido: sem ponto de corte entre pontos a menos de 3 mm.

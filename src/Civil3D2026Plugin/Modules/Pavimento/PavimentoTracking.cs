@@ -83,7 +83,7 @@ internal static class PavimentoTracking
             Document doc = ((Editor)sender).Document;
             PavSessao? s = PavSessao.Aberta(doc);
             PavDiagrama? d = s?.Dados.Diagrama;
-            if (s == null || d == null || !d.Tracking || d.Largura <= 0 || d.EscalaH <= 0 || !doc.Database.TileMode)
+            if (s == null || d == null || !d.Tracking || d.Largura <= 0 || d.EscalaH <= 0 || !PavimentoGripMarcas.NoModel(doc))
             {
                 if (_doc != null) Limpar();
                 return;
