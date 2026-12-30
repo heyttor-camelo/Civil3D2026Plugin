@@ -1,4 +1,11 @@
-# Diário de trabalho
+# Di## 30/12/2026 - LAPTOP-11TNS6P8 - 2.236.0 (Pavimento 0.42.0): faixas da Sinfronio
+
+- Diagnostico numa copia do PAV solto da Sinfronio (VR742-PB-SL11-PAV-PLA-001-003-R00, 30/12 03:58) com GEO e xrefs copiados (o de sinalizacao aponta para C:\Users\camelo\Desktop; usada a copia da pasta da via). Banco `srcui/Teste37.cs` (ZZFX: lista, secoes, foto/fotos girados ao longo do eixo, brutas). Fotos antes/depois em `G:\Meu Drive\Civil3D2026Plugin\diag\sinfronio-2026-12-30`.
+- Corrigido: corte exato da divisa colada no bordo (`preciso`), faixa interrompida ate 30 m volta com o mesmo numero, boca de rua larga e curta vira area. Sinfronio: 1, 2, 3 de ponta a ponta.
+- Comparacao antes/depois (`teste-pavimento/cmp.sh`): Boa Ventura e SL20 iguais; VR742/SL13/SL15/SL21 so pontas 0,04-0,54 m e ate 1,4 m2; Levindo antigo 5->4. VR742: redesenhar os 56 trechos muda 3 (-0,04 a -0,21 m2) e o U volta tudo.
+- Pendente (decisao do Heyvid): pontas sem linha da Sinfronio (0+13, 74+10), linha de bordo a 1,2-1,8 m depois da 58+07, area A5 de 3,5 m2.
+
+ário de trabalho
 
 Resumo do que foi feito em cada sessão, por máquina, para quem continua em outro computador sem o
 histórico da conversa. **Entradas mais recentes no topo.** Ao encerrar uma sessão, acrescente a sua.
