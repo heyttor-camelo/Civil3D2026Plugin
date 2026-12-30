@@ -468,7 +468,7 @@ internal sealed class PavSessao
         if (m == null) return null;
         if (!t.DeArea)
             return t.Modo == PavTrecho.Fatia ? m.FatiaNovaFaixa(t.Faixa, t.Inicio, t.Fim) : m.RegiaoFaixa(t.Faixa, t.Inicio, t.Fim);
-        AreaAParte? a = m.AreaEm(m.Eixo.Ponto(t.AreaEstaca, t.AreaAfast));
+        AreaAParte? a = m.AreaEm(m.Eixo.PontoLivre(t.AreaEstaca, t.AreaAfast));
         if (a == null) return null;
         t.AreaCodigo = a.Codigo;
         if (t.SentidoDe() is SentidoArea sen)

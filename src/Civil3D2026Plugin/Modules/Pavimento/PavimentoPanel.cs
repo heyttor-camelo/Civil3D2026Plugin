@@ -2283,7 +2283,7 @@ internal sealed class PavimentoPanel : SW.Window
         }
         else
         {
-            AreaAParte? a = m.AreaEm(m.Eixo.Ponto(t.AreaEstaca, t.AreaAfast));
+            AreaAParte? a = m.AreaEm(m.Eixo.PontoLivre(t.AreaEstaca, t.AreaAfast));
             if (a == null) { Status($"A área {t.AreaCodigo} não existe na geometria lida."); return; }
             de = a.De; ate = a.Ate;
         }
@@ -2383,7 +2383,7 @@ internal sealed class PavimentoPanel : SW.Window
         {
             if (!PavimentoCommands.Garantir(s, doc.Editor)) return;
             ModeloPavimento m = s.Modelo!;
-            AreaAParte? alvo = m.AreaEm(m.Eixo.Ponto(referencia));
+            AreaAParte? alvo = m.AreaEm(m.Eixo.PontoLivre(referencia));
             if (alvo != null) PavimentoCommands.AplicarUniao(doc, s, alvo, faixa);
         });
     }

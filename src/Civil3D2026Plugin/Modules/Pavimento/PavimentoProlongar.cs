@@ -149,7 +149,7 @@ public sealed partial class PavimentoCommands
                         {
                             double Faixas(ModeloPavimento q) => p.Faixas.Sum(n => q.RegiaoFaixa(n, p.De - 2, p.Ate + 2, false).Area);
                             var rs = sim.Areas.Where(a => ProlongarFaixas.EhRaio(a, p)
-                                && (p.Ganho == null || p.Ganho.Contem(sim.Eixo.Ponto(a.Referencia)))).ToList();
+                                && (p.Ganho == null || p.Ganho.Contem(sim.Eixo.PontoLivre(a.Referencia)))).ToList();
                             double ganho = Faixas(sim) - Faixas(m) + rs.Sum(a => a.Area.Area);
                             if (ganho < 1) continue;
                             PontaVia q = p with { M2 = ganho };
@@ -217,7 +217,7 @@ public sealed partial class PavimentoCommands
             // 2) baias unidas a faixa
             foreach (UniaoBaia u in uni)
             {
-                s.Dados.Unioes.RemoveAll(x => m.AreaEm(m.Eixo.Ponto(x.Estaca, x.Afast)) is AreaAParte a && a.Codigo == u.AreaCodigo);
+                s.Dados.Unioes.RemoveAll(x => m.AreaEm(m.Eixo.PontoLivre(x.Estaca, x.Afast)) is AreaAParte a && a.Codigo == u.AreaCodigo);
                 s.Dados.Unioes.Add(new AjusteArea(u.Referencia.Estaca, u.Referencia.Afast, u.Faixa));
             }
             // 3) le de novo (as divisas novas entram) e passa para a faixa os trechos de area que viraram faixa
@@ -231,7 +231,7 @@ public sealed partial class PavimentoCommands
             var mudados = new List<PavTrecho>();
             foreach (PavTrecho t in alvo)
             {
-                AreaAParte? a = m2.AreaEm(m2.Eixo.Ponto(t.AreaEstaca, t.AreaAfast));
+                AreaAParte? a = m2.AreaEm(m2.Eixo.PontoLivre(t.AreaEstaca, t.AreaAfast));
                 int faixa = a != null && a.UnidaAFaixa > 0 ? a.UnidaAFaixa
                     : a == null ? (m2.FaixaEm(t.AreaEstaca, t.AreaAfast)?.Numero ?? 0) : 0;
                 if (faixa <= 0) continue;

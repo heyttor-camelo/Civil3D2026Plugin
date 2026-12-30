@@ -348,7 +348,7 @@ Pela linha de comando, `QTOESTUDO` pede o corredor (clique), o eixo (se houver m
 
 Outros comandos: `QTOHELP` (ajuda), `QTOGEOTESTE` e `TESTEQTO` (testes de desenvolvimento, fora da Ribbon).
 
-## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.40.0)
+## Pavimentacao por faixas (C3DPAVIMENTO, Pavimento v0.41.0)
 
 Solucao de pavimentacao por faixa de rodagem. Etapa 1: delimitacao das areas das solucoes, com hachura por solucao.
 Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
@@ -407,7 +407,8 @@ Plano completo e decisoes em `docs/PAVIMENTO-PLANO.md`.
   Hachuras para selecionar objetos), `C3DPAVHACHURA` (redesenha), `C3DPAVIMPLANTAR` (Implantacao na via toda: propoe um trecho de Alargamento para cada intervalo com pavimento novo, com lista para conferir), `C3DPAVSOLIDOS` (solidos 3D das camadas dos trechos, abaixo da TIN Surface do topo do pavimento, com Property Set `C3D_PAVIMENTO`; deixa o DWG bem maior e nao e necessario para o IFC), `C3DPAVDIAGRAMA` (diagrama linear desenhado no DWG: estacas, uma linha por faixa e a barra de cada trecho, com Property Set `C3D_PAVIMENTO_DIAGRAMA`; acompanha os trechos sozinho e tem station tracking com a planta; as barras tem grips para mudar as estacas, mover o trecho e mover a divisa de dois trechos vizinhos, com a planta acompanhando o arraste; as hachuras dos trechos em planta tem os mesmos grips, no meio da faixa; a moldura tem grips para mover o diagrama e mudar a escala horizontal e a altura das linhas; o botao direito abre o menu Pavimento com editar, estacas, estender, dividir, unir, solucao, limite, faixa, zoom, apagar e Propriedades do diagrama, a janela das bands), `C3DPAVRELER` (le o Corridor e os XREFs de novo),
   `C3DPAVTEXTOFAIXAS` (texto que identifica a faixa, inserido por clique com previa no cursor e no sentido da faixa, ou em todas as faixas pela opcao Todas; prefixo na numeracao; muda sozinho quando a faixa e renumerada), `C3DPAVLEGENDA` (legenda das solucoes com trecho lancado, com amostra da hachura; acompanha os trechos),
   `C3DPAVDIVISA` (divisa manual por cliques, com previa: polyline no layer `PAV-DIVISA`, que divide sempre; opcao Bordo desenha no
-  `PAV-BORDO`, que vale como bordo do pavimento; os dois layers do proprio desenho sao lidos sempre, sem Configuracao; apagar a linha desfaz),
+  `PAV-BORDO`, que vale como bordo do pavimento; os dois layers do proprio desenho sao lidos sempre, sem Configuracao; apagar a linha desfaz;
+  a divisa que atravessa uma area a parte de bordo a bordo divide a area em pedacos A10.1, A10.2..., com previa dos pedacos e m2 no cursor),
   `C3DPAVPROLONGAR` (Prolongar faixas: clique na faixa; ao passar o cursor aparece, preenchido, o que ela ganharia e os m2; depois
   clique nas areas que entram (marca ou desmarca; Limpar desmarca todas) e Enter aplica. Na ponta da faixa as linhas dela seguem
   pela paralela ate o fim da area, com os raios do lado dela; area do lado entra inteira; area com meio-fio entre ela e a faixa so

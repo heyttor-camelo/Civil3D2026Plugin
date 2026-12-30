@@ -177,7 +177,7 @@ internal sealed class PavimentoTela : IDisposable
         {
             if (a.Ate < _sMin || a.De > _sMax) continue;
             string t = a.UnidaAFaixa > 0 ? a.Codigo + "→" + a.UnidaAFaixa : a.Codigo;
-            Por(t, _m.Eixo.Ponto(a.Referencia), 0, a.Id, 4);
+            Por(t, _m.Eixo.PontoLivre(a.Referencia), 0, a.Id, 4);
         }
     }
 

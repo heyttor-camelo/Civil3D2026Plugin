@@ -1,3 +1,14 @@
+## 2.235.0 - PAVIMENTO v0.41.0: divisa manual (PAV-DIVISA) divide area a parte
+
+- Pedido do Heyvid (30/12, SL20, rotatoria A10 alem do fim do eixo com 5 polylines no PAV-DIVISA): "nao divide a area?". Causa: a divisa manual so entrava nas linhas que dividem faixa (cadeias ao longo do eixo); a area a parte (pavimento menos faixas) nunca era cortada por ela.
+- Agora a linha do PAV-DIVISA (desenhada a mao ou pelo `C3DPAVDIVISA`) que atravessa uma area a parte de bordo a bordo divide a area, em qualquer direcao (nao depende do eixo). Ponta dentro da area a ate o Gap tolerance do bordo (no maximo 2 m) e esticada ate ele. A tira do corte volta para os pedacos: a soma dos m2 fica igual a da area inteira.
+  - Numeracao: as outras areas mantem o numero; os pedacos ficam com o numero da area e um sufixo (A10.1, A10.2...), do comeco para o fim do eixo.
+  - Trechos e unioes ja lancados na area ficam no pedaco onde esta o ponto guardado deles; a linha de comando (e o log) diz, na releitura, os pedacos com m2 e onde ficou cada trecho e uniao. Apagar a linha junta a area de novo.
+  - Linha que entra na area e nao chega ao bordo, ou que a atravessa sem separar pedacos (um corte so num anel), vai para Pendencias com o motivo. Linha que corre pelo bordo da area ou quase toda pelas faixas (divisa de faixa) nao mexe na area.
+  - `C3DPAVDIVISA`: previa ao vivo dos pedacos (preenchidos, cores alternadas) e dos m2 de cada um no cursor, enquanto a linha passa por uma area.
+- Corrigido junto: area alem da ponta do eixo (rotatoria no fim da via) nao guardava trecho nem uniao (o ponto guardado voltava preso na ponta do eixo, fora da area). O ponto da area agora segue pela tangente da ponta (`EixoRef.PontoLivre/ProjetarLivre`); os pontos ja guardados dentro do eixo nao mudam.
+- Conferido sem tela em copias: SL20 de agora (as 5 linhas dele dividem a A10, 2.917,7 m2, em A10.1 a A10.7: o anel com 1.771,2 m2 e cinco bracos de 165 a 215 m2; soma igual; nenhum trecho ou uniao lancado na A10), cortes de teste (trecho e uniao ficam no pedaco certo, unir pedaco a faixa, apagar a linha volta a A10 com o trecho inteiro, salvar e reabrir), linha curta (Pendencia "nao chega ao bordo, faltam 3,50 m"). VR742, SL11, SL13, SL15, SL21 e o Levindo antigo: nenhuma area muda e nenhuma pendencia nova. Releitura: +24 ms no SL20 (282 ms), +40 ms no VR742 (2,2 s); previa 2 a 9 ms por movimento. 4 testes novos do calculo (107).
+
 ## 2.234.0 - PAVIMENTO v0.40.0: trecho com Largura cheia (o PED por cima da Implantacao)
 
 - Pedido do Heyvid (29/12, SL11, parada PED na 70+0): o PED de 20 m ficava com 1,40 m de largura, porque o resto da faixa era da Implantacao (Alargamento prevalece). Nova opcao do trecho, Largura cheia: o trecho fica com a regiao inteira dele e interrompe os outros trechos no mesmo lugar (Alargamento inclusive); fora do intervalo eles nao mudam. Vale para qualquer solucao.

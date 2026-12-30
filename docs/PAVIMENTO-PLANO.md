@@ -604,3 +604,13 @@ Pedido de 29/12/2026 (SL11, PED na 70+0 com 1,40 m porque a Implantacao tinha o 
 - `Dependentes` inclui os trechos que um de Largura cheia cobre (antes e depois da mudanca, como o Alargamento); `Criar` redesenha os dependentes tambem quando o trecho novo e de Largura cheia. `Sobrepostos` ignora pares com Largura cheia.
 - `ConflitosDeLarguraCheia` vai para a lista de Pendencias do painel (chave PC<n>, sem item no visor).
 - Pendente: barra do diagrama em DWG partida no intervalo (hoje a barra fica inteira, com o m2 descontado).
+
+## 7.30 Divisa manual divide area a parte (plugin 2.235.0, Pavimento 0.41.0)
+
+Pedido de 30/12/2026 (SL20, rotatoria A10 alem do fim do eixo, 5 polylines no PAV-DIVISA): a area deve ser dividida pelas linhas.
+
+- `ModeloPavimento.MontarAreas` numera as areas como antes e chama `DividirAreas(e.DivisasManuais)`. Para cada area, as linhas candidatas: passam pela caixa, tem pelo menos 0,5 m com area dos dois lados (`Interior`; a linha que corre pelo bordo nao conta) e pelo menos metade do caminho delas no pavimento cai dentro da area (a divisa de faixa nao conta). Ponta dentro da area e esticada ate o bordo se ele estiver ate `PontaAteOBordo` (Gap tolerance, no maximo 2 m; o Gap tolerance do SL20 e 40 m).
+- Corte: tira de 2 mm ao longo de todas as candidatas juntas (`Faixa`), `Cortar` separa os pedacos e devolve a tira a eles (soma igual); pedaco menor que `AreaMinParte` fica com o maior. Codigo do pedaco: codigo da area + ".n", em ordem de estaca. `Divisoes` guarda o que foi dividido (mensagem da releitura em `PavimentoCommands.AvisarDivisoes`).
+- Linha candidata que nao separa pedacos (`Separa`, amostras dos dois lados) vai para Pendencias: "nao chega ao bordo (faltam x m)" ou "nao separa pedacos (falta outra linha)".
+- Previa do `C3DPAVDIVISA`: `ModeloPavimento.Corte(linha)` no PointMonitor, pedacos via `PavimentoTela.Fixa`, m2 no tooltip.
+- Area alem da ponta do eixo: `AreaAParte.Referencia` vem de `EixoRef.ProjetarLivre` e as buscas da area pelo ponto guardado (trecho, uniao) usam `EixoRef.PontoLivre` (reta pela tangente da ponta); dentro do eixo e igual a `Ponto`.

@@ -173,7 +173,7 @@ public sealed partial class PavimentoCommands
         {
             if (i.Area is AreaAParte a)
             {
-                s.Dados.Unioes.RemoveAll(u => m.AreaEm(m.Eixo.Ponto(u.Estaca, u.Afast)) is AreaAParte x && x.Id == a.Id);
+                s.Dados.Unioes.RemoveAll(u => m.AreaEm(m.Eixo.PontoLivre(u.Estaca, u.Afast)) is AreaAParte x && x.Id == a.Id);
                 s.Dados.Unioes.Add(new AjusteArea(a.Referencia.Estaca, a.Referencia.Afast, destino));
                 continue;
             }

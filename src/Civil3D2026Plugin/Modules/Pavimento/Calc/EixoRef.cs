@@ -79,6 +79,45 @@ public sealed class EixoRef
 
     public Pt Ponto(EstAf p) => Ponto(p.Estaca, p.Afast);
 
+    /// <summary>
+    /// Como <see cref="Ponto(double, double)"/>, mas estaca antes do inicio ou depois do fim do eixo segue reto pela
+    /// tangente da ponta (para o ponto guardado de uma area alem do eixo, ex. a rotatoria no fim da via).
+    /// </summary>
+    public Pt PontoLivre(double estaca, double afast)
+    {
+        if (estaca >= _s[0] && estaca <= _s[^1]) return Ponto(estaca, afast);
+        bool fim = estaca > _s[^1];
+        int i = fim ? _s.Length - 1 : 0, j = fim ? i - 1 : 1;
+        double tx = _x[i] - _x[j], ty = _y[i] - _y[j], n = Math.Sqrt(tx * tx + ty * ty);
+        if (n < 1e-12) return Ponto(estaca, afast);
+        tx /= n; ty /= n;
+        double d = fim ? estaca - _s[^1] : _s[0] - estaca;
+        return new Pt(_x[i] + d * tx + afast * _nx[i], _y[i] + d * ty + afast * _ny[i]);
+    }
+
+    public Pt PontoLivre(EstAf p) => PontoLivre(p.Estaca, p.Afast);
+
+    /// <summary>Como <see cref="Projetar(Pt)"/>, mas fora das pontas a estaca continua (inversa de <see cref="PontoLivre(double, double)"/>).</summary>
+    public EstAf ProjetarLivre(Pt p)
+    {
+        EstAf r = Projetar(p, out bool fora);
+        if (!fora) return r;
+        bool fim = Math.Abs(r.Estaca - _s[^1]) < Math.Abs(r.Estaca - _s[0]);
+        int i = fim ? _s.Length - 1 : 0, j = fim ? i - 1 : 1;
+        double tx = _x[i] - _x[j], ty = _y[i] - _y[j], n = Math.Sqrt(tx * tx + ty * ty);
+        if (n < 1e-12) return r;
+        tx /= n; ty /= n;
+        double dx = p.X - _x[i], dy = p.Y - _y[i];
+        double nx = _nx[i], ny = _ny[i], nn = nx * nx + ny * ny;
+        // p = ponta + d*t + a*n (t e n podem nao ser perpendiculares por causa da normal interpolada): resolve o sistema 2x2
+        double det = tx * ny - ty * nx;
+        if (Math.Abs(det) < 1e-9 || nn < 1e-12) return r;
+        double d = (dx * ny - dy * nx) / det, a = (tx * dy - ty * dx) / det;
+        if (d <= 0) return r;
+        return new EstAf(fim ? _s[^1] + d : _s[0] - d, a);
+    }
+
+
     /// <summary>Direcao do eixo (radianos) na estaca.</summary>
     public double Direcao(double estaca)
     {

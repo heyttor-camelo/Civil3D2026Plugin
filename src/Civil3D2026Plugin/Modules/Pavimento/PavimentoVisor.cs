@@ -85,7 +85,7 @@ internal static class VisorItens
         foreach (AreaAParte a in m.Areas)
             itens.Add(new VisorItem
             {
-                Tipo = VisorTipo.Area, Chave = ChaveArea(a), Aneis = a.Area.Aneis(), Dado = a, PosRotulo = m.Eixo.Ponto(a.Referencia),
+                Tipo = VisorTipo.Area, Chave = ChaveArea(a), Aneis = a.Area.Aneis(), Dado = a, PosRotulo = m.Eixo.PontoLivre(a.Referencia),
                 Rotulo = a.UnidaAFaixa > 0 ? a.Codigo + "→" + a.UnidaAFaixa : a.Codigo,
                 Info = $"Área {a.Codigo}   {Estaca.Texto(a.De)} a {Estaca.Texto(a.Ate)}   {N(a.Area.Area, "#,##0.0")} m²" +
                     (a.UnidaAFaixa > 0 ? $"   unida à faixa {a.UnidaAFaixa}" : ""),

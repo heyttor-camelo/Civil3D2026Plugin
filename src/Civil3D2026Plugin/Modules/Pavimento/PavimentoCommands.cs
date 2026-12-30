@@ -180,7 +180,7 @@ public sealed partial class PavimentoCommands
                 {
                     alvo = null;
                     int nFaixa = pedido.Faixa; EstAf? refArea = pedido.Area;
-                    AreaAParte? pre = refArea is EstAf ea ? m.AreaEm(m.Eixo.Ponto(ea)) : null;
+                    AreaAParte? pre = refArea is EstAf ea ? m.AreaEm(m.Eixo.PontoLivre(ea)) : null;
                     bool feito = pre != null ? TrechoDeArea(doc, s, tela, pre, sol)
                         : nFaixa > 0 && m.NumerosDeFaixa.Contains(nFaixa) && TrechoDeFaixa(doc, s, tela, nFaixa, sol);
                     if (feito) PavSessao.Avisar();
@@ -743,7 +743,7 @@ public sealed partial class PavimentoCommands
         Editor ed = doc.Editor;
         ModeloPavimento m = s.Modelo!;
         if (faixa > 0 && !m.NumerosDeFaixa.Contains(faixa)) { ed.WriteMessage("\n  Não existe faixa com esse número."); return; }
-        s.Dados.Unioes.RemoveAll(u => { AreaAParte? x = m.AreaEm(m.Eixo.Ponto(u.Estaca, u.Afast)); return x != null && x.Id == a.Id; });
+        s.Dados.Unioes.RemoveAll(u => { AreaAParte? x = m.AreaEm(m.Eixo.PontoLivre(u.Estaca, u.Afast)); return x != null && x.Id == a.Id; });
         if (faixa > 0) s.Dados.Unioes.Add(new AjusteArea(a.Referencia.Estaca, a.Referencia.Afast, faixa));
         s.MontarModelo();
         s.Gravar();
@@ -1430,25 +1430,68 @@ public sealed partial class PavimentoCommands
             PavSessao s = PavSessao.De(doc);
             bool bordo = false;
             var pts = new List<Point3d>();
-            while (true)
+            // previa ao vivo: pedacos (e m2) das areas a parte que a divisa dividiria com o cursor como proximo ponto
+            ModeloPavimento? mod = s.Modelo;
+            PavimentoTela? tela = mod != null ? new PavimentoTela(doc, mod) : null;
+            var chaves = new List<string>();
+            Point3d ultimo = new(double.NaN, 0, 0);
+            string dica = "";
+            Matrix3d ucsPrev = ed.CurrentUserCoordinateSystem;
+            void Previa(object? o, PointMonitorEventArgs e)
             {
-                string oque = bordo ? "do bordo (PAV-BORDO)" : "da divisa de faixa (PAV-DIVISA)";
-                var op = new PromptPointOptions(pts.Count == 0 ? $"\nPrimeiro ponto {oque}" : "\nPróximo ponto <terminar>") { AllowNone = pts.Count > 0 };
-                if (pts.Count == 0) op.Keywords.Add(bordo ? "Divisa" : "Bordo");
-                else op.Keywords.Add("Voltar");
-                op.AppendKeywordsToMessage = true;
-                if (pts.Count > 0) { op.UseBasePoint = true; op.BasePoint = pts[^1]; op.UseDashedLine = false; }
-                PromptPointResult r = ed.GetPoint(op);
-                if (r.Status == PromptStatus.Keyword)
+                try
                 {
-                    if (r.StringResult == "Voltar") { pts.RemoveAt(pts.Count - 1); ed.Regen(); Marcar(ed, pts); }
-                    else bordo = r.StringResult == "Bordo";
-                    continue;
+                    if (tela == null || mod == null) return;
+                    Point3d w = e.Context.PointComputed ? e.Context.ComputedPoint : e.Context.RawPoint;
+                    if (!double.IsNaN(ultimo.X) && w.DistanceTo(ultimo) < 1e-6) { if (dica.Length > 0) e.AppendToolTipText(dica); return; }
+                    ultimo = w;
+                    foreach (string k in chaves) tela.TirarFixa(k);
+                    chaves.Clear();
+                    dica = "";
+                    if (bordo || pts.Count == 0) return;
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    var linha = pts.Select(p => p.TransformBy(ucsPrev)).Select(p => new Pt(p.X, p.Y)).Append(new Pt(w.X, w.Y)).ToList();
+                    var cortes = mod.Corte(linha);
+                    var textos = new List<string>();
+                    int i = 0;
+                    foreach (var (a, pedacos) in cortes)
+                    {
+                        foreach (Regiao r in pedacos) { string k = "c" + i; tela.Fixa(k, r, (short)(i % 2 == 0 ? 3 : 4)); chaves.Add(k); i++; }
+                        textos.Add($"{a.Codigo}: {string.Join(" + ", pedacos.Select(r => Estaca.N(r.Area, "0.0")))} m²");
+                    }
+                    if (textos.Count > 0) { dica = "Divide a área\n" + string.Join("\n", textos); e.AppendToolTipText(dica); }
+                    if (sw.ElapsedMilliseconds > 30) PluginLog.Diag(Modulo, $"Divisa manual: prévia em {sw.ElapsedMilliseconds} ms");
                 }
-                if (r.Status == PromptStatus.OK) { pts.Add(r.Value); Marcar(ed, pts); continue; }
-                if (r.Status == PromptStatus.None) break;
-                ed.Regen();
-                return;
+                catch (System.Exception ex) { PluginLog.Diag(Modulo, "Prévia da divisa manual: " + ex.Message); }
+            }
+            ed.PointMonitor += Previa;
+            try
+            {
+                while (true)
+                {
+                    string oque = bordo ? "do bordo (PAV-BORDO)" : "da divisa de faixa (PAV-DIVISA)";
+                    var op = new PromptPointOptions(pts.Count == 0 ? $"\nPrimeiro ponto {oque}" : "\nPróximo ponto <terminar>") { AllowNone = pts.Count > 0 };
+                    if (pts.Count == 0) op.Keywords.Add(bordo ? "Divisa" : "Bordo");
+                    else op.Keywords.Add("Voltar");
+                    op.AppendKeywordsToMessage = true;
+                    if (pts.Count > 0) { op.UseBasePoint = true; op.BasePoint = pts[^1]; op.UseDashedLine = false; }
+                    PromptPointResult r = ed.GetPoint(op);
+                    if (r.Status == PromptStatus.Keyword)
+                    {
+                        if (r.StringResult == "Voltar") { pts.RemoveAt(pts.Count - 1); ed.Regen(); Marcar(ed, pts); }
+                        else bordo = r.StringResult == "Bordo";
+                        continue;
+                    }
+                    if (r.Status == PromptStatus.OK) { pts.Add(r.Value); Marcar(ed, pts); continue; }
+                    if (r.Status == PromptStatus.None) break;
+                    ed.Regen();
+                    return;
+                }
+            }
+            finally
+            {
+                ed.PointMonitor -= Previa;
+                tela?.Dispose();
             }
             if (pts.Count < 2) return;
             string layer = bordo ? PavConfig.LayerBordoManual : PavConfig.LayerDivisaManual;
@@ -1890,9 +1933,34 @@ public sealed partial class PavimentoCommands
         if (ler)
             ed.WriteMessage($"\n  Faixas {string.Join(", ", m.NumerosDeFaixa)}; {m.Areas.Count} áreas à parte; {m.Pendencias.Count} pendências; " +
                 $"pavimento {Estaca.N(m.Pavimento.Area, "0")} m²{(m.PavimentoPorBordos ? " (entre as polylines de bordo, sem Corridor)" : "")}.");
+        if (ler) AvisarDivisoes(ed, s);
         AvisarTrocas(ed, s);
         return true;
     }
+
+    /// <summary>
+    /// Areas divididas por divisa manual (PAV-DIVISA): pedacos com m2 e onde ficaram os trechos e as unioes ja lancados
+    /// (no pedaco que tem o ponto guardado deles).
+    /// </summary>
+    internal static void AvisarDivisoes(Editor ed, PavSessao s)
+    {
+        ModeloPavimento? m = s.Modelo;
+        if (m == null) return;
+        foreach (var (cod, m2, pedacos) in m.Divisoes)
+        {
+            string txt = $"Área {cod} ({Estaca.N(m2, "0.0")} m²) dividida pela divisa manual em " +
+                string.Join(", ", pedacos.Select(p => $"{p.Codigo} ({Estaca.N(p.Area.Area, "0.0")} m²)")) + ".";
+            foreach (AreaAParte p in pedacos)
+            {
+                var ts = s.Dados.Trechos.Where(t => t.DeArea && m.AreaEm(m.Eixo.PontoLivre(t.AreaEstaca, t.AreaAfast)) == p).Select(t => t.Id).ToList();
+                if (ts.Count > 0) txt += $" Trecho {string.Join(", ", ts)} na {p.Codigo}.";
+                if (p.UnidaAFaixa > 0) txt += $" {p.Codigo} unida à faixa {p.UnidaAFaixa}.";
+            }
+            ed.WriteMessage("\n  " + txt);
+            PluginLog.Info(Modulo, txt);
+        }
+    }
+
 
     /// <summary>
     /// Avisa, uma vez, os trechos que acompanharam a mudanca de numero da faixa (<see cref="PavSessao.Trocas"/>) e os que

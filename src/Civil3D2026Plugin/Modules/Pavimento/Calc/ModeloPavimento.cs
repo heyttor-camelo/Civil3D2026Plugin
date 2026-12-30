@@ -191,6 +191,8 @@ public sealed class ModeloPavimento
     public List<Cadeia> Cadeias { get; } = new();
     public List<Tira> Tiras { get; } = new();
     public List<AreaAParte> Areas { get; } = new();
+    /// <summary>Areas divididas por divisa manual (PAV-DIVISA): codigo da area inteira, m2 dela e os pedacos.</summary>
+    public List<(string Codigo, double M2, List<AreaAParte> Pedacos)> Divisoes { get; } = new();
     public List<Pendencia> Pendencias { get; } = new();
     public OpcoesModelo Opcoes { get; private set; } = new();
 
@@ -298,7 +300,7 @@ public sealed class ModeloPavimento
 
         m.MontarTiras();
         m.Numerar(e.Numeros);
-        m.MontarAreas(e.Unioes);
+        m.MontarAreas(e.Unioes, e.DivisasManuais);
         m.ListarPendencias();
         return m;
     }
@@ -698,7 +700,7 @@ public sealed class ModeloPavimento
             if (a.Numero > 0 && FaixaEm(a.Estaca, a.Afast) is Tira t) t.Numero = a.Numero;
     }
 
-    private void MontarAreas(List<AjusteArea> unioes)
+    private void MontarAreas(List<AjusteArea> unioes, IReadOnlyList<IReadOnlyList<Pt>> cortes)
     {
         var op = Opcoes;
         // tudo o que e pavimento e nao e faixa: bocas de rua, aberturas de canteiro, esquinas, sobras
@@ -714,34 +716,275 @@ public sealed class ModeloPavimento
             double area = parte.Area;
             if (area < op.AreaMinParte) continue;
             if (2 * area / Math.Max(1e-6, parte.Perimetro()) < op.LarguraMinParte) continue;
-            var a = new AreaAParte { Area = parte };
-            double sMin = double.MaxValue, sMax = double.MinValue, oMin = double.MaxValue, oMax = double.MinValue;
-            foreach (var anel in parte.Aneis())
-                foreach (var p in anel)
-                {
-                    var ea = Eixo.Projetar(p);
-                    sMin = Math.Min(sMin, ea.Estaca); sMax = Math.Max(sMax, ea.Estaca);
-                    oMin = Math.Min(oMin, ea.Afast); oMax = Math.Max(oMax, ea.Afast);
-                }
-            a.De = sMin; a.Ate = sMax; a.AfastMin = oMin; a.AfastMax = oMax;
-            a.Referencia = Eixo.Projetar(parte.PontoInterno());
-            // faixa vizinha: a que tem mais contato com a area
-            var gorda = Clipper.InflatePaths(parte.Caminhos, 0.10 * Regiao.Escala, JoinType.Miter, EndType.Polygon);
-            double melhor = 0;
-            foreach (var t in Faixas.Where(t => t.De <= sMax + 1 && t.Ate >= sMin - 1))
-            {
-                double c = Math.Abs(Clipper.Area(Clipper.Intersect(gorda, t.Area.Caminhos, FillRule.NonZero)));
-                if (c > melhor) { melhor = c; a.FaixaVizinha = t.Numero; }
-            }
-            Areas.Add(a);
+            Areas.Add(Medir(parte));
         }
         Areas.Sort((x, y) => x.De != y.De ? x.De.CompareTo(y.De) : x.AfastMin.CompareTo(y.AfastMin));
-        for (int i = 0; i < Areas.Count; i++) { Areas[i].Id = i + 1; Areas[i].Codigo = "A" + (i + 1); }
+        for (int i = 0; i < Areas.Count; i++) Areas[i].Codigo = "A" + (i + 1);
+        DividirAreas(cortes);
+        for (int i = 0; i < Areas.Count; i++) Areas[i].Id = i + 1;
         foreach (var u in unioes)
         {
-            var a = AreaEm(Eixo.Ponto(u.Estaca, u.Afast));
+            var a = AreaEm(Eixo.PontoLivre(u.Estaca, u.Afast));
             if (a != null) a.UnidaAFaixa = Math.Max(0, u.Faixa);
         }
+    }
+
+    /// <summary>
+    /// Divisa manual (PAV-DIVISA) que atravessa uma area a parte de bordo a bordo divide a area (pedido de 30/12/2026,
+    /// rotatoria do SL20), em qualquer direcao. Ponta a ate o Gap tolerance do bordo e estendida ate ele. Os pedacos ficam com
+    /// o codigo da area e um sufixo (A10.1, A10.2...), assim as outras areas nao mudam de numero; trechos e unioes, que
+    /// guardam um ponto dentro da area, ficam no pedaco onde esta o ponto. Linha que entra na area e nao fecha vai para Pendencias.
+    /// </summary>
+    private void DividirAreas(IReadOnlyList<IReadOnlyList<Pt>> linhas)
+    {
+        if (linhas.Count == 0 || Areas.Count == 0) return;
+        var op = Opcoes;
+        double tol = PontaAteOBordo(op);
+        var validas = linhas.Where(l => l.Count >= 2).ToList();
+        var novas = new List<AreaAParte>();
+        foreach (var a in Areas)
+        {
+            var cortes = new List<(IReadOnlyList<Pt> Linha, Paths64 Faixa, double Dentro)>();
+            foreach (var l in validas)
+            {
+                if (!Perto(a, l)) continue;
+                Paths64 faixa = Faixa(EstenderAteBordo(a.Area, l, tol));
+                if (Candidata(a, l, faixa, out double dentro)) cortes.Add((l, faixa, dentro));
+            }
+            if (cortes.Count == 0) { novas.Add(a); continue; }
+            var todas = new Paths64();
+            foreach (var c in cortes) todas = Clipper.Union(todas, c.Faixa, FillRule.NonZero);
+            List<Regiao> partes = Cortar(a.Area, todas, op.AreaMinParte);
+            // linha que nao separa um pedaco do outro (nao chega ao bordo, ou um corte so num anel): Pendencias
+            foreach (var c in cortes.Where(c => c.Dentro >= 1.0 && !Separa(c.Linha, partes)))
+            {
+                double falta = c.Linha.Where(p => a.Area.Contem(p)).Select(p => DistanciaAoContorno(a.Area, p)).DefaultIfEmpty(0).Max();
+                var meio = Eixo.Projetar(c.Linha[c.Linha.Count / 2]);
+                double de = c.Linha.Min(p => Eixo.Projetar(p).Estaca), ate = c.Linha.Max(p => Eixo.Projetar(p).Estaca);
+                Pendencias.Add(new Pendencia(Cadeia.Divisa, de, Math.Max(ate, de + 0.01), meio.Afast,
+                    falta > tol ? $"Divisa manual entra na área {a.Codigo} e não chega ao bordo (faltam {falta:0.00} m): não divide a área."
+                    : $"Divisa manual atravessa a área {a.Codigo} mas não separa pedaços dela (falta outra linha): não divide a área."));
+            }
+            if (partes.Count < 2) { novas.Add(a); continue; }
+            var pedacos = partes.Select(Medir).OrderBy(x => x.De).ThenBy(x => x.AfastMin).ToList();
+            for (int k = 0; k < pedacos.Count; k++) pedacos[k].Codigo = a.Codigo + "." + (k + 1);
+            novas.AddRange(pedacos);
+            Divisoes.Add((a.Codigo, a.Area.Area, pedacos));
+        }
+        Areas.Clear();
+        Areas.AddRange(novas);
+    }
+
+    /// <summary>
+    /// Pedacos em que uma linha nova (divisa manual sendo desenhada) dividiria as areas a parte de agora; so as que ela
+    /// divide. Para a previa do C3DPAVDIVISA.
+    /// </summary>
+    public List<(AreaAParte Area, List<Regiao> Pedacos)> Corte(IReadOnlyList<Pt> linha)
+    {
+        var r = new List<(AreaAParte, List<Regiao>)>();
+        if (linha.Count < 2) return r;
+        double tol = PontaAteOBordo(Opcoes);
+        foreach (var a in Areas)
+        {
+            if (!Perto(a, linha)) continue;
+            Paths64 faixa = Faixa(EstenderAteBordo(a.Area, linha, tol));
+            if (!Candidata(a, linha, faixa, out _)) continue;
+            List<Regiao> partes = Cortar(a.Area, faixa, Opcoes.AreaMinParte);
+            if (partes.Count > 1) r.Add((a, partes));
+        }
+        return r;
+    }
+
+    /// <summary>
+    /// A linha (tira fina) entra na area e passa a maior parte do seu caminho no pavimento dentro dela (a que corre pelas
+    /// faixas e divisa de faixa, que encosta na area ou entra um pouco: nao corta a area). "dentro": metros dentro da area.
+    /// </summary>
+    private bool Candidata(AreaAParte a, IReadOnlyList<Pt> linha, Paths64 faixa, out double dentro)
+    {
+        dentro = 0;
+        // linha que corre pelo bordo da area (ex.: a que fecha a faixa na boca de rua) nao a atravessa
+        if (Interior(a.Area, linha) < 0.5) return false;
+        var (bx1, by1, bx2, by2) = Caixa(a.Area.Caminhos);
+        var (lx1, ly1, lx2, ly2) = Caixa(faixa);
+        if (lx2 < bx1 || lx1 > bx2 || ly2 < by1 || ly1 > by2) return false;
+        double M2(Paths64 c) => Math.Abs(Clipper.Area(c)) / (Regiao.Escala * Regiao.Escala);
+        dentro = M2(Clipper.Intersect(a.Area.Caminhos, faixa, FillRule.NonZero)) / LarguraDoCorte;
+        if (dentro < 0.5) return false;
+        double noPavimento = M2(Clipper.Intersect(Pavimento.Caminhos, faixa, FillRule.NonZero)) / LarguraDoCorte;
+        return dentro >= 0.5 * noPavimento;
+    }
+
+    /// <summary>Metros da linha com area dos dois lados (5 cm para cada lado), em amostras a cada 0,25 m.</summary>
+    private static double Interior(Regiao a, IReadOnlyList<Pt> l)
+    {
+        const double d = 0.05, passo = 0.25;
+        double r = 0;
+        for (int i = 1; i < l.Count; i++)
+        {
+            Pt p = l[i - 1], q = l[i];
+            double dx = q.X - p.X, dy = q.Y - p.Y, n = Math.Sqrt(dx * dx + dy * dy);
+            if (n < 1e-6) continue;
+            double nx = -dy / n * d, ny = dx / n * d;
+            for (double s = 0.5 * passo; s < n; s += passo)
+            {
+                double x = p.X + dx * s / n, y = p.Y + dy * s / n;
+                if (a.Contem(new Pt(x + nx, y + ny)) && a.Contem(new Pt(x - nx, y - ny))) r += passo;
+            }
+        }
+        return r;
+    }
+
+    /// <summary>A linha tem pedacos diferentes dos dois lados em algum ponto (amostras a cada metro).</summary>
+    private static bool Separa(IReadOnlyList<Pt> l, List<Regiao> partes)
+    {
+        if (partes.Count < 2) return false;
+        const double d = 0.05;
+        for (int i = 1; i < l.Count; i++)
+        {
+            Pt p = l[i - 1], q = l[i];
+            double dx = q.X - p.X, dy = q.Y - p.Y, n = Math.Sqrt(dx * dx + dy * dy);
+            if (n < 1e-6) continue;
+            double nx = -dy / n * d, ny = dx / n * d;
+            for (double s = 0.5; s < n; s += 1.0)
+            {
+                double x = p.X + dx * s / n, y = p.Y + dy * s / n;
+                int e = partes.FindIndex(r => r.Contem(new Pt(x + nx, y + ny)));
+                int f = partes.FindIndex(r => r.Contem(new Pt(x - nx, y - ny)));
+                if (e >= 0 && f >= 0 && e != f) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Largura (m) da tira fina que corta a area ao longo da divisa manual (devolvida aos pedacos depois).</summary>
+    private const double LarguraDoCorte = 0.002;
+
+    internal Paths64 Faixa(IReadOnlyList<Pt> l)
+    {
+        var caminho = new Path64(l.Select(P64));
+        return Clipper.InflatePaths(new Paths64 { caminho }, 0.5 * LarguraDoCorte * Regiao.Escala, JoinType.Miter, EndType.Butt);
+    }
+
+    /// <summary>
+    /// Quanto a ponta da divisa manual dentro da area pode ser esticada ate o bordo: o Gap tolerance, no maximo 2 m (o Gap
+    /// tolerance serve aos vaos ao longo do eixo e chega a dezenas de metros; numa area, a linha curta demais deve virar
+    /// pendencia, nao cortar sozinha).
+    /// </summary>
+    internal static double PontaAteOBordo(OpcoesModelo op) => Math.Clamp(op.ToleranciaVao, 0.05, 2.0);
+
+    /// <summary>A linha passa pela caixa da area (com folga de 1 m).</summary>
+    private static bool Perto(AreaAParte a, IReadOnlyList<Pt> l)
+    {
+        var (bx1, by1, bx2, by2) = Caixa(a.Area.Caminhos);
+        double ox = a.Area.Ox, oy = a.Area.Oy, f = 1.0;
+        double x1 = bx1 / Regiao.Escala + ox - f, x2 = bx2 / Regiao.Escala + ox + f, y1 = by1 / Regiao.Escala + oy - f, y2 = by2 / Regiao.Escala + oy + f;
+        return !(l.All(p => p.X < x1) || l.All(p => p.X > x2) || l.All(p => p.Y < y1) || l.All(p => p.Y > y2));
+    }
+
+    /// <summary>
+    /// Ponta da linha que fica dentro da area e esticada ate sair dela, se o bordo estiver ate "tol" metros (Gap tolerance);
+    /// ponta fora da area fica como esta (a linha ja passou do bordo).
+    /// </summary>
+    internal static List<Pt> EstenderAteBordo(Regiao a, IReadOnlyList<Pt> l, double tol)
+    {
+        var r = l.ToList();
+        Pt Puxar(Pt p, Pt viz)
+        {
+            if (!a.Contem(p)) return p;
+            double dx = p.X - viz.X, dy = p.Y - viz.Y, n = Math.Sqrt(dx * dx + dy * dy);
+            if (n < 1e-9) return p;
+            dx /= n; dy /= n;
+            for (double t = 0.05; t <= tol + 1e-9; t += 0.05)
+                if (!a.Contem(new Pt(p.X + dx * t, p.Y + dy * t))) return new Pt(p.X + dx * (t + 0.05), p.Y + dy * (t + 0.05));
+            return p;
+        }
+        r[0] = Puxar(l[0], l[1]);
+        r[^1] = Puxar(l[^1], l[^2]);
+        return r;
+    }
+
+    /// <summary>Linha com as duas pontas esticadas (ao longo do primeiro e do ultimo segmento).</summary>
+    internal static List<Pt> Estender(IReadOnlyList<Pt> l, double d)
+    {
+        var r = l.ToList();
+        Pt Puxar(Pt a, Pt b)
+        {
+            double dx = a.X - b.X, dy = a.Y - b.Y, n = Math.Sqrt(dx * dx + dy * dy);
+            return n < 1e-9 ? a : new Pt(a.X + dx / n * d, a.Y + dy / n * d);
+        }
+        r[0] = Puxar(l[0], l[1]);
+        r[^1] = Puxar(l[^1], l[^2]);
+        return r;
+    }
+
+    /// <summary>
+    /// Pedacos de uma area cortada pela tira fina. A tira volta para os pedacos (a soma das areas fica igual a da area);
+    /// pedaco menor que o minimo fica com o maior.
+    /// </summary>
+    internal List<Regiao> Cortar(Regiao p, Paths64 faixa, double minimo)
+    {
+        var resto = Clipper.Difference(p.Caminhos, faixa, FillRule.NonZero);
+        var grandes = R(resto).Partes().Where(x => x.Area >= minimo).OrderBy(x => x.Area).ToList();
+        if (grandes.Count < 2) return new List<Regiao> { p };
+        var r = new List<Regiao>();
+        var dados = new Paths64();
+        for (int i = 0; i < grandes.Count - 1; i++)
+        {
+            var gordo = Clipper.InflatePaths(grandes[i].Caminhos, LarguraDoCorte * Regiao.Escala, JoinType.Miter, EndType.Polygon);
+            var g = Clipper.Difference(Clipper.Intersect(p.Caminhos, gordo, FillRule.NonZero), dados, FillRule.NonZero);
+            r.Add(R(g));
+            dados = Clipper.Union(dados, g, FillRule.NonZero);
+        }
+        r.Add(R(Clipper.Difference(p.Caminhos, dados, FillRule.NonZero)));
+        return r;
+    }
+
+    private static double DistanciaAoContorno(Regiao r, Pt p)
+    {
+        double melhor = double.MaxValue;
+        foreach (var anel in r.Aneis())
+            for (int i = 0; i < anel.Count; i++)
+            {
+                Pt a = anel[i], b = anel[(i + 1) % anel.Count];
+                double dx = b.X - a.X, dy = b.Y - a.Y, l2 = dx * dx + dy * dy;
+                double t = l2 < 1e-12 ? 0 : Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / l2, 0, 1);
+                double ex = a.X + t * dx - p.X, ey = a.Y + t * dy - p.Y;
+                melhor = Math.Min(melhor, Math.Sqrt(ex * ex + ey * ey));
+            }
+        return melhor;
+    }
+
+    private static (long, long, long, long) Caixa(Paths64 c)
+    {
+        long x1 = long.MaxValue, y1 = long.MaxValue, x2 = long.MinValue, y2 = long.MinValue;
+        foreach (var path in c)
+            foreach (var q in path) { x1 = Math.Min(x1, q.X); y1 = Math.Min(y1, q.Y); x2 = Math.Max(x2, q.X); y2 = Math.Max(y2, q.Y); }
+        return (x1, y1, x2, y2);
+    }
+
+    /// <summary>Area a parte (estacas, afastamentos, referencia e faixa vizinha) de uma regiao.</summary>
+    private AreaAParte Medir(Regiao parte)
+    {
+        var a = new AreaAParte { Area = parte };
+        double sMin = double.MaxValue, sMax = double.MinValue, oMin = double.MaxValue, oMax = double.MinValue;
+        foreach (var anel in parte.Aneis())
+            foreach (var p in anel)
+            {
+                var ea = Eixo.Projetar(p);
+                sMin = Math.Min(sMin, ea.Estaca); sMax = Math.Max(sMax, ea.Estaca);
+                oMin = Math.Min(oMin, ea.Afast); oMax = Math.Max(oMax, ea.Afast);
+            }
+        a.De = sMin; a.Ate = sMax; a.AfastMin = oMin; a.AfastMax = oMax;
+        a.Referencia = Eixo.ProjetarLivre(parte.PontoInterno());
+        // faixa vizinha: a que tem mais contato com a area
+        var gorda = Clipper.InflatePaths(parte.Caminhos, 0.10 * Regiao.Escala, JoinType.Miter, EndType.Polygon);
+        double melhor = 0;
+        foreach (var t in Faixas.Where(t => t.De <= sMax + 1 && t.Ate >= sMin - 1))
+        {
+            double c = Math.Abs(Clipper.Area(Clipper.Intersect(gorda, t.Area.Caminhos, FillRule.NonZero)));
+            if (c > melhor) { melhor = c; a.FaixaVizinha = t.Numero; }
+        }
+        return a;
     }
 
     private void ListarPendencias()

@@ -43,7 +43,7 @@ internal static class PavimentoEdicao
             if (tiras.Count == 0) return null;
             return m.ExtensaoDaFaixa(t.Faixa) ?? (tiras.Min(x => x.De), tiras.Max(x => x.Ate));
         }
-        AreaAParte? a = m.AreaEm(m.Eixo.Ponto(t.AreaEstaca, t.AreaAfast));
+        AreaAParte? a = m.AreaEm(m.Eixo.PontoLivre(t.AreaEstaca, t.AreaAfast));
         if (a == null) return null;
         // sentido proprio: distancias ao longo dele
         if (t.SentidoDe() is SentidoArea sen) { var l = sen.Limites(a.Area); return (Math.Round(l.DMin, 2), Math.Round(l.DMax, 2)); }
@@ -226,7 +226,7 @@ internal static class PavimentoEdicao
         }
         else
         {
-            AreaAParte? a = m.AreaEm(m.Eixo.Ponto(t.AreaEstaca, t.AreaAfast));
+            AreaAParte? a = m.AreaEm(m.Eixo.PontoLivre(t.AreaEstaca, t.AreaAfast));
             if (a == null) return r;
             double af = 0.5 * (a.AfastMin + a.AfastMax);
             meio = _ => af;
@@ -253,7 +253,7 @@ internal static class PavimentoEdicao
     private static List<(int Tipo, Pt Ponto, Pt Dir)> PontosNoSentido(PavSessao s, ModeloPavimento m, PavTrecho t, SentidoArea sen)
     {
         var r = new List<(int, Pt, Pt)>(5);
-        AreaAParte? a = m.AreaEm(m.Eixo.Ponto(t.AreaEstaca, t.AreaAfast));
+        AreaAParte? a = m.AreaEm(m.Eixo.PontoLivre(t.AreaEstaca, t.AreaAfast));
         (double ini, double fim) = (Math.Min(t.DistIni, t.DistFim), Math.Max(t.DistIni, t.DistFim));
         if (a == null || fim - ini < 0.02) return r;
         var dir = new Pt(sen.Dx, sen.Dy);

@@ -8,6 +8,13 @@ Máquinas: **trabalho** (Civil 3D 2026 build 25.1.179, .NET 10) · **PC de casa*
 
 ---
 
+## 30/12/2026 - LAPTOP-11TNS6P8 - 2.235.0 (Pavimento 0.41.0): divisa manual divide area a parte
+
+- Pedido do SL20 (rotatoria A10 alem do fim do eixo, 5 polylines no PAV-DIVISA). A divisa manual so dividia faixa. Agora corta a area de bordo a bordo, pedacos A10.1, A10.2...; previa no C3DPAVDIVISA; linha que nao fecha vai para Pendencias. Ponta esticada ate o bordo: Gap tolerance no maximo 2 m (o do SL20 e 40 m).
+- Achado junto: area alem da ponta do eixo nao guardava trecho nem uniao; corrigido com EixoRef.PontoLivre/ProjetarLivre.
+- Bancada `ZZDIVA` (srcui/Teste36.cs: estado, raio, linha, foto em PNG, prever, tempo). Copia do SL20 em lev/L/PAV/sl20.dwg (tirada do Drive as 04:04 de 30/12, ja com as 5 linhas dele). VR742, SL11, SL13, SL15, SL21 e Levindo antigo sem mudanca.
+- Pendente: barra do diagrama DWG partida no intervalo da Largura cheia; teste na tela da previa do C3DPAVDIVISA.
+
 ## 28-29/12/2026 - LAPTOP-11TNS6P8 - 2.230.0 a 2.234.0 (Pavimento 0.37.0 a 0.40.0): juntar faixas; planta girada; sentido na area; Largura cheia
 
 - 2.230.0: `C3DPAVUNIR` virou Juntar faixas e areas (faixa ao lado inteira ou por trecho, continuacao depois de boca de rua, numeros presos por tira, Separar e U). Dicas da Configuracao (Gap tolerance, Divisa minima) reescritas. Conferido em copias do VR742 e da Levindo Coelho.

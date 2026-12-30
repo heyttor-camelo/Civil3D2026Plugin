@@ -126,7 +126,7 @@ public static class ProlongarFaixas
         for (double s = lim + 0.25 * passo; Math.Abs(s - lim) <= 80; s += 0.25 * passo)
         {
             if (m.FaixaEm(s, am) != null) break;
-            AreaAParte? a = m.AreaEm(m.Eixo.Ponto(s, am));
+            AreaAParte? a = m.AreaEm(m.Eixo.PontoLivre(s, am));
             if (a == null || !aceita(a)) break;
             if (m.Pavimento.Contem(m.Eixo.Ponto(s, f1 - RaioLarguraMax)) || m.Pavimento.Contem(m.Eixo.Ponto(s, f2 + RaioLarguraMax))) break;
             sFim = s;
