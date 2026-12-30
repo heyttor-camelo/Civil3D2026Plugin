@@ -23,6 +23,8 @@ internal sealed class PavLeitura
     public int Corridors;
     public List<string> Avisos { get; } = new();
     public SortedSet<string> LayersXref { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Linhas e hachuras de divisa puladas por estarem em layer congelado ou desligado.</summary>
+    public int Ocultas;
     public SortedSet<string> CodesLink { get; } = new(StringComparer.OrdinalIgnoreCase);
     public SortedSet<string> CodesFeature { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
@@ -310,12 +312,21 @@ internal static class PavimentoReader
         var ms = (AcadDb.BlockTableRecord)tr.GetObject(bt[AcadDb.BlockTableRecord.ModelSpace], AcadDb.OpenMode.ForRead);
         var xrefs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var tipos = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        Andar(tr, ms, Matrix3d.Identity, null, null, 0, cfg, r, xrefs, tipos);
+        // layer congelado ou desligado no desenho nao conta: o Heyvid congela a sinalizacao velha de um xref (Sinfronio, 30/12/2026)
+        var lt = (AcadDb.LayerTable)tr.GetObject(db.LayerTableId, AcadDb.OpenMode.ForRead);
+        var estados = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        int Estado(string nome) // 0 = visivel, 1 = desligado, 2 = congelado
+        {
+            if (estados.TryGetValue(nome, out int e)) return e;
+            e = lt.Has(nome) && tr.GetObject(lt[nome], AcadDb.OpenMode.ForRead) is AcadDb.LayerTableRecord l ? (l.IsFrozen ? 2 : l.IsOff ? 1 : 0) : 0;
+            return estados[nome] = e;
+        }
+        Andar(tr, ms, Matrix3d.Identity, null, null, 0, cfg, r, xrefs, tipos, Estado);
         r.Xrefs = xrefs.Count;
     }
 
     private static void Andar(AcadDb.Transaction tr, AcadDb.BlockTableRecord btr, Matrix3d m, string? xref, string? herdado, int nivel,
-        PavConfig cfg, PavLeitura r, HashSet<string> xrefs, Dictionary<string, int> tipos)
+        PavConfig cfg, PavLeitura r, HashSet<string> xrefs, Dictionary<string, int> tipos, Func<string, int> estado, bool sobCongelado = false)
     {
         foreach (AcadDb.ObjectId id in btr)
         {
@@ -328,8 +339,9 @@ internal static class PavimentoReader
                 bool ehXref = sub.IsFromExternalReference;
                 if (!ehXref && xref == null) continue;          // bloco comum do desenho atual: nao interessa
                 if (ehXref) xrefs.Add(sub.Name);
+                // bloco (ou xref) em layer congelado: nada dele aparece (so a divisa deixa de contar; cadastro e bordo seguem)
                 if (nivel < 8 && !sub.IsLayout)
-                    Andar(tr, sub, m * br.BlockTransform, ehXref ? sub.Name : xref, lay, nivel + 1, cfg, r, xrefs, tipos);
+                    Andar(tr, sub, m * br.BlockTransform, ehXref ? sub.Name : xref, lay, nivel + 1, cfg, r, xrefs, tipos, estado, sobCongelado || estado(br.Layer) == 2);
                 continue;
             }
             if (en is not AcadDb.Curve c || en is AcadDb.Ray || en is AcadDb.Xline) continue;
@@ -350,6 +362,7 @@ internal static class PavimentoReader
             // linhas do proprio desenho: as do cadastro (bordo e sarjeta existentes), que as vezes sao copiadas para ele, e as
             // polylines de bordo do pavimento; divisa de faixa vale so a dos xrefs
             if (tipo == 0 || (xref == null && tipo == 1) || (xref != null && tipo == 5)) continue;
+            if (tipo == 1 && (sobCongelado || estado(lay) != 0)) { r.Ocultas++; continue; }
             List<Point3d> pts;
             try { pts = Pontos(c); }
             catch (System.Exception) { continue; }

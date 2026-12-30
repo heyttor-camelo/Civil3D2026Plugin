@@ -250,6 +250,12 @@ public sealed partial class PavimentoCommands
         if (!PedirEstaca(ed, m, tela, PavimentoTela.Fase.Fim, "\nFim do trecho", de, ate, out double s2, s1)) return false;
         if (Math.Abs(s2 - s1) < 0.01) { ed.WriteMessage("\n  Início e fim na mesma estaca."); return false; }
         if (s2 < s1) (s1, s2) = (s2, s1);
+        if (fatia && m.IntervalosDoAlargamento(numero, s1, s2) is { Count: > 0 } p && (p[0].De > s1 + 0.01 || p[^1].Ate < s2 - 0.01))
+        {
+            // Alargamento: o trecho fica onde a parte nova esta (lancado na faixa inteira, mostrava a faixa toda; 30/12/2026)
+            ed.WriteMessage($"\n  Parte nova de {Estaca.Texto(p[0].De)} a {Estaca.Texto(p[^1].Ate)}: o trecho fica nesse intervalo.");
+            s1 = p[0].De; s2 = p[^1].Ate;
+        }
 
         var t = new PavTrecho { Solucao = sol.Nome, Faixa = numero, Inicio = s1, Fim = s2, Modo = s.ModoAtual, LarguraCheia = s.CheiaAtual };
         return Criar(doc, s, t);
@@ -1920,7 +1926,7 @@ public sealed partial class PavimentoCommands
         if (l != null)
         {
             if (ler)
-                ed.WriteMessage($"\n  {l.Secoes} seções, {l.Guias} linhas de bordo, {l.Bordos} polylines de bordo, {l.Divisas} divisas{(l.DivisasManuais > 0 ? $" ({l.DivisasManuais} manuais)" : "")}, {l.Existente} linhas de bordo existente, {l.Sarjeta} de sarjeta existente" +
+                ed.WriteMessage($"\n  {l.Secoes} seções, {l.Guias} linhas de bordo, {l.Bordos} polylines de bordo, {l.Divisas} divisas{(l.DivisasManuais > 0 ? $" ({l.DivisasManuais} manuais)" : "")}{(l.Ocultas > 0 ? $" ({l.Ocultas} em layer congelado ou desligado, fora)" : "")}, {l.Existente} linhas de bordo existente, {l.Sarjeta} de sarjeta existente" +
                     (l.CorridorPorReferencia ? " (Corridor por data shortcut)." : "."));
             foreach (string a in l.Avisos) ed.WriteMessage("\n  Atenção: " + a);
         }

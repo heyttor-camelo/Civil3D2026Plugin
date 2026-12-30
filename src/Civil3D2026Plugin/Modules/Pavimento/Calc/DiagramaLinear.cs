@@ -280,18 +280,32 @@ public sealed class DiagramaLinear
 
         // barras: a do Alargamento e mais baixa e fica por cima da de faixa inteira
         var lista = trechos.OrderBy(t => t.Alargamento ? 1 : 0).ThenBy(t => t.Inicio).ToList();
+        // Alargamento de faixa: uma barra por pedaco com parte nova (lancado na faixa inteira com parte nova so em 45 m, aparecia
+        // com 658 m; Levindo, 30/12/2026). O texto vai no maior pedaco, com a soma das extensoes
+        var pontas = new Dictionary<BarraDiagrama, (double De, double Ate)>();
+        var extensao = new Dictionary<int, double>();
+        var principal = new Dictionary<int, BarraDiagrama>();
         foreach (TrechoDiagrama t in lista)
         {
             int linha;
             if (t.Faixa > 0 ? !linhaFaixa.TryGetValue(t.Faixa, out linha) : !linhaArea.TryGetValue(t.AreaCodigo, out linha)) continue;
-            double x1 = d.X(Math.Max(t.Inicio, ini)), x2 = d.X(Math.Min(t.Fim, fim));
-            if (x2 < x1 + 0.05) x2 = x1 + 0.05;
-            // na linha das areas a barra desce um pouco: em cima dela vai o codigo da area
-            // com as estacas nas pontas, a barra da faixa desce para abrir espaco legivel para elas em cima
-            (double c, double b) = t.Faixa > 0
-                ? (o.EstacasNasBarras ? (t.Alargamento ? (0.46, 0.76) : (0.32, 0.88)) : (t.Alargamento ? (0.34, 0.66) : (0.18, 0.82)))
-                : (t.Alargamento ? (0.48, 0.76) : (0.36, 0.88));
-            d.Barras.Add(new BarraDiagrama(t.Id, t.Solucao, linha, x1, x2, Y(linha, c), Y(linha, b), t.Alargamento));
+            IReadOnlyList<(double De, double Ate)> pedacos = t.Alargamento && t.Faixa > 0 ? m.IntervalosDoAlargamento(t.Faixa, t.Inicio, t.Fim) : Array.Empty<(double, double)>();
+            if (pedacos.Count == 0) pedacos = new[] { (t.Inicio, t.Fim) };
+            extensao[t.Id] = pedacos.Sum(p => p.De < p.Ate ? p.Ate - p.De : 0);
+            foreach ((double p1, double p2) in pedacos)
+            {
+                double x1 = d.X(Math.Max(p1, ini)), x2 = d.X(Math.Min(p2, fim));
+                if (x2 < x1 + 0.05) x2 = x1 + 0.05;
+                // na linha das areas a barra desce um pouco: em cima dela vai o codigo da area
+                // com as estacas nas pontas, a barra da faixa desce para abrir espaco legivel para elas em cima
+                (double c, double b) = t.Faixa > 0
+                    ? (o.EstacasNasBarras ? (t.Alargamento ? (0.46, 0.76) : (0.32, 0.88)) : (t.Alargamento ? (0.34, 0.66) : (0.18, 0.82)))
+                    : (t.Alargamento ? (0.48, 0.76) : (0.36, 0.88));
+                var barra = new BarraDiagrama(t.Id, t.Solucao, linha, x1, x2, Y(linha, c), Y(linha, b), t.Alargamento);
+                d.Barras.Add(barra);
+                pontas[barra] = (p1, p2);
+                if (!principal.TryGetValue(t.Id, out var pr) || pr.X2 - pr.X1 < x2 - x1) principal[t.Id] = barra;
+            }
         }
 
         // texto de cada barra: solucao, extensao e area quando cabem; so a solucao quando a barra e curta. O da barra de
@@ -300,6 +314,7 @@ public sealed class DiagramaLinear
         foreach (BarraDiagrama b in d.Barras)
         {
             TrechoDiagrama t = porId[b.Trecho];
+            if (!ReferenceEquals(principal[b.Trecho], b)) continue;
             double a1 = b.X1, a2 = b.X2;
             if (!b.Alargamento)
             {
@@ -317,7 +332,7 @@ public sealed class DiagramaLinear
             // partes escolhidas nas opcoes; quando nao cabem, cai a ultima, depois a do meio
             var partes = new List<string>();
             if (o.TextoSolucao) partes.Add(t.Solucao);
-            if (o.TextoExtensao) partes.Add((t.Fim - t.Inicio).ToString("0.00", Br) + " m");
+            if (o.TextoExtensao) partes.Add(extensao[t.Id].ToString("0.00", Br) + " m");
             if (o.TextoArea) partes.Add(t.Area.ToString("#,##0.00", Br) + " m²");
             if (partes.Count == 0) continue;
             string curto = partes[0];
@@ -357,8 +372,8 @@ public sealed class DiagramaLinear
                 var vistas = new SortedDictionary<double, int>();
                 foreach (BarraDiagrama b in d.Barras.Where(b => b.Linha == linha))
                 {
-                    TrechoDiagrama t = porId[b.Trecho];
-                    double a = Math.Round(Math.Clamp(t.Inicio, ini, fim), 2), z = Math.Round(Math.Clamp(t.Fim, ini, fim), 2);
+                    (double pi, double pf) = pontas[b];
+                    double a = Math.Round(Math.Clamp(pi, ini, fim), 2), z = Math.Round(Math.Clamp(pf, ini, fim), 2);
                     vistas[a] = vistas.GetValueOrDefault(a) | 1;
                     vistas[z] = vistas.GetValueOrDefault(z) | 2;
                 }

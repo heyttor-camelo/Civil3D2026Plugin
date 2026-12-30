@@ -1,3 +1,15 @@
+## 2.237.0 - PAVIMENTO v0.43.0: layer congelado nao divide faixa, cruzamento sem linhas, barra do Alargamento so onde ha parte nova
+
+- Pedido do Heyvid (30/12, SL11 Sinfronio, 2 prints): "duas no comeco, tres depois / abriu o arquivo certo?". Diagnostico numa copia com o PAV das 09:35 e a sinalizacao convertida (XREF SINALIZACAO das 09:39, polylines sinC-SH):
+  - Linha em layer congelado ou desligado no desenho nao conta mais como divisa (nem bloco/xref inserido em layer congelado). O xref da GPA, com a sinalizacao antiga congelada no PAV, dava divisas que nao aparecem na tela.
+  - Cruzamento sem sinalizacao (tira de meio-fio a meio-fio, bem mais larga que as faixas, com duas ou mais faixas chegando e saindo): vira area a parte e cada faixa segue do seu lado (liga a que chega a que sai com o centro a ate 1,5 m, `DifCruzamento`). Antes a faixa da direita passava para a esquerda depois do cruzamento da 59+00 e a do meio saia como 4.
+  - Com a dupla amarela (`*SH_LFO*`) na lista de divisa da Configuracao, a Sinfronio sai com 2 faixas ate 58+11 e 3 de 60+07 a 74+10 (1 esquerda, 2 direita, 3 a do meio). Sem ela, 2 faixas a via toda.
+- Pedido do Heyvid (30/12, SL20 Levindo): "levindo esta acusando implantacao em todo o estaqueamento". Os trechos de Implantacao das faixas 2 e 3 estao no modo Alargamento com inicio e fim na faixa inteira (2+07 a 35+05); a area (51,0 e 45,7 m2) ja era so a parte nova (avanco da pista sobre o canteiro em 12+14 a 16+13 e 23+18).
+  - Diagrama linear (painel e DWG): a barra do Alargamento de faixa aparece so nos pedacos com parte nova; o texto vai no maior pedaco, com a soma das extensoes.
+  - Trecho de Alargamento novo lancado na faixa nasce com inicio e fim onde a parte nova esta (a linha de comando avisa). Os trechos ja lancados e a nota de servico nao mudam.
+- Outras vias (VR742, SL13, SL15, SL20, SL21, Boa Ventura, Levindo, SL11 antiga), montadas do zero antes e depois: faixas, areas e trechos iguais.
+- 2 testes novos do calculo (cruzamento) (112).
+
 ## 2.236.0 - PAVIMENTO v0.42.0: numeracao das faixas da Sinfronio (avanco de calcada, boca de rua)
 
 - Pedido do Heyvid (30/12, SL11 Sinfronio): "vai ver um monte de problemas na organizacao delas". Diagnostico numa copia: as faixas saiam numeradas ate 7, e os numeros trocavam a cada avanco de calcada (8+04, 26+12, 54+03); a boca da rua lateral em 1+05 virava faixa.

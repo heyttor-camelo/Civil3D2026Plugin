@@ -615,6 +615,15 @@ Pedido de 30/12/2026 (SL20, rotatoria A10 alem do fim do eixo, 5 polylines no PA
 - Previa do `C3DPAVDIVISA`: `ModeloPavimento.Corte(linha)` no PointMonitor, pedacos via `PavimentoTela.Fixa`, m2 no tooltip.
 - Area alem da ponta do eixo: `AreaAParte.Referencia` vem de `EixoRef.ProjetarLivre` e as buscas da area pelo ponto guardado (trecho, uniao) usam `EixoRef.PontoLivre` (reta pela tangente da ponta); dentro do eixo e igual a `Ponto`.
 
+## 7.32 Layer congelado, cruzamento sem linhas e barra do Alargamento (plugin 2.237.0, Pavimento 0.43.0)
+
+Sinfronio com a sinalizacao convertida e Levindo (30/12/2026).
+
+- `PavimentoReader.Andar`: divisa em layer congelado ou desligado (do desenho, com o nome do xref) e o que estiver dentro de bloco/xref inserido em layer congelado nao entram (`PavLeitura.Ocultas` conta). Bordo, cadastro e sarjeta seguem como antes.
+- `Numerar` 0: tira de meio-fio a meio-fio (Esq e Dir guias), ate 2 x `VaoFaixaInterrompida` de comprimento, com 2+ faixas chegando e 2+ saindo e largura >= 1,5 x a maior delas, sai das faixas (area); cada que chega liga a que sai com o centro a ate `DifCruzamento` (1,5 m), pela menor diferenca.
+- `ModeloPavimento.IntervalosDoAlargamento(faixa, s1, s2)`: pedacos de estaca com parte nova (`Implantacao.Intervalos`). Usado na barra do diagrama (painel e DWG: uma barra por pedaco, texto no maior com a soma das extensoes) e no lancamento de trecho de Alargamento de faixa (inicio e fim cortados no primeiro e no ultimo pedaco).
+- Testes: `CruzamentoTests`.
+
 ## 7.31 Numeracao com faixa interrompida e boca de rua (plugin 2.236.0, Pavimento 0.42.0)
 
 Diagnostico da Sinfronio (30/12/2026): numeros 1 a 7 trocando a cada avanco de calcada.

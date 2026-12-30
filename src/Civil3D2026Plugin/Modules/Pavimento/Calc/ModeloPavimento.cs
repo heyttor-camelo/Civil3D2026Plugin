@@ -67,6 +67,8 @@ public sealed class OpcoesModelo
     /// numero dos dois lados (Sinfronio, 30/12/2026). 0 = desligado.
     /// </summary>
     public double VaoFaixaInterrompida { get; set; } = 30;
+    /// <summary>Diferenca maxima (m) do centro da faixa que chega a um cruzamento sem sinalizacao para a que sai dele, na mesma faixa.</summary>
+    public double DifCruzamento { get; set; } = 1.5;
     /// <summary>
     /// No vao de uma divisa (sem linha desenhada, so a ligacao pelo eixo), a ligacao a menos disto do bordo nao divide faixa
     /// (m), mesmo com <see cref="LarguraMinFaixa"/> menor. 0 = como ate a 2.190.1 (a ligacao vale como linha desenhada).
@@ -650,8 +652,27 @@ public sealed class ModeloPavimento
     {
         var faixas = Faixas.ToList();
         if (faixas.Count == 0) return;
-        // 1) sequencias: a tira seguinte que divide uma linha com esta e a continuacao da mesma faixa
+        // 0) cruzamento sem sinalizacao: tira de meio-fio a meio-fio, bem mais larga que as faixas que chegam (duas ou mais) e que saem (duas ou mais).
+        // Ela e area a parte, e cada faixa segue do seu lado: liga a que chega a que sai mais alinhada com ela. Antes a faixa
+        // da direita passava a da esquerda depois do cruzamento (Sinfronio 59+00, 30/12/2026)
         var ligas = new List<(double Nota, Tira A, Tira B)>();
+        foreach (var j in faixas.ToList())
+        {
+            // de meio-fio a meio-fio (sem divisa dos lados): a mudanca de faixa entre duas linhas nao e cruzamento
+            if (j.Ate - j.De > 2 * Opcoes.VaoFaixaInterrompida || j.Esq?.Tipo != Cadeia.Guia || j.Dir?.Tipo != Cadeia.Guia) continue;
+            var entra = faixas.Where(a => a != j && Math.Abs(a.Ate - j.De) <= 0.02).ToList();
+            var sai = faixas.Where(b => b != j && Math.Abs(b.De - j.Ate) <= 0.02).ToList();
+            if (entra.Count < 2 || sai.Count < 2 || j.LarguraMedia < 1.5 * entra.Concat(sai).Max(t => t.LarguraMedia)) continue;
+            j.EhFaixa = false; j.Sequencia = 0;
+            faixas.Remove(j);
+            foreach (var a in entra)
+                foreach (var b in sai)
+                {
+                    double dif = Math.Abs(Centro(a, a.Ate) - Centro(b, b.De));
+                    if (dif <= Opcoes.DifCruzamento) ligas.Add((dif, a, b));
+                }
+        }
+        // 1) sequencias: a tira seguinte que divide uma linha com esta e a continuacao da mesma faixa
         foreach (var a in faixas)
             foreach (var b in faixas)
             {
@@ -1278,6 +1299,23 @@ public sealed class ModeloPavimento
         var reg = RegiaoFaixa(numero, s1, s2);
         return reg.Vazia ? reg : R(SemFiapos(Clipper.Intersect(toda.Caminhos, reg.Caminhos, FillRule.NonZero)));
     }
+
+    /// <summary>
+    /// Intervalos de estaca onde o Alargamento da faixa entre s1 e s2 tem parte nova de fato (cada pedaco com pelo menos
+    /// Implantacao.AreaMin). A barra do diagrama e a extensao mostrada vem daqui: um Alargamento lancado na faixa inteira com
+    /// parte nova so em 45 m aparecia com 658 m (Levindo, 30/12/2026).
+    /// </summary>
+    public IReadOnlyList<(double De, double Ate)> IntervalosDoAlargamento(int numero, double s1, double s2)
+    {
+        if (s2 < s1) (s1, s2) = (s2, s1);
+        var chave = (numero, Math.Round(s1, 3), Math.Round(s2, 3));
+        if (_intervalosAlarg.TryGetValue(chave, out var r)) return r;
+        Regiao nova = FatiaNovaFaixa(numero, s1, s2);
+        r = nova.Vazia ? new List<(double, double)>() : Implantacao.Intervalos(this, nova, s1, s2);
+        return _intervalosAlarg[chave] = r;
+    }
+
+    private readonly Dictionary<(int, double, double), List<(double De, double Ate)>> _intervalosAlarg = new();
 
     /// <summary>Tira os aneis (furos ou ilhas) de area desprezivel, menor que Opcoes.AreaMinAnel.</summary>
     private Paths64 SemFiapos(Paths64 caminhos)

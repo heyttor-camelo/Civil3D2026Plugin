@@ -536,7 +536,12 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
                 break;
             case VisorTipo.Trecho when it.Dado is PavTrecho t:
                 if (t.DeArea ? _linhaArea.TryGetValue(t.AreaCodigo, out i) : _linhaFaixa.TryGetValue(t.Faixa, out i))
-                    r.Add(Ret(t.Inicio, Math.Max(t.Fim, t.Inicio + 0.05), i + 0.18, i + 0.82));
+                {
+                    // Alargamento de faixa: a barra so onde ha parte nova
+                    var ints = Pedacos(t);
+                    if (ints.Count == 0) r.Add(Ret(t.Inicio, Math.Max(t.Fim, t.Inicio + 0.05), i + 0.18, i + 0.82));
+                    else foreach ((double a, double b) in ints) r.Add(Ret(a, Math.Max(b, a + 0.05), i + 0.18, i + 0.82));
+                }
                 break;
             case VisorTipo.Pendencia when it.Dado is Pendencia p && _linhaPend >= 0:
                 r.Add(new List<SW.Point> { new(p.De, -(_linhaPend + 0.5)), new(Math.Max(p.Ate, p.De + 0.5), -(_linhaPend + 0.5)) });
@@ -544,6 +549,14 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
         }
         return r;
     }
+
+    /// <summary>Extensao mostrada na barra: a soma dos pedacos com parte nova (Alargamento de faixa) ou do inicio ao fim.</summary>
+    private double Extensao(PavTrecho t) => Pedacos(t) is { Count: > 0 } p ? p.Sum(x => x.Ate - x.De) : t.Fim - t.Inicio;
+
+    /// <summary>Pedacos de um Alargamento de faixa que tem parte nova (vazio: o trecho todo).</summary>
+    private IReadOnlyList<(double De, double Ate)> Pedacos(PavTrecho t)
+        => _m == null || t.Modo != PavTrecho.Fatia || t.DeArea || t.Faixa <= 0 ? Array.Empty<(double, double)>()
+            : _m.IntervalosDoAlargamento(t.Faixa, t.Inicio, t.Fim);
 
     /// <summary>
     /// Trecho do Alignment que tem pavimento (faixas e areas): o diagrama e enquadrado nele, nao no Alignment inteiro, que
@@ -1272,6 +1285,12 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
             {
                 SW.Rect r = it.Lim[1];
                 double e1 = r.Left, e2 = r.Right;
+                // Alargamento em pedacos: o texto vai no maior
+                if (it.Dado is PavTrecho tp && Pedacos(tp) is { Count: > 1 } pd)
+                {
+                    var maior = pd.OrderByDescending(p => p.Ate - p.De).First();
+                    e1 = maior.De; e2 = maior.Ate;
+                }
                 if (embaixo)
                 {
                     // tira da barra os intervalos cobertos e fica com o maior que sobra
@@ -1301,7 +1320,7 @@ internal sealed class PavimentoVisor : SW.FrameworkElement
                     .OrderBy(i => i.Dado is PavTrecho { Modo: PavTrecho.Fatia } ? 0 : 1).ThenBy(i => Selecionados.Contains(i.Chave) ? 0 : 1))
                 {
                     string longo = it.Dado is PavTrecho t
-                        ? $"{it.Rotulo}   {(t.Fim - t.Inicio).ToString("0.00", Br)} m   {t.Area.ToString("#,##0.0", Br)} m²" : it.Rotulo;
+                        ? $"{it.Rotulo}   {Extensao(t).ToString("0.00", Br)} m   {t.Area.ToString("#,##0.0", Br)} m²" : it.Rotulo;
                     NaBarra(it, longo, it.Rotulo, Branco, true, embaixo: it.Dado is PavTrecho { Modo: PavTrecho.Inteira });
                 }
             if (VerAreas)
