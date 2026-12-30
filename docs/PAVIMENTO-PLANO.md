@@ -614,3 +614,12 @@ Pedido de 30/12/2026 (SL20, rotatoria A10 alem do fim do eixo, 5 polylines no PA
 - Linha candidata que nao separa pedacos (`Separa`, amostras dos dois lados) vai para Pendencias: "nao chega ao bordo (faltam x m)" ou "nao separa pedacos (falta outra linha)".
 - Previa do `C3DPAVDIVISA`: `ModeloPavimento.Corte(linha)` no PointMonitor, pedacos via `PavimentoTela.Fixa`, m2 no tooltip.
 - Area alem da ponta do eixo: `AreaAParte.Referencia` vem de `EixoRef.ProjetarLivre` e as buscas da area pelo ponto guardado (trecho, uniao) usam `EixoRef.PontoLivre` (reta pela tangente da ponta); dentro do eixo e igual a `Ponto`.
+
+## 7.31 Numeracao com faixa interrompida e boca de rua (plugin 2.236.0, Pavimento 0.42.0)
+
+Diagnostico da Sinfronio (30/12/2026): numeros 1 a 7 trocando a cada avanco de calcada.
+
+- `AfastarDe(divisas, guias, ...)` com `preciso: true`: a divisa colada no bordo acaba onde o bordo chega a menos de `LarguraMinFaixa` (bissecao), sem a tira de centimetros que ligava a faixa da esquerda a do meio.
+- `Numerar` 1a: sequencia so de tiras mais largas que `LarguraMaxFaixa` (12 m) e mais larga que comprida sai das faixas (vira area).
+- `Numerar` 1b: sequencia que acaba e outra que comeca ate `VaoFaixaInterrompida` (30 m) depois, com o centro a ate 0,8 m (medido 5 m para dentro de cada uma) e sem outra faixa no mesmo lugar no meio do vao, viram uma sequencia so (pares pela menor nota vao + 10 x diferenca).
+- Testes: `FaixaInterrompidaTests` (via sintetica de 3 faixas com avanco de calcada e rua lateral).

@@ -25,7 +25,7 @@ public sealed class VariosCorridorsTests
         Assert.Contains(m.Cadeias, c => c.Tipo == Cadeia.Guia && c.Vaos.Any(v => Math.Abs(v.De - 1443.03) < 0.1 && Math.Abs(v.Ate - 1615.34) < 0.1));
         // faixa adicional da 18+02 a 20+01
         Tira adicional = m.FaixaEm(390, 11)!;
-        Assert.Equal(401.00, adicional.Ate, 1);
+        Assert.Equal(401.13, adicional.Ate, 1); // ponto exato em que a divisa chega perto do bordo (2.236.0; antes 401,00, de metro em metro)
         Assert.Same(adicional, m.FaixaEm(399, 11));
         // faixa da direita na boca da rua: a borda corre no bordo do pavimento
         Tira direita = m.FaixaEm(1180, 5.5)!;

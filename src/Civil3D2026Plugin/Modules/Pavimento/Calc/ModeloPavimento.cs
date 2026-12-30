@@ -57,6 +57,17 @@ public sealed class OpcoesModelo
     public double CoberturaFaixaParcial { get; set; } = 2;
     public double LarguraMinFaixa { get; set; } = 1.8;
     /// <summary>
+    /// Sequencia so de tiras mais largas que isto (m), e mais larga que comprida, nao e faixa, e area a parte: boca da rua
+    /// lateral entre dois bordos (Sinfronio, 30/12/2026). A tira larga que continua uma faixa (ponta da via sem linhas, SL21)
+    /// ou corre ao longo da via (rua sem sinalizacao) segue faixa.
+    /// </summary>
+    public double LarguraMaxFaixa { get; set; } = 12;
+    /// <summary>
+    /// Faixa interrompida (avanco de calcada, parada) que volta no mesmo lugar ate esta distancia (m) e a mesma faixa: mesmo
+    /// numero dos dois lados (Sinfronio, 30/12/2026). 0 = desligado.
+    /// </summary>
+    public double VaoFaixaInterrompida { get; set; } = 30;
+    /// <summary>
     /// No vao de uma divisa (sem linha desenhada, so a ligacao pelo eixo), a ligacao a menos disto do bordo nao divide faixa
     /// (m), mesmo com <see cref="LarguraMinFaixa"/> menor. 0 = como ate a 2.190.1 (a ligacao vale como linha desenhada).
     /// </summary>
@@ -277,7 +288,7 @@ public sealed class ModeloPavimento
         // linha de continuidade ou bordo desenhado por perto, segue essa linha
         m.AjustarVaosDasGuias(guias, divisas, soltas);
         // linha de sinalizacao colada no bordo (continuidade, bordo em outro layer) nao divide faixa: a faixa vai ate o bordo
-        divisas = CadeiaBuilder.AfastarDe(divisas, guias, op.LarguraMinFaixa, op.Divisas.CompMin, op.LigacaoPertoDoBordo);
+        divisas = CadeiaBuilder.AfastarDe(divisas, guias, op.LarguraMinFaixa, op.Divisas.CompMin, op.LigacaoPertoDoBordo, preciso: true);
         divisas.RemoveAll(c => c.Fim - c.Inicio < op.DivisaMin);
         if (e.Juncoes.Count > 0)
         {
@@ -662,6 +673,58 @@ public sealed class ModeloPavimento
             var l = new List<Tira>(); var c = t;
             while (true) { l.Add(c); c.Sequencia = seqs.Count + 1; if (!prox.TryGetValue(c, out var n)) break; c = n; }
             seqs.Add(l);
+        }
+        // 1a) sequencia so de tiras mais largas que uma faixa e mais largas que compridas (boca da rua lateral entre dois
+        // bordos) e area a parte; a tira larga que continua uma faixa (ponta da via sem linhas) ou que corre ao longo da via
+        // (rua sem sinalizacao) segue faixa
+        var largas = seqs.Where(l => l.All(t => t.LarguraMedia > Opcoes.LarguraMaxFaixa)
+            && l[^1].Ate - l[0].De < l.Max(t => t.LarguraMedia)).ToList();
+        if (largas.Count > 0)
+        {
+            foreach (var l in largas) foreach (var t in l) { t.EhFaixa = false; t.Sequencia = 0; }
+            seqs.RemoveAll(largas.Contains); faixas.RemoveAll(t => !t.EhFaixa);
+            for (int i = 0; i < seqs.Count; i++) foreach (var t in seqs[i]) t.Sequencia = i + 1;
+            if (seqs.Count == 0) return;
+        }
+        // 1b) faixa interrompida (avanco de calcada, parada) que volta no mesmo lugar logo adiante e a mesma faixa
+        if (Opcoes.VaoFaixaInterrompida > 0 && seqs.Count > 1)
+        {
+            double CentroEm(List<Tira> l, double s) { var t = l.FirstOrDefault(u => u.Cobre(s)) ?? (s < l[0].De ? l[0] : l[^1]); return Centro(t, Math.Clamp(s, t.De, t.Ate)); }
+            var pares = new List<(double Nota, List<Tira> A, List<Tira> B)>();
+            foreach (var a in seqs)
+                foreach (var b in seqs)
+                {
+                    if (a == b) continue;
+                    double vao = b[0].De - a[^1].Ate;
+                    if (vao <= 0.02 || vao > Opcoes.VaoFaixaInterrompida) continue;
+                    double ca = CentroEm(a, a[^1].Ate - Math.Min(5, 0.5 * (a[^1].Ate - a[0].De)));
+                    double cb = CentroEm(b, b[0].De + Math.Min(5, 0.5 * (b[^1].Ate - b[0].De)));
+                    double dif = Math.Abs(ca - cb);
+                    if (dif > 0.8) continue;
+                    // no vao nenhuma outra faixa corre no mesmo lugar
+                    double meio = 0.5 * (a[^1].Ate + b[0].De), cm = 0.5 * (ca + cb);
+                    if (faixas.Any(t => t.Cobre(meio) && Math.Abs(Centro(t, meio) - cm) < 1.0)) continue;
+                    pares.Add((vao + 10 * dif, a, b));
+                }
+            var juntas = new Dictionary<List<Tira>, List<Tira>>();
+            var usadasA = new HashSet<List<Tira>>(); var usadasB = new HashSet<List<Tira>>();
+            foreach (var p in pares.OrderBy(p => p.Nota))
+            {
+                if (usadasA.Contains(p.A) || usadasB.Contains(p.B)) continue;
+                usadasA.Add(p.A); usadasB.Add(p.B); juntas[p.A] = p.B;
+            }
+            if (juntas.Count > 0)
+            {
+                var novas = new List<List<Tira>>();
+                foreach (var l in seqs.Where(l => !usadasB.Contains(l)))
+                {
+                    var n = new List<Tira>(l); var c = l; var vistas = new HashSet<List<Tira>> { l };
+                    while (juntas.TryGetValue(c, out var d) && vistas.Add(d)) { n.AddRange(d); c = d; }
+                    novas.Add(n);
+                }
+                seqs = novas;
+                for (int i = 0; i < seqs.Count; i++) foreach (var t in seqs[i]) t.Sequencia = i + 1;
+            }
         }
         // 2) principais numeradas da esquerda para a direita; adicionais (curtas) depois
         double Comp(List<Tira> l) => l.Sum(t => t.Ate - t.De);

@@ -1,3 +1,14 @@
+## 2.236.0 - PAVIMENTO v0.42.0: numeracao das faixas da Sinfronio (avanco de calcada, boca de rua)
+
+- Pedido do Heyvid (30/12, SL11 Sinfronio): "vai ver um monte de problemas na organizacao delas". Diagnostico numa copia: as faixas saiam numeradas ate 7, e os numeros trocavam a cada avanco de calcada (8+04, 26+12, 54+03); a boca da rua lateral em 1+05 virava faixa.
+- Corrigido:
+  - A divisa que chega perto do meio-fio (linha colada no bordo, que nao divide faixa) agora e cortada no ponto exato, nao de metro em metro. Antes sobrava uma tira de 0,1 a 0,5 m atravessando duas faixas, e a numeracao seguia pela faixa errada.
+  - Faixa interrompida (avanco de calcada, parada) que volta no mesmo lugar ate 30 m adiante e a mesma faixa: mesmo numero dos dois lados (`VaoFaixaInterrompida`).
+  - Tira mais larga que 12 m e mais larga que comprida, que nao continua nenhuma faixa (boca da rua lateral entre dois bordos), e area a parte (`LarguraMaxFaixa`). A tira larga que continua uma faixa (ponta da via sem linhas) ou corre ao longo da via (rua sem sinalizacao) segue faixa.
+- Sinfronio: faixas 1, 2, 3 de ponta a ponta (antes 1 a 7). Ficam para o Heyvid decidir: as pontas sem linha (0+13 e 74+10, uma faixa so de 7,3 e 9 m), a linha de bordo a 1,2-1,8 m do meio-fio depois da 58+07 (nao divide pela Largura minima), a area A5 de 3,5 m2 (chanfro em 8+04).
+- Diferencas nas outras vias (montadas do zero, antes e depois): Boa Ventura e SL20 iguais. VR742, SL13 e SL15: numeros e areas iguais; algumas pontas de faixa andam de 0,04 a 0,40 m (corte exato) e passa ate 1,4 m2 de uma faixa para a vizinha; trecho que termina numa dessas pontas pode ganhar ou perder ate ~1,5 m2 ao ser redesenhado. SL21: a faixa 5 acaba 0,54 m depois em 5+06 (0,6 m2 da faixa 2 para a 5; o trecho Faixa 2 Tipo 2 perde ~0,6 m2 ao redesenhar). Copia antiga do Levindo (sem trechos): o pedaco 19+11 a 26+14 passa de faixa 5 para 4 (continua a 4 depois de 12 m), 6 e 7 viram 5 e 6. Nenhum trecho lancado troca de faixa.
+- 3 testes novos do calculo com via sintetica (110).
+
 ## 2.235.0 - PAVIMENTO v0.41.0: divisa manual (PAV-DIVISA) divide area a parte
 
 - Pedido do Heyvid (30/12, SL20, rotatoria A10 alem do fim do eixo com 5 polylines no PAV-DIVISA): "nao divide a area?". Causa: a divisa manual so entrava nas linhas que dividem faixa (cadeias ao longo do eixo); a area a parte (pavimento menos faixas) nunca era cortada por ela.
